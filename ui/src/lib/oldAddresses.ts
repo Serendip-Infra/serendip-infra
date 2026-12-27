@@ -48,6 +48,7 @@ export function modern(to: string, herePath = ""): string {
     q.delete("tab");
     return withQuery(projectPath(s[1]!, section), q);
   }
+  if (path === "/platform") return withQuery("/settings/platform", q);
   if (path === "/platform/restore") return withQuery("/backup/restore", q);
   if (s[0] === "platform" && s[1] === "backup") return withQuery("/backup" + rest(2), q);
   if (path === "/access") {

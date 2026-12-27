@@ -33,7 +33,7 @@ beforeEach(() => {
       asked.push(url);
       if (url.startsWith("/v1/authorization/permissions")) return new Response(JSON.stringify({ scope: "/", permissions: [{ actions: ["*"] }] }));
       if (url in docs) return new Response(JSON.stringify(docs[url]));
-      if (/^\/v1\/(applications|projects|components|environments)\/[^/?]+$/.test(url)) return new Response(JSON.stringify({ title: "not found", status: 404 }), { status: 404 });
+      if (/^\/v1\/(applications|projects|components|environments|secrets|volumes|recoverypoints)\/[^/?]+$/.test(url)) return new Response(JSON.stringify({ title: "not found", status: 404 }), { status: 404 });
       return new Response("[]");
     }),
   );
@@ -79,6 +79,7 @@ const moved: Record<string, string> = {
   "/access?scope=Component/{comp}": `${comp}/access`,
   "/access?scope=Environment/{env}": "/projects/p1/access?env=e1",
   "/access?scope=Project/{project}&principalType=workload&principal={deployment}": "/projects/p1/access?principalType=workload&principal=d1",
+  "/platform": "/settings/platform",
   "/platform/backup": "/backup",
   "/platform/backup/{platformBackup}": "/backup/platformBackup1",
   "/platform/restore": "/backup/restore",

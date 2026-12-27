@@ -84,7 +84,7 @@ export function EncryptionBanner({ warnOnly = false }: { /** Good news stays off
     return warnOnly ? null : <p className="state-body">Values given to apps are encrypted at rest in the cluster, with a key on the same disk.</p>;
   }
   if (st.encryptionAtRest === "off") {
-    return <Notice>The cluster doesn't encrypt secrets at rest: values given to apps sit unencrypted in its store.{warnOnly ? "" : why} The operations guide says how to turn it on.</Notice>;
+    return <Notice>The cluster doesn't encrypt secrets at rest: values given to apps sit unencrypted in its store. The operations guide says how to turn it on.</Notice>;
   }
   return <Notice>It isn't known whether the cluster encrypts secrets at rest. Treat values given to apps as unencrypted there.{warnOnly ? "" : why}</Notice>;
 }

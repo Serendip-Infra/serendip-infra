@@ -5,7 +5,10 @@ import type { Condition } from "../api/types";
 import { ApiEquivalent } from "../components/ApiEquivalent";
 import { ConditionsTable, KeyValueList, SafeLink } from "../components/Data";
 import { DeleteConfirm } from "../components/Delete";
+import { DialogForm } from "../components/DialogForm";
 import { Guarded } from "../components/Guarded";
+import { More } from "../components/Menu";
+import { Expand } from "../components/Small";
 import { FormFailure, RequestError } from "../components/RequestError";
 import { PageHeader } from "../components/Shell";
 import { LoadingState, Notice } from "../components/States";
@@ -58,7 +61,20 @@ export function HTTPSSettingsPage() {
   const v = view.data;
   return (
     <>
-      <PageHeader title="Settings" />
+      <PageHeader
+        crumbs={[{ label: "Settings", to: "/settings/notifications" }]}
+        title="Domain and certificates"
+        actions={
+          v &&
+          !editing && (
+            <Guarded allowed={access.can(actions.write)} label="Change the domain or certificates" reason="Only an Owner of the whole platform can change this.">
+              <button type="button" className="button button--primary" onClick={() => setEditing(true)}>
+                Change the domain or certificates
+              </button>
+            </Guarded>
+          )
+        }
+      />
       <SettingsTabs current="domain" />
       {view.error ? (
         <RequestError error={view.error} what="the domain and certificates" />
@@ -66,22 +82,12 @@ export function HTTPSSettingsPage() {
         <LoadingState what="the domain and certificates" />
       ) : (
         <>
-          <Summary v={v} now={now} />
           {updates.length > 0 && <ClientUpdates updates={updates} onDone={() => setUpdates([])} />}
-          <section className="section" aria-labelledby="https-change">
-            <div className="pipeline-head">
+          {editing && (
+            <section className="section" aria-labelledby="https-change">
               <h2 id="https-change" className="section-title">
-                Change
+                Change the domain or certificates
               </h2>
-              {!editing && (
-                <Guarded allowed={access.can(actions.write)} label="Change the domain or certificates" reason="Only an Owner at / changes the domain and certificates: the domain also says where sign-in sends its codes.">
-                  <button type="button" className="button" onClick={() => setEditing(true)}>
-                    Change the domain or certificates
-                  </button>
-                </Guarded>
-              )}
-            </div>
-            {editing ? (
               <ChangeForm
                 v={v}
                 canCheck={access.can(actions.check)}
@@ -92,10 +98,10 @@ export function HTTPSSettingsPage() {
                 }}
                 onCancel={() => setEditing(false)}
               />
-            ) : (
-              v.options.records && v.options.records.length > 0 && <RecordsTable records={v.options.records} publicAddresses={v.options.publicAddresses} />
-            )}
-          </section>
+            </section>
+          )}
+          <Summary v={v} now={now} />
+          {!editing && v.options.records && v.options.records.length > 0 && <RecordsTable records={v.options.records} publicAddresses={v.options.publicAddresses} />}
           <Certificates certs={v.status.certificates ?? []} now={now} />
           <Uploaded v={v} canImport={access.can(actions.importWrite)} canRemove={access.can(actions.importDelete)} now={now} onChanged={view.refresh} />
           {v.spec.certificateSource === "internalCA" && v.spec.domain && (
@@ -143,7 +149,7 @@ function Summary({ v, now }: { v: HTTPSView; now: Date }) {
   const overall: { kind: StatusKind; word: string } = !v.spec.domainSource || v.spec.domainSource === "localhost"
     ? { kind: "unknown", word: "HTTPS is off" }
     : applying
-      ? { kind: "progress", word: `Applying the change (generation ${v.generation})` }
+      ? { kind: "progress", word: "Applying the change" }
       : ready
         ? { kind: httpsConditionKind(ready), word: ready.status === "True" ? "Serving" : (stepWord(ready, httpsConditionKind(ready)) ?? "Not ready") }
         : { kind: "unknown", word: "Not applied yet" };
@@ -152,7 +158,7 @@ function Summary({ v, now }: { v: HTTPSView; now: Date }) {
       <section className="section" aria-labelledby="https-now">
         <div className="pipeline-head">
           <h2 id="https-now" className="section-title">
-            Domain and certificates
+            Now
           </h2>
           <span role="status">
             <StatusText kind={overall.kind}>{overall.word}</StatusText>
@@ -160,8 +166,8 @@ function Summary({ v, now }: { v: HTTPSView; now: Date }) {
         </div>
         <KeyValueList
           items={[
-            ["Console", at ? <SafeLink key="a" href={at} /> : "This machine's console port, over plain HTTP"],
-            ["Sign-in and apps", v.spec.domain && at ? <span key="s" className="mono">{`https://identity.${v.spec.domain}/, https://<app>.${v.spec.domain}/`}</span> : "The gateway's port 30080, over plain HTTP"],
+            ["Console", at ? <SafeLink key="a" href={at} /> : "This machine only, over plain HTTP"],
+            ["Sign-in and apps", v.spec.domain && at ? <span key="s" className="mono">{`https://identity.${v.spec.domain}/, https://<app>.${v.spec.domain}/`}</span> : "Port 30080, over plain HTTP"],
             ["Domain", domainSourceWords[v.spec.domainSource] ?? v.spec.domainSource],
             ...(v.spec.certificateSource ? ([["Certificates", certificateSourceWords[v.spec.certificateSource]]] as Array<[string, string]>) : []),
             ...(acme
@@ -171,7 +177,7 @@ function Summary({ v, now }: { v: HTTPSView; now: Date }) {
                   ["Account email", acme.email || "none"],
                 ] as Array<[string, string]>)
               : []),
-            ["Changed", v.updatedAt ? `${formatAge(v.updatedAt, now)}${v.updatedBy ? ` by ${v.updatedBy}` : ""}` : "Never: every install starts here"],
+            ["Changed", v.updatedAt ? `${formatAge(v.updatedAt, now)}${v.updatedBy ? ` by ${v.updatedBy}` : ""}` : "Never"],
           ]}
         />
         {ready && ready.status !== "True" && !applying && ready.message && (
@@ -181,40 +187,7 @@ function Summary({ v, now }: { v: HTTPSView; now: Date }) {
         )}
       </section>
       {v.spec.domainSource !== "localhost" && (
-        <section className="section" aria-labelledby="https-steps">
-          <h2 id="https-steps" className="section-title">
-            Steps
-          </h2>
-          <div className="table-wrap">
-            <table className="table" aria-label="Steps">
-              <thead>
-                <tr>
-                  <th scope="col">Step</th>
-                  <th scope="col">State</th>
-                  <th scope="col">Detail</th>
-                </tr>
-              </thead>
-              <tbody>
-                {stepConditions.map(([type, title]) => {
-                  const c = find(type);
-                  const kind = c ? httpsConditionKind(c) : "unknown";
-                  const help = c && c.status !== "True" && c.reason ? reasonHelp[c.reason] : undefined;
-                  return (
-                    <tr key={type}>
-                      <td>{title}</td>
-                      <td>
-                        <StatusText kind={kind}>{stepWord(c, kind)}</StatusText>
-                      </td>
-                      <td>
-                        {c?.message ?? ""}
-                        {help ? <span className="field-hint"> {help}</span> : null}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+        <>
           {infoConditions.map((t) => {
             const c = find(t);
             if (c?.status !== "True") return null;
@@ -223,17 +196,48 @@ function Summary({ v, now }: { v: HTTPSView; now: Date }) {
                 <p>
                   {c.message ? `${c.message}. ` : ""}
                   {t === "SingleNodeEndpoints"
-                    ? "The console, sign-in and every app are reached through that machine alone, whatever the other machines run."
-                    : "sslip.io's public DNS answers this name: if it's unreachable, or the machine's address changes, the names stop working. A domain of your own avoids both."}
+                    ? "If that machine stops, the console, sign-in and every app can't be reached."
+                    : "This name depends on sslip.io: if it's down, or this machine's address changes, the names stop working. Your own domain avoids both."}
                 </p>
               </Notice>
             );
           })}
-          <details>
-            <summary>Every condition</summary>
+          <Expand title="Steps" open={ready?.status !== "True"}>
+            <div className="table-wrap">
+              <table className="table" aria-label="Steps">
+                <thead>
+                  <tr>
+                    <th scope="col">Step</th>
+                    <th scope="col">State</th>
+                    <th scope="col">Detail</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {stepConditions.map(([type, title]) => {
+                    const c = find(type);
+                    const kind = c ? httpsConditionKind(c) : "unknown";
+                    const help = c && c.status !== "True" && c.reason ? reasonHelp[c.reason] : undefined;
+                    return (
+                      <tr key={type}>
+                        <td>{title}</td>
+                        <td>
+                          <StatusText kind={kind}>{stepWord(c, kind)}</StatusText>
+                        </td>
+                        <td>
+                          {c?.message ?? ""}
+                          {help ? <span className="cell-detail">{help}</span> : null}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </Expand>
+          <Expand title="Technical details">
             <ConditionsTable conditions={conds} now={now} kindOf={httpsConditionKind} />
-          </details>
-        </section>
+          </Expand>
+        </>
       )}
     </>
   );
@@ -253,9 +257,9 @@ function ClientUpdates({ updates, onDone }: { updates: ClientUpdate[]; onDone: (
   return (
     <section className="section" aria-labelledby="https-clients">
       <h2 id="https-clients" className="section-title">
-        What clients must update
+        What to update now
       </h2>
-      <p className="field-hint">The change is saved and is being applied. Once it's ready:</p>
+      <p className="state-body">The change is saved. Once it's applied:</p>
       <KeyValueList items={updates.map((u) => [clientWords[u.client] ?? u.client, u.action] as [string, string])} />
       <div className="form-actions">
         <button type="button" className="button" onClick={onDone}>
@@ -302,14 +306,14 @@ function ChangeForm({ v, canCheck, onDone, onCancel }: { v: HTTPSView; canCheck:
       <HTTPSChoiceForm idPrefix="https-form" o={v.options} draft={draft} setDraft={setDraft} mode="settings" stored={base.spec} imported={v.imported} errors={shown} />
       {turningOff && (
         <Notice>
-          <p>Turning HTTPS off removes the certificates and the listeners for {base.spec.domain}, and moves sign-in back to the gateway's port 30080: everyone signs in again.</p>
+          <p>Turning HTTPS off stops {base.spec.domain}, and everyone signs in again over plain HTTP.</p>
         </Notice>
       )}
       {draft.domainSource !== "localhost" && (
         <div className="rows">
-          <p className="field-hint">Check looks the names up from this machine, asks the CA's directory and tries the DNS provider's credentials. It changes nothing.</p>
+          <p className="field-hint">Check tries the names and the DNS credentials first. It changes nothing.</p>
           <div className="form-actions">
-            <Guarded allowed={canCheck} label="Check" reason="Only an Owner or a Contributor at / runs the check.">
+            <Guarded allowed={canCheck} label="Check" reason="Only an Owner or Contributor of the whole platform can run it.">
               <button type="button" className="button" onClick={checking.check} disabled={checking.busy || Object.keys(errors).length > 0}>
                 {checking.busy ? "Checking…" : "Check"}
               </button>
@@ -349,7 +353,7 @@ function Certificates({ certs, now }: { certs: CertificateStatus[]; now: Date })
       <h2 id="https-certs" className="section-title">
         Certificates
       </h2>
-      <p className="field-hint">What the platform serves, as last observed: renewed automatically, except an uploaded one.</p>
+      <p className="state-body">Renewed by Serendip, except one you upload.</p>
       {certs.length === 0 ? (
         <p className="state-body">None served yet.</p>
       ) : (
@@ -358,12 +362,10 @@ function Certificates({ certs, now }: { certs: CertificateStatus[]; now: Date })
             <table className="table" aria-label="Certificates">
               <thead>
                 <tr>
-                  <th scope="col">Certificate</th>
                   <th scope="col">For</th>
-                  <th scope="col">From</th>
+                  <th scope="col">State</th>
                   <th scope="col">Valid until</th>
                   <th scope="col">Renews</th>
-                  <th scope="col">State</th>
                 </tr>
               </thead>
               <tbody>
@@ -371,18 +373,19 @@ function Certificates({ certs, now }: { certs: CertificateStatus[]; now: Date })
                   const st = certificateState(c);
                   return (
                     <tr key={c.name}>
-                      <td className="mono">{c.name}</td>
-                      <td className="mono">{[...(c.dnsNames ?? []), ...(c.ipAddresses ?? [])].join(", ")}</td>
                       <td>
-                        {c.source ? certificateSourceWords[c.source] : ""}
-                        {c.issuer ? <span className="field-hint mono"> {c.issuer}</span> : null}
+                        <span className="mono">{[...(c.dnsNames ?? []), ...(c.ipAddresses ?? [])].join(", ")}</span>
+                        <span className="cell-detail">
+                          {c.source ? certificateSourceWords[c.source] : ""}
+                          {c.issuer ? ` (${c.issuer})` : ""}
+                        </span>
                       </td>
-                      <td>{dateText(c.notAfter, now)}</td>
-                      <td>{c.source === "imported" ? "Not renewed: upload a new one" : c.renewalTime ? dateText(c.renewalTime, now) : "unknown"}</td>
                       <td>
                         <StatusText kind={st.kind}>{st.word}</StatusText>
-                        {st.message && st.kind !== "ok" ? <span className="field-hint"> {st.message}</span> : null}
+                        {st.message && st.kind !== "ok" ? <span className="cell-detail">{st.message}</span> : null}
                       </td>
+                      <td>{dateText(c.notAfter, now)}</td>
+                      <td>{c.source === "imported" ? "Not by Serendip: upload a new one" : c.renewalTime ? dateText(c.renewalTime, now) : "unknown"}</td>
                     </tr>
                   );
                 })}
@@ -390,13 +393,10 @@ function Certificates({ certs, now }: { certs: CertificateStatus[]; now: Date })
             </table>
           </div>
           {certs.map((c) => (
-            <details key={c.name}>
-              <summary>
-                {c.name}: conditions and fingerprint
-              </summary>
+            <Expand key={c.name} title={`Fingerprint and details of ${c.name}`}>
               <KeyValueList items={[["SHA-256", <span key="s" className="mono">{c.sha256 ?? "unknown"}</span>]]} />
               <ConditionsTable conditions={c.conditions} now={now} kindOf={httpsConditionKind} />
-            </details>
+            </Expand>
           ))}
         </>
       )}
@@ -415,24 +415,28 @@ function Uploaded({ v, canImport, canRemove, now, onChanged }: { v: HTTPSView; c
         <h2 id="https-uploaded" className="section-title">
           Uploaded certificate
         </h2>
-        {!open && (
-          <div className="form-actions">
-            <Guarded allowed={canImport} label={imp ? "Replace it" : "Upload a certificate"} reason="Only an Owner at / uploads a certificate.">
-              <button type="button" className="button" onClick={() => setOpen("upload")}>
-                {imp ? "Replace it" : "Upload a certificate"}
-              </button>
-            </Guarded>
-            {imp && (
-              <Guarded allowed={canRemove && !inUse} label="Remove it" reason={inUse ? "It's the certificates' source: choose another source first." : "Only an Owner at /, signed in as a person, removes it."}>
-                <button type="button" className="button" onClick={() => setOpen("remove")}>
-                  Remove it
-                </button>
-              </Guarded>
-            )}
-          </div>
-        )}
+        <div className="page-actions">
+          <Guarded allowed={canImport} label={imp ? "Replace it" : "Upload a certificate"} reason="Only an Owner of the whole platform uploads a certificate.">
+            <button type="button" className="button" onClick={() => setOpen("upload")}>
+              {imp ? "Replace it" : "Upload a certificate"}
+            </button>
+          </Guarded>
+          {imp && (
+            <More
+              of="the uploaded certificate"
+              items={[
+                {
+                  label: "Remove certificate",
+                  danger: true,
+                  onSelect: () => setOpen("remove"),
+                  reason: inUse ? "It serves the domain: choose other certificates first." : canRemove ? undefined : "Only an Owner of the whole platform, signed in as a person, removes it.",
+                },
+              ]}
+            />
+          )}
+        </div>
       </div>
-      {imp ? <ImportedFacts imp={imp} now={now} inUse={inUse} /> : <p className="state-body">None. Upload one to use your own certificate for the domain.</p>}
+      {imp ? <ImportedFacts imp={imp} now={now} inUse={inUse} /> : <p className="state-body">None. Upload one to use your own.</p>}
       {open === "upload" && (
         <UploadForm
           generation={v.generation}
@@ -490,8 +494,7 @@ function UploadForm({ generation: opened, onDone, onCancel }: { generation: numb
   if (!key.includes("-----BEGIN")) errors.key = "Its private key, PEM.";
   const importPath = "/v1/platform/certificates/imported";
 
-  async function send(e: FormEvent) {
-    e.preventDefault();
+  async function send() {
     setSubmitted(true);
     if (Object.keys(errors).length > 0) return;
     setBusy(true);
@@ -507,10 +510,18 @@ function UploadForm({ generation: opened, onDone, onCancel }: { generation: numb
   }
 
   return (
-    <form className="panel form" onSubmit={send} noValidate aria-label="Upload a certificate">
+    <DialogForm
+      title="Upload a certificate"
+      submit="Upload"
+      busyLabel="Uploading…"
+      busy={busy}
+      failure={failure && <FormFailure error={failure} />}
+      request={{ method: "PUT", path: importPath, body: { certificate: certificate ? "(the certificate's PEM)" : "", key: key ? hidden : "", generation } }}
+      onSubmit={() => void send()}
+      onCancel={onCancel}
+    >
       <p>
-        It replaces the uploaded one, if any. It's checked first: it must load with its key, be for servers and not a CA's, and be valid for at least 7 more days; while it serves the domain, it
-        must name the domain and *.domain.
+        It's checked before it's used. It must match its key and be valid for at least 7 more days. To serve the domain, it must name it and *.domain.
       </p>
       <UploadFields
         idPrefix="https-upload"
@@ -522,16 +533,6 @@ function UploadForm({ generation: opened, onDone, onCancel }: { generation: numb
         }}
         errors={submitted ? errors : {}}
       />
-      {failure && <FormFailure error={failure} />}
-      <div className="form-actions">
-        <button className="button button--primary" type="submit" disabled={busy}>
-          {busy ? "Uploading…" : "Upload"}
-        </button>
-        <button type="button" className="button" onClick={onCancel} disabled={busy}>
-          Cancel
-        </button>
-      </div>
-      <ApiEquivalent request={{ method: "PUT", path: importPath, body: { certificate: certificate ? "(the certificate's PEM)" : "", key: key ? hidden : "", generation } }} />
-    </form>
+    </DialogForm>
   );
 }

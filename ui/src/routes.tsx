@@ -65,6 +65,7 @@ const IncidentDetail = incident.page((m) => m.IncidentDetail);
 const nodes = area(() => import("./screens/Nodes"));
 const NodesPage = nodes.page((m) => m.NodesPage);
 const NodeDetail = nodes.page((m) => m.NodeDetail);
+const NodeVolumes = nodes.page((m) => m.NodeVolumes);
 const PlanDetail = nodes.page((m) => m.PlanDetail);
 const notifications = area(() => import("./screens/Notifications"));
 const NotificationsPage = notifications.page((m) => m.NotificationsPage);
@@ -245,14 +246,15 @@ export const routes: Route[] = [
   },
   { at: "/costs", area: costs, show: (_p, q) => <CostsPage tab={q.get("tab") ?? "overview"} /> },
   { at: "/setup/finish", area: finish, show: () => <SetupFinishPage /> },
-  { at: "/platform", area: platform, show: () => <PlatformPage /> },
+  { at: "/settings/platform", area: platform, show: () => <PlatformPage /> },
   { at: "/packages", area: platform, show: () => <PackagesPage /> },
   { at: "/backup", area: backup, show: () => <PlatformBackupPage /> },
   { at: "/backup/restore", area: backup, show: () => <PlatformRestorePage /> },
   { at: "/backup/:id", area: backup, show: (p) => <PlatformBackupDetail id={p.id!} /> },
-  { at: "/nodes", area: nodes, show: () => <NodesPage /> },
+  { at: "/nodes", area: nodes, show: (_p, q) => <NodesPage tab={q.get("tab") ?? "machines"} /> },
   { at: "/nodes/plans/:id", area: nodes, show: (p) => <PlanDetail id={p.id!} /> },
   { at: "/nodes/:id", area: nodes, show: (p) => <NodeDetail id={p.id!} /> },
+  { at: "/nodes/:id/volumes", area: nodes, show: (p) => <NodeVolumes id={p.id!} /> },
   { at: "/approvals", area: approvals, show: () => <ApprovalList /> },
   { at: "/approvals/:id", area: approvals, show: (p) => <ApprovalDetail id={p.id!} /> },
   { at: "/alerts", area: alerts, show: () => <AlertsPage /> },

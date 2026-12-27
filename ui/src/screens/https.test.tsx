@@ -153,17 +153,17 @@ describe("Settings › Domain and certificates", () => {
     expect(within(row("Sign-in")).getByText("In progress")).toBeTruthy();
     expect(within(row("Sign-in")).getByText(/Everyone signs in again/)).toBeTruthy();
     // An informational condition that holds is said; one that doesn't isn't.
-    expect(screen.getByText(/The console, sign-in and every app are reached through that machine alone/)).toBeTruthy();
-    expect(screen.queryByText(/sslip.io's public DNS answers/)).toBeNull();
+    expect(screen.getByText(/If that machine stops, the console, sign-in and every app can't be reached/)).toBeTruthy();
+    expect(screen.queryByText(/This name depends on sslip.io/)).toBeNull();
     // The certificates, the expiring one first in trouble.
     // (Their own request: under a loaded test run it can answer after the setting's.)
     const certs = await screen.findByRole("table", { name: "Certificates" });
-    const wild = (await within(certs).findByText("serendip-wildcard")).closest("tr") as HTMLElement;
+    const wild = (await within(certs).findByText("*.t034.test")).closest("tr") as HTMLElement;
     expect(within(wild).getByText("Expiring")).toBeTruthy();
     expect(within(wild).getByText(/12 days left/)).toBeTruthy();
     // The CA that signed it (a staging CA says so in its name).
-    expect(within(wild).getByText("CN=Serendip internal CA")).toBeTruthy();
-    expect(within(within(certs).getByText("serendip-console").closest("tr") as HTMLElement).getByText("Served")).toBeTruthy();
+    expect(within(wild).getByText(/CN=Serendip internal CA/)).toBeTruthy();
+    expect(within(certs).getByText("Served")).toBeTruthy();
     // The stored domain's records.
     expect(screen.getByRole("table", { name: "DNS records to make" })).toBeTruthy();
     // The internal CA: its fingerprint as the API gives it, and the CLI's sign-in.
@@ -235,12 +235,12 @@ describe("Settings › Domain and certificates", () => {
     const form = await screen.findByRole("form", { name: "Change the domain and certificates" });
     fireEvent.change(within(form).getByLabelText("Domain"), { target: { value: "t035.test" } });
     fireEvent.click(within(form).getByRole("button", { name: "Save" }));
-    const list = await screen.findByRole("region", { name: "What clients must update" });
+    const list = await screen.findByRole("region", { name: "What to update now" });
     expect(within(list).getByText("The CLI")).toBeTruthy();
     expect(within(list).getByText(updates[1]!.action)).toBeTruthy();
     expect(within(list).getByText("Agents")).toBeTruthy();
     fireEvent.click(within(list).getByRole("button", { name: "Done" }));
-    expect(screen.queryByRole("region", { name: "What clients must update" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "What to update now" })).toBeNull();
   });
 
   it("says a change of certificates alone restarts nothing", async () => {
@@ -276,7 +276,7 @@ describe("Settings › Domain and certificates", () => {
     setHidden(true);
     setHidden(false);
     await waitFor(() => expect(gets()).toBeGreaterThan(before));
-    await screen.findByText(/Applying the change \(generation 6\)/);
+    await screen.findByText("Applying the change");
     fireEvent.click(within(form).getByRole("button", { name: "Save" }));
     expect(await within(form).findByText(/the setting changed since: read it again/)).toBeTruthy();
     expect(bodyOf("/v1/platform/https", "PUT").generation).toBe(5);
@@ -341,7 +341,10 @@ describe("Settings › Domain and certificates", () => {
     await waitFor(() => expect(screen.queryByRole("form", { name: "Upload a certificate" })).toBeNull());
     expect(document.body.textContent).not.toContain("SECRETKEYBYTES");
     // Removing goes through DeleteConfirm: it names the certificate, then sends the DELETE.
-    await click("Remove it");
+    await click("More for the uploaded certificate");
+    const remove = screen.getByRole("menuitem", { name: /^Remove certificate/ });
+    await waitFor(() => expect(remove.getAttribute("aria-disabled")).toBeNull());
+    fireEvent.click(remove);
     expect(await screen.findByText(/Delete uploaded certificate t034.test, \*.t034.test\?/)).toBeTruthy();
     await click("Delete uploaded certificate");
     await waitFor(() => expect(deleted).toBe(true));
@@ -351,9 +354,10 @@ describe("Settings › Domain and certificates", () => {
     const imported = { secretName: "serendip-imported", sha256: "aa11", names: ["t034.test", "*.t034.test"], notBefore: at, notAfter: later, importedAt: at };
     mockFetch(settingsRoutes(view({ imported, spec: { domainSource: "ownDomain", domain: "t034.test", certificateSource: "imported" } })));
     open("/settings/domain");
-    const remove = (await screen.findByRole("button", { name: "Remove it" })) as HTMLButtonElement;
-    expect(remove.disabled).toBe(true);
-    expect(screen.getByText(/choose another source first/)).toBeTruthy();
+    await click("More for the uploaded certificate");
+    const remove = screen.getByRole("menuitem", { name: /^Remove certificate/ });
+    expect(remove.getAttribute("aria-disabled")).toBe("true");
+    expect(within(remove).getByText(/choose other certificates first/)).toBeTruthy();
   });
 
   it("offers a Reader no change", async () => {

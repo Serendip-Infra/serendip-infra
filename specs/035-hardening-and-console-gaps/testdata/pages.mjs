@@ -4,7 +4,7 @@
 // baseline and again after the rebuild.
 //   node pages.mjs <outDir> [baseUrl] [--width=1366] [--dark] [--only=/a,/b] [--shots]
 //     [--dist=<built console>] [--part=1/3] [--open=<button>] [--api=<url> --routes=<regexp>]
-//     [--answers=<file.json>]
+//     [--answers=<file.json>] [--keys]
 // --dist shows a build that no server embeds yet: the browser gets its files
 // under the real address, with the server's own security policy, and every API
 // call still goes to the server. --part opens every third page, so three runs
@@ -15,6 +15,9 @@
 // doesn't have yet. Its key is in API_KEY, which never reaches the page.
 // --answers, with --dist, answers GETs from a file, by path: what this store has
 // none of (volumes, vaults), without putting anything invented in it.
+// --keys uses each page by keyboard alone: what Tab never reaches, what shows no
+// focus, and whether a More menu and a dialog open with Enter, close with Escape
+// and give the focus back.
 // CDP: the driver file (default ~/.serendip-t018/cdp.mjs), which also knows how
 // to sign in to the dev cluster. It never prints the password.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -61,6 +64,46 @@ if (opt.dist) {
   });
   await b.send("Fetch.enable", { patterns: [{ urlPattern: base + "/*" }] });
 }
+const press = async (key, code, text) => {
+  await b.send("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", key, code: key, windowsVirtualKeyCode: code, ...(text ? { text } : {}) });
+  await b.send("Input.dispatchKeyEvent", { type: "keyUp", key, code: key, windowsVirtualKeyCode: code });
+};
+const named = `(e) => (e.getAttribute("aria-label") || e.innerText || e.labels?.[0]?.innerText || e.tagName).trim().replace(/\\s+/g, " ").slice(0, 50)`;
+/** Uses the open page by keyboard, and says what went wrong. */
+async function byKeyboard() {
+  const wrong = [];
+  const total = await b.eval(`(() => { document.activeElement?.blur(); getSelection()?.removeAllRanges();
+    const all = [...document.querySelectorAll("main a[href], main button, main input, main select, main textarea, main summary")].filter((e) => e.checkVisibility() && !e.disabled && e.tabIndex >= 0 && !(e.type === "radio" && !e.checked));
+    window.__want = new Set(all); return all.length; })()`);
+  let stops = 0;
+  for (let i = 0; i < total + 60; i++) {
+    await press("Tab", 9);
+    const at = await b.eval(`(() => { const e = document.activeElement, name = ${named}; if (!e || e === document.body) return { out: true };
+      window.__want.delete(e); const s = getComputedStyle(e); const seen = (s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0) || s.boxShadow !== "none";
+      return { name: name(e), seen, left: window.__want.size }; })()`);
+    if (at.out) continue;
+    stops++;
+    if (!at.seen) wrong.push("no visible focus: " + at.name);
+    if (at.left === 0) break;
+  }
+  wrong.push(...(await b.eval(`[...window.__want].filter((e) => e.isConnected).map((e) => "Tab never reaches: " + (${named})(e))`)));
+  // A More menu, then each button the page opens a dialog with (--open names it).
+  for (const what of ["More", ...(opt.open ? [opt.open] : [])]) {
+    const has = await b.eval(`(() => { const e = [...document.querySelectorAll("main button")].find((x) => (${named})(x).startsWith(${JSON.stringify(what)}) && !x.disabled); e?.focus(); window.__opener = e; return !!e; })()`);
+    if (!has) continue;
+    await press("Enter", 13, "\r");
+    await sleep(500);
+    const layer = what === "More" ? `document.querySelector("[role=menu]")?.checkVisibility()` : `document.querySelector("dialog[open]")`;
+    const inside = what === "More" ? `!!document.activeElement?.closest("[role=menu]")` : `!!document.activeElement?.closest("dialog")`;
+    if (!(await b.eval(`!!${layer}`))) { wrong.push(`Enter doesn't open ${what}`); continue; }
+    if (!(await b.eval(inside))) wrong.push(`${what}: the focus isn't inside`);
+    await press("Escape", 27);
+    await sleep(300);
+    if (await b.eval(`!!${layer}`)) wrong.push(`Escape doesn't close ${what}`);
+    else if (!(await b.eval(`document.activeElement === window.__opener`))) wrong.push(`${what}: the focus isn't given back`);
+  }
+  return { stops, wrong: [...new Set(wrong)] };
+}
 try {
   await b.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: opt.dark === undefined ? "light" : "dark" }] });
   await b.goto(base + "/");
@@ -101,6 +144,11 @@ try {
       return { title: document.querySelector("h1")?.innerText ?? "", words: words(document.querySelector("main")?.innerText ?? ""), long: ps.filter((e) => words(e.innerText) >= 20).length, height: Math.max(document.documentElement.scrollHeight, document.querySelector("main")?.scrollHeight ?? 0), sideways: document.documentElement.scrollWidth > innerWidth || (document.querySelector("main")?.scrollWidth ?? 0) > (document.querySelector("main")?.clientWidth ?? 0) }; })()`);
     rows.push({ page: raw, ...seen, requests: keys.length, repeated: keys.length - new Set(keys).size, repeats: keys.length > new Set(keys).size ? keys.filter((k, i) => keys.indexOf(k) !== i) : undefined, failures: done.some((r) => r.status >= 400) ? done.filter((r) => r.status >= 400).map((r) => `${r.status} ${r.key}`) : undefined, failed: done.filter((r) => r.status >= 400).length,
       dataMs: done.length ? Math.round((Math.max(...done.map((r) => r.end)) - Math.min(...done.map((r) => r.start))) * 1000) : 0, errors: errors.length ? errors : undefined, t0: undefined });
+    if (opt.keys) {
+      const k = await byKeyboard();
+      console.log(`${raw}: ${k.stops} stops${k.wrong.length ? "\n  " + k.wrong.join("\n  ") : ", nothing wrong"}`);
+      continue;
+    }
     if (opt.open) {
       await b.eval(`[...document.querySelectorAll("main button, .top button")].find((x) => (x.innerText.trim().replace(/\\s+/g, " ") || x.getAttribute("aria-label")) === ${JSON.stringify(opt.open)} && !x.disabled)?.click()`);
       await sleep(900);

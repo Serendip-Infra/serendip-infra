@@ -348,6 +348,14 @@ describe("a project's alerts", () => {
   });
 });
 
+/** Choose something from a row's More. */
+async function pick(of: string, name: string) {
+  fireEvent.click(await screen.findByRole("button", { name: `More for ${of}` }));
+  const item = screen.getByRole("menuitem", { name: new RegExp(`^${name}`) });
+  await waitFor(() => expect(item.getAttribute("aria-disabled")).toBeNull());
+  fireEvent.click(item);
+}
+
 describe("settings › notifications", () => {
   const routes = { ...base, "/v1/notificationchannels": [channel], "/v1/secrets": [secret], "/v1/heartbeat": new Response(JSON.stringify({ title: "not found" }), { status: 404 }) };
 
@@ -355,13 +363,20 @@ describe("settings › notifications", () => {
     goTo("/settings/notifications");
     mockFetch(routes);
     render(<App />);
-    const item = (await screen.findByRole("heading", { name: "ops-telegram · Telegram" })).closest("li")!;
-    expect(within(item).getByText("Value stored")).toBeTruthy();
-    expect(within(item).getByText("Telegram chat -1001234")).toBeTruthy();
-    fireEvent.click(await enabled("Edit", item));
-    expect(within(item).getByLabelText("Bot token").tagName).toBe("SELECT");
+    const row = (await screen.findByText("ops-telegram")).closest("tr")!;
+    expect(within(row).getByText("Telegram chat -1001234")).toBeTruthy();
+    expect(within(row).queryByText(/no value yet/)).toBeNull();
+    await pick("ops-telegram", "Edit");
+    expect((await screen.findByLabelText("Bot token")).tagName).toBe("SELECT");
     expect(document.body.textContent).not.toContain("AAH-");
     expect(calls.some((c) => c.url.includes("/value"))).toBe(false);
+  });
+
+  it("says when a channel's Secret holds no value, before an alert is lost to it", async () => {
+    goTo("/settings/notifications");
+    mockFetch({ ...routes, "/v1/notificationchannels": [{ ...channel, secretSet: { botTokenSecretId: false } }] });
+    render(<App />);
+    expect(await screen.findByText("Its bot token has no value yet")).toBeTruthy();
   });
 
   it("offers the private-address allowance to Owners only", async () => {
@@ -369,7 +384,7 @@ describe("settings › notifications", () => {
     mockFetch(routes, owner);
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "New channel" }));
-    expect(await screen.findByText("Allowances (Owners only)")).toBeTruthy();
+    expect(await screen.findByText("Allowed exceptions (Owners only)")).toBeTruthy();
     cleanup();
     forgetShared(); // someone else signs in, on a newly loaded page
 
@@ -379,7 +394,7 @@ describe("settings › notifications", () => {
     await screen.findByRole("form", { name: "New channel" });
     // Permissions load before the form settles; the allowance never appears.
     await waitFor(() => expect(calls.filter((c) => c.url.startsWith("/v1/authorization/permissions")).length).toBeGreaterThan(0));
-    expect(screen.queryByText("Allowances (Owners only)")).toBeNull();
+    expect(screen.queryByText("Allowed exceptions (Owners only)")).toBeNull();
     expect(screen.queryByLabelText(/May reach a private address/)).toBeNull();
   });
 
@@ -389,7 +404,7 @@ describe("settings › notifications", () => {
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "New channel" }));
     const form = screen.getByRole("form", { name: "New channel" });
-    expect(within(form).getByText(/leaves this machine/)).toBeTruthy();
+    expect(within(form).getByText(/leave this machine/)).toBeTruthy();
     fireEvent.change(within(form).getByLabelText("Bot token"), { target: { value: "s1" } });
     fireEvent.click(within(form).getByRole("button", { name: "Find chat" }));
     fireEvent.click(await within(form).findByRole("button", { name: "Use Ops room (group, -100777)" }));

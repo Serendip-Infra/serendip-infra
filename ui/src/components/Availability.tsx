@@ -4,6 +4,7 @@ import { healthWords, platformBackupPath } from "../lib/platformbackup";
 import { availability, availabilityWords } from "../lib/health";
 import { layerWord, levelWords, toleranceText } from "../lib/nodes";
 import { Link } from "../lib/router";
+import { Expand } from "./Small";
 import { StatusText } from "./Status";
 
 /**
@@ -83,10 +84,9 @@ export function LayerAvailability({ answer }: { answer: AvailabilityAnswer }) {
   return (
     <>
       <p>
-        Environments: <StatusText kind={env.kind}>{answer.environment === "ha" ? "Highly available" : "Single instance"}</StatusText>
-        {answer.reason && ` ${answer.reason}`}
+        <StatusText kind={env.kind}>{answer.environment === "ha" ? "Everything keeps working if a machine fails" : "Not everything keeps working if a machine fails"}</StatusText>
       </p>
-      <ul className="plain-list" aria-label="Availability per layer">
+      <ul className="plain-list" aria-label="What losing a machine would stop">
         {answer.layers.map((l) => {
           const unread = unknown.includes(l.layer);
           const w = levelWords(l.level);
@@ -94,19 +94,17 @@ export function LayerAvailability({ answer }: { answer: AvailabilityAnswer }) {
             <li key={l.layer} className="panel rows">
               <div className="pipeline-head">
                 <h3 className="subsection-title">{layerWord[l.layer] ?? l.layer}</h3>
-                {unread ? <StatusText kind="unknown">Not read</StatusText> : <StatusText kind={w.kind}>{w.word}</StatusText>}
+                {unread ? <StatusText kind="unknown">Not read</StatusText> : <StatusText kind={w.kind}>{l.faultTolerance > 1 ? toleranceText(l.faultTolerance).replace(/\.$/, "") : w.word}</StatusText>}
               </div>
-              <p>
-                {l.summary}
-                {!unread && ` ${toleranceText(l.faultTolerance)}`}
-              </p>
-              {unread && <p className="field-hint">The cluster couldn't be read for this layer, so it isn't counted as surviving anything.</p>}
+              <p>{unread ? "The cluster couldn't be read, so don't count on this." : l.summary}</p>
               {(l.details?.length ?? 0) > 0 && (
-                <ul className="plain-list" aria-label={`${layerWord[l.layer] ?? l.layer}: details`}>
-                  {l.details!.map((d) => (
-                    <li key={d}>{d}</li>
-                  ))}
-                </ul>
+                <Expand title={`Details (${l.details!.length})`}>
+                  <ul className="plain-list" aria-label={`${layerWord[l.layer] ?? l.layer}: details`}>
+                    {l.details!.map((d) => (
+                      <li key={d}>{d}</li>
+                    ))}
+                  </ul>
+                </Expand>
               )}
             </li>
           );

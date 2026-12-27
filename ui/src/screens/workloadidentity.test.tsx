@@ -380,9 +380,9 @@ describe("the workload audit switch", () => {
     );
     render(<App />);
     expect(await screen.findByText("Can't connect")).toBeTruthy();
-    fireEvent.click(await screen.findByRole("button", { name: "Turn it on" }));
-    const confirm = screen.getByRole("dialog", { name: "Turn the workload audit on" });
-    fireEvent.click(within(confirm).getByRole("button", { name: "Turn it on" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Start recording" }));
+    const confirm = screen.getByRole("dialog", { name: "Start recording" });
+    fireEvent.click(within(confirm).getByRole("button", { name: "Start recording" }));
     await waitFor(() => expect(sent("PUT", "/v1/secrets/settings")).toBeDefined());
     expect(sent("PUT", "/v1/secrets/settings")).toEqual({ metadata: { resourceVersion: 8 }, spec: { workloadAudit: true } });
   });
@@ -392,7 +392,7 @@ describe("the workload audit switch", () => {
     mockFetch({ ...routes, "/v1/secrets/settings": settingsOff }, undefined, { "/": [{ actions: ["*/read"] }] });
     render(<App />);
     expect(await screen.findByText("Only an Owner of the whole platform can change this.")).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Turn it on" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Start recording" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
 
@@ -418,9 +418,12 @@ describe("the secret-files package", () => {
     expect(await screen.findByText("web in development (Deployment)")).toBeTruthy();
     // A small package's idle CPU isn't rounded to nothing.
     expect(screen.getByText("Idle: 25 MiB of memory and 0.002 CPU cores.")).toBeTruthy();
-    expect(screen.getByText(/On: mounted files are read again every 2m/)).toBeTruthy();
-    fireEvent.click(await screen.findByRole("button", { name: "Change settings" }));
-    const form = screen.getByRole("form", { name: "Settings of secretfiles" });
+    expect(screen.getByText(/On: a changed value reaches mounted files within 2m/)).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "More for Secrets as files" }));
+    const item = screen.getByRole("menuitem", { name: /^Change settings/ });
+    await waitFor(() => expect(item.getAttribute("aria-disabled")).toBeNull());
+    fireEvent.click(item);
+    const form = screen.getByRole("form", { name: "Settings of Secrets as files" });
     fireEvent.change(within(form).getByLabelText("Read values again every"), { target: { value: "2 minutes" } });
     fireEvent.click(within(form).getByRole("button", { name: "Save settings" }));
     expect(await within(form).findByText(/A whole number of seconds, minutes or hours/)).toBeTruthy();

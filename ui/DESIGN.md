@@ -171,6 +171,21 @@ goes in its muted second line), `WithPanel` and `SidePanel` show the chosen one.
   waits for the server.
 - A list that's cut says so, with the number it stops at.
 
+### Settings and the platform's pages
+
+- Settings are tabs over their own addresses (`SettingsTabs`), the last being
+  Platform: the services with a broken one first, which is where Home's "isn't
+  ready" leads.
+- A form that isn't the page's own work opens in a `DialogForm`: fields, what
+  went wrong, the request, Cancel, one action.
+- A package goes by what it does ("Logs and metrics history"); its own name is
+  under "About". A capability without a name in `packageNames` goes by its key.
+- A machine: "Take no new apps" (cordon), "Move apps off" (drain) and "Remove
+  machine" are under More; the request shown has the API's own words. Healthy
+  machines on TLS say nothing about it; plain HTTP is said.
+- What must be done before something works comes first on its page (the
+  recovery kit, until it's saved), and moves down once it's done.
+
 ### Who has access, and where
 
 - The page's first line says where its roles apply ("the whole project shop",

@@ -9,7 +9,7 @@ export const projectPath = (project: string, section = "") => under(`/projects/$
 export const applicationPath = (project: string, application: string, section = "") => under(`${projectPath(project)}/applications/${enc(application)}`, section);
 export const componentPath = (project: string, application: string, component: string, section = "") => under(`${applicationPath(project, application)}/components/${enc(component)}`, section);
 
-const lists = { secret: "secrets" } as const;
+const lists = { secret: "secrets", node: "nodes" } as const;
 
 /** Something with a menu of its own that a Project's list, or the platform's, leads to (spec 035 item 29). */
 export interface Thing {
@@ -25,11 +25,15 @@ export interface Thing {
 /** A Secret's address: in its Project, or the platform's when it's in none. */
 export const secretPath = (id: string, project?: string, section = "") => under(`${project ? projectPath(project) : ""}/secrets/${enc(id)}`, section);
 
-/** The Secret an address opens, or undefined for any other page. */
+/** A machine's address. */
+export const nodePath = (id: string, section = "") => under(`/nodes/${enc(id)}`, section);
+
+/** The Secret or machine an address opens, or undefined for any other page. */
 export function thingOf(path: string): Thing | undefined {
   const at = /^((?:\/projects\/[^/]+)?\/([a-z]+))\/([^/]+)(?:\/(.+))?$/.exec(path);
   const kind = (Object.keys(lists) as Array<Thing["kind"]>).find((k) => lists[k] === at?.[2]);
-  return at && kind ? { kind, id: decode(at[3]!), base: `${at[1]}/${at[3]}`, list: at[1]!, section: at[4] ?? "" } : undefined;
+  // A plan is about several machines, so it isn't one.
+  return at && kind && !(kind === "node" && at[3] === "plans") ? { kind, id: decode(at[3]!), base: `${at[1]}/${at[3]}`, list: at[1]!, section: at[4] ?? "" } : undefined;
 }
 
 /** Where an address inside a Project is: its Project, and the Application and Component when it has them. */

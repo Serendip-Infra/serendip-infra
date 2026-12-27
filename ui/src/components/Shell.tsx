@@ -18,9 +18,9 @@ const Frame = createContext<{ slot: HTMLElement | null; note: string }>({ slot: 
 
 const enc = encodeURIComponent;
 /** Each kind's list, as the way back from one of them. */
-const thingLists: Record<Thing["kind"], string> = { secret: "All secrets" };
+const thingLists: Record<Thing["kind"], string> = { secret: "All secrets", node: "All nodes" };
 /** Pages in no menu still say what they are in the top bar. */
-const others: Record<string, string> = { applications: "Applications", secrets: "Secrets", volumes: "Volumes", platform: "Platform", access: "Access control", setup: "Setup" };
+const others: Record<string, string> = { applications: "Applications", secrets: "Secrets", volumes: "Volumes", access: "Access control", setup: "Setup" };
 const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent);
 
 /**

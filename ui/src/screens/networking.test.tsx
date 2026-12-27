@@ -240,7 +240,7 @@ describe("the platform's network layer", () => {
       },
     });
     render(<App />);
-    const section = (await screen.findByText("Network layer")).closest("section")!;
+    const section = (await screen.findByRole("heading", { name: "Network" })).closest("section")!;
     expect(await within(section).findByText("kindnet")).toBeTruthy();
     expect(within(section).getByText("Unknown")).toBeTruthy();
     expect(within(section).getByText(/doesn't record connections/)).toBeTruthy();

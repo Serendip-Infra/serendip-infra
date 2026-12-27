@@ -481,8 +481,11 @@ describe("approvals and nodes", () => {
     const node = { metadata: meta("n9", "t470", "Node"), spec: { role: "worker" }, status: { phase: "Joined", clusterName: "n1", conditions: [] } };
     mockFetch({ ...routes, "/v1/nodes/n9": node, "/v1/nodes": [node] });
     open("/nodes/n9");
-    fireEvent.click(await enabled("Remove"));
-    expect(await screen.findByText(/removing it loses them/)).toBeTruthy();
+    fireEvent.click(await enabled("More"));
+    const remove = screen.getByRole("menuitem", { name: /^Remove machine/ });
+    await waitFor(() => expect(remove.getAttribute("aria-disabled")).toBeNull());
+    fireEvent.click(remove);
+    expect(await screen.findByText(/Removing it loses them/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "web-data" }).getAttribute("href")).toBe("/volumes/v1");
   });
 });

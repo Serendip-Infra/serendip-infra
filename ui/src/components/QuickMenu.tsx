@@ -23,12 +23,12 @@ const more: Item[] = [
   { label: "All secrets", hint: "Platform", to: "/secrets" },
   { label: "All volumes", hint: "Platform", to: "/volumes" },
   { label: "Backup vaults", hint: "Platform", to: "/volumes?tab=vaults" },
-  { label: "Platform health", hint: "Platform", to: "/platform" },
   { label: "Access control", hint: "The whole platform", to: "/access?scope=/" },
   { label: "Notifications", hint: "Settings", to: "/settings/notifications" },
   { label: "AI", hint: "Settings", to: "/settings/ai" },
   { label: "Secrets settings", hint: "Settings", to: "/settings/secrets" },
   { label: "Domain and certificates", hint: "Settings", to: "/settings/domain" },
+  { label: "Platform services", hint: "Settings", to: "/settings/platform" },
 ];
 
 const most = 10;

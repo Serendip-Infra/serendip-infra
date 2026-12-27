@@ -848,7 +848,7 @@ investigation on an issue.
 
 Design: `networking.md`, ADR 0023. What an operator does with it:
 
-- **Which CNI runs:** `serendip networking show` (or Platform › Network
+- **Which CNI runs:** `serendip networking show` (or Settings › Platform › Network
   layer) gives the plugin, version, policy enforcement and every reason
   something is unavailable, refreshed every 5 minutes.
 - **Changing a cluster's CNI is a reinstall.** K3s's CNI is fixed at
@@ -889,7 +889,7 @@ Design: `networking.md`, ADR 0023. What an operator does with it:
   the topology diagram's traffic overlay. A Component without request
   metrics says why (TCP-only, a policy shape skipped, an `external`
   CNI).
-- **Traces:** install the `tracing` package (Platform › Packages), then
+- **Traces:** install the `tracing` package (Packages), then
   redeploy a Component to give it the OTLP endpoint (`serendip traces
   list|show`, the Observability tab › Traces). Removing the package deletes
   the stored traces, through an Approval, and rolls each traced
@@ -995,7 +995,7 @@ application finds a Secret": the Secret's `providerPath` and the pod's
 
 ### Secret files
 
-- **Install the `secretfiles` package** first (Platform › Packages, or a
+- **Install the `secretfiles` package** first (Packages, or a
   ProviderInstance naming it). It costs about 35 MiB idle per node, 40
   MiB in use, measured on the L480.
 - **Name the files:** `serendip components update <id> --secret-file
@@ -1562,7 +1562,7 @@ The primary runs `serendipd`, its store and the platform services
   node invite …`, `serendip plan …`, `serendip availability`). MCP reads
   nodes, invitations (never codes), plans and availability; its drains,
   removes and applies wait for a person.
-- **Console:** Platform › Nodes (join requests, machines, availability,
+- **Console:** Nodes (join requests, machines, availability,
   invitations, plans), a Node's and a plan's pages, and the node verbs
   on Approvals.
 
@@ -1673,9 +1673,9 @@ only after a newer good one.
 - **CLI and MCP:** `serendip platform-backup …` and `serendip
   platform-restore …` (`docs/cli-and-mcp.md`). MCP reads the policy, the
   backups and the review only.
-- **Console:** Platform › "Serendip's own backup" (`/platform/backup`), one backup's
+- **Console:** Backup (`/backup`), one backup's
   page, and, after a restore, the paused banner and the review
-  (`/platform/restore`).
+  (`/backup/restore`).
 - **The restore itself** runs through the setup wizard (spec 033: `POST
   /v1/setup/restore/look`, `POST /v1/setup/restore`, `GET
   /v1/setup/restore`, with the setup code) on a new install, or as

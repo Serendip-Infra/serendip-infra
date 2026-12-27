@@ -265,7 +265,7 @@ describe("packages: disk", () => {
     render(<App />);
     const section = (await screen.findByText("Stored logs and metrics")).closest("section")!;
     expect(within(section).getByText("About 120 MiB a day, kept 3 days, at most 8,192 MiB.")).toBeTruthy();
-    expect(within(section).getByText(/^412 MiB of 8,192 MiB/)).toBeTruthy();
+    expect(within(section).getByText(/^Disk in use: 412 MiB of 8,192 MiB/)).toBeTruthy();
   });
 });
 

@@ -131,7 +131,7 @@ function Finish({ https }: { https: HTTPSSpecRecord | undefined }) {
           <LoadingState what="the platform backup policy" />
         ) : skipping === "yes" ? (
           <p>
-            Skipped. It can be set up at any time under <Link to="/platform/backup">Platform › Serendip's own backup</Link>.{" "}
+            Skipped. It can be set up at any time under <Link to="/backup">Backup</Link>.{" "}
             <button type="button" className="link-button" onClick={() => setSkipping("no")}>
               Set it up now instead
             </button>

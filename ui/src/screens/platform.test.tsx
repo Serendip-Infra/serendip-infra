@@ -524,7 +524,7 @@ describe("packages page", () => {
     expect(within(measured).getByText(/Measured on simulated T470 .*2026-10-30-spec022-simulated-t470/)).toBeTruthy();
     expect(within(measured).getByText(requirements.note)).toBeTruthy();
     const unmeasured = screen.getByText("Stored logs; heavy on a 16 GB machine").closest("section")!;
-    expect(within(unmeasured).getByText(/^Not measured\./)).toBeTruthy();
+    expect(within(unmeasured).getByText(/^Not measured yet/)).toBeTruthy();
     // No number for an unmeasured package: no MiB, no cores, no millicores.
     expect(unmeasured.textContent).not.toMatch(/\d+\s*(MiB|GiB|CPU cores|millicores|m CPU)/);
     expect(within(unmeasured).queryByText(/^Idle:/)).toBeNull();
@@ -538,8 +538,8 @@ describe("packages page", () => {
     render(<App />);
     expect(await screen.findByText("Stored logs; heavy on a 16 GB machine")).toBeTruthy();
     expect(screen.getByText("Not available in this version of Serendip yet.")).toBeTruthy();
-    fireEvent.click(await enabled("Install package"));
-    const confirm = await screen.findByRole("dialog", { name: "Install test-pkg" });
+    fireEvent.click(await enabled("Install package: Builds from source"));
+    const confirm = await screen.findByRole("dialog", { name: "Install Builds from source" });
     expect(within(confirm).getByText("Idle: 46 MiB of memory and 0.02 CPU cores.")).toBeTruthy();
     fireEvent.click(within(confirm).getByRole("button", { name: "Install package" }));
     await waitFor(() => expect(calls.some((c) => c.init.method === "POST")).toBe(true));
@@ -556,7 +556,7 @@ describe("packages page", () => {
     mockFetch({ "/v1/session": base["/v1/session"], "/v1/packages": unmeasured });
     render(<App />);
     expect(await screen.findByText("Package test-pkg can't be installed until its resource cost is measured.")).toBeTruthy();
-    expect(screen.queryAllByRole("button", { name: "Install package" }).every((b) => (b as HTMLButtonElement).disabled)).toBe(true);
+    expect(screen.queryAllByRole("button", { name: /^Install package/ }).every((b) => (b as HTMLButtonElement).disabled)).toBe(true);
   });
 
   it("doesn't offer installing to someone who may not", async () => {
@@ -566,7 +566,7 @@ describe("packages page", () => {
     expect(await screen.findByText("A test package")).toBeTruthy();
     await waitFor(() => expect(calls.some((c) => c.url.startsWith("/v1/authorization/permissions"))).toBe(true));
     await new Promise((r) => setTimeout(r, 50));
-    expect(screen.queryAllByRole("button", { name: "Install package" }).filter((b) => !(b as HTMLButtonElement).disabled)).toHaveLength(0);
+    expect(screen.queryAllByRole("button", { name: /^Install package/ }).filter((b) => !(b as HTMLButtonElement).disabled)).toHaveLength(0);
   });
 
   it("removes an installed package through an approval, saying what's lost", async () => {
@@ -574,7 +574,10 @@ describe("packages page", () => {
     const inst = { metadata: meta("pi1", "test-pkg", "ProviderInstance"), spec: { capabilityId: "build", providerId: "test-pkg" }, status: {} };
     mockFetch({ "/v1/session": base["/v1/session"], "/v1/packages": pkgs, "/v1/provider-instances": [inst], "/v1/provider-instances/pi1": inst });
     render(<App />);
-    fireEvent.click(await enabled("Remove package"));
+    fireEvent.click(await screen.findByRole("button", { name: "More for Builds from source" }));
+    const item = screen.getByRole("menuitem", { name: /^Remove package/ });
+    await waitFor(() => expect(item.getAttribute("aria-disabled")).toBeNull());
+    fireEvent.click(item);
     const confirm = await screen.findByRole("dialog", { name: /^Delete [\w ]+ test-pkg\?$/ });
     expect(within(confirm).getByText(removal)).toBeTruthy();
     // A package owns its built-in alert rules (spec 024), so it cascades.
@@ -583,25 +586,36 @@ describe("packages page", () => {
 });
 
 describe("platform and topology", () => {
-  it("shows where workloads run, the types and traits, and each Project's pipeline", async () => {
+  it("shows the platform's services, a broken one first with its reason, and the types and traits", async () => {
     goTo("/platform");
-    mockFetch({
-      "/v1/session": base["/v1/session"],
-      "/v1/platform": {
-        runtimes: [{ name: "default", ready: true }],
-        componentTypes: [{ name: "deployment/serendip-service", environment: schemas.environment, allowedTraits: ["autoscale"] }],
-        traits: [],
+    mockFetch(
+      {
+        "/v1/session": base["/v1/session"],
+        "/v1/platform": {
+          runtimes: [{ name: "default", ready: true }],
+          componentTypes: [{ name: "deployment/serendip-service", environment: schemas.environment, allowedTraits: ["autoscale"] }],
+          traits: [],
+        },
       },
-      "/v1/projects": [project],
-      "/v1/environments": envs,
-    });
+      () => owner,
+      (url) =>
+        url === "/v1/readiness"
+          ? json(200, {
+              gateway: { ready: true, reason: "Ready", since: at },
+              secrets: { ready: false, reason: "Unreachable", message: "the secrets store doesn't answer", since: at },
+              tracing: { ready: false, reason: "NotInstalled", since: at },
+            })
+          : undefined,
+    );
     render(<App />);
+    const services = await screen.findByRole("table", { name: "Services" });
+    // The old address still leads here.
+    expect(window.location.pathname).toBe("/settings/platform");
+    const rows = within(services).getAllByRole("row").slice(1).map((r) => r.textContent);
+    expect(rows).toEqual(["SecretsNot readyThe secrets store doesn't answer.", "GatewayReady"]);
     expect(await screen.findByText("deployment/serendip-service")).toBeTruthy();
     expect(screen.getByText("replicas (optional), logLevel (optional)")).toBeTruthy();
-    expect(screen.getByText("No traits are installed.")).toBeTruthy();
-    const rows = (await screen.findAllByRole("row")).map((r) => r.textContent);
-    expect(rows).toContain("developmentstagingNot reported");
-    expect(rows).toContain("productionNothing (last)Single instance");
+    expect(screen.getByText("Traits (0)")).toBeTruthy();
   });
 
   it("draws an Application's declared calls, with the same facts in a table", async () => {

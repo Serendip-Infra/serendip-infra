@@ -115,12 +115,11 @@ describe("Serendip's own backup", () => {
       url === "/v1/platformbackup/policy" && init.method === "PUT" ? json(201, policy()) : undefined,
     );
     open("/platform/backup");
-    await screen.findByText(/Not set up: nothing backs Serendip up/);
+    await screen.findByText(/Nothing backs Serendip up/);
     expect(screen.getByRole("status").textContent).toContain("Never backed up");
-    expect(screen.getByText(/can read every Secret/)).toBeTruthy();
-    fireEvent.click(await enabled("Set up platform backups"));
-    expect(screen.getByText(/Recommended: every day at 03:00, keeping 7/)).toBeTruthy();
-    expect(screen.getByText(/hasn't been measured on this machine yet/)).toBeTruthy();
+    fireEvent.click(await enabled("Set up backups"));
+    expect(screen.getByText(/Every day at 03:00, keeping 7, is recommended/)).toBeTruthy();
+    expect(screen.getByText(/How long isn't measured here yet/)).toBeTruthy();
     expect((screen.getByLabelText("Time") as HTMLInputElement).value).toBe("03:00");
     expect((screen.getByLabelText("Backups to keep") as HTMLInputElement).value).toBe("7");
     fireEvent.change(screen.getByLabelText("Backup vault"), { target: { value: "vault1" } });
@@ -139,8 +138,9 @@ describe("Serendip's own backup", () => {
     });
     open("/platform/backup");
     await screen.findByText("Not made yet");
+    expect(screen.getByText(/can read every secret/)).toBeTruthy();
     // Back up now waits for the kit, and says why.
-    await waitFor(() => expect(screen.getByText(/Confirm the recovery kit is saved first/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Save the recovery kit first/)).toBeTruthy());
     expect((screen.getByRole("button", { name: "Back up now" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(await enabled("Make recovery kit"));
     fireEvent.click(await enabled("Show the kit"));
@@ -165,14 +165,14 @@ describe("Serendip's own backup", () => {
       (url, init) => (url === "/v1/platformbackup/backups" && init.method === "POST" ? json(201, made) : undefined),
     );
     open("/platform/backup");
-    const row = (await screen.findByRole("link", { name: "platform-p2" })).closest("tr")!;
+    const row = (await screen.findByRole("cell", { name: "Good" })).closest("tr")!;
     expect(row.textContent).toContain("Good");
     expect(row.textContent).toContain("10 MiB");
     expect(row.textContent).toContain("10 s");
-    expect(row.textContent).toContain("The schedule");
+    expect(row.textContent).toContain("on schedule");
     fireEvent.click(await enabled("Back up now"));
-    expect(screen.getByText(/The last backup here stopped them for 10 s/)).toBeTruthy();
-    fireEvent.click(await enabled("Back up now"));
+    expect(screen.getByText(/The last one took 10 s/)).toBeTruthy();
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Back up now" }));
     await waitFor(() => expect(sent("POST")?.url).toBe("/v1/platformbackup/backups"));
     await waitFor(() => expect(window.location.pathname).toBe("/backup/new1"));
   });
@@ -184,7 +184,10 @@ describe("Serendip's own backup", () => {
     open("/platform/backup/p2");
     await screen.findByText("Secrets: the secrets store's files");
     expect(screen.getByText("Host: Serendip's store, keys and settings")).toBeTruthy();
-    fireEvent.click(await enabled("Delete backup"));
+    fireEvent.click(await enabled("More"));
+    const item = screen.getByRole("menuitem", { name: /^Delete backup/ });
+    await waitFor(() => expect(item.getAttribute("aria-disabled")).toBeNull());
+    fireEvent.click(item);
     fireEvent.click(await enabled("Delete platform backup"));
     await waitFor(() => expect(sent("DELETE")?.url).toBe("/v1/platformbackup/backups/p2"));
     await waitFor(() => expect(window.location.pathname).toBe("/approvals/ap9"));
@@ -194,7 +197,8 @@ describe("Serendip's own backup", () => {
     mockFetch({ "/v1/platformbackup/policy": policy({ kit: confirmed }), "/v1/backupvaults": [vault] }, undefined, [{ actions: ["*/read"] }]);
     open("/platform/backup");
     await screen.findByText("Saved");
-    await waitFor(() => expect((screen.getByRole("button", { name: "Change schedule" }) as HTMLButtonElement).disabled).toBe(true));
+    fireEvent.click(await enabled("More"));
+    for (const i of screen.getAllByRole("menuitem")) expect(i.getAttribute("aria-disabled")).toBe("true");
     expect((screen.getByRole("button", { name: "Back up now" }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole("button", { name: "Make it again" }) as HTMLButtonElement).disabled).toBe(true);
   });

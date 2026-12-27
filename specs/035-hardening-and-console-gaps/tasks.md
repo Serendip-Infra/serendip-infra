@@ -437,6 +437,22 @@ applications are never summed.
 - **Files:** `ui/src/screens/{Nodes,Platform,PlatformBackup,Notifications,AISettings,HTTPSSettings,SecretsSettings}.tsx`.
 - **Verify:** no feature of T001's list missing; the warnings of spec item 39 are
   there; the console checks.
+- **Done as** (2026-12-27): *Nodes* has four tabs (Machines, If one fails,
+  Invitations, Plans); a machine has its own menu, with the app files it holds
+  on a page of their own, new. *Packages* go by what they do, installed ones
+  first, one cost line each, the rest under "About". `/platform` is now
+  Settings, Platform, and lists the platform's services, which it never did
+  though Home sent people there; its list of Projects and environments is gone
+  (each Project's overview has it), and so is its backup line (Backup has it).
+  *Backup* says first whether Serendip can come back, and puts the recovery kit
+  first until it's saved. *Settings*: channels in a table, forms in a shared
+  `DialogForm`. The words of about 30 long texts were cut; every warning of
+  spec item 39 is still there, shorter. Looked at with example answers from a
+  file for what the dev store has none of (a second machine, a plan).
+  `pages.mjs --keys` now checks use by keyboard alone: 14 pages, nothing out of
+  reach. T015 had left three errors outside any test, so the suite ended with a
+  failure although every test passed: its stand-in server gave a list for one
+  secret, volume or backup. Fixed here.
 
 ### T017: The setup wizard and sign-in [P]
 

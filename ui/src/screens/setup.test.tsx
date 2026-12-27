@@ -434,7 +434,7 @@ describe("finish setting up", () => {
     render(<App />);
     expect(await screen.findByRole("heading", { name: "Finish setting up" }, { timeout: 5000 })).toBeTruthy();
     // The backup is recommended: its form starts open.
-    expect(await screen.findByRole("group", { name: "Set up platform backups" })).toBeTruthy();
+    expect(await screen.findByRole("group", { name: "Set up backups" })).toBeTruthy();
     const finish = (await screen.findByRole("button", { name: "Finish setup" })) as HTMLButtonElement;
     expect(finish.disabled).toBe(true);
     await click("Skip the backup");

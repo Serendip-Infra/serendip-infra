@@ -78,9 +78,9 @@ covers it closes: a test's name, or a recorded check (criterion 31).
 
 | Check | Case | Where |
 |---|---|---|
-| J8-1 | A new install with nothing on it | |
-| J8-2 | Serendip can't reach the cluster (what was last known, and when) | |
-| J8-3 | One machine (says there's no protection from its failure) | |
+| J8-1 | A new install with nothing on it | `home.test.tsx`: welcomes a new install with one thing to do; says when the server has no cluster |
+| J8-2 | Serendip can't reach the cluster (what was last known, and when) | `home.test.tsx`: names a service that broke, never says all is good when something couldn't be checked; `platform.test.tsx`: the service first, with its reason; a machine says when it was last heard from |
+| J8-3 | One machine (says there's no protection from its failure) | `home.test.tsx`: says plainly what one machine means; `nodes.test.tsx`: says one machine protects nothing |
 
 ## J9. What does it cost? (Must)
 

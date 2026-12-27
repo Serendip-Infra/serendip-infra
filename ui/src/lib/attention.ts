@@ -61,10 +61,10 @@ export function needs(l: Lists): Need[] {
   }
 
   if (l.readiness && Object.keys(l.readiness).length === 0)
-    out.push({ key: "no-cluster", kind: "warn", title: "Serendip has no cluster", detail: "Only the API works. Set SERENDIP_KUBECONFIG to run apps.", to: "/platform", rank: 1 });
+    out.push({ key: "no-cluster", kind: "warn", title: "Serendip has no cluster", detail: "Only the API works. Set SERENDIP_KUBECONFIG to run apps.", to: "/settings/platform", rank: 1 });
   for (const [name, r] of Object.entries(l.readiness ?? {})) {
     if (r.ready || ["notInstalled", "installing", "removing", "unavailable"].includes(availability(r))) continue;
-    out.push({ key: `cap-${name}`, kind: r.reason === "SetupFailed" || r.reason === "InstallFailed" ? "error" : "warn", title: `The ${words(name)} service isn't ready`, detail: r.message ?? "", at: r.since, to: "/platform", rank: 1 });
+    out.push({ key: `cap-${name}`, kind: r.reason === "SetupFailed" || r.reason === "InstallFailed" ? "error" : "warn", title: `The ${words(name)} service isn't ready`, detail: r.message ?? "", at: r.since, to: "/settings/platform", rank: 1 });
   }
 
   const backup = l.availability?.platformBackup;
