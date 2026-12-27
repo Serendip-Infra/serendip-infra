@@ -556,3 +556,75 @@ func TestActivity_CauseAndHiddenReferences(t *testing.T) {
 		t.Errorf("the reader of A: %d hidden, %d shown; want one line for both hidden, and web", h, s)
 	}
 }
+
+// A read of a Secret's value leaves one entry, without the value, and no
+// value is given when the entry can't be written.
+func TestActivity_SecretValueRead(t *testing.T) {
+	const value = "s3cr3t-value"
+	w := newAuthzWorld(t, func(w *authzWorld) {
+		w.grant("tok-mixed", policy.SecretsUserRoleID, "secret")
+		w.grant("tok-admin", policy.SecretsOfficerRoleID, "/")
+		w.grant("tok-reader", policy.ReaderRoleID, "projA")
+	})
+	secret := "/v1/secrets/" + w.id["secret"]
+	w.expect("tok-admin", http.MethodPost, secret+"/value", map[string]any{"data": map[string]any{"password": value}}, http.StatusOK)
+	version := w.current(secret, "")["metadata"].(map[string]any)["resourceVersion"]
+	reads := func(scope string) ([]activityEntry, string) {
+		p, raw := w.activity("tok-reader", "scope", w.scope(scope).String(), "kind", "Secret")
+		var out []activityEntry
+		for _, e := range p.Entries {
+			if e.Verb == "read" {
+				out = append(out, e)
+			}
+		}
+		return out, raw
+	}
+
+	// Refused, and a Secret that isn't there: nothing was read.
+	w.expect("tok-reader", http.MethodGet, secret+"/value", nil, http.StatusForbidden)
+	w.expect("tok-admin", http.MethodGet, "/v1/secrets/nothing/value", nil, http.StatusNotFound)
+	if got, _ := reads("secret"); len(got) != 0 {
+		t.Fatalf("entries before any read: %+v", got)
+	}
+
+	if got := w.do("tok-mixed", http.MethodGet, secret+"/value", nil); got.Code != http.StatusOK || !strings.Contains(got.Body.String(), value) {
+		t.Fatalf("read the value: %d %s", got.Code, got.Body)
+	}
+	// On the Secret's page and its Project's.
+	for _, scope := range []string{"secret", "projA"} {
+		got, raw := reads(scope)
+		if len(got) != 1 {
+			t.Fatalf("%s: %d entries for one read: %+v", scope, len(got), got)
+		}
+		e := got[0]
+		if e.String() != "person:mixed read done Secret secret" || e.Interface != "http" || len(e.Changes) != 0 || !strings.HasPrefix(e.Decision, "allow: ") {
+			t.Errorf("%s: %+v", scope, e)
+		}
+		if strings.Contains(raw, value) {
+			t.Errorf("%s: the page holds the value: %s", scope, raw)
+		}
+	}
+	var held int
+	if err := w.db.QueryRow(`SELECT count(*) FROM audit_log WHERE verb = 'read' AND (before IS NOT NULL OR after IS NOT NULL)`).Scan(&held); err != nil || held != 0 {
+		t.Errorf("%d read rows hold a document (%v)", held, err)
+	}
+	// The Incident timeline's rows are changes: no read takes a place among them.
+	rows, err := sqlite.AuditRowsFor(context.Background(), w.db, "Secret", w.id["secret"], time.Time{}, time.Time{}, 0)
+	if err != nil || len(rows) != 2 { // its create and its value's write
+		t.Errorf("%d rows for the timeline (%v), want 2", len(rows), err)
+	}
+	if now := w.current(secret, "")["metadata"].(map[string]any)["resourceVersion"]; now != version {
+		t.Errorf("the read moved the Secret's version from %v to %v", version, now)
+	}
+
+	if _, err := w.db.Exec(`CREATE TRIGGER no_reads BEFORE INSERT ON audit_log WHEN NEW.verb = 'read' BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
+		t.Fatal(err)
+	}
+	got := w.do("tok-mixed", http.MethodGet, secret+"/value", nil)
+	if got.Code != http.StatusServiceUnavailable || strings.Contains(got.Body.String(), value) || strings.Contains(got.Body.String(), "disk full") {
+		t.Errorf("with the log refusing writes: %d %s", got.Code, got.Body)
+	}
+	if got, _ := reads("secret"); len(got) != 1 {
+		t.Errorf("entries after the refused write: %+v", got)
+	}
+}

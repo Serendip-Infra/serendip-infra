@@ -1,8 +1,11 @@
 package api
 
 import (
+	"context"
+	"log"
 	"net/http"
 
+	"github.com/serendip-infra/serendip-infra/core/audit"
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
 	"github.com/serendip-infra/serendip-infra/core/resource"
 	"github.com/serendip-infra/serendip-infra/core/store"
@@ -24,6 +27,8 @@ import (
 type SecretHandler struct {
 	*ResourceHandler[resource.SecretSpec, resource.SecretStatus]
 	reconciler *reconcile.SecretReconciler
+	// recordRead writes the audit row of a value read.
+	recordRead func(ctx context.Context, id string) error
 }
 
 // NewSecretHandler returns a handler for the Secret kind. Get and List
@@ -31,10 +36,12 @@ type SecretHandler struct {
 // to validate the path and keep it fixed (spec 017 T011). Delete is the
 // ordinary one: the delete's Approval records the Secret, and the
 // approval reconciler erases its value afterwards (spec 019).
-func NewSecretHandler(s store.Store[resource.SecretSpec, resource.SecretStatus], r *reconcile.SecretReconciler) *SecretHandler {
+func NewSecretHandler(s store.Store[resource.SecretSpec, resource.SecretStatus], r *reconcile.SecretReconciler,
+	recordRead func(ctx context.Context, id string) error) *SecretHandler {
 	return &SecretHandler{
 		ResourceHandler: NewResourceHandler[resource.SecretSpec, resource.SecretStatus](s, "secrets"),
 		reconciler:      r,
+		recordRead:      recordRead,
 	}
 }
 
@@ -122,10 +129,18 @@ func (h *SecretHandler) WriteValue(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, updated)
 }
 
+// ReadValue answers with the value only once its audit row is written: a
+// read nobody could trace isn't given (spec 035 plan decision 9).
 func (h *SecretHandler) ReadValue(w http.ResponseWriter, r *http.Request) {
-	data, err := h.reconciler.ReadValue(r.Context(), r.PathValue("id"))
+	id := r.PathValue("id")
+	data, err := h.reconciler.ReadValue(r.Context(), id)
 	if err != nil {
 		h.writeStoreError(w, r, err)
+		return
+	}
+	if err := h.recordRead(r.Context(), id); err != nil {
+		log.Printf("api: record a read of Secret %s's value (request %s): %v", id, audit.RequestIDFrom(r.Context()), err)
+		h.writeError(w, r, http.StatusServiceUnavailable, "service unavailable", "the read couldn't be recorded in the activity log, so the value isn't shown; try again")
 		return
 	}
 	writeJSON(w, http.StatusOK, secretValueBody{Data: data})

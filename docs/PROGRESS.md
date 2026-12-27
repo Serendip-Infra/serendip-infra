@@ -68,8 +68,10 @@ T041 (#687) are built and stay open until T038's checks on the L480.
 - **T021, a million entries,** is done (#667, RP-351, RP-352), measured on the L480: every filter's first
   page under 500 ms, a write 6% slower at p95. Serendip's status writes are only on their own resource's
   page; a page ends after about 250 ms with a `next`. The tool is `cmd/bench-activity`.
-- **NEXT:** T022 (reading a secret's value leaves an entry), then T023 (the console's Activity pages: the
-  switch must say where Serendip's status updates are).
+- **T022, reading a secret's value leaves an entry,** is done (#668): `sqlite.RecordRead`, before the
+  answer; 503 without the value if it can't be written.
+- **NEXT:** T023 (the console's Activity pages: the switch must say where Serendip's status updates
+  are, and a `read` verb has no changes).
 - **Done from the second try:** the address form above (one label: the `*.<domain>`
   certificate covers one level only), and adding an environment from Promote or a
   Project's *More* menu, since the user had one environment and couldn't promote.

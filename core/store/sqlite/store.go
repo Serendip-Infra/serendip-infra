@@ -934,6 +934,30 @@ func RecordDenied(ctx context.Context, db *sql.DB, kind resource.Kind, resourceI
 	return tx.Commit()
 }
 
+// RecordRead writes the audit row for a read that leaves one: a Secret's
+// value (spec 035). It says who read what, never what the answer held, and
+// changes nothing else, so the resource's version stays as it is.
+func RecordRead(ctx context.Context, db *sql.DB, kind resource.Kind, resourceID string) error {
+	if kind == "" || resourceID == "" {
+		return errors.New("sqlite: a read's audit row needs a kind and a resource ID")
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("sqlite: record a read: %w", err)
+	}
+	defer tx.Rollback()
+	if err := writeAudit(ctx, tx, audit.Record{
+		ID: id.New(), Actor: audit.ActorFrom(ctx), Interface: audit.InterfaceFrom(ctx),
+		Kind: string(kind), ResourceID: resourceID, At: time.Now().UTC(),
+		Verb: audit.VerbRead, Result: audit.ResultDone,
+		PolicyDecision: audit.PolicyDecisionFrom(ctx), RequestID: audit.RequestIDFrom(ctx),
+		ActorSubject: audit.SubjectFrom(ctx), ActorSponsor: audit.SponsorFrom(ctx), Cause: audit.CauseFrom(ctx),
+	}); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 // writeAudit inserts one audit_log row as part of tx -- always called
 // inside the same transaction as the data mutation it records, never
 // after a separate Commit (constitution rule 8).

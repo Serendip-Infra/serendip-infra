@@ -934,8 +934,8 @@ purpose), **Closed** (fixed).
   - **Reading a Deployment's logs leaves no audit row.** Logs can hold
     sensitive data, which is why they have their own permission
     (`serendip/components/logs/read`, outside Reader). Who read them
-    isn't recorded, the same as Secret value reads
-    (`docs/architecture/secrets.md`, "reads don't").
+    isn't recorded. Secret value reads were the same until spec 035's
+    T022, which records them (`docs/architecture/secrets.md`).
   - **Each followed stream holds open:**
     - a client connection;
     - one platform stream per instance (up to 10);
@@ -944,8 +944,8 @@ purpose), **Closed** (fixed).
     That's capped at 3 per caller and 20 per server, for at most 10
     minutes, ending after 5 idle.
 - **Why accepted:**
-  - The constitution audits mutations. Auditing reads needs a
-    `core/audit` extension, which is already deferred for Secrets.
+  - The constitution audits mutations. Spec 035 added recorded reads
+    for Secret values only: logs are read far more often.
   - The caps bound the cost on a T470: at most 200 platform streams.
 - **Also accepted:**
   - **A stalled client** keeps its stream and its place until the
@@ -954,8 +954,8 @@ purpose), **Closed** (fixed).
     is removed or their session ends. It runs out within 10 minutes.
   - **More than 10 instances:** only the newest 10 are read.
 - **Revisit:**
-  - **Audit:** add read auditing for logs and Secret values together,
-    when `core/audit` gains reads.
+  - **Audit:** if someone needs to know who read an app's logs:
+    `sqlite.RecordRead` can write it, once per opened log, not per page.
   - **Caps:** if the console's reconnects make 20 streams too few for
     a team.
 
@@ -2931,10 +2931,11 @@ The text below is the T013 record.
 - **Kind:** audit. **Status:** Accepted, 2026-11-24. **Found:** spec 026
   spec (out of scope); `secrets.md`'s value-read deferral.
 - **What:** `DeploymentReconciler` reads a value whenever a version
-  changes, and no audit row records it, as with every value read.
+  changes, and no audit row records it: only reads that give a caller
+  the value leave one (spec 035 T022).
   Naming the Secret is audited: the Component or Deployment write, and a
   denied value-read check.
-- **Revisit:** with the append-only read audit `secrets.md` defers.
+- **Revisit:** if someone needs Serendip's own uses of a value in the log.
 
 ## RP-101 — The costs and edges of delivering secret variables
 

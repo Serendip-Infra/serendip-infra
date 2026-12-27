@@ -71,7 +71,7 @@ function AuditState({ audit, now }: { audit: SecretAccessPage["audit"] | undefin
   if (audit.state === "off") {
     return (
       <Notice>
-        Reads aren't recorded, so an empty list doesn't mean nobody read it. An Owner turns it on: <Link to="/settings/secrets">Secrets settings</Link>.
+        Apps' own reads aren't recorded, so an empty list proves nothing. An Owner turns it on: <Link to="/settings/secrets">Secrets settings</Link>.
       </Notice>
     );
   }

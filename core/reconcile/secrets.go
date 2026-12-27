@@ -314,14 +314,9 @@ func (r *SecretReconciler) writeValue(ctx context.Context, sec resource.Secret, 
 	return version, err
 }
 
-// ReadValue reads the value currently at id's Path. No store write --
-// reading a secret's value is explicitly not audited in this spec
-// (specs/009-secrets-capability/plan.md resolution 5): auditing it the
-// same way WriteValue is would bump ResourceVersion on every read,
-// breaking ordinary optimistic-concurrency expectations for any caller
-// doing read-then-Update on the same Secret's metadata. A correct
-// read-audit trail needs a genuinely separate, non-ResourceVersion-
-// affecting append-only write path core/audit doesn't have today.
+// ReadValue reads the value currently at id's Path, and records nothing:
+// Serendip's own uses of a value leave no audit row (RP-100). Whoever hands
+// it to a caller records that first (api's SecretHandler, spec 035).
 func (r *SecretReconciler) ReadValue(ctx context.Context, id string) (map[string]any, error) {
 	sec, err := r.secrets.Get(ctx, id)
 	if err != nil {

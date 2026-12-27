@@ -735,7 +735,9 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		return sec.Metadata.Name, err == nil
 	}, classes: maskClassesFrom(aiSettingsStore)}
 	if secretReconciler != nil {
-		NewSecretHandler(secretStore, secretReconciler).Register(apiMux)
+		NewSecretHandler(secretStore, secretReconciler, func(ctx context.Context, id string) error {
+			return sqlite.RecordRead(ctx, db, resource.KindSecret, id)
+		}).Register(apiMux)
 		runSecretsFor.values = secretReconciler
 	}
 	// Investigation runs (spec 029): claimed, renewed, released and

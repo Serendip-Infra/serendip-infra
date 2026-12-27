@@ -900,6 +900,15 @@ Added 2026-12-27, before T019 (spec item 58; plan decision 30).
 - **Verify:** a read leaves one entry without the value; with the store refusing
   writes, the answer is 503 and holds no value.
 
+**Done as** (2026-12-27):
+- **The entry** (`sqlite.RecordRead`, verb `read`) says who, which Secret, when, through what and
+  by which role. It's written after the value is fetched and before the answer, and the Secret's
+  version doesn't move. It's on the Secret's page and those above it; a Reader there sees it.
+- **`TestActivity_SecretValueRead`:** one read, one entry, no value in it; the log refusing the row
+  gives 503 without the value; a refused read or a missing Secret leaves nothing.
+- **Not recorded:** Serendip's own uses of a value (RP-100) and reading logs (RP-031, half closed).
+  A recovery kit stays recorded on the backup policy, not on the three Secrets it prints.
+
 ### T023: Activity in the console
 
 - **Do:** the page at `/`, in every menu, with the side panel, filters, the switch

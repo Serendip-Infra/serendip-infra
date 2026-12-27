@@ -57,7 +57,9 @@ func newTestSecretMux(t *testing.T) (*http.ServeMux, *fakeSecretsProvider) {
 	provider := newFakeSecretsProvider()
 	r := reconcile.NewSecretReconciler(s, provider)
 	mux := http.NewServeMux()
-	api.NewSecretHandler(s, r).Register(mux)
+	api.NewSecretHandler(s, r, func(ctx context.Context, id string) error {
+		return sqlite.RecordRead(ctx, db, resource.KindSecret, id)
+	}).Register(mux)
 	return mux, provider
 }
 

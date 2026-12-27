@@ -343,7 +343,7 @@ describe("the Secret page", () => {
     goTo("/secrets/s1/reads");
     mockFetch(routes, (url) => (url.startsWith("/v1/secrets/s1/accesslog?") ? json(200, { entries: [], audit: { state: "off" } }) : undefined));
     render(<App />);
-    expect(await screen.findByText(/Reads aren't recorded/)).toBeTruthy();
+    expect(await screen.findByText(/Apps' own reads aren't recorded/)).toBeTruthy();
     expect(screen.getByText("No recorded reads in this time.")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Secrets settings" }).getAttribute("href")).toBe("/settings/secrets");
   });
