@@ -537,6 +537,14 @@ used by Packages and Platform. Same requests as before.
 - Found while trying this: the dev cluster is full (94% of its processor reserved), and a
   third copy of an app said "Starting" for ever. The app's page now says there's no room.
   The slow address noted under T035 is something else: that app had room and was running.
+- "Why would I need an app inside an app": one flat list of apps now (item 49). "Now I
+  have an app in test, how do I take it to production": its order led there only from
+  development, where it didn't run. The page says so, with "Deploy to development" and
+  "Change the order".
+- The addresses say names (item 50, `ui/src/lib/names.ts`). An old link with IDs opens,
+  and turns into the named one.
+- Widening a narrow window with the menu open left the page squeezed into the menu's
+  column. Fixed, and the menu is 280 px at most. Looked at on 390, 680, 916 and 1100 px.
 
 ## Part G: An address for each app
 
@@ -626,11 +634,35 @@ deploys then fails"):
   connected to, and the button could say "Changed" when nothing was. Fixed with tests, and
   its four smaller points too.
 
+### T042: Names in the cluster a person can read
+
+Added 2026-12-27, before T019 (spec item 51, criterion 36; plan decision 23).
+
+- **Do:** a stored name for each new Application, Component and Environment, used
+  wherever the platform's objects are made, read or deleted.
+- **Files:** `core/store/sqlite/platformnames.go` and migration 0023,
+  `providers/application/openchoreo/names.go`, `providers/observability/openchoreo/`,
+  `cmd/serendipd/wiring.go`.
+- **Verify:** criterion 36 on the dev cluster; all Go tests.
+
+**Built** (2026-12-27):
+- **On the dev cluster,** a throwaway app in development and production ran as
+  `whomami-12d7-development-6b2e-…` and `whomami-12d7-production-08c9-…`, answered at
+  both addresses after 15 s, and its page found its pods and logs. Deleting it left
+  nothing after 12 s.
+- **Nothing that ran before changed:** 69 objects and pods, compared by UID, generation
+  and restarts before and after the upgrade.
+- **`contract-guardian`** passed it with six small points. Fixed: a name stored by a
+  write that looked failed is found again; a test that old apps keep their names through
+  the migration; the cost benchmark. The rest is in RP-346.
+- The app comes before the environment in a pod's name, the other way round from the web
+  address (plan decision 23).
+
 ## Part A: Activity
 
 ### T019: Activity: what each audit row records
 
-- **Do:** migration 0023 and `writeAudit` (plan decisions 6 and 7); the background
+- **Do:** migration 0024 and `writeAudit` (plan decisions 6 and 7); the background
   fill of old rows.
 - **Files:** `core/audit/`, `core/store/sqlite/`.
 - **Verify:** store tests for each writer the code reading listed; a copy of the dev
@@ -654,7 +686,7 @@ deploys then fails"):
   writes run; the index choice of plan decision 7.
 - **Files:** `cmd/bench-edge1/`, `testdata/t021-*`.
 - **Verify:** on the L480, p95 under 500 ms for each filter, and write p95 no more
-  than 10% slower than before migration 0023. Otherwise the fallback, measured
+  than 10% slower than before migration 0024. Otherwise the fallback, measured
   again.
 
 ### T022: Secret value reads leave an entry [P]
@@ -706,7 +738,7 @@ deploys then fails"):
 
 ### T027: The protection setting
 
-- **Do:** plan decisions 10 and 12: migration 0024, the reconciler, the provider's
+- **Do:** plan decisions 10 and 12: migration 0025, the reconciler, the provider's
   policies, API, CLI, MCP (read), permissions.
 - **Files:** `core/{application,resource,reconcile,policy,store}/`,
   `providers/application/openchoreo/protection.go`, `api/protection_handler.go`,

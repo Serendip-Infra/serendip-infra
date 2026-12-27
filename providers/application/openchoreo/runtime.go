@@ -80,7 +80,7 @@ type running struct {
 // locate finds d's binding and what the platform rendered for it. Before
 // the first deploy there's nothing: a zero running and no error.
 func (p *Provider) locate(ctx context.Context, d resource.Deployment, env resource.Environment) (running, error) {
-	name := deploymentBindingName(d.Spec.Component, env.Metadata.ID)
+	name := p.deploymentBindingName(d.Spec.Component, env.Metadata.ID)
 	b, err := p.client.Get(ctx, namespacedPath("releasebindings")+"/"+name)
 	if errors.Is(err, kubernetes.ErrNotFound) {
 		return running{}, nil

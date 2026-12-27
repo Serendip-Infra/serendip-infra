@@ -27,6 +27,13 @@ type Sampler struct {
 	deployments func(ctx context.Context) ([]resource.Deployment, error)
 	platform    map[string]bool
 	now         func() time.Time
+	names       objectNames
+}
+
+// UseNames makes the sampler look for the names n gave.
+func (s *Sampler) UseNames(n Names) *Sampler {
+	s.names = objectNames{given: n}
+	return s
 }
 
 var _ reconcile.ResourceSampler = (*Sampler)(nil)
@@ -113,7 +120,7 @@ func (s *Sampler) Sample(ctx context.Context) (reconcile.ClusterSample, error) {
 	if err != nil {
 		return reconcile.ClusterSample{}, fmt.Errorf("list deployments: %w", err)
 	}
-	holders := holderIndex(deps)
+	holders := s.names.holderIndex(deps)
 
 	// Each list is served from the API server's watch cache
 	// (resourceVersion=0), not read through to its datastore: on the L480
@@ -275,7 +282,7 @@ type holderKey struct{ component, environment string }
 
 // holderIndex maps each Deployment's platform labels to its ID. A
 // Deployment with no Environment owner can't run, so it isn't indexed.
-func holderIndex(deps []resource.Deployment) map[holderKey]string {
+func (n objectNames) holderIndex(deps []resource.Deployment) map[holderKey]string {
 	idx := make(map[holderKey]string, len(deps))
 	for _, d := range deps {
 		env := ""
@@ -287,7 +294,7 @@ func holderIndex(deps []resource.Deployment) map[holderKey]string {
 		if env == "" || d.Spec.Component == "" {
 			continue
 		}
-		idx[holderKey{componentName(d.Spec.Component), environmentObjectName(env)}] = d.Metadata.ID
+		idx[holderKey{n.componentName(d.Spec.Component), n.environmentObjectName(env)}] = d.Metadata.ID
 	}
 	return idx
 }

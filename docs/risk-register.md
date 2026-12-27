@@ -366,7 +366,7 @@ purpose), **Closed** (fixed).
 | RP-343 | An app's address can be guessed from its name | Security | Accepted | Spec 035 T040, 2026-12-27 |
 | RP-344 | Serendip sends each app one request after a rollout | Correctness | Accepted | Spec 035 T041, 2026-12-27 |
 | RP-345 | OpenChoreo 1.4 renames its API group and template functions | Maintenance | Open | Spec 035, 2026-12-27 |
-| RP-346 | Names in the cluster are hashes a person can't read | Operability | Open | Spec 035, 2026-12-27 |
+| RP-346 | Apps from before spec 035 keep hashes for names in the cluster | Operability | Accepted | Spec 035 T042 |
 | RP-347 | Repairing an old promotion order can choose its first environment | Behaviour | Accepted | Spec 035, 2026-12-27 |
 | RP-348 | An image's name makes Serendip connect to the host it names | Security (low) | Accepted | Spec 035 T041 |
 
@@ -8439,22 +8439,32 @@ The text below is the T013 record.
 - **Until then:** stay on 1.3.1 with its matching modules.
 - **Revisit:** when 1.4 is released and says how existing installs move.
 
-## RP-346 — Names in the cluster are hashes a person can't read
+## RP-346 — Apps from before spec 035 keep hashes for names in the cluster
 
-- **Kind:** operability. **Status:** Open, 2026-12-27; a change is proposed to the user.
-- **What:** `kubectl get pods` shows `cmp-4139a05fa9-env-1950c11e8b-…` in the namespace
+- **Kind:** operability. **Status:** Accepted, 2026-12-27: new apps, groups and
+  environments have names a person can read (spec 035 T042); older ones don't.
+- **What:** for those, `kubectl get pods` shows `cmp-4139a05fa9-env-1950c11e8b-…` in the namespace
   `dp-openchoreo-co-app-103153ced-env-1950c11e-…`. Names come from Serendip's IDs
   (`providers/application/openchoreo/names.go`), since a delete only has the ID.
 - **What can be readable** (OpenChoreo 1.3.1's source, read 2026-12-27): the names
   Serendip gives its Components, Projects and Environments, and so the pods' and the
   middle of the namespace. OpenChoreo keeps the `dp-openchoreo-co-` start and the hash
   at the end, and cuts the Project's part to 13 characters and the Environment's to 12.
-- **What limits it:** all three kinds share one namespace, so two apps called `web`
+- **What limits the new names:** all three kinds share one namespace, so two apps called `web`
   need different names; a Component's and an Environment's name together stay within
-  63 characters; and the names would have to be stored.
+  63 characters (49 with logs and metrics installed); and they are stored. A code such as `-12d7` stays at the end, long names
+  are cut, and a renamed app keeps the name it had first.
 - **Not for apps that run already:** a new name is a new object, in a new namespace, so
   it would restart them and leave their volumes behind.
-- **Revisit:** when the user has answered. It's easiest before v1 GA.
+- **An older `serendipd` on the same store** looks for the hash names, and would start a
+  second copy of every newer app. Going back to an older version isn't supported
+  (RP-099); restore the backup from before the upgrade instead.
+- **The platform's own host** for a new environment is
+  `production-08c9-openchoreo-control-plane`. An app's address could only be the same if
+  its app and project were named for it. Every app's own paths would still win there.
+- **Giving a name isn't in the audit log,** as with addresses (RP-342): it follows from the
+  create, which is.
+- **Revisit when:** someone needs an old app renamed. Deploying it as a new app does it.
 
 ## RP-347 — Repairing an old promotion order can choose its first environment
 

@@ -365,7 +365,7 @@ func (p *Provider) readChain(ctx context.Context, d resource.Deployment, env res
 	} else if !ok {
 		return rolloutPending, kubernetes.Object{}
 	}
-	name := deploymentBindingName(d.Spec.Component, env.Metadata.ID)
+	name := p.deploymentBindingName(d.Spec.Component, env.Metadata.ID)
 	rr, err := p.client.Get(ctx, namespacedPath("renderedreleases")+"/"+name)
 	if errors.Is(err, kubernetes.ErrNotFound) {
 		return rolloutUnknown, kubernetes.Object{}

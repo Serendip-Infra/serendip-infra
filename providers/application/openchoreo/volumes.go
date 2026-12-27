@@ -112,7 +112,7 @@ func (p *Provider) VolumePlace(ctx context.Context, comp resource.Component, env
 // their data-plane namespaces, that Undeploy kept for their volumes: those
 // with no Component bound and no claim left.
 func (p *Provider) ReleaseVolumePlaces(ctx context.Context, environmentID string) error {
-	envName := environmentObjectName(environmentID)
+	envName := p.environmentObjectName(environmentID)
 	places, err := p.client.List(ctx, namespacedPath("projectreleasebindings"))
 	if err != nil {
 		return fmt.Errorf("list project bindings: %w", err)

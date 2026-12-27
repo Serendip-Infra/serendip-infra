@@ -178,6 +178,10 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 	if err != nil {
 		return nil, fmt.Errorf("build client: %w", err)
 	}
+	names, err := sqlite.LoadPlatformNames(context.Background(), db)
+	if err != nil {
+		return nil, err
+	}
 	compute := newCompute(client, registry)
 	nodePort, err := parseNodePort(os.Getenv("SERENDIP_GATEWAY_NODE_PORT"))
 	if err != nil {
@@ -506,7 +510,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 			if err := openchoreo.CheckReady(ctx, client); err != nil {
 				return fmt.Errorf("readiness: %w", err)
 			}
-			p := openchoreo.NewProvider(client, ep)
+			p := openchoreo.NewProvider(client, ep).UseNames(names)
 			endpoint.attach(p)
 			registry.Register(capAppPlatform, p)
 			platform.set(p)
@@ -616,17 +620,17 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 	packages := packageCatalogue(buildInstaller, obsPackage, tracingPkg, localModel, filesInstaller, hardware.fits)
 	replicatedClaims := longhorn.NewClaims(client)
 	packages[capReplicatedStorage] = replicatedStoragePackage(replicatedInstaller, replicatedInstaller.Fits)
-	obsProvider := obsplane.NewProvider(client).WithDiskUsage(obsInstaller, obsplane.Requirements.Disk.BudgetMiB).WithRequestMetrics(network.RequestMetrics)
+	obsProvider := obsplane.NewProvider(client).UseNames(names.Of).WithDiskUsage(obsInstaller, obsplane.Requirements.Disk.BudgetMiB).WithRequestMetrics(network.RequestMetrics)
 	workloads := graph.NewSQLiteGraph(db)
 	cleaners[resource.KindProviderInstance] = registerPackages(db, bus, engine, registry, packages, onReadiness{
 		capBuild:             buildHandle(registry, builds, buildProvider),
 		capObservability:     observabilityHandle(registry, observability, obsProvider),
-		capTracing:           tracingHandle(registry, tracing, obsplane.NewTracing(client)),
+		capTracing:           tracingHandle(registry, tracing, obsplane.NewTracing(client).UseNames(names.Of)),
 		capReplicatedStorage: packageHandle[claimMaker](registry, capReplicatedStorage, "longhorn", &storage.replicated, replicatedClaims),
 	})
 	return &kubeWiring{client: client, deployments: deployments, platform: platform, volumes: volumeReconciler, secretReconciler: secretReconciler, secrets: secrets, secretEnvChanged: enqueueComponentDeployments(workloads, engine.Enqueue), cleaners: cleaners, packages: packages, builds: builds, observability: observability, runtime: runtime, schemas: schemas, platformView: platformView, authn: authn, login: login, tlsLogin: tlsLogin, directory: directory, identityHTTPS: identityHTTPS, plan: plan, adminSubject: thunderid.AdminSubject, firstAdmin: identityDeployer, certificates: certificates, gatewayHTTPS: gatewayHTTPS, consoleBackend: findConsole, gatewayAddresses: gwAddresses, keyPairs: kubeKeyPairs(client), apps: dataPlane, issuer: issuer,
 		clusterRanges: network.clusterRanges(client.ClusterRanges), network: network, tracing: tracing,
-		hardware: hardware, models: chatModels(client), costs: wireCostCollector(db, client, observability, rollupAfter), compute: compute, copies: replicatedClaims}, nil
+		hardware: hardware, models: chatModels(client), costs: wireCostCollector(db, client, names, observability, rollupAfter), compute: compute, copies: replicatedClaims}, nil
 }
 
 // wireBudgets adds the budget evaluator (spec 030 T022) to the cost
@@ -708,7 +712,7 @@ func newCompute(client *kubernetes.Client, registry *provider.Registry) *compute
 // sampler over the cluster, the cost store, holder snapshots from the
 // resource stores, the use fill, and the daily rollup and retention pass
 // (rollupAfter 0 is the default 35 days).
-func wireCostCollector(db *sql.DB, client *kubernetes.Client, use reconcile.UsageReader, rollupAfter time.Duration) *reconcile.CostCollector {
+func wireCostCollector(db *sql.DB, client *kubernetes.Client, names openchoreo.Names, use reconcile.UsageReader, rollupAfter time.Duration) *reconcile.CostCollector {
 	deployments := sqlite.NewStore[resource.DeploymentSpec, resource.DeploymentStatus](db, resource.KindDeployment)
 	listDeployments := func(ctx context.Context) ([]resource.Deployment, error) {
 		return deployments.List(ctx, store.ListOptions{})
@@ -720,7 +724,7 @@ func wireCostCollector(db *sql.DB, client *kubernetes.Client, use reconcile.Usag
 		Environments: sqlite.NewStore[resource.EnvironmentSpec, resource.EnvironmentStatus](db, resource.KindEnvironment),
 		Projects:     sqlite.NewStore[resource.ProjectSpec, resource.ProjectStatus](db, resource.KindProject),
 	}
-	sampler := openchoreo.NewSampler(client, listDeployments, costPlatformNamespaces())
+	sampler := openchoreo.NewSampler(client, listDeployments, costPlatformNamespaces()).UseNames(names)
 	costs := sqlite.NewCosts(db)
 	return reconcile.NewCostCollector(sampler, costs, holders, time.Now).
 		OnApplied(reconcile.NewCostUse(use, costs, time.Now).OnApplied).

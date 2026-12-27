@@ -28,7 +28,7 @@ func (p *Provider) StartApp(ctx context.Context, comp resource.Component, env re
 }
 
 func (p *Provider) setReplicas(ctx context.Context, comp resource.Component, env resource.Environment, n any) error {
-	_, err := p.client.Patch(ctx, namespacedPath("releasebindings")+"/"+deploymentBindingName(comp.Metadata.ID, env.Metadata.ID),
+	_, err := p.client.Patch(ctx, namespacedPath("releasebindings")+"/"+p.deploymentBindingName(comp.Metadata.ID, env.Metadata.ID),
 		map[string]any{"spec": map[string]any{"componentTypeEnvironmentConfigs": map[string]any{"replicas": n}}})
 	if err != nil && !errors.Is(err, kubernetes.ErrNotFound) {
 		return fmt.Errorf("set the replicas of Component %s: %w", comp.Metadata.ID, err)
@@ -46,7 +46,7 @@ func (p *Provider) AppState(ctx context.Context, comp resource.Component, env re
 	if ns == "" {
 		return reconcile.AppState{Stopped: true}, nil
 	}
-	sel := workloadSelector(componentName(comp.Metadata.ID), environmentObjectName(env.Metadata.ID))
+	sel := workloadSelector(p.componentName(comp.Metadata.ID), p.environmentObjectName(env.Metadata.ID))
 	workloads, err := p.client.List(ctx, "/apis/apps/v1/namespaces/"+ns+"/deployments"+sel)
 	if err != nil {
 		return reconcile.AppState{}, fmt.Errorf("list Component %s's workloads: %w", comp.Metadata.ID, err)

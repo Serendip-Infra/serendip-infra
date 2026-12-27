@@ -29,9 +29,12 @@ var _ reconcile.DeploymentProvider = (*Provider)(nil)
 
 // EnsureEnvironment makes env exist on the default data plane.
 func (p *Provider) EnsureEnvironment(ctx context.Context, env resource.Environment) error {
+	if err := p.giveEnvironment(ctx, env.Metadata.ID); err != nil {
+		return err
+	}
 	_, err := apply(ctx, p.client, namespacedPath("environments"), kubernetes.Object{
 		APIVersion: apiVersion, Kind: "Environment",
-		Metadata: kubernetes.ObjectMeta{Name: environmentObjectName(env.Metadata.ID), Namespace: ControlPlaneNamespace,
+		Metadata: kubernetes.ObjectMeta{Name: p.environmentObjectName(env.Metadata.ID), Namespace: ControlPlaneNamespace,
 			Labels: serendipLabels(env.Metadata.ID, env.Metadata.Name)},
 		Spec: mustJSON(map[string]any{
 			"dataPlaneRef": map[string]string{"kind": "DataPlane", "name": DefaultDataPlaneName},
@@ -43,26 +46,33 @@ func (p *Provider) EnsureEnvironment(ctx context.Context, env resource.Environme
 
 // DeleteEnvironment removes env's platform Environment.
 func (p *Provider) DeleteEnvironment(ctx context.Context, env resource.Environment) error {
-	return p.deleteIgnoringNotFound(ctx, namespacedPath("environments")+"/"+environmentObjectName(env.Metadata.ID))
+	return p.deleteIgnoringNotFound(ctx, namespacedPath("environments")+"/"+p.environmentObjectName(env.Metadata.ID))
 }
 
 // EnsurePipeline writes project's promotion order as its DeploymentPipeline.
 // The platform doesn't enforce it (T001 finding 2); Serendip does. An empty
 // pipeline is accepted (verified on 1.3.1).
 func (p *Provider) EnsurePipeline(ctx context.Context, project resource.Project) error {
-	_, err := apply(ctx, p.client, namespacedPath("deploymentpipelines"), pipelineObject(project.Metadata.ID, project.Metadata.Name, project.Spec.Pipeline))
+	for _, path := range project.Spec.Pipeline.Paths {
+		for _, env := range append([]string{path.From}, path.To...) {
+			if err := p.giveEnvironment(ctx, env); err != nil {
+				return err
+			}
+		}
+	}
+	_, err := apply(ctx, p.client, namespacedPath("deploymentpipelines"), p.pipelineObject(project.Metadata.ID, project.Metadata.Name, project.Spec.Pipeline))
 	return err
 }
 
-func pipelineObject(projectID, name string, pl resource.Pipeline) kubernetes.Object {
+func (p *Provider) pipelineObject(projectID, name string, pl resource.Pipeline) kubernetes.Object {
 	paths := make([]any, 0, len(pl.Paths))
 	for _, path := range pl.Paths {
 		targets := make([]any, 0, len(path.To))
 		for _, t := range path.To {
-			targets = append(targets, map[string]string{"kind": "Environment", "name": environmentObjectName(t)})
+			targets = append(targets, map[string]string{"kind": "Environment", "name": p.environmentObjectName(t)})
 		}
 		paths = append(paths, map[string]any{
-			"sourceEnvironmentRef":  map[string]string{"kind": "Environment", "name": environmentObjectName(path.From)},
+			"sourceEnvironmentRef":  map[string]string{"kind": "Environment", "name": p.environmentObjectName(path.From)},
 			"targetEnvironmentRefs": targets,
 		})
 	}
@@ -94,11 +104,15 @@ type releaseWorkload struct {
 	Dependencies *workloadDependencies       `json:"dependencies,omitempty"`
 }
 
-// componentProject is the platform project of a Component's Application.
-func componentProject(comp resource.Component) (string, error) {
+// componentProject is the platform project of a Component's Application,
+// named by now.
+func (p *Provider) componentProject(ctx context.Context, comp resource.Component) (string, error) {
 	for _, o := range comp.Metadata.OwnerRefs {
 		if o.Kind == resource.KindApplication {
-			return projectName(o.ID), nil
+			if err := p.giveProject(ctx, o.ID); err != nil {
+				return "", err
+			}
+			return p.projectName(o.ID), nil
 		}
 	}
 	return "", fmt.Errorf("component %s has no Application owner", comp.Metadata.ID)
@@ -108,7 +122,7 @@ func componentProject(comp resource.Component) (string, error) {
 // it is now, as a release. The same content gives the same name, so this
 // is idempotent.
 func (p *Provider) CreateRelease(ctx context.Context, comp resource.Component) (reconcile.Release, error) {
-	project, err := componentProject(comp)
+	project, err := p.componentProject(ctx, comp)
 	if err != nil {
 		return reconcile.Release{}, err
 	}
@@ -121,13 +135,16 @@ func (p *Provider) CreateRelease(ctx context.Context, comp resource.Component) (
 
 // createRelease returns the release object, existing or applied.
 func (p *Provider) createRelease(ctx context.Context, project string, comp resource.Component) (kubernetes.Object, error) {
+	if err := p.giveComponent(ctx, comp); err != nil {
+		return kubernetes.Object{}, err
+	}
 	typeName := componentTypeWorkload + "/" + componentTypeName
 	ct, err := p.client.Get(ctx, clusterPath("clustercomponenttypes")+"/"+componentTypeName)
 	if err != nil {
 		return kubernetes.Object{}, fmt.Errorf("get the component type %s: %w", componentTypeName, err)
 	}
-	name := componentName(comp.Metadata.ID)
-	w := desiredWorkload(project, name, comp.Spec)
+	name := p.componentName(comp.Metadata.ID)
+	w := p.desiredWorkload(project, name, comp.Spec)
 	spec := releaseSpec{
 		ComponentType: releaseComponentType{Kind: "ClusterComponentType", Name: typeName, Spec: ct.Spec},
 		Owner:         ownerRef{ProjectName: project, ComponentName: name},
@@ -142,7 +159,7 @@ func (p *Provider) createRelease(ctx context.Context, project string, comp resou
 		// they join the Component's next new release, so tracing's install
 		// doesn't roll every running Component (specs/025-networking plan
 		// decision 11).
-		existing, err := p.client.Get(ctx, namespacedPath("componentreleases")+"/"+releaseObjectName(comp.Metadata.ID, content))
+		existing, err := p.client.Get(ctx, namespacedPath("componentreleases")+"/"+p.releaseObjectName(comp.Metadata.ID, content))
 		if err == nil {
 			return existing, nil
 		}
@@ -154,7 +171,7 @@ func (p *Provider) createRelease(ctx context.Context, project string, comp resou
 			return kubernetes.Object{}, fmt.Errorf("encode the release of %s: %w", name, err)
 		}
 	}
-	relName := releaseObjectName(comp.Metadata.ID, content)
+	relName := p.releaseObjectName(comp.Metadata.ID, content)
 	obj, err := apply(ctx, p.client, namespacedPath("componentreleases"), kubernetes.Object{
 		APIVersion: apiVersion, Kind: "ComponentRelease",
 		Metadata: kubernetes.ObjectMeta{Name: relName, Namespace: ControlPlaneNamespace,
@@ -188,7 +205,7 @@ func releaseOf(obj kubernetes.Object) reconcile.Release {
 // one-second resolution: releases made within the same second come in name
 // order.
 func (p *Provider) Releases(ctx context.Context, comp resource.Component) ([]reconcile.Release, error) {
-	name := componentName(comp.Metadata.ID)
+	name := p.componentName(comp.Metadata.ID)
 	all, err := p.client.List(ctx, namespacedPath("componentreleases"))
 	if err != nil {
 		return nil, fmt.Errorf("list releases: %w", err)
@@ -234,7 +251,7 @@ var _ reconcile.ReleaseKeeper = (*Provider)(nil)
 func (p *Provider) SaveReleases(ctx context.Context, comps []resource.Component) ([]resource.SavedRelease, error) {
 	byName := make(map[string]string, len(comps))
 	for _, c := range comps {
-		byName[componentName(c.Metadata.ID)] = c.Metadata.ID
+		byName[p.componentName(c.Metadata.ID)] = c.Metadata.ID
 	}
 	all, err := p.client.List(ctx, namespacedPath("componentreleases"))
 	if err != nil {
@@ -261,7 +278,7 @@ func (p *Provider) SaveReleases(ctx context.Context, comps []resource.Component)
 // unchanged. One there already is left as it is: a release is named after
 // its content, and the platform may have status on it.
 func (p *Provider) PutReleases(ctx context.Context, comp resource.Component, rs []resource.SavedRelease) error {
-	name := componentName(comp.Metadata.ID)
+	name := p.componentName(comp.Metadata.ID)
 	// All are checked before any is written.
 	for _, r := range rs {
 		var s struct {
@@ -315,9 +332,12 @@ type workloadOverrides struct {
 // Ready, the Component's legacy binding from before spec 020 is removed:
 // the Deployment has taken over what it ran.
 func (p *Provider) Deploy(ctx context.Context, app resource.Application, comp resource.Component, env resource.Environment, d resource.Deployment, extras reconcile.DeployExtras) (reconcile.DeploymentObservation, error) {
+	if err := errors.Join(p.giveProject(ctx, app.Metadata.ID), p.giveComponent(ctx, comp), p.giveEnvironment(ctx, env.Metadata.ID)); err != nil {
+		return reconcile.DeploymentObservation{}, err
+	}
 	secretEnvVersion := extras.SecretEnvVersion
-	project := projectName(app.Metadata.ID)
-	name := componentName(comp.Metadata.ID)
+	project := p.projectName(app.Metadata.ID)
+	name := p.componentName(comp.Metadata.ID)
 	// A pinned release must exist and be this Component's: checked before
 	// anything is written.
 	release := d.Spec.Release
@@ -344,8 +364,8 @@ func (p *Provider) Deploy(ctx context.Context, app resource.Application, comp re
 	if err := p.EnsureEnvironment(ctx, env); err != nil {
 		return reconcile.DeploymentObservation{}, err
 	}
-	envName := environmentObjectName(env.Metadata.ID)
-	prbName := projectEnvBindingName(project, env.Metadata.ID)
+	envName := p.environmentObjectName(env.Metadata.ID)
+	prbName := p.projectEnvBindingName(project, env.Metadata.ID)
 	if _, err := apply(ctx, p.client, namespacedPath("projectreleasebindings"), kubernetes.Object{
 		APIVersion: apiVersion, Kind: "ProjectReleaseBinding",
 		Metadata: kubernetes.ObjectMeta{Name: prbName, Namespace: ControlPlaneNamespace,
@@ -382,7 +402,7 @@ func (p *Provider) Deploy(ctx context.Context, app resource.Application, comp re
 		State:       "Active",
 	}
 	o := d.Spec.Overrides
-	spec.ComponentTypeEnvironmentConfigs = bindingConfig(o.Config, comp.Metadata.ID, secretEnvVersion, extras.Identity, extras.Volumes)
+	spec.ComponentTypeEnvironmentConfigs = bindingConfig(o.Config, name, secretEnvVersion, extras.Identity, extras.Volumes)
 	if len(o.Traits) > 0 {
 		spec.TraitEnvironmentConfigs = o.Traits
 	}
@@ -395,7 +415,7 @@ func (p *Provider) Deploy(ctx context.Context, app resource.Application, comp re
 	}
 	binding, err := apply(ctx, p.client, namespacedPath("releasebindings"), kubernetes.Object{
 		APIVersion: apiVersion, Kind: "ReleaseBinding",
-		Metadata: kubernetes.ObjectMeta{Name: deploymentBindingName(comp.Metadata.ID, env.Metadata.ID), Namespace: ControlPlaneNamespace,
+		Metadata: kubernetes.ObjectMeta{Name: p.deploymentBindingName(comp.Metadata.ID, env.Metadata.ID), Namespace: ControlPlaneNamespace,
 			Labels: serendipLabels(d.Metadata.ID, d.Metadata.Name)},
 		Spec: mustJSON(spec),
 	})
@@ -516,7 +536,7 @@ func (p *Provider) waitingForCalls(ctx context.Context, binding kubernetes.Objec
 	}
 	var missing []string
 	for _, d := range comp.Spec.Dependencies {
-		_, err := p.client.Get(ctx, namespacedPath("releasebindings")+"/"+deploymentBindingName(d.Component, env.Metadata.ID))
+		_, err := p.client.Get(ctx, namespacedPath("releasebindings")+"/"+p.deploymentBindingName(d.Component, env.Metadata.ID))
 		switch {
 		case errors.Is(err, kubernetes.ErrNotFound):
 			if !slices.Contains(missing, d.Component) {

@@ -116,7 +116,7 @@ second model. Partial data says "at least", as today.
 
 ### Activity
 
-**6. Written with each row** (migration `0023_activity.sql`): `verb` (create,
+**6. Written with each row** (migration `0024_activity.sql`): `verb` (create,
 update, delete, action, read, session), `result` (done, refused, needs
 approval), `actor_type` (person, agent, serendip, other) and `status_only`. All
 are set in `writeAudit`, the only insert, from what it already has.
@@ -196,7 +196,7 @@ CertificateSigningRequest and bound to cluster-admin.
 - **Order matters:** protection is applied only after Serendip has asked the
   cluster who it is and got its own name. Otherwise it would lock itself out.
 
-**12. The setting** follows spec 034's pattern: one row (`0024_protection.sql`),
+**12. The setting** follows spec 034's pattern: one row (`0025_protection.sql`),
 a reconciler, conditions, `GET`/`PUT /v1/platform/protection`.
 - `Protected` (enforced, report only, missing, or not available with the reason),
   `Identity`, `PlatformAPIClosed` (the network policy matches at least one pod,
@@ -321,6 +321,21 @@ so a page that asks for `/static/main.js` gets a 404 (RP-342).
   only), through the alerts' address check, so private addresses and the cluster's own
   are refused (RP-348). It takes `components/write` at the Project, not read. It isn't an MCP tool.
 
+**23. Names in the cluster** (T042; OpenChoreo 1.3.1's source read 2026-12-27).
+- **Given and kept** (migration `0023_platform_name.sql`): the resource's name cut to
+  fit, and the first 4 characters of its ID's hash, more when they're taken. The code
+  is needed: Projects, Components and Environments of every Project share one
+  namespace, and every Project has a `development`.
+- **Stored,** because a delete only has the ID, and a rename must not move an app.
+  Never freed. What existed at the migration gets an empty row: its hash name.
+- **Given before the first write that uses it,** also one that only refers to it (a
+  promotion order names Environments, an app the ones it calls). If it can't be stored,
+  nothing is written.
+- **Lengths:** Component 28, Environment 20, so together at most 49; Application 24.
+- **The app comes first** in a pod's name, not the environment as in the web address:
+  the platform joins them so. Changing its template would rename apps that run.
+- Pipelines (`pl-…`) and image folders (`cmp-…`) keep their hashes.
+
 ### Follow-ups
 
 **19.** RP-257 is **accepted for good:** the names are in the cluster only until
@@ -365,7 +380,7 @@ Names may change in the tasks; what they may do doesn't.
 
 ## Files touched
 
-- `core/`: `audit/`, `store/` and `store/sqlite/` (migrations 0021 to 0024),
+- `core/`: `audit/`, `store/` and `store/sqlite/` (migrations 0021 to 0025),
   `application/`, `compute/`, `policy/` (actions, the role, people-only list),
   `resource/` (Environment, protection), `reconcile/protection.go`,
   `terminal/` (new: sessions, limits, checks).

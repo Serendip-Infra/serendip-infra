@@ -63,10 +63,14 @@ func runSample(ctx context.Context, db *sql.DB, w world, kubeconfig string, n in
 		return nil, fmt.Errorf("build client: %w", err)
 	}
 	deployments := sqlite.NewStore[resource.DeploymentSpec, resource.DeploymentStatus](db, resource.KindDeployment)
+	names, err := sqlite.LoadPlatformNames(ctx, db)
+	if err != nil {
+		return nil, err
+	}
 	list := func(ctx context.Context) ([]resource.Deployment, error) {
 		return deployments.List(ctx, store.ListOptions{})
 	}
-	sampler := &countingSampler{inner: realPlusSynth{real: openchoreo.NewSampler(client, list, platformNamespaces()), deps: w.Deployments}}
+	sampler := &countingSampler{inner: realPlusSynth{real: openchoreo.NewSampler(client, list, platformNamespaces()).UseNames(names), deps: w.Deployments}}
 	holders := reconcile.StoreCostHolders{
 		Deployments:  deployments,
 		Components:   sqlite.NewStore[resource.ComponentSpec, resource.ComponentStatus](db, resource.KindComponent),

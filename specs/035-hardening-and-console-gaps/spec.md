@@ -328,6 +328,13 @@ React app opened as a blank page: RP-342)
 50. **Addresses say names:** `/projects/newconsole/development/apps/web/logs`. The
     environment is part of the path. Links with IDs, sent before or used where two things
     share a name, keep working.
+51. **A new app has its own name in the cluster too** (added 2026-12-27; the user asked
+    for names a person can read, and to tell development from production): a pod reads
+    `web-12d7-production-08c9-…`, in the namespace `dp-openchoreo-co-shop-…-production-…`.
+    - **Only new apps, groups and environments.** What runs already keeps its name: a new
+      one would start a second copy and leave its volumes behind.
+    - **A name is given once.** Renaming an app doesn't change it, and nothing else ever
+      gets it.
 
 ### Out
 
@@ -483,6 +490,9 @@ will record it. If you disagree, part C comes out and the rest stands.
 35. **(Part G)** The same sample with its port left empty runs on 80 and opens. An
     app on a wrong port says so within a minute of running and stops saying so when
     the port is put right. An app that works gets one request per rollout.
+36. **(Part G)** A new app's pods and namespaces in two environments carry the names of
+    the app, the project and the environment; its address, logs and costs are found;
+    deleting it leaves nothing. No object of an app from before the upgrade changes.
 
 **Overall**
 32. Idle memory and CPU of the control plane before and after, on the L480: over

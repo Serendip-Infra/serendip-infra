@@ -39,8 +39,8 @@ Since spec 020 (ADR 0019):
 | Serendip | OpenChoreo | Created by |
 |---|---|---|
 | `Project` (its `pipeline`) | `DeploymentPipeline` `pl-<h>` | Serendip provider |
-| `Environment` | `Environment` `env-<h>` on `DataPlane/default` | Serendip provider (on first deploy) |
-| `Application` | `Project` `app-<h>`, plus a `ProjectReleaseBinding` per Environment it runs in | Serendip provider |
+| `Environment` | `Environment` on `DataPlane/default` | Serendip provider (on first deploy) |
+| `Application` | `Project`, plus a `ProjectReleaseBinding` per Environment it runs in | Serendip provider |
 | `Component` | `Component` (`autoDeploy: false`, `componentType: deployment/serendip-service`) + `Workload` + a `ComponentRelease` per spec | Serendip provider |
 | `Deployment` | `ReleaseBinding` `<component>-<environment>` with the overrides | Serendip provider |
 | (none) | `RenderedRelease`; Deployment, Service, env ConfigMap, HTTPRoute, NetworkPolicy | OpenChoreo, into the (project, environment) data-plane namespace |
@@ -51,8 +51,8 @@ Environment and each Component auto-deployed there.
 Mapping is 1:1 Application to Project. Each (Project, Environment) pair gets
 its own data-plane "cell" namespace, made by the Application's
 `ProjectReleaseBinding` for that Environment (OpenChoreo names it like
-`dp-openchoreo-co-app-<hash>-env-<hash>-<hash>` and truncates long names
-itself, confirmed on a real cluster). Applications are isolated from each
+`dp-openchoreo-co-shop-12d7-production-0-<hash>`, cutting the Project's part to
+13 characters and the Environment's to 12). Applications are isolated from each
 other and from their other Environments, and deleting an Application is
 deleting one Project. Serendip's own
 `Organization`/`Team`/`Project` kinds are not mapped to anything yet.
@@ -122,12 +122,16 @@ an operator who also applied OpenChoreo's own getting-started sample.
 
 ### Names
 
-Cluster object names derive from the Serendip ID alone:
-`app-<h>` (Project), `cmp-<h>` (Component, Workload), with `<h>` the first 10
-hex chars of `sha256(ID)`. Two reasons. The reconciler's delete branch only
-has the ID (and a cascade delete of an Application emits one delete event per
-child Component). And the raw 36-char UUID plus the org namespace would blow
-past Kubernetes' 63-char namespace limit in OpenChoreo's cell-namespace name.
+Projects, Components and Environments are named after their Serendip resource:
+its name, cut to fit, and a code no other has (`web-12d7`; spec 035 item 51,
+plan decision 23). The name is given once, before the first write that uses it,
+and stored (`platform_name`, `sqlite.PlatformNames`): a delete only has the ID,
+and renaming the resource must not make a second object. It's never freed.
+
+What existed before that has no stored name and keeps the one derived from its
+ID: `app-<h>` (Project), `cmp-<h>` (Component, Workload) and `env-<h>`, with
+`<h>` the first 10 hex chars of `sha256(ID)`. Pipelines are `pl-<h>` always. Code
+asks `objectNames` (`names.go`) for a name, never the derived functions directly.
 `serendip.dev/id` and `serendip.dev/name` labels are for `kubectl` debugging
 only; nothing reads them back.
 

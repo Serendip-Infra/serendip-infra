@@ -42,12 +42,9 @@ const (
 	typeNeedsUpdateMessage = "the platform's component type predates secret variables: waiting for it to be updated"
 )
 
-// secretEnvName names a Component's cluster Secret in a data-plane
-// namespace; the namespace is per Application and Environment, so the
+// secretEnvNameOf names a Component's cluster Secret, from the platform
+// component's name, in a data-plane namespace; the namespace is per Application and Environment, so the
 // name is unique per Deployment.
-func secretEnvName(compID string) string { return secretEnvNameOf(componentName(compID)) }
-
-// secretEnvNameOf is secretEnvName from the platform component's name.
 func secretEnvNameOf(component string) string { return component + "-secret-env" }
 
 func secretsPath(namespace string) string { return "/api/v1/namespaces/" + namespace + "/secrets" }
@@ -74,13 +71,16 @@ func (p *Provider) dataPlaneNamespace(ctx context.Context, project, envName stri
 }
 
 // secretEnvNamespace is comp's data-plane namespace in env, "" while it
-// doesn't exist yet.
+// doesn't exist yet. comp has its platform name by now.
 func (p *Provider) secretEnvNamespace(ctx context.Context, comp resource.Component, env resource.Environment) (string, error) {
-	project, err := componentProject(comp)
+	if err := errors.Join(p.giveComponent(ctx, comp), p.giveEnvironment(ctx, env.Metadata.ID)); err != nil {
+		return "", err
+	}
+	project, err := p.componentProject(ctx, comp)
 	if err != nil {
 		return "", err
 	}
-	return p.dataPlaneNamespace(ctx, project, environmentObjectName(env.Metadata.ID))
+	return p.dataPlaneNamespace(ctx, project, p.environmentObjectName(env.Metadata.ID))
 }
 
 // SecretEnvVersion is the version annotation on d's cluster Secret, ""
@@ -94,7 +94,7 @@ func (p *Provider) SecretEnvVersion(ctx context.Context, comp resource.Component
 	if ns == "" {
 		return "", reconcile.ErrSecretEnvPending
 	}
-	sec, err := p.client.Get(ctx, secretsPath(ns)+"/"+secretEnvName(comp.Metadata.ID))
+	sec, err := p.client.Get(ctx, secretsPath(ns)+"/"+secretEnvNameOf(p.componentName(comp.Metadata.ID)))
 	if errors.Is(err, kubernetes.ErrNotFound) {
 		return "", nil
 	}
@@ -113,7 +113,7 @@ func (p *Provider) WriteSecretEnv(ctx context.Context, comp resource.Component, 
 	if err != nil {
 		return err
 	}
-	name := secretEnvName(comp.Metadata.ID)
+	name := secretEnvNameOf(p.componentName(comp.Metadata.ID))
 	if len(vars) == 0 {
 		if ns == "" {
 			return nil // no namespace, so no Secret
@@ -206,7 +206,7 @@ var reservedProperties = []string{secretEnvProperty, identityProperty, volumesPr
 // in a user's config; any such value is dropped here too), nil when empty.
 // Each reserved property is sent only when it's in use, so a Deployment
 // without it has the binding it had before.
-func bindingConfig(config map[string]any, compID, secretEnvVersion string, identity *reconcile.PodIdentity, volumes []reconcile.PodVolume) map[string]any {
+func bindingConfig(config map[string]any, component, secretEnvVersion string, identity *reconcile.PodIdentity, volumes []reconcile.PodVolume) map[string]any {
 	out := make(map[string]any, len(config)+3)
 	for k, v := range config {
 		if !slices.Contains(reservedProperties, k) {
@@ -214,10 +214,10 @@ func bindingConfig(config map[string]any, compID, secretEnvVersion string, ident
 		}
 	}
 	if secretEnvVersion != "" {
-		out[secretEnvProperty] = map[string]string{"name": secretEnvName(compID), "version": secretEnvVersion}
+		out[secretEnvProperty] = map[string]string{"name": secretEnvNameOf(component), "version": secretEnvVersion}
 	}
 	if identity != nil {
-		out[identityProperty] = identityBindingConfig(compID, identity)
+		out[identityProperty] = identityBindingConfig(component, identity)
 	}
 	if len(volumes) > 0 {
 		out[volumesProperty] = volumesBindingConfig(volumes)

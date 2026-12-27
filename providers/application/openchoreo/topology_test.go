@@ -16,12 +16,12 @@ func TestDependenciesReachTheWorkloadAndTheRelease(t *testing.T) {
 	spec.Dependencies = []resource.ComponentDependency{{Component: "comp-api", Port: "http", Env: "API_URL"}}
 	want := `{"endpoints":[{"component":"` + componentName("comp-api") + `","name":"http","visibility":"project","envBindings":{"address":"API_URL"}}]}`
 
-	w := desiredWorkload("app-x", "cmp-x", spec)
+	w := objectNames{}.desiredWorkload("app-x", "cmp-x", spec)
 	got, _ := json.Marshal(w.Dependencies)
 	if !jsonEqual(got, json.RawMessage(want)) {
 		t.Errorf("workload dependencies = %s\nwant %s", got, want)
 	}
-	if none := desiredWorkload("app-x", "cmp-x", webSpec); none.Dependencies != nil {
+	if none := (objectNames{}).desiredWorkload("app-x", "cmp-x", webSpec); none.Dependencies != nil {
 		t.Error("a Component without dependencies got a dependencies block")
 	}
 

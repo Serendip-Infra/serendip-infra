@@ -62,6 +62,12 @@ func NewTracing(client *kubernetes.Client) *Tracing {
 	return &Tracing{client: client, scopes: newScopes(client, time.Now), now: time.Now}
 }
 
+// UseNames is Provider.UseNames, for the traces.
+func (t *Tracing) UseNames(given func(id string) string) *Tracing {
+	t.scopes.given = given
+	return t
+}
+
 // scopeWhere is the SQL condition selecting s's spans. It checks the
 // UIDs itself, so no caller can put an unchecked one in the SQL.
 func scopeWhere(s componentScope) (string, error) {

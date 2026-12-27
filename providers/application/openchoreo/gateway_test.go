@@ -111,7 +111,7 @@ func deployedExposed(t *testing.T, o routeOpt) (reconcile.Reachability, *fakeAPI
 		}),
 	})
 	api.put(nsItem("componentreleases", "rel-1"), kubernetes.Object{
-		Spec: mustJSON(map[string]any{"workload": desiredWorkload(projectName(testAppID), componentName(testCompID), exposedSpec)}),
+		Spec: mustJSON(map[string]any{"workload": objectNames{}.desiredWorkload(projectName(testAppID), componentName(testCompID), exposedSpec)}),
 	})
 	prbStatus := map[string]any{"namespace": testCellNamespace}
 	if o.noCellNamespace {

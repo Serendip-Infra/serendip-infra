@@ -62,8 +62,8 @@ func TestDeploymentNamesAreObjectNames(t *testing.T) {
 		for _, b := range ids {
 			for _, n := range []string{
 				environmentObjectName(a), pipelineName(a),
-				projectEnvBindingName(projectName(a), b), deploymentBindingName(a, b),
-				releaseObjectName(a, []byte(b)),
+				objectNames{}.projectEnvBindingName(projectName(a), b), objectNames{}.deploymentBindingName(a, b),
+				objectNames{}.releaseObjectName(a, []byte(b)),
 			} {
 				if len(n) > 63 || !label.MatchString(n) {
 					t.Errorf("%q isn't a valid object name", n)
@@ -71,10 +71,10 @@ func TestDeploymentNamesAreObjectNames(t *testing.T) {
 			}
 		}
 	}
-	if releaseObjectName("c", []byte("one")) == releaseObjectName("c", []byte("two")) {
+	if n := (objectNames{}); n.releaseObjectName("c", []byte("one")) == n.releaseObjectName("c", []byte("two")) {
 		t.Error("different content gave the same release name")
 	}
-	if deploymentBindingName("c", "dev") == deploymentBindingName("c", "prod") {
+	if n := (objectNames{}); n.deploymentBindingName("c", "dev") == n.deploymentBindingName("c", "prod") {
 		t.Error("two Environments gave one binding name")
 	}
 }

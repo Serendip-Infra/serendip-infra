@@ -49,6 +49,13 @@ func NewProvider(client *kubernetes.Client) *Provider {
 	return newProvider(client, time.Now)
 }
 
+// UseNames makes the provider look for the names given to resources on the
+// platform; "" is one that has none.
+func (p *Provider) UseNames(given func(id string) string) *Provider {
+	p.scopes.given = given
+	return p
+}
+
 func newProvider(client *kubernetes.Client, now func() time.Time) *Provider {
 	return &Provider{adapters: adapters{client: client}, prometheus: prometheus{client: client}, scopes: newScopes(client, now),
 		flows: newFlowStore(client), platform: platformLogs{client: client}, now: now, maxAnswer: adapterMaxLimit}

@@ -154,7 +154,7 @@ func newRuntimeProvider(t *testing.T, dp *dataPlane) (*Provider, resource.Deploy
 	t.Helper()
 	d := resource.Deployment{Metadata: resource.Metadata{ID: "dep-1"}, Spec: resource.DeploymentSpec{Component: "comp-1"}}
 	env := resource.Environment{Metadata: resource.Metadata{ID: "env-1"}}
-	client := newTestKubeClient(t, dp.handler(t, deploymentBindingName("comp-1", "env-1")))
+	client := newTestKubeClient(t, dp.handler(t, objectNames{}.deploymentBindingName("comp-1", "env-1")))
 	return NewProvider(client, testGateway), d, env
 }
 

@@ -16,14 +16,14 @@ import (
 const testDataPlaneNS = "dp-shop-staging"
 
 func secretEnvPath() string {
-	return secretsPath(testDataPlaneNS) + "/" + secretEnvName(testCompID)
+	return secretsPath(testDataPlaneNS) + "/" + secretEnvNameOf(componentName(testCompID))
 }
 
 // withDataPlaneNamespace stores the project binding with the namespace it
 // made, as the platform reports it once NamespaceReady.
 func (f *fakeAPI) withDataPlaneNamespace() *fakeAPI {
 	f.put(prbPath(), kubernetes.Object{APIVersion: apiVersion, Kind: "ProjectReleaseBinding",
-		Metadata: kubernetes.ObjectMeta{Name: projectEnvBindingName(projectName(testAppID), testEnvID)},
+		Metadata: kubernetes.ObjectMeta{Name: objectNames{}.projectEnvBindingName(projectName(testAppID), testEnvID)},
 		Status:   mustJSON(map[string]any{"namespace": testDataPlaneNS})})
 	return f
 }
@@ -136,7 +136,7 @@ func TestDeploy_NamesTheSecretEnvInTheBinding(t *testing.T) {
 	}
 	b := bindingOf(t, api)
 	got, _ := json.Marshal(b.ComponentTypeEnvironmentConfigs[secretEnvProperty])
-	want, _ := json.Marshal(map[string]string{"name": secretEnvName(testCompID), "version": "v1"})
+	want, _ := json.Marshal(map[string]string{"name": secretEnvNameOf(componentName(testCompID)), "version": "v1"})
 	if string(got) != string(want) || b.ComponentTypeEnvironmentConfigs["replicas"] != float64(2) {
 		t.Errorf("config = %v, want replicas and %s", b.ComponentTypeEnvironmentConfigs, want)
 	}
@@ -311,7 +311,7 @@ func TestSecretEnv_NamespaceNamedButAbsent(t *testing.T) {
 		t.Errorf("removing from an absent namespace = %v", err)
 	}
 	api.missingPath = ""
-	api.put(secretEnvPath(), kubernetes.Object{Kind: "Secret", Metadata: kubernetes.ObjectMeta{Name: secretEnvName(testCompID)}})
+	api.put(secretEnvPath(), kubernetes.Object{Kind: "Secret", Metadata: kubernetes.ObjectMeta{Name: secretEnvNameOf(componentName(testCompID))}})
 	if v, err := p.SecretEnvVersion(ctx, comp, testEnv(), d); err != nil || v != "" {
 		t.Errorf("unannotated Secret = (%q, %v), want none", v, err)
 	}
@@ -375,7 +375,7 @@ func TestWithoutReserved(t *testing.T) {
 }
 
 func TestBindingConfig(t *testing.T) {
-	ref := map[string]string{"name": secretEnvName(testCompID), "version": "v1"}
+	ref := map[string]string{"name": secretEnvNameOf(componentName(testCompID)), "version": "v1"}
 	for _, tc := range []struct {
 		name    string
 		config  map[string]any
@@ -387,7 +387,7 @@ func TestBindingConfig(t *testing.T) {
 		{"reserved without a version", map[string]any{secretEnvProperty: "x"}, "", nil},
 		{"reserved replaced", map[string]any{secretEnvProperty: "x", "replicas": 2}, "v1", map[string]any{secretEnvProperty: ref, "replicas": 2}},
 	} {
-		got := bindingConfig(tc.config, testCompID, tc.version, nil, nil)
+		got := bindingConfig(tc.config, componentName(testCompID), tc.version, nil, nil)
 		if !jsonEqual(mustJSON(got), mustJSON(tc.want)) || (got == nil) != (tc.want == nil) {
 			t.Errorf("%s: bindingConfig = %v, want %v", tc.name, got, tc.want)
 		}

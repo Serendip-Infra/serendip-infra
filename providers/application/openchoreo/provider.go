@@ -29,6 +29,7 @@ import (
 type Provider struct {
 	client  *kubernetes.Client
 	gateway reconcile.GatewayEndpoint
+	objectNames
 
 	// traceEndpoint is where workloads send traces, "" while tracing
 	// isn't Ready (SetTraceEndpoint).
@@ -135,7 +136,10 @@ type objectStatus struct {
 // the single-environment binding every Application had before spec 020,
 // once none of its Components still runs there.
 func (p *Provider) EnsureApplication(ctx context.Context, app resource.Application) (bool, string, string, error) {
-	project := projectName(app.Metadata.ID)
+	if err := p.giveProject(ctx, app.Metadata.ID); err != nil {
+		return false, "", "", err
+	}
+	project := p.projectName(app.Metadata.ID)
 	labels := serendipLabels(app.Metadata.ID, app.Metadata.Name)
 
 	pipeline := deploymentPipeline // an Application not (yet) under a Project
@@ -177,7 +181,7 @@ func (p *Provider) ensurePipelineExists(ctx context.Context, projectID string) e
 	case !errors.Is(err, kubernetes.ErrNotFound):
 		return fmt.Errorf("get pipeline %s: %w", pipelineName(projectID), err)
 	}
-	if _, err := p.client.Create(ctx, namespacedPath("deploymentpipelines"), pipelineObject(projectID, projectID, resource.Pipeline{})); err != nil {
+	if _, err := p.client.Create(ctx, namespacedPath("deploymentpipelines"), p.pipelineObject(projectID, projectID, resource.Pipeline{})); err != nil {
 		// Created meanwhile, by the Project's own reconcile, is fine.
 		if _, gerr := p.client.Get(ctx, namespacedPath("deploymentpipelines")+"/"+pipelineName(projectID)); gerr == nil {
 			return nil
@@ -213,7 +217,7 @@ func (p *Provider) removeLegacyProjectBinding(ctx context.Context, project, appI
 func (p *Provider) DeleteApplication(ctx context.Context, app resource.Application) error {
 	// The Project's own cleanup finalizer removes its Components,
 	// ProjectReleaseBindings, and data-plane cell namespaces.
-	return p.deleteIgnoringNotFound(ctx, namespacedPath("projects")+"/"+projectName(app.Metadata.ID))
+	return p.deleteIgnoringNotFound(ctx, namespacedPath("projects")+"/"+p.projectName(app.Metadata.ID))
 }
 
 // reasonReleased is a Component's Ready reason once its current spec is a
@@ -231,8 +235,11 @@ func (p *Provider) EnsureComponent(ctx context.Context, app resource.Application
 			Message: "components without ports are not supported by this provider yet"}, nil
 	}
 
-	project := projectName(app.Metadata.ID)
-	name := componentName(comp.Metadata.ID)
+	if err := errors.Join(p.giveProject(ctx, app.Metadata.ID), p.giveComponent(ctx, comp)); err != nil {
+		return reconcile.ComponentObservation{}, err
+	}
+	project := p.projectName(app.Metadata.ID)
+	name := p.componentName(comp.Metadata.ID)
 	labels := serendipLabels(comp.Metadata.ID, comp.Metadata.Name)
 
 	// owner is immutable upstream, so check it before applying: moving a
@@ -326,7 +333,7 @@ func (p *Provider) observeReachability(ctx context.Context, prbName string, comp
 		return pending("data-plane namespace not reported yet"), nil
 	}
 
-	name := componentName(comp.Metadata.ID)
+	name := p.componentName(comp.Metadata.ID)
 	selector := url.QueryEscape("openchoreo.dev/component=" + name + ",openchoreo.dev/endpoint-visibility=external")
 	routes, err := p.client.List(ctx, "/apis/gateway.networking.k8s.io/v1/namespaces/"+url.PathEscape(prbStatus.Namespace)+"/httproutes?labelSelector="+selector)
 	if err != nil {
@@ -486,12 +493,12 @@ func (p *Provider) DeleteComponent(ctx context.Context, comp resource.Component)
 	// clean-up leaves them: they go first, while the bindings still name
 	// their Environments (spec 026 decision 8; T009 found the gap). A
 	// failure stops before the Component goes, so a retry finds them.
-	if err := p.deleteComponentSecretEnv(ctx, componentName(comp.Metadata.ID)); err != nil {
+	if err := p.deleteComponentSecretEnv(ctx, p.componentName(comp.Metadata.ID)); err != nil {
 		return err
 	}
 	// The Component's own cleanup finalizer removes its Workload, releases,
 	// and live data-plane resources.
-	return p.deleteIgnoringNotFound(ctx, namespacedPath("components")+"/"+componentName(comp.Metadata.ID))
+	return p.deleteIgnoringNotFound(ctx, namespacedPath("components")+"/"+p.componentName(comp.Metadata.ID))
 }
 
 // deleteComponentSecretEnv deletes the component's cluster Secret of
@@ -526,12 +533,12 @@ func (p *Provider) ensureWorkload(ctx context.Context, project, name string, lab
 	_, err := apply(ctx, p.client, namespacedPath("workloads"), kubernetes.Object{
 		APIVersion: apiVersion, Kind: "Workload",
 		Metadata: kubernetes.ObjectMeta{Name: name, Namespace: ControlPlaneNamespace, Labels: labels},
-		Spec:     mustJSON(desiredWorkload(project, name, spec)),
+		Spec:     mustJSON(p.desiredWorkload(project, name, spec)),
 	})
 	return err
 }
 
-func desiredWorkload(project, name string, spec resource.ComponentSpec) workloadSpec {
+func (n objectNames) desiredWorkload(project, name string, spec resource.ComponentSpec) workloadSpec {
 	w := workloadSpec{
 		Owner:     ownerRef{ProjectName: project, ComponentName: name},
 		Container: workloadContainer{Image: spec.Image},
@@ -544,7 +551,7 @@ func desiredWorkload(project, name string, spec resource.ComponentSpec) workload
 		w.Dependencies = &workloadDependencies{}
 		for _, d := range spec.Dependencies {
 			w.Dependencies.Endpoints = append(w.Dependencies.Endpoints, workloadConnection{
-				Component: componentName(d.Component), Name: d.Port, Visibility: "project",
+				Component: n.componentName(d.Component), Name: d.Port, Visibility: "project",
 				EnvBindings: connectionEnvAddress{Address: d.Env},
 			})
 		}

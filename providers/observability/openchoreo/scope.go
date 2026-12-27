@@ -22,8 +22,8 @@ import (
 // finding 5). So every scope is resolved from the live objects, and one
 // with any UID missing is never sent.
 //
-// The object names are derived from Serendip IDs the same way the
-// application and build providers derive them
+// An object has the name given to its resource (spec 035 item 51), else one
+// derived from the ID the same way the application and build providers do
 // (providers/application/openchoreo/names.go,
 // providers/build/openchoreo/builds.go). They're repeated here so the
 // providers share nothing (doc.go).
@@ -42,6 +42,20 @@ func componentObjectName(compID string) string { return "cmp-" + shortHash(compI
 // environmentObjectName is the OpenChoreo Environment for a Serendip
 // Environment.
 func environmentObjectName(envID string) string { return "env-" + shortHash(envID) }
+
+// componentName and environmentName are the objects' names as they are.
+func (s *scopes) componentName(id string) string { return s.or(id, componentObjectName(id)) }
+
+func (s *scopes) environmentName(id string) string { return s.or(id, environmentObjectName(id)) }
+
+func (s *scopes) or(id, derived string) string {
+	if s.given != nil {
+		if name := s.given(id); name != "" {
+			return name
+		}
+	}
+	return derived
+}
 
 // buildRunName is the WorkflowRun (and Argo Workflow) for a Build.
 func buildRunName(buildID string) string {
@@ -90,6 +104,9 @@ type uidEntry struct {
 type scopes struct {
 	client *kubernetes.Client
 	now    func() time.Time
+	// given is the platform name given to a resource, "" for one named after
+	// its ID; nil: all are.
+	given func(id string) string
 
 	mu    sync.Mutex
 	cache map[string]uidEntry // by plural/name
@@ -155,7 +172,7 @@ func (s *scopes) component(ctx context.Context, t reconcile.LogTarget) (componen
 		!slices.Contains(t.Deployment.Metadata.OwnerRefs, resource.OwnerRef{Kind: resource.KindEnvironment, ID: envID}) {
 		return componentScope{}, fmt.Errorf("target %s: the Deployment, Component and Environment don't match", t.Deployment.Metadata.ID)
 	}
-	comp, err := s.object(ctx, "components", componentObjectName(compID))
+	comp, err := s.object(ctx, "components", s.componentName(compID))
 	if err != nil {
 		return componentScope{}, err
 	}
@@ -163,7 +180,7 @@ func (s *scopes) component(ctx context.Context, t reconcile.LogTarget) (componen
 	if err != nil {
 		return componentScope{}, err
 	}
-	env, err := s.object(ctx, "environments", environmentObjectName(t.Environment.Metadata.ID))
+	env, err := s.object(ctx, "environments", s.environmentName(t.Environment.Metadata.ID))
 	if err != nil {
 		return componentScope{}, err
 	}

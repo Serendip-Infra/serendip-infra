@@ -24,7 +24,7 @@ were approved on 2026-12-26 (the mockup is also a private artifact,
 https://claude.ai/artifact/9iUzYxMfy6u288TGrDhSB9). Part F, a console overhaul
 (Azure-style resource menus, far less text, costs as charts), is built first;
 its people, journeys and QA checks are in `user-journeys.md`. `plan.md` and
-`tasks.md` (41 tasks with T040 and T041) were approved the same day. **Done: T001 to T017**
+`tasks.md` (42 tasks with T040 to T042) were approved the same day. **Done: T001 to T017**
 (inventory, look, requests, addresses, frame, a Project's overview API, Home
 and Projects, the board, an app's pages, its logs and metrics, creating a
 Project and an app, alerts, incidents and approvals, costs, delivery, secrets, volumes,
@@ -39,23 +39,18 @@ on http://localhost:8088; their changes come first, then T019 (Activity).
   and an app nothing can reach says "Nothing answers on port N". Open until the
   L480 (T038) shows its API server reaches pods. An Application named like its
   Project is left out of the path.
-- **Next, in this order, before T019** (the user's answers, 2026-12-27). None is
-  started; each needs its spec item, plan decision and task (T042 on) first:
-  1. **Readable names in the cluster, new apps only** (RP-346; the user agreed to the
-     name but asked how dev and prod differ). So the pod's name has the environment
-     too: `development-openritidemo-<hash>`, in the web address's order; the namespace reads
-     `dp-openchoreo-co-newconsole-development-<hash>`. Try it on the dev cluster first.
-     Component and environment names together stay within 63 characters.
-  2. **Readable console addresses** (the user asked): `/projects/newconsole/development`
-     instead of IDs. Names aren't known to be unique (no check found for Projects), so
-     decide that first; links with IDs keep working (`ui/src/lib/oldAddresses.ts`).
-  3. **The environment as a clear level** (the user asked what the industry does; not
-     researched yet, do that first). Proposed: keep Project first with the environment
-     switch (decision 10), show the environment in the path, mark production.
-  4. **A clickable mockup of the logs page** (agreed; not made yet): build and app logs
+- **T042, names in the cluster a person can read,** is built for new apps, groups and
+  environments (`web-12d7-production-08c9-…`; plan decision 23, RP-346).
+- **Console, 2026-12-27:** one flat list of apps (an Application is a "group", shown only
+  when a Project has several; item 49); addresses with names (item 50,
+  `ui/src/lib/names.ts`); the frame survives resizing.
+- **Next, in this order, before T019** (the user's answers, 2026-12-27):
+  1. **A clickable mockup of the logs page** (agreed; not made yet): build and app logs
      together, one filter row (text, level, time or Live), links to lines, and "Why did
      it fail?" on failures only, read-only, quoting its lines and using the last change,
      the port and the last version that worked. The real page only after they accept it.
+  2. **Mark production** wherever an environment shows (proposed; the environment is in
+     the path already).
 - **Done from the second try:** the address form above (one label: the `*.<domain>`
   certificate covers one level only), and adding an environment from Promote or a
   Project's *More* menu, since the user had one environment and couldn't promote.
@@ -66,16 +61,16 @@ on http://localhost:8088; their changes come first, then T019 (Activity).
   Advanced. An app no machine has room for says so.
 - **A new app's port is read from its image** in the form, and "Use port N" puts a wrong
   one right (T041's notes, RP-348).
-- **The dev cluster** has 84% of its processor reserved. `t029` is deleted (the user,
-  2026-12-27). Asked: `t014-builds` (holds the Git sign-in `t014-git`), `t023-other` and
-  `devtesr`; don't delete them without a yes.
+- **The dev cluster** has 74% of its processor reserved. The four old test projects are
+  deleted (the user's yes, 2026-12-27); only the user's `newconsole` is left.
 - **Answered, not to build now:** the user asked about separate clusters for dev and prod: OpenChoreo's Environment names its DataPlane
   (`dataPlaneRef`), but Serendip points every one at `default`; not in any spec yet.
 - **The user's `openritidemo`** works: they set its port to 80, and it answers at
   `http://development-openritidemo-newconsole.localhost:30080`. Its Project has
   `production` after `development` since 2026-12-27. Next they try promoting, Costs, Ctrl+K and a narrow window.
 - `~/.serendip-t018/before-address-form.db` is a copy of the dev store from before the
-  new address form; delete it at the end of the spec with `before-035/`.
+  new address form, and `before-names.db` from before T042; delete both at the end of
+  the spec with `before-035/`.
 - **The dev server** runs the new build on the upgraded store. The store and
   program from before: `~/.serendip-t018/before-035/`, to delete at the end.
 - **GitHub:** the task issues are T001 #647 to T039 #685, in order. After each
@@ -84,7 +79,7 @@ on http://localhost:8088; their changes come first, then T019 (Activity).
   every page of the dev server with the built console and measures it.
   `testdata/t011-first-app.mjs --dist=` makes a Project and its first app
   through the forms, times it, and deletes them.
-- **Migrations:** 0021 release numbers (T006), 0022 app addresses (T040), 0023 activity, 0024 protection.
+- **Migrations:** 0021 release numbers (T006), 0022 app addresses (T040), 0023 cluster names (T042), 0024 activity, 0025 protection.
 After 035: 039 (pre-GA tightening, epic
 #643, `docs/hardening-backlog.md`; B3, P2, P3, P4 and P12 moved to 035).
 
