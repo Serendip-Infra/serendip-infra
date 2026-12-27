@@ -950,6 +950,27 @@ Added 2026-12-27, before T019 (spec item 58; plan decision 30).
   wrongly refused, and a refused `kubectl edit`, `create`, `delete` and namespace
   deletion. If a needed writer can't be named safely, stop and report.
 
+**Done as** (2026-12-28, on `serendip-t035` and, for the restore, `serendip-t035r`; both deleted).
+Every writer can be named; the lists are in plan decision 10. `testdata/t024-life.py` drives the
+platform's life through Serendip's API, `t024-policies.sh` and `t024-identity.sh` are the policies
+and the certificate by hand, `t024-writers-*.txt` are the audit log's answers, with examples.
+- **Report only:** install, deploy, new version, promote, roll back, build, the builds, secret-files,
+  observability and tracing packages installed and removed, domain changed and back, platform
+  backup, deletes.
+- **Enforcing, the same again,** plus the platform chart's upgrade, a restart of the node with
+  Serendip stopped (the app answered 127 s after it), and a restore onto a new cluster that
+  enforced before anything was installed. The only refusals were this check's own `kubectl`.
+- **Refused to the cluster's administrator,** with Serendip running and stopped
+  (`t024-refused.txt`): `edit`, `patch` (a status too), `create`, `delete`, `delete --all`, the
+  platform's and an app's Namespace, a CRD, and the network policy. Reading, other Namespaces and
+  `--as serendip:control-plane` work.
+- **Failures in `t024-log.txt`** are the script's, each fixed and run again: an invalid object, two
+  vaults under one prefix, a count that took in the Gateway API's own binding, and requests before
+  sign-in was ready.
+- **Not covered:** *restart* in criterion 8, since Serendip has no Restart yet: a configuration
+  change stood in for it. The life ran on kind only; K3s had the certificate, and the policies
+  compiled there. Criterion 9 on the L480 covers the rest.
+
 ### T025: Serendip's own identity
 
 - **Do:** `serendipd cluster-identity ensure`, renewal and the swap without a

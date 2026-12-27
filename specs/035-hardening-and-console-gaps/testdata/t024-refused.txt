@@ -1,0 +1,72 @@
+# ---- what an administrator's kubectl gets (2026-12-28 01:09:02)
+$ kubectl edit components.openchoreo.dev web-940d -n openchoreo-control-plane
+error: components.openchoreo.dev "web-940d" could not be patched: components.openchoreo.dev "web-940d" is forbidden: ValidatingAdmissionPolicy 'serendip-platform-objects' with binding 'serendip-platform-objects' denied request: Serendip manages this object. Change it in Serendip (console, CLI or API). If Serendip is broken, see 'Break-glass' in operations.md.
+You can run `kubectl replace -f C:\Users\malit\AppData\Local\Temp\kubectl-edit-2743097979.yaml` to try this update again.
+
+$ kubectl patch components.openchoreo.dev web-940d -n openchoreo-control-plane --type merge -p {"metadata":{"labels":{"t024":"x"}}}
+Error from server (Forbidden): components.openchoreo.dev "web-940d" is forbidden: ValidatingAdmissionPolicy 'serendip-platform-objects' with binding 'serendip-platform-objects' denied request: Serendip manages this object. Change it in Serendip (console, CLI or API). If Serendip is broken, see 'Break-glass' in operations.md.
+
+$ kubectl patch dataplanes.openchoreo.dev default -n openchoreo-control-plane --subresource status --type merge -p {"status":{"observedGeneration":99}}
+Error from server (Forbidden): dataplanes.openchoreo.dev "default" is forbidden: ValidatingAdmissionPolicy 'serendip-platform-objects' with binding 'serendip-platform-objects' denied request: Serendip manages this object. Change it in Serendip (console, CLI or API). If Serendip is broken, see 'Break-glass' in operations.md.
+
+$ kubectl create -f -
+Error from server (Forbidden): error when creating "STDIN": projects.openchoreo.dev "t024-by-hand" is forbidden: ValidatingAdmissionPolicy 'serendip-platform-objects' with binding 'serendip-platform-objects' denied request: Serendip manages this object. Change it in Serendip (console, CLI or API). If Serendip is broken, see 'Break-glass' in operations.md.
+
+$ kubectl delete components.openchoreo.dev web-940d -n openchoreo-control-plane
+Error from server (Forbidden): components.openchoreo.dev "web-940d" is forbidden: ValidatingAdmissionPolicy 'serendip-platform-objects' with binding 'serendip-platform-objects' denied request: Serendip manages this object. Change it in Serendip (console, CLI or API). If Serendip is broken, see 'Break-glass' in operations.md.
+
+$ kubectl delete releasebindings.openchoreo.dev --all -n openchoreo-control-plane
+Error from server (Forbidden): releasebindings.openchoreo.dev "web-940d-development-f9d3" is forbidden: ValidatingAdmissionPolicy 'serendip-platform-objects' with binding 'serendip-platform-objects' denied request: Serendip manages this object. Change it in Serendip (console, CLI or API). If Serendip is broken, see 'Break-glass' in operations.md.
+
+$ kubectl delete ns openchoreo-control-plane --wait=false
+Error from server (Forbidden): namespaces "openchoreo-control-plane" is forbidden: ValidatingAdmissionPolicy 'serendip-platform-containers' with binding 'serendip-platform-containers' denied request: Serendip manages this object. Change it in Serendip (console, CLI or API). If Serendip is broken, see 'Break-glass' in operations.md.
+
+$ kubectl delete ns dp-openchoreo-co-shop-f3b4-development--5f357b13 --wait=false
+Error from server (Forbidden): namespaces "dp-openchoreo-co-shop-f3b4-development--5f357b13" is forbidden: ValidatingAdmissionPolicy 'serendip-platform-containers' with binding 'serendip-platform-containers' denied request: Serendip manages this object. Change it in Serendip (console, CLI or API). If Serendip is broken, see 'Break-glass' in operations.md.
+
+$ kubectl delete crd projects.openchoreo.dev --wait=false
+Error from server (Forbidden): customresourcedefinitions.apiextensions.k8s.io "projects.openchoreo.dev" is forbidden: ValidatingAdmissionPolicy 'serendip-platform-containers' with binding 'serendip-platform-containers' denied request: Serendip manages this object. Change it in Serendip (console, CLI or API). If Serendip is broken, see 'Break-glass' in operations.md.
+
+$ kubectl patch networkpolicy serendip-deny-openchoreo-api -n openchoreo-control-plane --type merge -p {"spec":{"podSelector":{"matchLabels":{"t024":"x"}}}}
+Error from server (Forbidden): networkpolicies.networking.k8s.io "serendip-deny-openchoreo-api" is forbidden: ValidatingAdmissionPolicy 'serendip-platform-objects' with binding 'serendip-platform-objects' denied request: Serendip manages this object. Change it in Serendip (console, CLI or API). If Serendip is broken, see 'Break-glass' in operations.md.
+
+$ kubectl delete networkpolicy serendip-deny-openchoreo-api -n openchoreo-control-plane
+Error from server (Forbidden): networkpolicies.networking.k8s.io "serendip-deny-openchoreo-api" is forbidden: ValidatingAdmissionPolicy 'serendip-platform-objects' with binding 'serendip-platform-objects' denied request: Serendip manages this object. Change it in Serendip (console, CLI or API). If Serendip is broken, see 'Break-glass' in operations.md.
+
+# ---- what an administrator's kubectl gets (2026-12-28 01:14:06)
+$ kubectl edit components.openchoreo.dev site-9057 -n openchoreo-control-plane
+error: components.openchoreo.dev "site-9057" could not be patched: components.openchoreo.dev "site-9057" is forbidden: ValidatingAdmissionPolicy 'serendip-platform-objects' with binding 'serendip-platform-objects' denied request: Serendip manages this object. Change it in Serendip (console, CLI or API). If Serendip is broken, see 'Break-glass' in operations.md.
+You can run `kubectl replace -f C:\Users\malit\AppData\Local\Temp\kubectl-edit-4175930853.yaml` to try this update again.
+
+$ kubectl patch components.openchoreo.dev site-9057 -n openchoreo-control-plane --type merge -p {"metadata":{"labels":{"t024":"x"}}}
+Error from server (Forbidden): components.openchoreo.dev "site-9057" is forbidden: ValidatingAdmissionPolicy 'serendip-platform-objects' with binding 'serendip-platform-objects' denied request: Serendip manages this object. Change it in Serendip (console, CLI or API). If Serendip is broken, see 'Break-glass' in operations.md.
+
+$ kubectl patch dataplanes.openchoreo.dev default -n openchoreo-control-plane --subresource status --type merge -p {"status":{"observedGeneration":99}}
+Error from server (Forbidden): dataplanes.openchoreo.dev "default" is forbidden: ValidatingAdmissionPolicy 'serendip-platform-objects' with binding 'serendip-platform-objects' denied request: Serendip manages this object. Change it in Serendip (console, CLI or API). If Serendip is broken, see 'Break-glass' in operations.md.
+
+$ kubectl create -f -
+Error from server (Forbidden): error when creating "STDIN": projects.openchoreo.dev "t024-by-hand" is forbidden: ValidatingAdmissionPolicy 'serendip-platform-objects' with binding 'serendip-platform-objects' denied request: Serendip manages this object. Change it in Serendip (console, CLI or API). If Serendip is broken, see 'Break-glass' in operations.md.
+
+$ kubectl delete components.openchoreo.dev site-9057 -n openchoreo-control-plane
+Error from server (Forbidden): components.openchoreo.dev "site-9057" is forbidden: ValidatingAdmissionPolicy 'serendip-platform-objects' with binding 'serendip-platform-objects' denied request: Serendip manages this object. Change it in Serendip (console, CLI or API). If Serendip is broken, see 'Break-glass' in operations.md.
+
+$ kubectl delete releasebindings.openchoreo.dev --all -n openchoreo-control-plane
+md.
+Error from server (Forbidden): releasebindings.openchoreo.dev "web-940d-development-f9d3" is forbidden: ValidatingAdmissionPolicy 'serendip-platform-objects' with binding 'serendip-platform-objects' denied request: Serendip manages this object. Change it in Serendip (console, CLI or API). If Serendip is broken, see 'Break-glass' in operations.md.
+Error from server (Forbidden): releasebindings.openchoreo.dev "web-940d-production-cd24" is forbidden: ValidatingAdmissionPolicy 'serendip-platform-objects' with binding 'serendip-platform-objects' denied request: Serendip manages this object. Change it in Serendip (console, CLI or API). If Serendip is broken, see 'Break-glass' in operations.md.
+
+$ kubectl delete ns openchoreo-control-plane --wait=false
+Error from server (Forbidden): namespaces "openchoreo-control-plane" is forbidden: ValidatingAdmissionPolicy 'serendip-platform-containers' with binding 'serendip-platform-containers' denied request: Serendip manages this object. Change it in Serendip (console, CLI or API). If Serendip is broken, see 'Break-glass' in operations.md.
+
+$ kubectl delete ns dp-openchoreo-co-shop-f3b4-development--5f357b13 --wait=false
+Error from server (Forbidden): namespaces "dp-openchoreo-co-shop-f3b4-development--5f357b13" is forbidden: ValidatingAdmissionPolicy 'serendip-platform-containers' with binding 'serendip-platform-containers' denied request: Serendip manages this object. Change it in Serendip (console, CLI or API). If Serendip is broken, see 'Break-glass' in operations.md.
+
+$ kubectl delete crd projects.openchoreo.dev --wait=false
+Error from server (Forbidden): customresourcedefinitions.apiextensions.k8s.io "projects.openchoreo.dev" is forbidden: ValidatingAdmissionPolicy 'serendip-platform-containers' with binding 'serendip-platform-containers' denied request: Serendip manages this object. Change it in Serendip (console, CLI or API). If Serendip is broken, see 'Break-glass' in operations.md.
+
+$ kubectl patch networkpolicy serendip-deny-openchoreo-api -n openchoreo-control-plane --type merge -p {"spec":{"podSelector":{"matchLabels":{"t024":"x"}}}}
+Error from server (Forbidden): networkpolicies.networking.k8s.io "serendip-deny-openchoreo-api" is forbidden: ValidatingAdmissionPolicy 'serendip-platform-objects' with binding 'serendip-platform-objects' denied request: Serendip manages this object. Change it in Serendip (console, CLI or API). If Serendip is broken, see 'Break-glass' in operations.md.
+
+$ kubectl delete networkpolicy serendip-deny-openchoreo-api -n openchoreo-control-plane
+Error from server (Forbidden): networkpolicies.networking.k8s.io "serendip-deny-openchoreo-api" is forbidden: ValidatingAdmissionPolicy 'serendip-platform-objects' with binding 'serendip-platform-objects' denied request: Serendip manages this object. Change it in Serendip (console, CLI or API). If Serendip is broken, see 'Break-glass' in operations.md.
+

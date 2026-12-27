@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-27 (spec 034 merged, PR #645; cleaned up; spec 035 done up to T023)
+Last updated: 2026-12-28 (spec 034 merged, PR #645; cleaned up; spec 035 done up to T024)
 
 ## Current phase
 
@@ -74,7 +74,10 @@ T041 (#687) are built and stay open until T038's checks on the L480.
   the list, and "Last change" on an app's overview. The dev server runs it since 2026-12-27 (migration
   0024, older entries filled in); its store and program from before are in `~/.serendip-t018/before-activity/`,
   to delete at the end of the spec too.
-- **NEXT:** T024 (part B's spike: who writes the platform's objects, on a throwaway `serendip-t035`).
+- **T024, who writes the platform's objects,** is done (#670, plan decisions 10 and 11, RP-354): five
+  users plus the garbage collector, all nameable; the whole life works while enforcing, on kind. Its clusters are
+  deleted; `testdata/t024-life.py` runs it again (a new `serendip-t035` for T025 to T029).
+- **NEXT:** T025 (Serendip's own identity: `serendipd cluster-identity ensure`, renewal, field manager).
 - **Done from the second try:** the address form above (one label: the `*.<domain>`
   certificate covers one level only), and adding an environment from Promote or a
   Project's *More* menu, since the user had one environment and couldn't promote.

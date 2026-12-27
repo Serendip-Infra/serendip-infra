@@ -1,0 +1,32 @@
+asked for 31536000 s; the certificate:
+subject=CN=serendip:control-plane
+issuer=CN=kubernetes
+notBefore=Dec 27 19:07:06 2026 GMT
+notAfter=Dec 27 19:07:06 2027 GMT
+who the cluster says it is: serendip:control-plane ["system:authenticated"]
+
+# K3s v1.36.4, then again after a restart
+asked for 31536000 s; the certificate:
+subject=CN=serendip:control-plane
+issuer=CN=k3s-client-ca@1798398727
+notBefore=Dec 27 19:08:25 2026 GMT
+notAfter=Dec 27 19:08:25 2027 GMT
+who the cluster says it is: serendip:control-plane ["system:authenticated"]
+cluster-signing-kube-apiserver-client-cert-file=/var/lib/rancher/k3s/server/tls/client-ca.nochain.crt
+cluster-signing-kube-apiserver-client-key-file=/var/lib/rancher/k3s/server/tls/client-ca.key
+cluster-signing-kubelet-client-cert-file=/var/lib/rancher/k3s/server/tls/client-ca.nochain.crt
+cluster-signing-kubelet-client-key-file=/var/lib/rancher/k3s/server/tls/client-ca.key
+cluster-signing-kubelet-serving-cert-file=/var/lib/rancher/k3s/server/tls/server-ca.nochain.crt
+cluster-signing-kubelet-serving-key-file=/var/lib/rancher/k3s/server/tls/server-ca.key
+cluster-signing-legacy-unknown-cert-file=/var/lib/rancher/k3s/server/tls/server-ca.nochain.crt
+cluster-signing-legacy-unknown-key-file=/var/lib/rancher/k3s/server/tls/server-ca.key
+use-service-account-credentials=true"
+ATTRIBUTE                                           VALUE
+Username                                            serendip:control-plane
+Groups                                              [system:authenticated]
+Extra: authentication.kubernetes.io/credential-id   [X509SHA256=0c7d9f395d8f8905d56d8cba36c60370d8ca2048a254f9a75051c00a0751636c]
+yes
+validatingadmissionpolicybinding.admissionregistration.k8s.io/serendip-platform-objects created
+validatingadmissionpolicybinding.admissionregistration.k8s.io/serendip-platform-containers created
+serendip-platform-containers {"observedGeneration":1,"typeChecking":{}}
+serendip-platform-objects {"observedGeneration":1,"typeChecking":{}}

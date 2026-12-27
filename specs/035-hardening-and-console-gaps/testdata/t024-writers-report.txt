@@ -1,0 +1,54 @@
+# ---- who wrote the platform's objects (2026-12-28 00:59:49)
+system:serviceaccount:openchoreo-control-plane:controller-manager: 4166 writes, for example update dataplanes openchoreo-control-plane/default
+    agents: {'manager/v0.0.0': 4166}
+    update dataplanes/status 2002, update environments/status 1970, update releasebindings/status 44, update renderedreleases/status 29, update renderedreleases 17, update clusterworkflowplanes/status 13, update projectreleasebindings/status 10, update components/status 8, update projectreleasebindings 8, update workflowruns/status 7, update releasebindings 6, update environments 5, create renderedreleases 5, delete renderedreleases 5, update deploymentpipelines/status 4, update components 4, update deploymentpipelines 3, update projects/status 3, update workflowruns 3, delete componentreleases 3, update observabilityplanes/status 3, update projects 2, update clusterworkflowplanes 2, delete releasebindings 2, delete workloads 2, update observabilityplanes 2, update dataplanes 1, create projectreleases 1, delete projectreleasebindings 1, delete projectreleases 1
+serendip:control-plane: 514 writes, for example patch dataplanes openchoreo-control-plane/default
+    agents: {'Go-http-client/1.1': 514}
+    patch environments 92, patch projectreleasebindings 89, patch releasebindings 89, patch componentreleases 56, delete releasebindings 54, patch components 27, patch workloads 27, patch deploymentpipelines 20, patch projects 19, patch dataplanes 13, patch clusterprojecttypes 3, patch clustercomponenttypes 3, patch networkpolicies 3, delete projectreleasebindings 3, delete environments 2, delete components 2, delete observabilityplanes 2, patch clusterworkflowplanes 1, patch clusterworkflows 1, create workflowruns 1, delete projects 1, delete deploymentpipelines 1, delete workflowruns 1, delete clusterworkflows 1, delete clusterworkflowplanes 1, patch observabilityplanes 1, delete namespaces 1
+system:serviceaccount:kube-system:namespace-controller: 78 writes, for example deletecollection traits serendip-secretfiles/
+    agents: {'kube-controller-manager/v1.34.0': 78}
+    deletecollection traits 3, deletecollection authzroles 3, deletecollection observabilityplanes 3, deletecollection environments 3, deletecollection dataplanes 3, deletecollection projects 3, deletecollection workloads 3, deletecollection workflowruns 3, deletecollection renderedreleases 3, deletecollection workflows 3, deletecollection releasebindings 3, deletecollection componenttypes 3, deletecollection resourcereleasebindings 3, deletecollection componentreleases 3, deletecollection resourcetypes 3, deletecollection authzrolebindings 3, deletecollection workflowplanes 3, deletecollection secretreferences 3, deletecollection projectreleases 3, deletecollection deploymentpipelines 3, deletecollection components 3, deletecollection observabilityalertsnotificationchannels 3, deletecollection resourcereleases 3, deletecollection projecttypes 3, deletecollection projectreleasebindings 3, deletecollection resources 3
+system:serviceaccount:openchoreo-control-plane:openchoreo-authz-bootstrap: 21 writes, for example create clusterauthzroles /backstage-catalog-reader
+    agents: {'kubectl/v1.36.0': 21}
+    create clusterauthzroles 11, create clusterauthzrolebindings 10
+system:serviceaccount:openchoreo-data-plane:cluster-agent-dataplane: 2 writes, for example delete namespaces dp-openchoreo-co-shop-993d-production-5-fd362fcf/dp-openchoreo-co-shop-993d-production-5-fd362fcf
+    agents: {'Go-http-client/1.1': 2}
+    delete namespaces 2
+
+not on the list (warned about or refused):
+  system:serviceaccount:openchoreo-control-plane:controller-manager: update dataplanes/status, answer 200, 2001 times
+  system:serviceaccount:openchoreo-control-plane:controller-manager: update environments/status, answer 200, 1970 times
+  system:serviceaccount:openchoreo-control-plane:controller-manager: update releasebindings/status, answer 200, 43 times
+  system:serviceaccount:openchoreo-control-plane:controller-manager: update renderedreleases/status, answer 200, 29 times
+  system:serviceaccount:openchoreo-control-plane:controller-manager: update renderedreleases, answer 200, 17 times
+  system:serviceaccount:openchoreo-control-plane:controller-manager: update clusterworkflowplanes/status, answer 200, 13 times
+  system:serviceaccount:openchoreo-control-plane:openchoreo-authz-bootstrap: create clusterauthzroles, answer 201, 11 times
+  system:serviceaccount:openchoreo-control-plane:openchoreo-authz-bootstrap: create clusterauthzrolebindings, answer 201, 10 times
+  system:serviceaccount:openchoreo-control-plane:controller-manager: update projectreleasebindings/status, answer 200, 8 times
+  system:serviceaccount:openchoreo-control-plane:controller-manager: update components/status, answer 200, 7 times
+  system:serviceaccount:openchoreo-control-plane:controller-manager: update workflowruns/status, answer 200, 7 times
+  system:serviceaccount:openchoreo-control-plane:controller-manager: update projectreleasebindings, answer 200, 6 times
+  system:serviceaccount:openchoreo-control-plane:controller-manager: update releasebindings, answer 200, 6 times
+  system:serviceaccount:openchoreo-control-plane:controller-manager: update environments, answer 200, 5 times
+  system:serviceaccount:openchoreo-control-plane:controller-manager: create renderedreleases, answer 201, 5 times
+  system:serviceaccount:openchoreo-control-plane:controller-manager: delete renderedreleases, answer 200, 5 times
+  system:serviceaccount:openchoreo-control-plane:controller-manager: update deploymentpipelines/status, answer 200, 4 times
+  system:serviceaccount:openchoreo-control-plane:controller-manager: update components, answer 200, 4 times
+  system:serviceaccount:openchoreo-control-plane:controller-manager: update deploymentpipelines, answer 200, 3 times
+  system:serviceaccount:openchoreo-control-plane:controller-manager: update projects/status, answer 200, 3 times
+  system:serviceaccount:openchoreo-control-plane:controller-manager: update workflowruns, answer 200, 3 times
+  system:serviceaccount:openchoreo-control-plane:controller-manager: delete componentreleases, answer 200, 3 times
+  system:serviceaccount:openchoreo-control-plane:controller-manager: update observabilityplanes/status, answer 200, 3 times
+  system:serviceaccount:openchoreo-control-plane:controller-manager: update projects, answer 200, 2 times
+  system:serviceaccount:openchoreo-control-plane:controller-manager: update projectreleasebindings, answer 409, 2 times
+  system:serviceaccount:openchoreo-control-plane:controller-manager: update clusterworkflowplanes, answer 200, 2 times
+  system:serviceaccount:openchoreo-control-plane:controller-manager: delete releasebindings, answer 200, 2 times
+  system:serviceaccount:openchoreo-control-plane:controller-manager: delete workloads, answer 200, 2 times
+  system:serviceaccount:openchoreo-data-plane:cluster-agent-dataplane: delete namespaces, answer 200, 2 times
+  system:serviceaccount:openchoreo-control-plane:controller-manager: update observabilityplanes, answer 200, 2 times
+  system:serviceaccount:openchoreo-control-plane:controller-manager: update dataplanes, answer 200, 1 times
+  system:serviceaccount:openchoreo-control-plane:controller-manager: create projectreleases, answer 201, 1 times
+  system:serviceaccount:openchoreo-control-plane:controller-manager: update projectreleasebindings/status, answer 409, 1 times
+  system:serviceaccount:openchoreo-control-plane:controller-manager: delete projectreleasebindings, answer 200, 1 times
+  system:serviceaccount:openchoreo-control-plane:controller-manager: delete projectreleases, answer 200, 1 times
+

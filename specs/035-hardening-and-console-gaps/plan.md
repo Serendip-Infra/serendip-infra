@@ -187,7 +187,20 @@ application platform's provider:
   garbage-collection and namespace controllers; the platform chart's own
   installation job. The exact list comes from T024, which runs the whole life of
   the platform under "warn and record" first.
-- Enforce is `Deny` and `Audit`; report only is `Warn` and `Audit`.
+- **The list, as T024 found it** (`testdata/t024-allowed.txt`; each policy has its own):
+  - *Objects:* `serendip:control-plane`; the platform's `controller-manager` (statuses,
+    finalizers, rendered releases); `openchoreo-authz-bootstrap`, the control-plane chart's hook
+    job after an install or upgrade; `namespace-controller`, which empties a deleted Namespace.
+    `generic-garbage-collector` never wrote in the runs; it stays on the list because the
+    platform's objects have owners.
+  - *Containers:* `serendip:control-plane`; `cluster-agent-dataplane`, which deletes an app's
+    Namespace when its Environment or Project goes. Without it those Namespaces would stay.
+  - `serendip-builds` and `workflows-serendip-builds` are protected too: they hold build runs.
+- Subresources count (`*/*`), so a status can't be written by hand either.
+- The refusal's `reason` is `Forbidden` (403). With the default, `Invalid`, `kubectl edit`
+  shows the message only inside the reopened editor.
+- Enforce is `Deny` and `Audit`; report only is `Warn` and `Audit`. In report only the listed
+  users pass silently, so the platform's own log isn't filled with warnings.
 - The message: "Serendip manages this object. Change it in Serendip (console, CLI
   or API). If Serendip is broken, see 'Break-glass' in operations.md."
 - **Not covered, and said so:** the Kubernetes objects the platform makes for
@@ -205,6 +218,8 @@ CertificateSigningRequest and bound to cluster-admin.
 - **Renewed** by `serendipd` itself when a third of its life is left (asked for: one
   year), and swapped in without a restart. If the machine was off past the expiry,
   the step before start makes a new one.
+- **Checked in T024:** kind (1.34) and K3s (1.36.4) both sign it for the full year asked for, and
+  it works after a restart of either. It names no group, so its rights come only from the binding.
 - **Taken away** by removing its binding; a certificate itself can't be revoked.
 - `dev-up.ps1`, the wizard, the upgrade and restore use the same command.
 - Every request names `serendip` as field manager and user agent. Today creates,

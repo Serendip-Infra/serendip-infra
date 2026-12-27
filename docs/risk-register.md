@@ -8571,3 +8571,15 @@ The text below is the T013 record.
   sign-in, is hidden; long ones are cut at 200 characters. Whoever sees one could already
   read it on the resource itself, while it's there.
 - **Revisit when:** someone does type a secret into one.
+
+## RP-354 — A new version of the platform can bring a writer the protection doesn't know
+
+- **Kind:** risk. **Status:** Accepted, 2026-12-28 (spec 035 T024).
+- **What:** protection lists by name who may write the platform's objects. If an upgrade of the
+  platform's charts renames a controller's service account or adds one, enforcing refuses it, and
+  deploys, deletes or the upgrade itself stop working.
+- **Kept small by:** the charts' versions are pinned; `t024-life.py` with `t024-policies.sh` shows
+  every writer of a new version in a few minutes; break-glass gets past it.
+- **Also:** whoever can run a pod as one of the listed service accounts passes as it. That's an
+  administrator's right in those Namespaces, like impersonation.
+- **Revisit when:** any platform chart's version changes: run the check again before the pin moves.
