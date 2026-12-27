@@ -30,6 +30,8 @@ export interface Problem {
   crashed: boolean;
   /** Its image can't be had, which waiting won't change. */
   image?: true;
+  /** No machine has room for it: it waits, and starts once one has. */
+  noRoom?: true;
   /** It runs, but nothing listens on its open port. */
   port?: true;
 }
@@ -45,9 +47,9 @@ export function problemOf(d: OverviewDeployment, objects: RuntimeObject[] | unde
   const pods = (objects ?? []).filter((o) => o.kind === "Pod");
   const bad = pods.filter((p) => p.health !== "Healthy");
   // The pod that says the most is the one that explains it.
-  const said = bad.map((p) => explain(p.message ?? "")).find(Boolean);
-  // On its way is no problem, unless its image will never come.
-  if (kind === "progress" && !said?.image) return undefined;
+  const said = bad.map((p) => explain(p.message ?? "", !d.rollingOut && bad.length < pods.length)).find(Boolean);
+  // On its way is no problem, unless its image will never come or there's no room for it.
+  if (kind === "progress" && !said?.image && !said?.noRoom) return undefined;
   const own = kind !== "progress" && !platformReasons.has(d.ready?.reason ?? "") && d.ready?.message;
   const what = own ? sentence(own) : (said?.what ?? (bad.length > 0 ? "It starts, but isn't ready to answer." : fallback(d.ready)));
   const failedGroups = new Set(bad.map((p) => group(p.name)));
@@ -55,10 +57,14 @@ export function problemOf(d: OverviewDeployment, objects: RuntimeObject[] | unde
   const before = runningRef(d);
   let meanwhile: string | undefined;
   if (d.rollingOut && before && bad.length > 0) meanwhile = serving ? `${capital(versionWords(before))} is still running.` : "Nothing is running meanwhile.";
-  return { what, ...(meanwhile ? { meanwhile } : {}), crashed: said?.crashed ?? false, ...(said?.image ? { image: true as const } : {}) };
+  return { what, ...(meanwhile ? { meanwhile } : {}), crashed: said?.crashed ?? false, ...(said?.image ? { image: true as const } : {}), ...(said?.noRoom ? { noRoom: true as const } : {}) };
 }
 
-function explain(message: string): { what: string; crashed: boolean; image?: true } | undefined {
+function explain(message: string, another: boolean): { what: string; crashed: boolean; image?: true; noRoom?: true } | undefined {
+  if (message.startsWith("Unschedulable")) {
+    const short = [/Insufficient cpu/.test(message) && "processor", /Insufficient memory/.test(message) && "memory", /Too many pods/.test(message) && "app places"].filter(Boolean).join(" or ");
+    return { what: short ? `There's no room for ${another ? "another instance" : "it"}: no machine has enough ${short} free. It starts once there is.` : "No machine can take it now. It starts once one can.", crashed: false, noRoom: true };
+  }
   const restarts = Number(/restarts: (\d+)/.exec(message)?.[1] ?? 0);
   const times = restarts > 1 ? ` It has restarted ${restarts.toLocaleString("en")} times.` : "";
   if (/OOMKilled/.test(message)) return { what: `It runs out of memory and is stopped.${times}`, crashed: true };

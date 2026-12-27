@@ -61,6 +61,11 @@ on http://localhost:8088; their changes come first, then T019 (Activity).
   Project's *More* menu, since the user had one environment and couldn't promote.
 - **Deleting and renaming an environment** (part of T035) is built too: Settings and *More*; the
   server joins the promotion order up around it. "Gets versions from" is "Promote from".
+- **Promoting** can follow an order or go between any environments (a Project's Settings).
+  A new app's port is filled in only for known images, and its application is under
+  Advanced. An app no machine has room for says so.
+- **The dev cluster is nearly full** (94% of its processor reserved): room for about two
+  more apps. `t029`'s crashing apps hold space; ask the user before deleting any project.
 - **Answered, not to build now:** the user asked about separate clusters for dev and prod: OpenChoreo's Environment names its DataPlane
   (`dataPlaneRef`), but Serendip points every one at `default`; not in any spec yet.
 - **The user's `openritidemo`** works: they set its port to 80, and it answers at

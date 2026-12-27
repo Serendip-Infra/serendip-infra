@@ -144,7 +144,13 @@ type podSpec struct {
 }
 
 type podStatus struct {
-	Phase             string `json:"phase"`
+	Phase      string `json:"phase"`
+	Conditions []struct {
+		Type    string `json:"type"`
+		Status  string `json:"status"`
+		Reason  string `json:"reason"`
+		Message string `json:"message"`
+	} `json:"conditions"`
 	ContainerStatuses []struct {
 		Name         string `json:"name"`
 		Ready        bool   `json:"ready"`
@@ -190,6 +196,13 @@ func podHealth(pod kubernetes.Object) (health, message string) {
 		if w := c.State.Waiting; w != nil && w.Reason != "" && w.Reason != "ContainerCreating" {
 			health = "Degraded"
 			notes = append(notes, strings.TrimSuffix(w.Reason+": "+w.Message, ": "))
+		}
+	}
+	// One no machine has room for says so nowhere else (spec 035): it isn't
+	// failing, and starts by itself once there's room.
+	for _, c := range st.Conditions {
+		if c.Type == "PodScheduled" && c.Status == "False" && c.Reason == "Unschedulable" {
+			notes = append(notes, strings.TrimSuffix(c.Reason+": "+c.Message, ": "))
 		}
 	}
 	switch {

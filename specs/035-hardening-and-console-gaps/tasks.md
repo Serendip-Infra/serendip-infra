@@ -534,6 +534,9 @@ used by Packages and Platform. Same requests as before.
 - An nginx app got port 8080, the form's guess, and didn't answer. The port is empty now
   unless the image is a known one (`ui/src/lib/imagePorts.ts`: nginx 80).
 - Why choose an application? It's under Advanced now; a new app goes in the first one.
+- Found while trying this: the dev cluster is full (94% of its processor reserved), and a
+  third copy of an app said "Starting" for ever. The app's page now says there's no room.
+  The slow address noted under T035 is something else: that app had room and was running.
 
 ## Part G: An address for each app
 

@@ -358,6 +358,24 @@ describe("what's wrong, in words", () => {
     expect(problemOf(failing, [pod("web-new-1", "Degraded", message)])).toMatchObject({ what, meanwhile: "Nothing is running meanwhile." });
   });
 
+  it.each([
+    ["Unschedulable: 0/1 nodes are available: 1 Insufficient cpu.", "There's no room for it: no machine has enough processor free. It starts once there is."],
+    ["Unschedulable: 0/2 nodes are available: 1 Insufficient cpu, 1 Insufficient memory.", "There's no room for it: no machine has enough processor or memory free. It starts once there is."],
+    ["Unschedulable: 0/1 nodes are available: 1 node(s) had untolerated taint.", "No machine can take it now. It starts once one can."],
+  ])("says there's no room while it's still on its way (%s)", (message, what) => {
+    const starting = { ...failing, ready: ready("False", "Progressing", "is progressing") };
+    expect(problemOf(starting, [pod("web-new-1", "Progressing", message)])).toMatchObject({ what, crashed: false });
+    expect(problemOf(starting, [pod("web-new-1", "Progressing")])).toBeUndefined();
+  });
+
+  it("says a new version waits for room, not that it failed", async () => {
+    deployments[1] = deployment("stg", { release: "r30", rollingOut: "r31", conditions: [ready("False", "Progressing", "is progressing")] }, { release: "r31" });
+    docs["/v1/deployments/d-stg/runtime"] = { objects: [pod("web-old-1", "Healthy"), pod("web-new-1", "Progressing", "Unschedulable: 0/1 nodes are available: 1 Insufficient memory.")] };
+    open(`${base}?env=stg`);
+    const box = await screen.findByRole("region", { name: "What's wrong" });
+    expect(box.textContent).toMatch(/^Version 31 hasn't started yet. There's no room for it: no machine has enough memory free. It starts once there is.Version 30 is still running. The wait started/);
+  });
+
   it("claims the old version runs only when an instance of another version does", () => {
     expect(problemOf(failing, [pod("web-new-1", "Degraded", crash), pod("web-new-2", "Healthy")])!.meanwhile).toBe("Nothing is running meanwhile.");
     expect(problemOf(failing, [pod("web-new-1", "Degraded", crash), pod("web-old-1", "Healthy")])!.meanwhile).toBe("Version 1 is still running.");

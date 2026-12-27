@@ -216,7 +216,7 @@ function InEnvironment({ d, comp, page, now }: { d: OverviewDeployment; comp: Co
   const state = cellState(d);
   return (
     <>
-      {first && <ReconciliationPath label="Getting it running" stages={firstRunStages(comp, d, problem !== undefined)} />}
+      {first && <ReconciliationPath label="Getting it running" stages={firstRunStages(comp, d, problem !== undefined && !problem.noRoom)} />}
       {first && buildFailed(comp) && !problem && (
         <section className="problem" aria-label="What's wrong">
           <p className="problem-what">Its build failed.</p>
@@ -285,7 +285,7 @@ function ProblemBox({ d, problem, first, fix, canLogs, now }: { d: OverviewDeplo
   return (
     <section className="problem" aria-label="What's wrong">
       <p className="problem-what">
-        {d.rollingOut && !first && `${capital(versionWords(d.rollingOut))} didn't start. `}
+        {d.rollingOut && !first && `${capital(versionWords(d.rollingOut))} ${problem.noRoom ? "hasn't started yet" : "didn't start"}. `}
         {problem.what}
       </p>
       {line && <code translate="no">{line}</code>}
@@ -294,7 +294,7 @@ function ProblemBox({ d, problem, first, fix, canLogs, now }: { d: OverviewDeplo
         {since && (
           <span className="field-hint">
             {problem.meanwhile && " "}
-            Started <time dateTime={since}>{formatAge(since, now)}</time>.
+            {problem.noRoom ? "The wait started" : "Started"} <time dateTime={since}>{formatAge(since, now)}</time>.
           </span>
         )}
       </p>

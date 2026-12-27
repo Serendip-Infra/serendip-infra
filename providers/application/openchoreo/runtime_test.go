@@ -202,6 +202,18 @@ func TestPodHealth(t *testing.T) {
 
 // A restarted container's previous run says why it ended, so an
 // out-of-memory kill is named, not only counted (spec 029 T018).
+func TestPodHealth_NoRoom(t *testing.T) {
+	for status, want := range map[string]string{
+		`{"phase":"Pending","conditions":[{"type":"PodScheduled","status":"False","reason":"Unschedulable","message":"0/1 nodes are available: 1 Insufficient cpu."}]}`: "Unschedulable: 0/1 nodes are available: 1 Insufficient cpu.",
+		`{"phase":"Pending","conditions":[{"type":"PodScheduled","status":"True"}]}`:                                                                                    "",
+		`{"phase":"Pending","conditions":[{"type":"PodScheduled","status":"False","reason":"SchedulingGated","message":"waiting"}]}`:                                    "",
+	} {
+		if health, msg := podHealth(podObject(status)); health != "Progressing" || msg != want {
+			t.Errorf("%s: health %s, message %q, want Progressing, %q", status, health, msg, want)
+		}
+	}
+}
+
 func TestPodHealth_LastExit(t *testing.T) {
 	health, msg := podHealth(podObject(`{"phase":"Running","containerStatuses":[{"ready":true,"restartCount":30,
 		"state":{"running":{}},"lastState":{"terminated":{"reason":"OOMKilled","exitCode":137}}}]}`))
