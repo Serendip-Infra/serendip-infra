@@ -11,7 +11,7 @@ import { Needs } from "../../components/Needs";
 import { ReconciliationPath } from "../../components/ReconciliationPath";
 import { FormFailure, RequestError } from "../../components/RequestError";
 import { PageHeader } from "../../components/Shell";
-import { Expand } from "../../components/Small";
+import { EnvironmentName, Expand } from "../../components/Small";
 import { EmptyState, LoadingState } from "../../components/States";
 import { ReadyStatus, StatusText } from "../../components/Status";
 import { usePermissions } from "../../hooks/usePermissions";
@@ -133,7 +133,12 @@ export function AppOverview({ project, app, comp, env: chosen, updatedAt }: { pr
         }
         meta={
           <>
-            {here && `In ${here.name}`} {overview.error && <UpdatedLine at={overview.updatedAt} now={now} />}
+            {here && (
+              <>
+                In <EnvironmentName {...here} />
+              </>
+            )}{" "}
+            {overview.error && <UpdatedLine at={overview.updatedAt} now={now} />}
           </>
         }
       />
@@ -444,7 +449,9 @@ function Elsewhere({ o, cells, except, page, now }: { o: ProjectOverview; cells:
               return (
                 <tr key={e.id}>
                   <td>
-                    <Link to={inEnv(page, e.id)}>{e.name}</Link>
+                    <Link to={inEnv(page, e.id)}>
+                      <EnvironmentName {...e} />
+                    </Link>
                   </td>
                   <td>{s ? <StatusText kind={s.kind}>{capital(s.word)}</StatusText> : <span className="field-hint">Not deployed</span>}</td>
                   <td>{d?.version ? `Version ${d.version}` : ""}</td>

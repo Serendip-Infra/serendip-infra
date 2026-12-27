@@ -52,6 +52,9 @@ type Project = Resource[ProjectSpec, ProjectStatus]
 // registry default."
 type EnvironmentSpec struct {
 	CapabilityOverrides map[string]string `json:"capabilityOverrides,omitempty"`
+	// Production says real users depend on it. A person says so: the
+	// server never guesses it from the name. It changes what's shown, not what's allowed.
+	Production bool `json:"production,omitempty"`
 }
 
 // AvailabilityLevel is the honest, never-silently-upgraded description of

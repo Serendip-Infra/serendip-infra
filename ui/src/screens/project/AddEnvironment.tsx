@@ -41,6 +41,16 @@ export function environmentNameError(name: string, others: Environment[]): strin
   return dnsLabelError(name, "name") ?? (others.some((e) => e.metadata.name === name) ? `This project already has ${name}.` : undefined);
 }
 
+/** Whether an environment is production. It only makes it stand out. */
+export function ProductionBox({ checked, onChange, disabled }: { checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
+  return (
+    <label className="checkbox">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} disabled={disabled} />
+      This is production, so it stands out
+    </label>
+  );
+}
+
 /** An environment no other promotes to. */
 export const direct = "Nowhere, deploy to it directly";
 
@@ -55,13 +65,15 @@ export function AddEnvironment({ project, envs, canOrder, why, onClose, onAdded 
   // Without an order, one started here would leave the others out of it: Settings does that.
   const last = !ordered && envs.length > 1 ? "" : orderEnvironments(project.spec.pipeline, envs).filter((e) => e.inPipeline).at(-1)?.env.metadata.id ?? "";
   const [name, setName] = useState("");
+  const [chosen, setChosen] = useState<boolean>();
+  const production = chosen ?? name === "production"; // shown, so the person can say otherwise
   const [from, setFrom] = useState(canOrder ? last : "");
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<ApiError | NetworkError>();
   const [made, setMade] = useState(false);
   const nameError = touched ? environmentNameError(name, envs) : undefined;
-  const body = { metadata: { name, ownerRefs: [{ kind: "Project", id }] }, spec: {} };
+  const body = { metadata: { name, ownerRefs: [{ kind: "Project", id }] }, spec: production ? { production } : {} };
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -114,6 +126,7 @@ export function AddEnvironment({ project, envs, canOrder, why, onClose, onAdded 
             options={[...(ordered ? [] : [{ value: "", label: direct }]), ...envs.map((e) => ({ value: e.metadata.id, label: e.metadata.name }))]}
           />
         )}
+        <ProductionBox checked={production} onChange={setChosen} disabled={made} />
         {made && <p role="status">{name} was added, but the order wasn't changed. Set it in the list.</p>}
         {failure && <FormFailure error={failure} />}
         <div className="form-actions">

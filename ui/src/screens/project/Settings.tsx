@@ -6,7 +6,7 @@ import { Guarded } from "../../components/Guarded";
 import { SelectField } from "../../components/Field";
 import { FormFailure, RequestError } from "../../components/RequestError";
 import { PageHeader } from "../../components/Shell";
-import { say } from "../../components/Small";
+import { EnvironmentName, say } from "../../components/Small";
 import { LoadingState } from "../../components/States";
 import { usePermissions } from "../../hooks/usePermissions";
 import { usePoll } from "../../hooks/usePoll";
@@ -17,7 +17,7 @@ import { Budgets } from "../costs/Budgets";
 import { AddEnvironment, direct } from "./AddEnvironment";
 import { DeleteEnvironment, useWhyNotDelete } from "./DeleteEnvironment";
 import { useProjectDelete } from "./DeleteProject";
-import { RenameEnvironment, useWhyNotRename } from "./RenameEnvironment";
+import { EditEnvironment, useWhyNotEdit } from "./EditEnvironment";
 
 const enc = encodeURIComponent;
 
@@ -30,7 +30,7 @@ export function ProjectSettings({ id }: { id: string }) {
   const remove = useProjectDelete(project.data);
   const [adding, setAdding] = useState(false);
   const [deleting, setDeleting] = useState<Environment>();
-  const [renaming, setRenaming] = useState<Environment>();
+  const [editing, setEditing] = useState<Environment>();
 
   const failed = (project.data === undefined && project.error) || (envs.data === undefined && envs.error);
   if (failed) return <RequestError error={failed} what="project's settings" />;
@@ -56,7 +56,7 @@ export function ProjectSettings({ id }: { id: string }) {
         {envs.data.length === 0 ? (
           <p className="field-hint">None yet. Start with one, such as development.</p>
         ) : (
-          <OrderForm key={project.data.metadata.resourceVersion} project={project.data} envs={envs.data} canSave={canOrder === true} onSaved={refresh} onRename={setRenaming} onDelete={setDeleting} />
+          <OrderForm key={project.data.metadata.resourceVersion} project={project.data} envs={envs.data} canSave={canOrder === true} onSaved={refresh} onEdit={setEditing} onDelete={setDeleting} />
         )}
       </section>
       {adding && <AddEnvironment project={project.data} envs={envs.data} canOrder={canOrder === true} onClose={() => setAdding(false)} onAdded={refresh} />}
@@ -77,13 +77,13 @@ export function ProjectSettings({ id }: { id: string }) {
         </div>
       </section>
       {remove.dialog}
-      {renaming && <RenameEnvironment env={renaming} envs={envs.data} onRenamed={refresh} onClose={() => setRenaming(undefined)} />}
+      {editing && <EditEnvironment env={editing} envs={envs.data} onSaved={refresh} onClose={() => setEditing(undefined)} />}
       {deleting && <DeleteEnvironment env={deleting} project={project.data} envs={envs.data} onCancel={() => setDeleting(undefined)} />}
     </>
   );
 }
 
-function OrderForm({ project, envs, canSave, onSaved, onRename, onDelete }: { project: Project; envs: Environment[]; canSave: boolean; onSaved: () => void; onRename: (env: Environment) => void; onDelete: (env: Environment) => void }) {
+function OrderForm({ project, envs, canSave, onSaved, onEdit, onDelete }: { project: Project; envs: Environment[]; canSave: boolean; onSaved: () => void; onEdit: (env: Environment) => void; onDelete: (env: Environment) => void }) {
   const before = orderOf(project.spec.pipeline, envs);
   const [changes, setChanges] = useState<Order>({});
   const had = (project.spec.pipeline?.paths ?? []).length > 0;
@@ -157,7 +157,9 @@ function OrderForm({ project, envs, canSave, onSaved, onRename, onDelete }: { pr
               const from = order[id] ?? [];
               return (
                 <tr key={id}>
-                  <td>{env.metadata.name}</td>
+                  <td>
+                    <EnvironmentName name={env.metadata.name} production={env.spec.production} />
+                  </td>
                   {!free && (<td>
                     {canSave ? (
                       <select className="input" aria-label={`Promote to ${env.metadata.name} from`} value={from.join(",")} disabled={busy} onChange={(e) => setChanges({ ...changes, [id]: e.target.value ? e.target.value.split(",") : [] })}>
@@ -175,7 +177,7 @@ function OrderForm({ project, envs, canSave, onSaved, onRename, onDelete }: { pr
                     {outside(id) && <p className="field-hint">Choose one: until then, nothing can run here.</p>}
                   </td>)}
                   <td>
-                    <RowActions env={env} project={project} onRename={onRename} onDelete={onDelete} />
+                    <RowActions env={env} project={project} onEdit={onEdit} onDelete={onDelete} />
                   </td>
                 </tr>
               );
@@ -209,13 +211,13 @@ function OrderForm({ project, envs, canSave, onSaved, onRename, onDelete }: { pr
   );
 }
 
-function RowActions({ env, project, onRename, onDelete }: { env: Environment; project: Project; onRename: (env: Environment) => void; onDelete: (env: Environment) => void }) {
-  const notRename = useWhyNotRename(env);
+function RowActions({ env, project, onEdit, onDelete }: { env: Environment; project: Project; onEdit: (env: Environment) => void; onDelete: (env: Environment) => void }) {
+  const notEdit = useWhyNotEdit(env);
   const notDelete = useWhyNotDelete(env, project);
   return (
     <div className="form-actions">
-      <button type="button" className="button" aria-label={`Rename ${env.metadata.name}`} disabled={notRename !== undefined} title={notRename} onClick={() => onRename(env)}>
-        Rename
+      <button type="button" className="button" aria-label={`Edit ${env.metadata.name}`} disabled={notEdit !== undefined} title={notEdit} onClick={() => onEdit(env)}>
+        Edit
       </button>
       <button type="button" className="button" aria-label={`Delete ${env.metadata.name}`} disabled={notDelete !== undefined} title={notDelete} onClick={() => onDelete(env)}>
         Delete

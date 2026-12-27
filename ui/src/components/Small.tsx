@@ -26,6 +26,17 @@ export function Segmented<T extends string>({ label, value, options, onChange }:
   );
 }
 
+/** An environment's name, set apart when it's marked as production. The mark is said too when the name doesn't say it. */
+export function EnvironmentName({ name, production }: { name: string; production?: boolean | undefined }) {
+  if (!production) return name;
+  return (
+    <span className="env-production" title="This is production">
+      {name}
+      {name !== "production" && <span className="visually-hidden"> (production)</span>}
+    </span>
+  );
+}
+
 export type ActorKind = "person" | "agent" | "serendip" | "other";
 
 /** Initials beside a name: a person's are round, an agent's and Serendip's square. The name itself is always written too. */

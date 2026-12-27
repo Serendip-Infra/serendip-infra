@@ -94,6 +94,14 @@ describe("the board", () => {
     expect(within(board).getByRole("link", { name: "staging" }).getAttribute("href")).toBe("/projects/p1?env=stg");
   });
 
+  it("sets production apart, and only when it's marked", async () => {
+    docs["/v1/projects/p1/overview"] = { ...overview, environments: [envs[0], { id: "prod", name: "live", production: true }] };
+    open("/projects/p1");
+    await title("shop");
+    expect(main().getByRole("link", { name: /^live ?\(production\)$/ }).querySelector(".env-production")).toBeTruthy();
+    expect(main().getByRole("link", { name: "development" }).querySelector(".env-production")).toBeNull();
+  });
+
   it("says what's wrong above it, naming the environment", async () => {
     docs["/v1/projects/p1/overview"] = {
       ...overview,
@@ -305,25 +313,26 @@ describe("a Project's settings", () => {
     expect((button as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("renames an environment, even when only its status changed meanwhile", async () => {
+  it("changes an environment, even when only its status changed meanwhile", async () => {
     let puts = 0;
     answer = (url, method) => (method === "PUT" && url === "/v1/environments/stg" ? (++puts === 1 ? json(409, { title: "resource version conflict", status: 409 }) : json(200, {})) : undefined);
     const stg = (docs["/v1/environments?ownerId=p1"] as Array<{ metadata: { id: string } }>).find((e) => e.metadata.id === "stg")!;
     docs["/v1/environments/stg"] = { ...stg, metadata: { ...stg.metadata, resourceVersion: 99 } };
     open("/projects/p1/settings");
-    const button = await screen.findByRole("button", { name: "Rename staging" });
+    const button = await screen.findByRole("button", { name: "Edit staging" });
     await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(button);
-    const dialog = await screen.findByRole("dialog", { name: "Rename staging" });
+    const dialog = await screen.findByRole("dialog", { name: "Edit staging" });
     const field = within(dialog).getByLabelText("Name");
     fireEvent.change(field, { target: { value: "production" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Rename" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
     expect(within(dialog).getByText("This project already has production.")).toBeTruthy();
     expect(puts).toBe(0);
     fireEvent.change(field, { target: { value: "acceptance" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Rename" }));
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: "This is production, so it stands out" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(puts).toBe(2));
-    expect(calls.filter((c) => c.method === "PUT").at(-1)!.body).toMatchObject({ metadata: { name: "acceptance", resourceVersion: 99 } });
+    expect(calls.filter((c) => c.method === "PUT").at(-1)!.body).toMatchObject({ metadata: { name: "acceptance", resourceVersion: 99 }, spec: { production: true } });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 

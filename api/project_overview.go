@@ -66,6 +66,12 @@ type overviewNamed struct {
 	Name string `json:"name"`
 }
 
+type overviewEnvironment struct {
+	overviewNamed
+	// Production is true when it's marked as production.
+	Production bool `json:"production,omitempty"`
+}
+
 type overviewComponent struct {
 	ID          string `json:"id"`
 	Name        string `json:"name"`
@@ -138,11 +144,11 @@ type projectOverview struct {
 	Name string `json:"name,omitempty"`
 	// Environments are in the order releases move (for who may read the
 	// Project), then by name.
-	Environments []overviewNamed      `json:"environments"`
-	Applications []overviewNamed      `json:"applications"`
-	Components   []overviewComponent  `json:"components"`
-	Deployments  []overviewDeployment `json:"deployments"`
-	Attention    overviewAttention    `json:"attention"`
+	Environments []overviewEnvironment `json:"environments"`
+	Applications []overviewNamed       `json:"applications"`
+	Components   []overviewComponent   `json:"components"`
+	Deployments  []overviewDeployment  `json:"deployments"`
+	Attention    overviewAttention     `json:"attention"`
 }
 
 func (h *overviewHandler) get(w http.ResponseWriter, r *http.Request) {
@@ -186,7 +192,7 @@ func (h *overviewHandler) overview(ctx context.Context, id string) (projectOverv
 	if !named && len(envs) == 0 && len(apps) == 0 {
 		return projectOverview{}, errNothingReadable
 	}
-	out := projectOverview{ID: id, Environments: []overviewNamed{}, Applications: []overviewNamed{}, Components: []overviewComponent{}, Deployments: []overviewDeployment{}}
+	out := projectOverview{ID: id, Environments: []overviewEnvironment{}, Applications: []overviewNamed{}, Components: []overviewComponent{}, Deployments: []overviewDeployment{}}
 	if named {
 		out.Name = p.Metadata.Name
 	}
@@ -208,7 +214,7 @@ func (h *overviewHandler) overview(ctx context.Context, id string) (projectOverv
 	envSeen, appSeen, compSeen, deploySeen := map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for _, e := range envs {
 		envSeen[e.Metadata.ID] = true
-		out.Environments = append(out.Environments, overviewNamed{e.Metadata.ID, e.Metadata.Name})
+		out.Environments = append(out.Environments, overviewEnvironment{overviewNamed{e.Metadata.ID, e.Metadata.Name}, e.Spec.Production})
 	}
 	slices.SortFunc(apps, func(a, b resource.Application) int { return strings.Compare(a.Metadata.Name, b.Metadata.Name) })
 	for _, a := range apps {

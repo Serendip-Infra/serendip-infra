@@ -44,7 +44,9 @@ was owned by one Environment; migration 0008 moved existing ones up.
   Serendip enforces it.
 - **Environment** — a deployment target within a Project (production,
   staging, ...); carries its own capability configuration (e.g. "this
-  Environment's Database is HA, that one isn't").
+  Environment's Database is HA, that one isn't"). `production: true` marks
+  it as production (spec 035 item 52): a person says so, and it only makes
+  it stand out.
 - **Application** — a deployable unit a developer thinks in terms of.
   It's pure grouping: its only spec field is `createdFrom` (spec 027),
   set by the server when a template made it.

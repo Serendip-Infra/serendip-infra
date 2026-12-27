@@ -5,7 +5,7 @@ import { Actions } from "../../components/Menu";
 import { Needs } from "../../components/Needs";
 import { RequestError } from "../../components/RequestError";
 import { PageHeader } from "../../components/Shell";
-import { Expand } from "../../components/Small";
+import { EnvironmentName, Expand } from "../../components/Small";
 import { EmptyState, LoadingState } from "../../components/States";
 import { conditionKind, findCondition, ReadyStatus, statusIcon } from "../../components/Status";
 import { usePermissions } from "../../hooks/usePermissions";
@@ -20,7 +20,7 @@ import { UpdatedLine } from "../common";
 import { useAddEnvironment } from "./AddEnvironment";
 import { useEnvironmentDelete } from "./DeleteEnvironment";
 import { useProjectDelete } from "./DeleteProject";
-import { useEnvironmentRename } from "./RenameEnvironment";
+import { useEnvironmentEdit } from "./EditEnvironment";
 
 const enc = encodeURIComponent;
 const inEnv = (path: string, env: string) => `${path}?env=${enc(env)}`;
@@ -40,7 +40,7 @@ export function ProjectOverviewPage({ id, env }: { id: string; env: string | und
   const remove = useProjectDelete(project);
   const add = useAddEnvironment(id, data.refresh);
   const envList = usePoll((s) => (env ? apiList<Environment>(`/v1/environments?ownerId=${enc(id)}`, s) : Promise.resolve([])), 60_000, `overview-envs-${id}-${env !== undefined}`);
-  const renameEnv = useEnvironmentRename(envList.data?.find((e) => e.metadata.id === env), envList.data ?? [], () => {
+  const editEnv = useEnvironmentEdit(envList.data?.find((e) => e.metadata.id === env), envList.data ?? [], () => {
     envList.refresh();
     data.refresh();
   });
@@ -66,7 +66,7 @@ export function ProjectOverviewPage({ id, env }: { id: string; env: string | und
   const more = [
     ...(project ? [{ label: "Add environment", onSelect: () => add.ask(), reason: add.allowed ? undefined : add.allowed === false ? "Your roles here don't allow adding environments." : "Checking your access…" }] : []),
     // With one environment chosen, that's what this page can rename or delete.
-    ...(env ? [...renameEnv.items, ...removeEnv.items] : remove.items),
+    ...(env ? [...editEnv.items, ...removeEnv.items] : remove.items),
   ];
   return (
     <>
@@ -82,7 +82,7 @@ export function ProjectOverviewPage({ id, env }: { id: string; env: string | und
       />
       {remove.dialog}
       {add.dialog}
-      {renameEnv.dialog}
+      {editEnv.dialog}
       {removeEnv.dialog}
       <Needs items={projectNeeds(o, chosen?.id)} now={now} />
       {envs.length === 0 ? (
@@ -112,7 +112,9 @@ export function Board({ o, now }: { o: ProjectOverview; now: Date }) {
             <th scope="col">App</th>
             {o.environments.map((e) => (
               <th scope="col" key={e.id}>
-                <Link to={inEnv(projectPath(o.id), e.id)}>{e.name}</Link>
+                <Link to={inEnv(projectPath(o.id), e.id)}>
+                  <EnvironmentName {...e} />
+                </Link>
               </th>
             ))}
           </tr>

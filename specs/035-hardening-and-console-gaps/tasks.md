@@ -659,6 +659,27 @@ Added 2026-12-27, before T019 (spec item 51, criterion 36; plan decision 23).
 - The app comes before the environment in a pod's name, the other way round from the web
   address (plan decision 23).
 
+### T043: Production stands out
+
+Added 2026-12-27, before T019 (spec item 52; plan decision 24).
+
+- **Do:** `spec.production` on the Environment; its name set apart on the board, an app's
+  page, Settings and in the switch; the choice in New project, Add and Edit environment.
+- **Files:** `core/resource/orgtree.go`, `core/delivery/metrics.go`,
+  `api/project_overview.go`, `ui/src/components/Small.tsx`, `ui/src/screens/project/`.
+- **Verify:** all Go and console tests; on the dev server, a marked environment stands out
+  in light and dark, and nothing in it restarts.
+
+**Built** (2026-12-27):
+- **On the dev server,** a new project from the form had `production` marked and
+  `development` not. It stood out on the board, the app's page, Settings and in the
+  switch, in light and dark. Unticking it in *Edit* took the label away, and the app's
+  pods in both environments stayed the same ones.
+- *Rename* is *Edit* now, with the name and the mark.
+- **`contract-guardian`** passed it. Its two points are fixed: the delivery note gave a
+  reason that could be false, and this spec promised an untick in *New project*.
+- **Environments made before this aren't marked,** also ones called production.
+
 ## Part A: Activity
 
 ### T019: Activity: what each audit row records

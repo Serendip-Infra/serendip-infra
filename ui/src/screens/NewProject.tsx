@@ -6,7 +6,7 @@ import { TextField } from "../components/Field";
 import { Icon } from "../components/Icon";
 import { FormFailure } from "../components/RequestError";
 import { PageHeader } from "../components/Shell";
-import { say } from "../components/Small";
+import { EnvironmentName, say } from "../components/Small";
 import { usePoll } from "../hooks/usePoll";
 import { projectPath } from "../lib/addresses";
 import { pathsOf, saveOrder, type Order } from "../lib/promotion";
@@ -14,6 +14,9 @@ import { Link, navigate } from "../lib/router";
 import { dnsLabelError } from "./common";
 
 const last = "production";
+
+/** The one called production is marked so. */
+const specOf = (env: string) => (env === last ? { production: true } : {});
 
 /** Each environment comes after the one before it. */
 const inARow = (ids: string[]): Order => Object.fromEntries(ids.map((id, i) => [id, i === 0 ? [] : [ids[i - 1]!]]));
@@ -69,7 +72,7 @@ export function NewProject() {
       setProject(id);
       for (const env of next.envs) {
         if (made.current.has(env)) continue;
-        const created = await apiFetch<Environment>("POST", "/v1/environments", { metadata: { name: env, ownerRefs: [{ kind: "Project", id }] }, spec: {} });
+        const created = await apiFetch<Environment>("POST", "/v1/environments", { metadata: { name: env, ownerRefs: [{ kind: "Project", id }] }, spec: specOf(env) });
         made.current.set(env, created.metadata.id);
       }
       if (next.envs.length > 1) await saveOrder(id, (paths) => pathsOf(inARow(next.envs.map((env) => made.current.get(env)!)), paths));
@@ -84,7 +87,7 @@ export function NewProject() {
   const ids = envs.map((e) => `{id of ${e}}`);
   const requests: ApiRequest[] = [
     { method: "POST", path: "/v1/projects", body: { metadata: { name }, spec: {} } },
-    ...envs.map((env): ApiRequest => ({ method: "POST", path: "/v1/environments", body: { metadata: { name: env, ownerRefs: [{ kind: "Project", id: "{id of the project}" }] }, spec: {} } })),
+    ...envs.map((env): ApiRequest => ({ method: "POST", path: "/v1/environments", body: { metadata: { name: env, ownerRefs: [{ kind: "Project", id: "{id of the project}" }] }, spec: specOf(env) } })),
     ...(envs.length > 1 ? [{ method: "PUT" as const, path: "/v1/projects/{id of the project}", body: { metadata: { name, resourceVersion: 1 }, spec: { pipeline: { paths: pathsOf(inARow(ids), undefined) } } } }] : []),
   ];
   return (
@@ -109,7 +112,7 @@ export function NewProject() {
             <ol className="chips" aria-label="Environments, in order">
               {envs.map((env) => (
                 <li className="chip" key={env}>
-                  {env}
+                  <EnvironmentName name={env} production={env === last} />
                   {!made.current.has(env) && (
                     <button type="button" aria-label={`Remove ${env}`} onClick={() => setEnvs(envs.filter((x) => x !== env))}>
                       <Icon name="close" size={14} />

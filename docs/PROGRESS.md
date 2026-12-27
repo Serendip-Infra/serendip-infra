@@ -24,7 +24,7 @@ were approved on 2026-12-26 (the mockup is also a private artifact,
 https://claude.ai/artifact/9iUzYxMfy6u288TGrDhSB9). Part F, a console overhaul
 (Azure-style resource menus, far less text, costs as charts), is built first;
 its people, journeys and QA checks are in `user-journeys.md`. `plan.md` and
-`tasks.md` (42 tasks with T040 to T042) were approved the same day. **Done: T001 to T017**
+`tasks.md` (43 tasks with T040 to T043) were approved the same day. **Done: T001 to T017**
 (inventory, look, requests, addresses, frame, a Project's overview API, Home
 and Projects, the board, an app's pages, its logs and metrics, creating a
 Project and an app, alerts, incidents and approvals, costs, delivery, secrets, volumes,
@@ -44,12 +44,12 @@ on http://localhost:8088; their changes come first, then T019 (Activity).
 - **Console, 2026-12-27:** one flat list of apps (an Application is a "group", shown only
   when a Project has several; item 49); addresses with names (item 50,
   `ui/src/lib/names.ts`); the frame survives resizing.
-- **Next, in this order, before T019** (the user's answers, 2026-12-27):
+- **T043, production stands out,** is built: "This is production" in an environment's *Edit*
+  (spec item 52). The user's own `production` isn't marked until they tick it.
+- **Next, before T019** (the user's answers, 2026-12-27):
   1. **The Logs page:** the mockup is made (`specs/035-hardening-and-console-gaps/logs-mockup.html`,
      private artifact https://claude.ai/artifact/HBNRMsCA3yT5EqJYUGCmkC); the user hasn't
      accepted it yet. The real page only after that, with its own spec item and task.
-  2. **Mark production** wherever an environment shows (proposed; the environment is in
-     the path already).
 - **Done from the second try:** the address form above (one label: the `*.<domain>`
   certificate covers one level only), and adding an environment from Promote or a
   Project's *More* menu, since the user had one environment and couldn't promote.

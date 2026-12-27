@@ -18,7 +18,10 @@ import (
 
 type overviewDoc struct {
 	Name         string
-	Environments []struct{ ID, Name string }
+	Environments []struct {
+		ID, Name   string
+		Production bool
+	}
 	Applications []struct{ ID, Name string }
 	Components   []struct{ ID, Name, Application string }
 	Deployments  []struct {
@@ -274,5 +277,27 @@ func TestProjectOverview_NoMoreThanTheLists(t *testing.T) {
 				t.Errorf("%s: %s is in the overview, not in /v1/components", people[token].Name, c.Name)
 			}
 		}
+	}
+}
+
+func TestProjectOverview_ProductionIsWhatsMarked(t *testing.T) {
+	w := overviewWorld(t)
+	doc, _ := getOverview(t, w, "tok-member")
+	for _, e := range doc.Environments {
+		if e.Production {
+			t.Errorf("%s is production, and nobody said so", e.Name)
+		}
+	}
+	envs := sqlite.NewStore[resource.EnvironmentSpec, resource.EnvironmentStatus](w.db, resource.KindEnvironment)
+	env, err := envs.Get(context.Background(), doc.Environments[1].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	env.Spec.Production = true
+	if _, err := envs.Update(context.Background(), env); err != nil {
+		t.Fatal(err)
+	}
+	if doc, _ = getOverview(t, w, "tok-member"); doc.Environments[0].Production || !doc.Environments[1].Production {
+		t.Errorf("environments %+v; want only prod marked", doc.Environments)
 	}
 }

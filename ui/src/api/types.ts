@@ -602,7 +602,7 @@ export interface Pipeline {
 export type Project = Resource<{ pipeline?: Pipeline }, BaseStatus>;
 
 export type AvailabilityLevel = "single-instance" | "ha";
-export type Environment = Resource<{ capabilityOverrides?: Record<string, string> }, BaseStatus & { availability?: AvailabilityLevel }>;
+export type Environment = Resource<{ capabilityOverrides?: Record<string, string>; /** Real users depend on it: a person says so. */ production?: boolean }, BaseStatus & { availability?: AvailabilityLevel }>;
 
 /** What differs in one Environment for the same release. */
 export interface DeploymentOverrides {
@@ -2082,7 +2082,7 @@ export interface ProjectOverview {
   /** Absent for someone who may not read the Project itself. */
   name?: string;
   /** In the order versions move. */
-  environments: Array<{ id: string; name: string }>;
+  environments: Array<{ id: string; name: string; production?: boolean }>;
   applications: Array<{ id: string; name: string }>;
   components: Array<{ id: string; name: string; application: string }>;
   deployments: OverviewDeployment[];

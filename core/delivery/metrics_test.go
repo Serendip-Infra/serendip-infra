@@ -250,6 +250,11 @@ func TestLimitations(t *testing.T) {
 	}
 	// Criterion 28: completeness is said in every answer, with or without
 	// rebuilt records.
+	for _, l := range delivery.Limitations(delivery.LimitationInput{Environment: "prod", Production: true}) {
+		if l.Code == "notProduction" {
+			t.Error("an Environment marked as production may not be production")
+		}
+	}
 	for _, in := range []delivery.LimitationInput{{Environment: "prod"}, {Environment: "prod", Partial: true}} {
 		said := false
 		for _, l := range delivery.Limitations(in) {

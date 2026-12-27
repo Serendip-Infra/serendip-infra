@@ -31,10 +31,11 @@ export function EnvironmentSwitch({ path, query, project, envs }: { path: string
     q.set("env", env);
     navigate(withQuery(path, q));
   }
+  const production = envs.find((e) => e.metadata.id === query.get("env"))?.spec.production;
   return (
     <div className="field">
       <label htmlFor="env-switch">Environment</label>
-      <select id="env-switch" className="input" value={query.get("env") ?? ""} onChange={(e) => choose(e.target.value)}>
+      <select id="env-switch" className={production ? "input env-switch--production" : "input"} title={production ? "This is production" : undefined} value={query.get("env") ?? ""} onChange={(e) => choose(e.target.value)}>
         <option value="">All environments</option>
         {orderEnvironments(project?.spec.pipeline, envs).map(({ env }) => (
           <option key={env.metadata.id} value={env.metadata.id}>

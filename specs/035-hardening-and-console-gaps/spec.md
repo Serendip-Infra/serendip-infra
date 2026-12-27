@@ -335,6 +335,14 @@ React app opened as a blank page: RP-342)
       one would start a second copy and leave its volumes behind.
     - **A name is given once.** Renaming an app doesn't change it, and nothing else ever
       gets it.
+52. **Production stands out** (added 2026-12-27, from the user's question how to tell
+    environments apart). An environment has a setting, "This is production", and its name
+    then shows as a solid label on the board, on an app's page and in the switch.
+    - **A person says so.** The server never guesses it from a name. *New project* marks
+      the `production` it suggests, and shows that; *Add environment* offers it ticked for
+      that name. *Edit* changes it at any time.
+    - **It only changes what's shown.** Who may deploy there is decided by roles, and
+      protection (Part B) is a switch of its own.
 
 ### Out
 

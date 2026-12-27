@@ -336,6 +336,12 @@ so a page that asks for `/static/main.js` gets a 404 (RP-342).
   the platform joins them so. Changing its template would rename apps that run.
 - Pipelines (`pl-…`) and image folders (`cmp-…`) keep their hashes.
 
+**24. Production** (T043): `spec.production` on the Environment, changed with the same right
+as its name (`environments/write`). It has no migration: what exists isn't marked until
+someone does it. The delivery page drops its "may not be production" note for a marked
+one. The platform isn't told (OpenChoreo's `isProduction` stays false): what it changes
+there hasn't been looked at.
+
 ### Follow-ups
 
 **19.** RP-257 is **accepted for good:** the names are in the cluster only until

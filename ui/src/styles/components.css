@@ -2129,6 +2129,28 @@ legend {
   }
 }
 
+/* ---- An environment marked as production: its name stands out everywhere ---- */
+.env-production {
+  display: inline-block;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--text);
+  color: var(--surface-page);
+  font-weight: 600;
+}
+
+select.input.env-switch--production {
+  border-color: var(--text);
+  background-color: var(--text);
+  color: var(--surface-page);
+  font-weight: 600;
+}
+
+.env-switch--production option {
+  background: var(--surface-page);
+  color: var(--text);
+}
+
 /* ---- Chips: a short ordered list whose items can be removed ---- */
 .chips {
   display: flex;

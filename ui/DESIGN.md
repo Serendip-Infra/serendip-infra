@@ -151,6 +151,7 @@ review; "Start empty" is never preselected there.
 | `BlastRadius` | What an action removes: kind, name and ID, the target first. Used before a delete and on an approval. |
 | `Guarded` | An action the caller may take, or the same action disabled with the reason beneath (spec 017). Disabled while the caller's permissions are still loading, never offered on a guess. |
 | `Banner`, `Notice` | Page-wide and inline notices (warn or danger). |
+| `EnvironmentName` | An environment's name. One marked as production is a solid label, so use it wherever a name is a heading, a column or a row. |
 | `EmptyState`, `LoadingState`, `ErrorState` | Every screen's non-happy states. `LoadingState` is still, empty rows that keep the page's place, and says what loads to screen readers. `ErrorState` shows the request ID. |
 | `Icon` | One set of stroke icons (Lucide, and the menus' own on the same grid), inline SVG, `aria-hidden`. |
 | `SetupFrame` | The setup wizard's page (spec 033): no menu, since nobody is signed in yet, the steps numbered in one line (a phone names only the current one), a done one leading back to it, and a title, which gets the focus on each new step. Used only by the wizard (`/setup`, loaded on demand); Finish setting up is an ordinary page in the `Shell`. |
