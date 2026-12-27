@@ -2301,7 +2301,7 @@ select.input.env-switch--production {
   }
 
   .order-from {
-    grid-column: 1;
+    grid-column: 1 / -1;
     grid-row: 2;
     min-height: 44px;
   }
@@ -2314,5 +2314,375 @@ select.input.env-switch--production {
   .order-grip {
     grid-column: 3;
     grid-row: 1;
+  }
+}
+
+/* ---- The Logs page: it fills the window, and only the lines scroll (spec 035) ---- */
+.content:has(> .with-panel--fill) {
+  max-width: none;
+  height: 100%;
+  min-height: 600px;
+  padding-bottom: var(--space-3);
+  gap: var(--space-4);
+}
+
+.with-panel--fill {
+  flex: 1;
+  min-height: 0;
+  align-items: stretch;
+}
+
+.with-panel--fill > .section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: 0;
+}
+
+.with-panel--fill > .side-panel {
+  max-height: none;
+  min-height: 0;
+}
+
+.problem--row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.problem--row > div {
+  flex: 1 1 280px;
+}
+
+.log-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.log-filters > select {
+  flex: 0 1 auto;
+  width: auto;
+}
+
+.log-find {
+  position: relative;
+  flex: 1 1 160px;
+}
+
+.log-find .input {
+  max-width: none;
+  padding: 0 40px;
+}
+
+.log-find svg,
+.log-find kbd {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.log-find svg {
+  left: 12px;
+}
+
+.log-find kbd {
+  right: 10px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  font-family: inherit;
+  font-size: var(--text-xs);
+}
+
+/* The browser's own clear button takes the hint's place while there's text. */
+.log-find:has(.input:not(:placeholder-shown)) kbd {
+  display: none;
+}
+
+.log-live--on {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+
+.log-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.5;
+}
+
+.log-live--on .log-dot {
+  opacity: 1;
+  animation: log-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes log-pulse {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .log-live--on .log-dot {
+    animation: none;
+  }
+}
+
+.log-state {
+  display: flex;
+  gap: var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.log-state:not(:has(button, a)):has(p:empty) {
+  display: none;
+}
+
+.log-box {
+  position: relative;
+  min-height: 0;
+}
+
+.with-panel--fill .log-box {
+  flex: 1 1 0;
+  min-height: 240px;
+}
+
+.log-jump {
+  position: absolute;
+  bottom: var(--space-4);
+  left: 50%;
+  transform: translateX(-50%);
+  box-shadow: 0 4px 14px var(--shadow);
+}
+
+/* Positioned, so what only a screen reader sees scrolls with its line and doesn't stretch the page. */
+.log--fill {
+  position: relative;
+  height: 100%;
+  max-height: none;
+  padding: var(--space-2) 0;
+}
+
+.log-row {
+  display: flex;
+  gap: var(--space-3);
+  width: 100%;
+  padding: 3px var(--space-4) 3px 13px;
+  border: 0;
+  border-left: 3px solid transparent;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.log-row:hover {
+  background: var(--surface-hover);
+}
+
+.log-row:focus-visible {
+  outline-offset: -2px;
+}
+
+.log-row time,
+.log-from {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.log-words {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.log-row--warn .log-words {
+  color: var(--warn-text);
+}
+
+.log-row--error {
+  background: var(--danger-bg);
+}
+
+.log-row--error .log-words {
+  color: var(--danger);
+}
+
+.log-row[aria-expanded="true"] {
+  border-left-color: var(--accent);
+  background: var(--selection);
+}
+
+.log-row[aria-expanded="true"] .log-words {
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.log-row mark {
+  border-radius: 2px;
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.log-more,
+.log-between {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-5);
+  padding: var(--space-3) var(--space-4);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+}
+
+.log-more {
+  border-left: 3px solid var(--accent);
+  background: var(--surface-raised);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.log-more .button,
+.log-between .button {
+  min-height: 32px;
+}
+
+.log-between {
+  gap: var(--space-2) var(--space-3);
+  margin: 6px 0;
+  background: var(--surface-raised);
+}
+
+.log-between time {
+  color: var(--text-muted);
+}
+
+.log-between .button {
+  margin-left: auto;
+}
+
+.log-between--bad {
+  color: var(--danger);
+}
+
+.log-quotes {
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.log-quote {
+  width: 100%;
+  margin-bottom: var(--space-1);
+  padding: var(--space-1) 10px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--surface-sunken);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.log-quote:hover {
+  background: var(--selection);
+}
+
+/* ---- Lines over time: a bar for each part, its errors on top ---- */
+.line-bars-plot {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 44px;
+}
+
+.line-bar {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 2px;
+  background: none;
+  cursor: pointer;
+}
+
+.line-bar:hover,
+.line-bar[aria-pressed="true"] {
+  background: var(--selection);
+}
+
+.line-bar--unread {
+  background: var(--surface-sunken);
+  cursor: default;
+}
+
+.line-bar-lines {
+  background: var(--border-strong);
+}
+
+.line-bar-errors {
+  background: var(--danger);
+}
+
+.line-bars-axis,
+.line-bars-key {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.line-bars-key span::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  border-radius: 2px;
+  background: var(--border-strong);
+}
+
+.line-bars-key span:last-child::before {
+  background: var(--danger);
+}
+
+@media (max-width: 720px) {
+  .log-find {
+    flex-basis: 100%;
+  }
+
+  .log-find kbd {
+    display: none;
+  }
+
+  .log-filters > select {
+    flex: 1 1 30%;
+  }
+
+  .log-row {
+    min-height: 32px;
+    padding: 6px var(--space-3) 6px 9px;
+  }
+
+  .log-from {
+    display: none;
   }
 }

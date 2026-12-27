@@ -20,7 +20,7 @@ import { action, readLogs } from "../../lib/permissions";
 import { Link, navigate } from "../../lib/router";
 import { formatAge } from "../../lib/time";
 import { NotFound } from "../common";
-import { EventsTable, Logs } from "./Logs";
+import { EventsTable, Logs } from "./Stream";
 import { appPath } from "./data";
 
 const enc = encodeURIComponent;

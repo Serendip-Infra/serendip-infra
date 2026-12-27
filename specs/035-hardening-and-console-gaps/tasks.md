@@ -714,6 +714,21 @@ Added 2026-12-27, before T019 (spec item 54; plan decision 26).
   its lines, its failure and the answer are found, a copied link opens the same line, and
   the page stays quick with 2,000 lines, in light and dark and on a phone.
 
+**Built** (2026-12-27):
+- **On the dev server,** a throwaway nginx app, then a version that stops at once. Live
+  lines, search, a line's link and the lines around it work. *Why did it fail?* quoted the
+  failing version's own error, and that line opened from the answer. The page had it right in
+  light, dark and at 390 px, with no sideways scroll.
+- **With 2,500 lines** the page showed them 1.5 s after it opened, a typed letter took
+  5 ms, and 21 rows were in the page.
+- **A link into a busy time** opened nothing at first: more lines followed than are read at
+  once. It now ends the time just after the line and reads on, up to 12,000 lines.
+- **An instance's errors are quoted only when it's the one failing,** not an older version's.
+- *What the platform runs* (objects and events) moved to the app's Overview.
+- **Asking AI wasn't tried live,** as it opens a real incident and uses the person's AI
+  account: tests check that nothing is sent before *Ask AI*, and what is sent after.
+- *Roll back* in the answer is the same dialog as on Deployments; it wasn't pressed live.
+
 ## Part A: Activity
 
 ### T019: Activity: what each audit row records

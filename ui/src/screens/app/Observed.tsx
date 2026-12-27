@@ -3,6 +3,7 @@ import type { Application, Component } from "../../api/types";
 import { AvailabilityGate } from "../../components/Availability";
 import { RequestError } from "../../components/RequestError";
 import { PageHeader } from "../../components/Shell";
+import { EnvironmentName } from "../../components/Small";
 import { EmptyState, LoadingState } from "../../components/States";
 import { useOptional } from "../../hooks/useOptional";
 import { usePermissions } from "../../hooks/usePermissions";
@@ -17,7 +18,7 @@ import { appPath, inEnv, useOverview } from "./data";
 export interface Place {
   /** The Deployment. */
   id: string;
-  env: { id: string; name: string };
+  env: { id: string; name: string; production?: boolean | undefined };
 }
 export interface ObservedProps {
   project: string;
@@ -33,7 +34,7 @@ export interface ObservedProps {
  * switch says which. With "All environments" and more than one to look at,
  * the first is shown and the others are a click away, which moves the switch.
  */
-export function Observed({ title, section, project, app, comp, env, children }: ObservedProps & { title: string; section: string; children: (at: Place) => ReactNode }) {
+export function Observed({ title, section, project, app, comp, env, actions, children }: ObservedProps & { title: string; section: string; actions?: ReactNode; children: (at: Place) => ReactNode }) {
   const o = useOverview(project);
   const page = appPath(project, app.metadata.id, comp.metadata.id, section);
   if (!o.data)
@@ -62,9 +63,10 @@ export function Observed({ title, section, project, app, comp, env, children }: 
     <>
       <PageHeader
         title={title}
+        actions={actions}
         meta={
           <>
-            In {at.env.name}
+            In <EnvironmentName {...at.env} />
             {others.map((p, i) => (
               <span key={p.id}>
                 {i === 0 ? ". See " : ", "}

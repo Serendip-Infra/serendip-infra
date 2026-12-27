@@ -31,6 +31,7 @@ import { useAddEnvironment } from "../project/AddEnvironment";
 import { useOrderChange } from "../project/Order";
 import { appPath, inEnv, useOverview, useProject } from "./data";
 import { noEarlier, notLinked, PromoteButton, PromoteTo, useReleaseActions, type Named } from "./Releases";
+import { Running } from "./Stream";
 
 /** An address as people say it: no scheme, and no lone slash. */
 const addressText = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
@@ -187,6 +188,11 @@ export function AppOverview({ project, app, comp, env: chosen, updatedAt }: { pr
           <UpdatedLine at={updatedAt} now={now} />
         </p>
       </Expand>
+      {cell && (
+        <Expand lazy key={cell.id} title="What the platform runs">
+          <Running id={cell.id} />
+        </Expand>
+      )}
       <ApiEquivalent request={{ method: "GET", path: cell ? `/v1/deployments/${cell.id}` : `/v1/components/${id}` }} />
     </>
   );

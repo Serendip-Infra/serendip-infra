@@ -369,6 +369,7 @@ purpose), **Closed** (fixed).
 | RP-346 | Apps from before spec 035 keep hashes for names in the cluster | Operability | Accepted | Spec 035 T042 |
 | RP-347 | Repairing an old promotion order can choose its first environment | Behaviour | Accepted | Spec 035, 2026-12-27 |
 | RP-348 | An image's name makes Serendip connect to the host it names | Security (low) | Accepted | Spec 035 T041 |
+| RP-349 | The Logs page guesses a line's level, and holds a live stream while it's open | Correctness | Accepted | Spec 035 T045 |
 
 ---
 
@@ -8494,3 +8495,17 @@ The text below is the T013 record.
 - **Why accepted:** the cluster pulls the same name a moment later anyway.
 - **Revisit when:** registry credentials are supported, or installs without internet
   report the wait.
+
+## RP-349 — The Logs page guesses a line's level, and holds a live stream while it's open
+
+- **Kind:** correctness. **Status:** Accepted, 2026-12-27.
+- **What:** apps write their logs as they like, so "Errors only" reads the level from a
+  line's own words (`ui/src/lib/logs.ts`). A line in words it doesn't know has no level
+  and is left out of that filter. All levels always shows every line.
+- **Also:** stored lines carry the time they were collected, up to seconds after the app
+  wrote them, so stored and live lines are matched by their words and instance. The same
+  words twice within 15 seconds could in rare cases show once or twice too often.
+- **And:** the page is live by default, and a person may have three streams. A fourth page
+  says so and shows the stored lines. A hidden tab doesn't start another stream.
+- **Why accepted:** the alternative is asking every app to log in one format.
+- **Revisit when:** the log package stores a level or the app's own time.

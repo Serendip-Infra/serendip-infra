@@ -47,8 +47,8 @@ on http://localhost:8088; their changes come first, then T019 (Activity).
 - **T043, production stands out,** is built: "This is production" in an environment's *Edit*
   (spec item 52). The user's own `production` isn't marked until they tick it.
 - **T044, the order is dragged** (item 53), is built: Settings, and *Change the order* on an app.
-- **In flight, before T019: T045, the Logs page.** The user accepted the mockup
-  (`logs-mockup.html`, https://claude.ai/artifact/HBNRMsCA3yT5EqJYUGCmkC) on 2026-12-27.
+- **T045, the Logs page,** is built (`ui/src/screens/app/Logs.tsx`, `Answer.tsx`,
+  `logLines.ts`): not tried live are *Ask AI* and *Roll back* from the answer.
 - **Ask the user:** they began a point about how renaming works ("also the rename the way it")
   and it was cut off.
 - **Done from the second try:** the address form above (one label: the `*.<domain>`

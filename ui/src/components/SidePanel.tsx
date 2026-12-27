@@ -65,9 +65,9 @@ export function ItemTable({ caption, headings, rows, current }: { caption: strin
 }
 
 /** WithPanel lays a list and its side panel out: the list stays visible, except on a small screen. */
-export function WithPanel({ panel, children }: { panel: ReactNode; children: ReactNode }) {
+export function WithPanel({ panel, fill = false, children }: { panel: ReactNode; /** It takes the height that's left, and what's inside scrolls. */ fill?: boolean; children: ReactNode }) {
   return (
-    <div className={panel ? "with-panel with-panel--open" : "with-panel"}>
+    <div className={`with-panel${panel ? " with-panel--open" : ""}${fill ? " with-panel--fill" : ""}`}>
       <div className="section">{children}</div>
       {panel}
     </div>
@@ -92,6 +92,7 @@ export function SidePanel({
   label: string;
   /** Position in the list, from 0; -1 when the list shown doesn't hold it. */
   at: number;
+  /** 0 when it's about the page and not one of a list. */
   total: number;
   onMove: (to: number) => void;
   onClose: () => void;
@@ -116,18 +117,26 @@ export function SidePanel({
   return (
     <aside className="side-panel" aria-label={label} tabIndex={-1} ref={ref}>
       <div className="side-panel-head">
-        {at >= 0 && (
-          <span>
-            {at + 1} of {total}
-          </span>
+        {total === 0 ? (
+          <h2 className="section-title">{label}</h2>
+        ) : (
+          at >= 0 && (
+            <span>
+              {at + 1} of {total}
+            </span>
+          )
         )}
         <span className="push" />
-        <button type="button" className="icon-button" aria-label="Previous" disabled={at <= 0} onClick={() => onMove(at - 1)}>
-          <Icon name="previous" size={18} />
-        </button>
-        <button type="button" className="icon-button" aria-label="Next" disabled={at < 0 || at >= total - 1} onClick={() => onMove(at + 1)}>
-          <Icon name="next" size={18} />
-        </button>
+        {total > 0 && (
+          <>
+            <button type="button" className="icon-button" aria-label="Previous" disabled={at <= 0} onClick={() => onMove(at - 1)}>
+              <Icon name="previous" size={18} />
+            </button>
+            <button type="button" className="icon-button" aria-label="Next" disabled={at < 0 || at >= total - 1} onClick={() => onMove(at + 1)}>
+              <Icon name="next" size={18} />
+            </button>
+          </>
+        )}
         {fullPage && (
           <Link to={fullPage} className="icon-button" aria-label="Open as a page">
             <Icon name="open" size={18} />

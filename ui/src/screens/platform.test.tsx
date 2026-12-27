@@ -230,130 +230,26 @@ describe("configuration form", () => {
   });
 });
 
-describe("runtime tab", () => {
+describe("what the platform runs", () => {
   const runtime = {
     ...base,
     "/v1/deployments/d1/runtime": { objects: [{ kind: "Deployment", name: "web-dev-1a2b", health: "Healthy" }, { kind: "Pod", name: "web-dev-1a2b-x", health: "Degraded", message: "CrashLoopBackOff" }] },
-    "/v1/deployments/d1/events": { events: [{ time: at, type: "Warning", reason: "BackOff", message: "Back-off restarting", objectKind: "Pod", objectName: "web-dev-1a2b-x", count: 3 }] },
-    "/v1/deployments/d1/logs?tailLines=100": { lines: [{ time: at, instance: "web-dev-1a2b-x", line: "<script>alert(1)</script>" }], truncated: false },
   };
 
-  it("shows the objects, events and logs, with log text as plain text", async () => {
-    goTo("/applications/app1/components/c1?tab=runtime");
-    mockFetch(runtime);
+  it("is on the app's page, read when it's opened, with the newest events first", async () => {
+    goTo("/projects/p1/applications/app1/components/c1?env=e1");
+    const events = Array.from({ length: 14 }, (_, i) => ({ time: at, type: "Normal", reason: `Reason${i}`, message: "m", objectKind: "Pod", objectName: "p" }));
+    mockFetch({ ...runtime, "/v1/deployments/d1/events": { events } });
     render(<App />);
     const what = await screen.findByText("What the platform runs");
-    expect(calls.some((c) => /\/(runtime|events)$/.test(c.url))).toBe(false); // not read until it's opened
+    expect(calls.some((c) => c.url.endsWith("/events"))).toBe(false);
     fireEvent.click(what);
     expect(await screen.findByText("web-dev-1a2b")).toBeTruthy();
     expect(screen.getByText("Degraded")).toBeTruthy();
-    expect(await screen.findByText("BackOff")).toBeTruthy();
-    const log = await screen.findByRole("log", { name: "Log lines" });
-    expect(within(log).getByText("<script>alert(1)</script>")).toBeTruthy();
-    expect(document.querySelector("script")).toBeNull();
-    expect(within(screen.getByRole("main")).getByRole("link", { name: "staging" }).getAttribute("href")).toMatch(/\/logs\?env=e2$/);
-  });
-
-  it("shows the newest events first, and the rest on request", async () => {
-    goTo("/applications/app1/components/c1?tab=runtime");
-    const many = Array.from({ length: 14 }, (_, i) => ({ time: at, type: "Normal", reason: `Reason${i}`, message: "m", objectKind: "Pod", objectName: "p" }));
-    mockFetch({ ...runtime, "/v1/deployments/d1/events": { events: many } });
-    render(<App />);
-    fireEvent.click(await screen.findByText("What the platform runs"));
     expect(await screen.findByText("Reason9")).toBeTruthy();
     expect(screen.queryByText("Reason10")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Show all 14 events" }));
     expect(await screen.findByText("Reason13")).toBeTruthy();
-  });
-
-  it("doesn't read logs without the Log Reader permission", async () => {
-    goTo("/applications/app1/components/c1?tab=runtime");
-    mockFetch(runtime, () => [{ actions: ["*/read"], notActions: ["serendip/components/logs/read"] }]);
-    render(<App />);
-    expect(await screen.findByText(/the Log Reader role/)).toBeTruthy();
-    fireEvent.click(screen.getByText("What the platform runs"));
-    expect(await screen.findByText("web-dev-1a2b")).toBeTruthy();
-    expect(calls.some((c) => c.url.includes("/logs"))).toBe(false);
-  });
-
-  it("follows the log stream and says how it ended", async () => {
-    goTo("/applications/app1/components/c1?tab=runtime");
-    const ndjson = [{ time: at, instance: "i1", line: "first" }, { time: at, instance: "i1", line: "second" }, { end: "idle" }].map((x) => JSON.stringify(x) + "\n").join("");
-    mockFetch(runtime, () => owner, (url) =>
-      url.includes("follow=true") ? new Response(new ReadableStream({ start: (c) => (c.enqueue(new TextEncoder().encode(ndjson)), c.close()) }), { status: 200, headers: { "Content-Type": "application/x-ndjson" } }) : undefined,
-    );
-    render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Follow" }));
-    expect(await screen.findByText("second")).toBeTruthy();
-    expect(await screen.findByText("The stream stopped after 5 minutes without a new line.")).toBeTruthy();
-    const follow = calls.find((c) => c.url.includes("follow=true"))!;
-    expect((follow.init.headers as Record<string, string>)["X-Serendip-Csrf"]).toBe("1");
-  });
-
-  it("reads the recent lines again on Refresh after a follow ends", async () => {
-    goTo("/applications/app1/components/c1?tab=runtime");
-    const ndjson = [{ time: at, instance: "i1", line: "followed" }, { end: "ended" }].map((x) => JSON.stringify(x) + "\n").join("");
-    mockFetch(runtime, () => owner, (url) =>
-      url.includes("follow=true") ? new Response(new ReadableStream({ start: (c) => (c.enqueue(new TextEncoder().encode(ndjson)), c.close()) }), { status: 200, headers: { "Content-Type": "application/x-ndjson" } }) : undefined,
-    );
-    render(<App />);
-    fireEvent.click(await enabled("Follow"));
-    expect(await screen.findByText("followed")).toBeTruthy();
-    fireEvent.click(await screen.findByRole("button", { name: "Refresh" }));
-    expect(await screen.findByText("<script>alert(1)</script>")).toBeTruthy();
-    expect(screen.queryByText("followed")).toBeNull();
-  });
-});
-
-describe("log follow reconnects", () => {
-  it("resumes after the server's maximum duration without repeating lines", async () => {
-    goTo("/applications/app1/components/c1?tab=runtime");
-    const stream = (items: unknown[]) =>
-      new Response(new ReadableStream({ start: (c) => (c.enqueue(new TextEncoder().encode(items.map((x) => JSON.stringify(x) + "\n").join(""))), c.close()) }), {
-        status: 200,
-        headers: { "Content-Type": "application/x-ndjson" },
-      });
-    const a = { time: at, instance: "i1", line: "line a" };
-    const b = { time: "2026-10-23T10:00:01Z", instance: "i1", line: "line b" };
-    let n = 0;
-    mockFetch(
-      {
-        ...base,
-        "/v1/deployments/d1/runtime": { objects: [] },
-        "/v1/deployments/d1/events": { events: [] },
-        "/v1/deployments/d1/logs?tailLines=100": { lines: [], truncated: false },
-      },
-      () => owner,
-      (url) => (url.includes("follow=true") ? (n++ === 0 ? stream([a, { end: "maxDuration" }]) : stream([a, b, { end: "ended" }])) : undefined),
-    );
-    render(<App />);
-    fireEvent.click(await enabled("Follow"));
-    expect(await screen.findByText("line b")).toBeTruthy();
-    expect(screen.getAllByText("line a").length).toBe(1);
-    expect(await screen.findByText("The instances stopped writing.")).toBeTruthy();
-    const follows = calls.filter((c) => c.url.includes("follow=true")).map((c) => c.url);
-    expect(follows.length).toBe(2);
-    expect(follows[1]).toMatch(/sinceSeconds=\d+/);
-  });
-
-  it("keeps the followed lines when the recent-lines read answers late", async () => {
-    goTo("/applications/app1/components/c1?tab=runtime");
-    let answerRecent!: () => void;
-    const late = new Promise<Response>((resolve) => (answerRecent = () => resolve(json(200, { lines: [], truncated: false }))));
-    const streamed = JSON.stringify({ time: at, instance: "i1", line: "streamed" }) + "\n" + JSON.stringify({ end: "ended" }) + "\n";
-    mockFetch({ ...base, "/v1/deployments/d1/runtime": { objects: [] }, "/v1/deployments/d1/events": { events: [] } }, () => owner, (url) =>
-      url.includes("follow=true")
-        ? new Response(new ReadableStream({ start: (c) => (c.enqueue(new TextEncoder().encode(streamed)), c.close()) }), { status: 200, headers: { "Content-Type": "application/x-ndjson" } })
-        : undefined,
-    );
-    const mocked = vi.mocked(fetch);
-    const answer = mocked.getMockImplementation()!;
-    mocked.mockImplementation((url, init) => (String(url).endsWith("/logs?tailLines=100") ? (calls.push({ url: String(url), init: init ?? {} }), late) : answer(url, init)));
-    render(<App />);
-    fireEvent.click(await enabled("Follow"));
-    expect(await screen.findByText("streamed")).toBeTruthy();
-    await act(async () => answerRecent());
-    expect(screen.getByText("streamed")).toBeTruthy();
   });
 });
 
@@ -451,6 +347,44 @@ describe("builds tab", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  const ndjson = (items: unknown[]) => new Response(items.map((x) => JSON.stringify(x) + "\n").join(""), { status: 200, headers: { "Content-Type": "application/x-ndjson" } });
+  const page = "/projects/p1/applications/app1/components/c1/builds/b2";
+
+  it("follows a build's lines past the server's longest stream without repeating any, and says how it ended", async () => {
+    goTo(page);
+    const a = { time: at, instance: "build", line: "line a" };
+    const b = { time: "2026-10-23T10:00:01Z", instance: "build", line: "line b" };
+    let n = 0;
+    mockFetch(routes([running]), () => owner, (url) => (url.includes("follow=true") ? ndjson(n++ === 0 ? [a, { end: "maxDuration" }] : [a, b, { end: "ended" }]) : readyBuild(url)));
+    render(<App />);
+    fireEvent.click(await enabled("Follow"));
+    expect(await screen.findByText("line b")).toBeTruthy();
+    expect(screen.getAllByText("line a").length).toBe(1);
+    expect(await screen.findByText("The build finished.")).toBeTruthy();
+    const follows = calls.filter((c) => c.url.includes("follow=true"));
+    expect(follows.length).toBe(2);
+    expect(follows[1]!.url).toMatch(/sinceSeconds=\d+/);
+    expect((follows[0]!.init.headers as Record<string, string>)["X-Serendip-Csrf"]).toBe("1");
+    fireEvent.click(await screen.findByRole("button", { name: "Refresh" }));
+    expect(await screen.findByText("STEP 1/3: FROM alpine")).toBeTruthy();
+    expect(screen.queryByText("line b")).toBeNull();
+  });
+
+  it("keeps the followed lines when the recent-lines read answers late", async () => {
+    goTo(page);
+    let answerRecent!: () => void;
+    const late = new Promise<Response>((resolve) => (answerRecent = () => resolve(json(200, { lines: [], truncated: false }))));
+    mockFetch(routes([running]), () => owner, (url) => (url.includes("follow=true") ? ndjson([{ time: at, instance: "build", line: "streamed" }, { end: "ended" }]) : readyBuild(url)));
+    const mocked = vi.mocked(fetch);
+    const answer = mocked.getMockImplementation()!;
+    mocked.mockImplementation((url, init) => (String(url).endsWith("/logs?tailLines=100") ? late : answer(url, init)));
+    render(<App />);
+    fireEvent.click(await enabled("Follow"));
+    expect(await screen.findByText("streamed")).toBeTruthy();
+    await act(async () => answerRecent());
+    expect(screen.getByText("streamed")).toBeTruthy();
   });
 
   it("starts a build at a commit with exactly the request it shows, and refuses a short one", async () => {

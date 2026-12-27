@@ -134,39 +134,6 @@ describe("observability tab", () => {
     expect(Date.now() - Date.parse(from)).toBeGreaterThan(23 * 3600_000);
   });
 
-  it("searches stored lines by text, newest first, and pages to older ones with the same range", async () => {
-    goTo("/projects/p1/applications/app1/components/c1/logs");
-    mockFetch(base, {
-      "/v1/deployments/d1/metrics": () => json(200, metrics),
-      "/v1/deployments/d1/logs/search": (url) => {
-        const q = new URL(`http://x${url}`).searchParams;
-        if (q.get("before") === "c2") return json(200, { lines: [line(1)] });
-        // An empty page with more behind it is read on, not shown as the end.
-        if (q.get("before") === "c1") return json(200, { lines: [], next: "c2" });
-        if (q.get("q") === "boom") return json(200, { lines: [line(3)], next: "c1" });
-        return json(200, { lines: [line(5)] });
-      },
-    });
-    render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Search older" }));
-    expect(await screen.findByText("line 5")).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Containing"), { target: { value: " boom " } });
-    fireEvent.click(screen.getByRole("button", { name: "Search" }));
-    expect(await screen.findByText("line 3")).toBeTruthy();
-    expect(screen.queryByText("line 5")).toBeNull();
-    fireEvent.click(await screen.findByRole("button", { name: "Show older lines" }));
-    expect(await screen.findByText("line 1")).toBeTruthy();
-    expect(screen.getByText("line 3")).toBeTruthy();
-    // No next: the search is over.
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Show older lines" })).toBeNull());
-    const searches = calls.filter((u) => u.includes("/logs/search?")).map((u) => new URL(`http://x${u}`).searchParams);
-    const boom = searches.filter((p) => p.get("q") === "boom");
-    expect(boom.length).toBe(3);
-    // Every page of one search has the same from and to.
-    expect(new Set(boom.map((p) => `${p.get("from")}|${p.get("to")}`)).size).toBe(1);
-    expect(boom.map((p) => p.get("before"))).toEqual([null, "c1", "c2"]);
-  });
-
   it("shows a Reader metrics but not logs", async () => {
     goTo("/applications/app1/components/c1?tab=observability");
     mockFetch(base, { "/v1/deployments/d1/metrics": () => json(200, metrics) }, reader);
@@ -176,8 +143,6 @@ describe("observability tab", () => {
     goTo("/projects/p1/applications/app1/components/c1/logs");
     render(<App />);
     expect(await screen.findByText(/needs the Log Reader role/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Search older" }));
-    expect(await screen.findByText(/needs the Log Reader role/)).toBeTruthy();
     expect(calls.some((u) => u.includes("/logs"))).toBe(false);
   });
 
@@ -186,17 +151,6 @@ describe("observability tab", () => {
     mockFetch(base);
     render(<App />);
     expect(await screen.findByText("Not available yet")).toBeTruthy();
-  });
-
-  // J3-4: the newest lines never need the package.
-  it("still shows the newest lines while the package isn't installed", async () => {
-    goTo("/projects/p1/applications/app1/components/c1/logs");
-    mockFetch({ ...base, "/v1/readiness": { observability: { ready: false, reason: "NotInstalled", since: at } } }, { "/v1/deployments/d1/logs": () => json(200, { lines: [line(1)], truncated: false }) });
-    render(<App />);
-    expect(await screen.findByText("line 1")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Search older" }));
-    expect((await screen.findByText(/which isn't installed/)).textContent).toContain("openchoreo-observability-plane");
-    expect(calls.some((u) => u.includes("/logs/search"))).toBe(false);
   });
 });
 
