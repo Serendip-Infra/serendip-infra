@@ -312,8 +312,7 @@ export function EnvironmentForm({ project, appId, compId, id }: { project: strin
             {!wasOn && identity && <p className="field-hint">Its principal ID is made when you save. Then give it a role on the Secrets it needs.</p>}
             {wasOn && !identity && (
               <Notice>
-                Turning it off removes the identity, every role assignment it holds, and its access to the secrets store. The app restarts once. Turning it on again
-                makes a new identity.
+                The identity goes, with every role it holds and its access to secrets. The app restarts once.
               </Notice>
             )}
           </fieldset>
@@ -322,8 +321,8 @@ export function EnvironmentForm({ project, appId, compId, id }: { project: strin
             legend={`Secret files for ${where}`}
             hint={
               compFiles.length > 0
-                ? `Everywhere it has ${compFiles.map((f) => f.name).join(", ")}. Use the same name to replace one here.${identity ? "" : " Files need its own identity: turn it on above."}`
-                : `Each puts one key of a Secret in a file.${identity ? "" : " Files need its own identity: turn it on above."}`
+                ? `Everywhere: ${compFiles.map((f) => f.name).join(", ")}. Use the same name to replace one here.${identity ? "" : " They need the app's identity: turn it on above."}`
+                : `Each puts one key of a Secret in a file.${identity ? "" : " Files need the app's identity: turn it on above."}`
             }
             rows={files}
             onChange={setFiles}

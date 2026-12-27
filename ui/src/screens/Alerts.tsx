@@ -453,7 +453,7 @@ export function RuleForm({ owner, envs, nodes, channels, rule, idPrefix, onDone,
           ]}
         />
       )}
-      {platform && s.type === "certificateHealth" && <p className="field-hint">Fires while any certificate the platform serves can't be renewed, has under 21 days left and isn't renewing, or has ended.</p>}
+      {platform && s.type === "certificateHealth" && <p className="field-hint">Fires when a platform certificate has ended, can't be renewed, or nears its end without renewing.</p>}
       {platform && s.type === "platformBackupHealth" && <p className="field-hint">Fires while Serendip's own backup failed, is overdue, or needs a person to save its recovery kit.</p>}
       {platform && s.type === "nodeHealth" && (
         <SelectField

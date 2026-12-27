@@ -527,7 +527,7 @@ function RecommendationCard({ i, inv, r, causes, judged, access, target, onChang
           onCancel={() => setApplying(false)}
         >
           <p>
-            This sends the request above as you, through the ordinary route, so your roles decide it. The audit log records this investigation as its cause.
+            It's sent as you, so your roles decide it. The audit log names this investigation as its cause.
           </p>
         </ActionConfirm>
       )}

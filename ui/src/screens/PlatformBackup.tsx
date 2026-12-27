@@ -237,16 +237,16 @@ function OutageNote({ points }: { points: PlatformRecoveryPoint[] }) {
   return (
     <Notice>
       <p>
-        Sign-in and secrets stop during each backup. Running apps keep working.{" "}
+        Sign-in and secrets stop during each backup. Apps keep running.{" "}
         {last ? (
           <>
             The last one took {secondsText(last.seconds)} (<Link to={platformPointPath(last.point.metadata.id)}>{last.point.metadata.name}</Link>).
           </>
         ) : (
-          "How long isn't measured here yet: about 12 s on a test machine."
-        )}{" "}
-        It never lasts longer than {maxStopText}: past that, the backup fails.
+          "Not measured here yet; about 12 s elsewhere."
+        )}
       </p>
+      <p>A backup that takes longer than {maxStopText} fails.</p>
     </Notice>
   );
 }
@@ -369,15 +369,15 @@ export function KitSection({ policy, state, access, now, onChanged }: { policy: 
         <StatusText kind={w.kind}>{w.word}</StatusText>
       </div>
       <p className="state-body">
-        The one text that restores Serendip on a new machine. It's shown once, and backups wait until you've saved it.
+        The text that restores Serendip on a new machine. It's shown once, and backups wait for it.
       </p>
       <Notice>
-        <p>Whoever has the kit and the backups can read every secret. Keep it where only the platform's Owners can reach it.</p>
+        <p>Whoever has the kit and the backups can read every secret. Keep it with the platform's Owners.</p>
       </Notice>
       {k && (
         <p>
           {actorName(k.confirmedBy)} saved it on {new Date(k.confirmedAt).toLocaleString()}.
-          {state === "outOfDate" && " The vault or its keys changed since. Backups still run, but this kit can't restore the newer ones: make a new one."}
+          {state === "outOfDate" && " The vault or its keys changed since. It can't restore newer backups: make a new one."}
         </p>
       )}
       {!k && policy.status.kitShownAt && !kit && (
@@ -793,7 +793,7 @@ function RebuildList({ review, now }: { review: RestoreReview; now: Date }) {
         ) : (
           <>
             <p className="state-body">
-              Serendip looks for each image after the resume, and builds it again from the same commit if it's gone. The app starts after that.
+              After the resume, Serendip builds a missing image again from the same commit. The app starts then.
             </p>
             <ul className="plain-list">
               {rebuild.map((d) => (
@@ -925,9 +925,12 @@ function ResumeForm({ review, access, onDone }: { review: RestoreReview; access:
           }}
           onCancel={() => setAsking(false)}
         >
-          <p>
-            Everything starts: approved work runs, missed schedules catch up, and each volume is restored, emptied or left, as you chose. This can't be undone.
-          </p>
+          <p>Everything starts, and it can't be undone:</p>
+          <ul>
+            <li>Approved work runs.</li>
+            <li>Missed schedules catch up.</li>
+            <li>Each volume is restored, emptied or left, as you chose.</li>
+          </ul>
         </ActionConfirm>
       )}
     </section>

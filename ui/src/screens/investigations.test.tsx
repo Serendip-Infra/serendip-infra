@@ -311,7 +311,7 @@ describe("the AI settings page", () => {
     render(<App />);
     await screen.findByText(/Too small for a local model/);
     expect(screen.getByText("pat's laptop")).toBeTruthy();
-    await screen.findByText(/no node has a GPU with 6 GiB free$/);
+    await screen.findByText(/^No: it needs a GPU with 6 GiB free/);
     expect(screen.getByRole("link", { name: "AI" }).getAttribute("aria-current")).toBe("page");
     fireEvent.click(await enabled("Edit masking"));
     const form = screen.getByRole("form", { name: "Masking" });

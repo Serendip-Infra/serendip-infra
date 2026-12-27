@@ -475,7 +475,7 @@ describe("platform health rules", () => {
     fireEvent.change(within(form).getByLabelText("Condition"), { target: { value: "certificateHealth" } });
     expect(within(form).queryByLabelText("Node")).toBeNull();
     expect(within(form).queryByLabelText("Unhealthy for, minutes")).toBeNull();
-    expect(within(form).getByText(/under 21 days left/)).toBeTruthy();
+    expect(within(form).getByText(/nears its end without renewing/)).toBeTruthy();
     fireEvent.change(within(form).getByLabelText("Name"), { target: { value: "certs" } });
     fireEvent.change(within(form).getByLabelText("Summary"), { target: { value: "A certificate needs attention" } });
     fireEvent.click(within(form).getByRole("button", { name: "Create rule" }));

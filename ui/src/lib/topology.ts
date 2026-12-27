@@ -3,5 +3,5 @@
 // answer (spec 031), shown on the Nodes page.
 export function topologySentence(nodeCount: number): string {
   if (nodeCount <= 1) return "Single node. Nothing protects this install from a node failure.";
-  return `${nodeCount} nodes in the cluster. More machines alone don't make it survive losing one: see Nodes for what each layer survives.`;
+  return `${nodeCount} nodes in the cluster. More machines alone don't make it survive losing one: see Nodes.`;
 }

@@ -148,8 +148,8 @@ describe("the chat card", () => {
     fireEvent.change(box, { target: { value: "Is the database fine?" } });
     fireEvent.click(within(c).getByRole("button", { name: "Ask" }));
     await waitFor(() => expect(sent("POST", M)?.body).toEqual({ text: "Is the database fine?" }));
-    await within(c).findByText(/No runner is available to answer/);
-    expect(within(c).getByRole("link", { name: "AI settings page" })).toBeTruthy();
+    await within(c).findByText(/No AI is connected to answer/);
+    expect(within(c).getByRole("link", { name: "AI settings" })).toBeTruthy();
   });
 
   it("lets its owner allow cluster reads, and holds it back from someone who can't", async () => {

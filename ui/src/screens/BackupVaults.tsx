@@ -160,7 +160,7 @@ export function NewVault() {
     <>
       <PageHeader crumbs={[{ label: "Volumes", to: "/volumes" }, { label: "Backup vaults", to: vaultsTab }]} title="New backup vault" />
       <p className="state-body">
-        The store's two keys are secrets: create them first, with <span className="mono">serendip secrets create</span>. Serendip then checks it can write, read and delete there.
+        The store's two keys are secrets: create them first, with <span className="mono">serendip secrets create</span>. Serendip then checks that they work.
       </p>
       <ActionConfirm<BackupVault>
         label="New backup vault"
@@ -329,7 +329,7 @@ function VaultContents({ vault, canSearch, onChanged }: { vault: BackupVault; ca
         What's in the vault
       </h2>
       <p className="state-body">
-        Backups of a lost cluster or a deleted project are still in here. Find them, then add them to a project to restore them.
+        Backups of a lost cluster or a deleted project are still here. Add them to a project to restore.
       </p>
       <div role="status">
         {busy && <StatusText kind="progress">Looking through the vault. It takes a minute or so</StatusText>}
@@ -471,8 +471,7 @@ function VaultKey({ vault, canCreate, canConfirm, onChanged }: { vault: BackupVa
           Encryption key
         </h2>
         <p>
-          {c ? `${c.by.replace(/^person:/, "")} confirmed on ${new Date(c.at).toLocaleString()} that the key is saved outside this cluster.` : "Confirmed as saved."} Without it, no backup here can be read.
-          It can't change.
+          {c ? `${c.by.replace(/^person:/, "")} saved it on ${new Date(c.at).toLocaleString()}.` : "Confirmed as saved."} Without it, no backup here can be read. It can't change.
         </p>
       </section>
     );
@@ -482,7 +481,7 @@ function VaultKey({ vault, canCreate, canConfirm, onChanged }: { vault: BackupVa
       <h2 id="vault-key" className="section-title">
         Encryption key
       </h2>
-      <p className="state-body">If the cluster is lost, only a copy of this key saved elsewhere can read the backups. None starts until you confirm you have one.</p>
+      <p className="state-body">If the cluster is lost, only a saved copy of this key reads the backups. None starts before that.</p>
       {!making && !key && (
         <div className="form-actions">
           <Guarded allowed={canCreate} label={has ? "Make another key" : "Create encryption key"} reason={who}>
@@ -510,7 +509,7 @@ function VaultKey({ vault, canCreate, canConfirm, onChanged }: { vault: BackupVa
         >
           <p>
             {has ? "Make a new key in place of the one nobody confirmed? " : "Make the key? "}
-            It's shown once. Have your password manager, or paper, ready.
+            It's shown once. Have your password manager ready.
           </p>
         </ActionConfirm>
       )}

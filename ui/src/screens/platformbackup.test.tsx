@@ -119,7 +119,7 @@ describe("Serendip's own backup", () => {
     expect(screen.getByRole("status").textContent).toContain("Never backed up");
     fireEvent.click(await enabled("Set up backups"));
     expect(screen.getByText(/Every day at 03:00, keeping 7, is recommended/)).toBeTruthy();
-    expect(screen.getByText(/How long isn't measured here yet/)).toBeTruthy();
+    expect(screen.getByText(/Not measured here yet/)).toBeTruthy();
     expect((screen.getByLabelText("Time") as HTMLInputElement).value).toBe("03:00");
     expect((screen.getByLabelText("Backups to keep") as HTMLInputElement).value).toBe("7");
     fireEvent.change(screen.getByLabelText("Backup vault"), { target: { value: "vault1" } });

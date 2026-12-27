@@ -7,9 +7,9 @@
   "scripts": {
     "guard": "node scripts/guard-env.mjs",
     "dev": "node scripts/guard-env.mjs && vite",
-    "build": "node scripts/guard-env.mjs && vite build && node scripts/check-size.mjs",
+    "build": "node scripts/guard-env.mjs && node scripts/check-copy.mjs && vite build && node scripts/check-size.mjs",
     "typecheck": "tsc --noEmit -p .",
-    "test": "vitest run",
+    "test": "node scripts/check-copy.mjs && vitest run",
     "audit": "pnpm audit --audit-level high"
   },
   "dependencies": {

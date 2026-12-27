@@ -432,7 +432,8 @@ describe("an Application's pages", () => {
   it("are listed in the Project with the worst of how their apps do", async () => {
     await open("/projects/p1/applications");
     const rows = within(await main().findByRole("table")).getAllByRole("row").slice(1).map(text);
-    expect(rows).toEqual(["storefrontwebFailing", "billinginvoicesNot deployed"]);
+    expect(rows).toEqual(["storefrontwebFailingSee access", "billinginvoicesNot deployedSee access"]);
+    expect(main().getByRole("link", { name: "Who has access to storefront" }).getAttribute("href")).toMatch(/\/applications\/[^/]+\/access$/);
     const menu = within(screen.getAllByRole("navigation").find((n) => within(n).queryByRole("link", { name: "Applications" }))!);
     expect(menu.getByRole("link", { name: "Applications" }).getAttribute("aria-current")).toBe("page");
   });

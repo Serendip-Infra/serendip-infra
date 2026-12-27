@@ -428,7 +428,7 @@ describe("backup vaults", () => {
     choose("The key's last characters", "FGH-IJKL");
     expect(document.body.textContent!.split("FGH-IJKL")).toHaveLength(2); // only in the key itself
     fireEvent.click(await enabled("Confirm it's saved"));
-    expect(await screen.findByText(/pat confirmed on/)).toBeTruthy();
+    expect(await screen.findByText(/pat saved it on/)).toBeTruthy();
     expect(sent("POST")).toEqual({ url: "/v1/backupvaults/b1/confirmkey", body: { lastCharacters: "FGH-IJKL" } });
     expect(document.body.textContent).not.toContain(key);
   });

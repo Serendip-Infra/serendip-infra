@@ -92,7 +92,7 @@ export function Shell({
       <a className="skip-link" href="#main">
         Skip to content
       </a>
-      <nav ref={side} className={open ? "side side--open" : "side"} id="menu" aria-label="Menu">
+      <nav ref={side} className={open ? "side side--open" : "side"} id="menu" aria-label="Menu" onClick={(e) => (e.target as Element).closest("a") && setOpen(false)}>
         <Link className="side-brand" to="/">
           <Icon name="layers" size={18} />
           Serendip

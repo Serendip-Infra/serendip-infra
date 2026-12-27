@@ -258,7 +258,7 @@ export function FilesAndVolumes({ state, errors, update, projectId }: Fields & {
       <SecretFilesEditor
         idPrefix="comp-sfile"
         legend="Secret files"
-        hint="Each puts one key of a Secret in a file. The app's identity needs the Secrets User role on it."
+        hint="Each puts one key of a Secret in a file. The app needs the Secrets User role on it."
         rows={state.secretFiles}
         onChange={(secretFiles) => update({ secretFiles })}
         mountPath={state.secretFilesPath}
@@ -340,7 +340,7 @@ export function SourceDetails({ state, errors, update }: Fields) {
       <SelectField
         id="src-credential"
         label="Credential"
-        hint="For a private repository: a Secret with its user name and password or token. You need permission to read its value."
+        hint="For a private repository: a Secret with its login. You need permission to read its value."
         value={source.credentialSecret}
         onChange={(e) => onChange({ credentialSecret: e.target.value })}
         options={options}

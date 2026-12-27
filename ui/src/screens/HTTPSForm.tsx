@@ -41,7 +41,7 @@ export function switchWords(mode: FormMode, draft: HTTPSDraft, stored: HTTPSSpec
   if (storedDomain !== "" && storedDomain === domainOf(draft)) {
     return `Changing only the certificates restarts no app, and sign-in stays at identity.${domain}.`;
   }
-  return `This restarts every app once and moves sign-in to identity.${domain}. Everyone signs in again, and tokens from before stop working.`;
+  return `This restarts every app once and moves sign-in to identity.${domain}. Everyone signs in again; old tokens stop working.`;
 }
 
 /**
@@ -91,7 +91,7 @@ export function HTTPSChoiceForm({
       <fieldset className="rows">
         <legend className="section-title">The domain</legend>
         <Choice name={id("ds")} checked={draft.domainSource === "addressName"} disabled={names.length === 0} onChange={() => setDraft(withDomainSource(draft, "addressName", o))} title={`An address name for this machine${mode === "setup" && names.length > 0 ? " (recommended)" : ""}`}>
-          {names.length === 0 ? `Not offered: no IPv4 address of ${from} is known.` : "Works at once, with nothing to register. It depends on sslip.io, a public service, and on this machine's address staying the same."}
+          {names.length === 0 ? `Not offered: no IPv4 address of ${from} is known.` : "Works at once. It depends on sslip.io, a public service, and on this machine's address staying the same."}
         </Choice>
         <Choice name={id("ds")} checked={draft.domainSource === "ownDomain"} onChange={() => setDraft(withDomainSource(draft, "ownDomain", o))} title={`Your own domain${mode === "setup" && withDomainRec ? " (recommended if you have one)" : ""}`}>
           Such as lab.example.com. You make two DNS records for it.
@@ -129,7 +129,7 @@ export function HTTPSChoiceForm({
           <legend className="section-title">The certificates</legend>
           {sources.includes("internalCA") && (
             <Choice name={id("cs")} checked={draft.certificateSource === "internalCA"} onChange={() => set({ certificateSource: "internalCA" })} title={`Serendip's internal CA${mode === "setup" && draft.domainSource === "addressName" ? " (recommended)" : ""}`}>
-              Works now, with no account anywhere. Each browser and device has to trust it once; {mode === "setup" ? "setup's last page" : "this page"} shows how.
+              Works now. Each browser and device has to trust it once; {mode === "setup" ? "setup's last page" : "this page"} shows how.
             </Choice>
           )}
           {sources.includes("acme") && (
@@ -155,7 +155,7 @@ export function HTTPSChoiceForm({
         <fieldset className="rows">
           <legend className="section-title">The ACME CA</legend>
           <Notice>
-            <p>Whoever controls the domain's DNS can get certificates for it. Guard that account with two-factor sign-in, and give a token for this one zone only.</p>
+            <p>Whoever controls the domain's DNS can get certificates. Protect that account; give a token for this zone only.</p>
           </Notice>
           <SelectField
             id={id("directory")}
@@ -361,8 +361,8 @@ export function RecordsTable({ records, publicAddresses = [] }: { records: DNSRe
         <p role="note">
           <StatusText kind="warn">{onlyPublic ? "Only public addresses" : "Public address left out"}</StatusText>{" "}
           {onlyPublic
-            ? `This machine's addresses are public (${publicAddresses.join(", ")}), so the platform can be reachable from the internet. A VPN address avoids that.`
-            : `This machine's public address (${publicAddresses.join(", ")}) isn't in the records: naming it can make the platform reachable from the internet.`}
+            ? `Its addresses are public (${publicAddresses.join(", ")}): the internet may reach the platform. A VPN address avoids it.`
+            : `Its public address (${publicAddresses.join(", ")}) isn't in the records: with it, the internet may reach this machine.`}
         </p>
       )}
       <div className="table-wrap">
@@ -487,7 +487,7 @@ export function CATrust({ domain, idPrefix }: { domain: string; idPrefix: string
   }
   return (
     <div className="rows">
-      <p>Each browser and device has to trust this CA once. Before you accept it, compare this fingerprint with the one your system shows for the file.</p>
+      <p>Each browser and device trusts this CA once. First compare this fingerprint with the one your system shows.</p>
       <KeyValueList items={[["SHA-256 fingerprint", <span key="sha" className="mono" translate="no">{ca.sha256}</span>]]} />
       <div className="form-actions">
         {der && (

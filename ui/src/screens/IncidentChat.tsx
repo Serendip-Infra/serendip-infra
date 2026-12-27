@@ -138,7 +138,7 @@ function Conversation({ base, c, access, target, onChanged }: { base: string; c:
           onDone={() => (setRaising(false), onChanged())}
           onCancel={() => setRaising(false)}
         >
-          <p>Its answers may then also read Deployments' live state, events and logs from the cluster, from the next read on. It's recorded as allowed by you.</p>
+          <p>Its answers may then read apps' live state, events and logs. It's recorded as allowed by you.</p>
         </ActionConfirm>
       )}
       {failure && <Failure error={failure} what="The conversation couldn't be read." />}
@@ -215,7 +215,7 @@ function Answer({ path, m, access, target, onChanged }: { path: string; m: Incid
       {cancel.failure && <Failure error={cancel.failure} what="It wasn't cancelled." />}
       {noRunner && (
         <Notice>
-          No runner is available to answer. Connect a model on the <Link to="/settings/ai">AI settings page</Link>, or run <span className="mono">serendip investigate --watch</span> on your machine, then ask again.
+          No AI is connected to answer. Connect a model in <Link to="/settings/ai">AI settings</Link>, or run <span className="mono">serendip investigate --watch</span>.
         </Notice>
       )}
       {problem && <Notice>{problem}</Notice>}
@@ -280,7 +280,7 @@ function ChatAction({ url, a, request }: { url: string; a: PreparedAction; reque
           onDone={(got) => (setApplying(false), setApplied(got))}
           onCancel={() => setApplying(false)}
         >
-          <p>This sends the request above as you, through the ordinary route, so your roles decide it. The audit log records this conversation as its cause.</p>
+          <p>It's sent as you, so your roles decide it. The audit log names this conversation as its cause.</p>
         </ActionConfirm>
       )}
     </div>

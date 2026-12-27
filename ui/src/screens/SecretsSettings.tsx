@@ -53,7 +53,7 @@ export function SecretsSettingsPage() {
           Record every read of a secret
         </h2>
         <p className="state-body">
-          Names the app and the secret each time one is read or written, never the value. The entries show under Reads on the secret's own page.
+          Names the app and the secret, never the value. The entries show under Reads on each secret's page.
         </p>
         <p className="field-hint">They need the logs package, and are kept as long as it keeps logs.</p>
         {settings.error ? (
@@ -93,7 +93,7 @@ export function SecretsSettingsPage() {
                 {s.spec.workloadAudit ? (
                   <p>New reads aren't recorded any more. What's already recorded stays as long as logs are kept.</p>
                 ) : (
-                  <p>Every read and write is recorded from then on, for the whole platform. It adds log lines, and starts within a minute without a restart.</p>
+                  <p>Every read and write is recorded, for the whole platform. It adds log lines, and starts within a minute.</p>
                 )}
               </ActionConfirm>
             )}

@@ -260,6 +260,10 @@ little behind it says so ("None yet", "2 deploys"), never 0% or an average.
   (`Guarded`) when it changes something that's on screen. The decision
   comes from `GET /v1/authorization/permissions`; the server still
   decides every request.
+- **Short texts** (spec 035): `scripts/check-copy.mjs` fails on any text of
+  20 words or more that isn't folded away. Cut it, or split what's really a
+  list. `copy-exceptions.json` is for a warning about data or security that
+  can't be shorter, with its reason; it's empty.
 - **Monospace for real data only:** image references, IDs, condition
   reasons, API text.
 - **Motion:** the progress spinner, and `--quick` for a panel or a message

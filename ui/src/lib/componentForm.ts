@@ -159,7 +159,7 @@ export function validate(s: ComponentFormState, { creating, dependencyEnvs = [] 
   } else {
     const r = s.source.repository.trim();
     if (r === "") errors.repository = "Enter the Git repository's URL, for example https://github.com/org/app.git.";
-    else if (!repositoryOK(r)) errors.repository = "Use an https:// or SSH URL, without a user name and password, a query or a fragment. Put a credential in a Secret instead.";
+    else if (!repositoryOK(r)) errors.repository = "Use a plain https:// or SSH URL, with no user name or password in it. A Secret holds those.";
     const b = s.source.branch.trim();
     if (b !== "" && !branchOK(b)) errors.branch = "That isn't a branch name Git allows.";
     const p = s.source.path.trim();

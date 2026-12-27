@@ -33,7 +33,7 @@ const enc = encodeURIComponent;
 function LeavesNotice() {
   return (
     <Notice>
-      <p>Alerts sent here leave this machine, with app and project names and values. Choose a service you trust with that.</p>
+      <p>Alerts sent here leave this machine, with app and project names. Choose a service you trust.</p>
     </Notice>
   );
 }

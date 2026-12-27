@@ -105,7 +105,7 @@ function Finish({ https }: { https: HTTPSSpecRecord | undefined }) {
   return (
     <>
       <PageHeader title="Finish setting up" meta="Two things are left: the currency, and Serendip's own backup." />
-      
+
 
       <section className="section" aria-labelledby="finish-currency">
         <h2 id="finish-currency" className="section-title">
@@ -138,8 +138,10 @@ function Finish({ https }: { https: HTTPSSpecRecord | undefined }) {
             {vaults.data && vaults.data.length === 0 && (
               <Notice>
                 <p>
-                  A backup needs somewhere to go: <Link to="/volumes/vaults/new">create a backup vault</Link>, then come back here. Its credentials are Secrets, made first with{" "}
-                  <span className="mono">serendip secrets create</span>.
+                  A backup needs somewhere to go: <Link to="/volumes/vaults/new">create a backup vault</Link>, then come back here.
+                </p>
+                <p>
+                  Its credentials are Secrets, made first with <span className="mono">serendip secrets create</span>.
                 </p>
               </Notice>
             )}
@@ -174,8 +176,9 @@ function Finish({ https }: { https: HTTPSSpecRecord | undefined }) {
             {skipping === "asked" && (
               <Notice tone="danger">
                 <p>
-                  Without it, nothing backs Serendip up. If this machine is lost, its people, roles and secrets are lost with it. Backups of apps' files don't bring these back.
+                  Without it, nothing backs Serendip up. If this machine is lost, its people, roles and secrets are too.
                 </p>
+                <p>Backups of apps' files don't bring these back.</p>
                 <div className="form-actions">
                   <button type="button" className="button" onClick={() => setSkipping("yes")}>
                     Skip it anyway
@@ -191,8 +194,8 @@ function Finish({ https }: { https: HTTPSSpecRecord | undefined }) {
       </section>
 
       <p className="field-hint">
-        {https ? `Address: ${specSummary(https)}. ` : "This install uses plain HTTP on this machine for now. "}
-        {https?.certificateSource === "internalCA" ? "Your browser needs to trust its CA once: get it" : "Change it at any time"} under <Link to="/settings/domain">Settings, Domain and certificates</Link>.
+        {https ? `Address: ${specSummary(https)}. ` : "It uses plain HTTP for now. "}
+        {https?.certificateSource === "internalCA" ? "Trust its CA in your browser: get it" : "Change it at any time"} under <Link to="/settings/domain">Settings, Domain and certificates</Link>.
       </p>
 
       <section className="section" aria-labelledby="finish-done">

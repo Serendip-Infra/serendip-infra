@@ -29,7 +29,7 @@ export const isActive = (inv: Investigation) => inv.status.state === "pending" |
 
 /** Why a run ended without a report, in the interface's words (core/resource Reason*). */
 export const reasonWord: Record<string, string> = {
-  noRunner: "No runner took it in time. Start a watcher, use the Claude Code plugin, or connect a model on the AI settings page.",
+  noRunner: "No runner took it in time. Connect a model in AI settings, or start a watcher.",
   planLimit: "The runner's plan limit was reached. Try again later or use another runner.",
   endpointUnreachable: "The model's endpoint couldn't be reached.",
   timeout: "It ran out of time.",

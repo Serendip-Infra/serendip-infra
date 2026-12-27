@@ -194,7 +194,7 @@ describe("Settings › Domain and certificates", () => {
     fireEvent.click(within(form).getByRole("radio", { name: /A public CA by ACME/ }));
     fireEvent.change(within(form).getByLabelText("Directory"), { target: { value: "https://acme-staging-v02.api.letsencrypt.org/directory" } });
     // It asks for the DNS account's guards (plan, network safety).
-    expect(within(form).getByText(/two-factor sign-in, and give a token for this one zone only/)).toBeTruthy();
+    expect(within(form).getByText(/Protect that account; give a token for this zone only/)).toBeTruthy();
     // Untested providers say so.
     expect(within(form).getByRole("option", { name: "Amazon Route 53 (supported, not tested here)" })).toBeTruthy();
     fireEvent.change(within(form).getByLabelText("DNS provider"), { target: { value: "cloudflare" } });
@@ -512,7 +512,7 @@ describe("RecordsTable and public addresses", () => {
     const note = screen.getByRole("note");
     expect(note.textContent).toContain("Public address left out");
     expect(note.textContent).toContain("2606:4700::6810:1");
-    expect(note.textContent).toContain("reachable from the internet");
+    expect(note.textContent).toContain("the internet may reach this machine");
   });
 
   it("warns when the only addresses are public", () => {

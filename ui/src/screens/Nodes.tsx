@@ -330,7 +330,7 @@ function JoinRequest({ node, access, pending, onChanged }: { node: NodeResource;
           <p>
             {open.kind === "plan" ? (
               <>
-                {node.metadata.name} joins the control plane as part of <Link to={planPath(open.planId)}>a plan</Link>. Its steps run one at a time, each checked before the next.
+                {node.metadata.name} joins the control plane as part of <Link to={planPath(open.planId)}>a plan</Link>. Each step is checked before the next.
               </>
             ) : (
               `${node.metadata.name} will join as ${roleText(open.role).toLowerCase()} on ${open.address}, and run apps once it's ready.`
@@ -476,7 +476,7 @@ function InvitationForm({ onCreated, onCancel }: { onCreated: (c: InvitationCrea
   const request: ApiRequest = { method: "POST", path: "/v1/joininvitations", body: { metadata: name.trim() ? { name: name.trim() } : {}, spec } };
   return (
     <ActionConfirm<InvitationCreated> label="Add a machine" request={request} confirm="Get the command" busyLabel="Creating…" disabled={hoursError !== undefined} onDone={onCreated} onCancel={onCancel}>
-      <p>You get a command to run on the new machine. It then asks to join, and you approve it here.</p>
+      <p>Run the command you get on the new machine. It asks to join, and you approve it here.</p>
       <TextField id="inv-note" label="Which machine is it for?" hint="Optional. A note for yourself." value={note} maxLength={256} onChange={(e) => setNote(e.target.value)} />
       <TextField id="inv-name" label="Invitation name" hint="Optional. Lowercase letters, digits and hyphens." value={name} maxLength={63} onChange={(e) => setName(e.target.value)} />
       <TextField id="inv-hours" label="Hours it works for" inputMode="numeric" value={hours} onChange={(e) => setHours(e.target.value)} {...(hoursError ? { error: hoursError } : {})} />
@@ -852,7 +852,7 @@ export function NodeDetail({ id }: { id: string }) {
         >
           <NodeAppVolumes node={s.clusterName} verb="drain" />
           <p>
-            Everything on {n.metadata.name} moves to other machines, and nothing new starts there until you allow it. The next page lists what moves.
+            Everything on {n.metadata.name} moves to other machines, and nothing new starts there. You see what moves next.
           </p>
           <TextField id="node-drain-reason" label="Why" hint="Optional. Kept with the approval." value={reason} maxLength={1024} onChange={(e) => setReason(e.target.value)} />
         </ActionConfirm>
@@ -868,7 +868,7 @@ export function NodeDetail({ id }: { id: string }) {
           onCancel={() => setOpen(undefined)}
         >
           <p>
-            Its apps move to other machines, then the cluster is uninstalled from it. Serendip refuses if that would stop the platform or lose files you haven't accepted losing.
+            Its apps move first. Serendip refuses if that would stop the platform, or lose files you haven't accepted losing.
           </p>
           <NodeAppVolumes node={s.clusterName} verb="remove" />
           <TextField

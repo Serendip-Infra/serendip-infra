@@ -20,7 +20,7 @@ export function VolumesEditor({ rows, onChange, errors }: { rows: VolumeRow[]; o
     <fieldset>
       <legend>Volumes</legend>
       <p className="field-hint">
-        Directories whose files are kept, separately in each environment. An app with one needs a port, runs as one instance, and stops briefly on updates.
+        Directories whose files are kept. The app needs a port, runs as one instance and stops briefly on updates.
       </p>
       <div className="rows">
         {rows.length === 0 && <p className="field-hint">None. What the app writes to its disk is gone when it restarts.</p>}
@@ -44,7 +44,9 @@ export function VolumesEditor({ rows, onChange, errors }: { rows: VolumeRow[]; o
           </div>
         )}
         <p className="field-hint">
-          Removing or renaming one keeps its files, until someone deletes them under <Link to="/volumes">Volumes</Link>. Its size and storage seldom can change later.
+          Removing one keeps its files, under <Link to="/volumes">Volumes</Link>. Its size and storage seldom can change later.
+        </p>
+        <p className="field-hint">
           Replicated storage needs its <Link to="/packages">package</Link>, and isn't a backup.
         </p>
       </div>

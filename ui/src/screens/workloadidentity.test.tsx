@@ -152,7 +152,7 @@ describe("a Deployment's identity on its configure form", () => {
     expect(within(group).getByText("On, ready: the identity reaches 1 Secret(s)")).toBeTruthy();
     expect(within(group).getByRole("link", { name: "Assign it a role in the Project" }).getAttribute("href")).toBe("/projects/p1/access?principalType=workload&principal=wp1");
     fireEvent.click(within(group).getByRole("checkbox"));
-    expect(within(group).getByText(/Turning it off removes the identity, every role assignment it holds/)).toBeTruthy();
+    expect(within(group).getByText(/The identity goes, with every role it holds/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(sent("PUT")).toBeDefined());
     const body = sent("PUT");
@@ -169,8 +169,8 @@ describe("secret files on a Deployment", () => {
     mockFetch(routes, (_u, init) => (init.method === "PUT" ? json(200, stgDeploy) : undefined));
     render(<App />);
     const files = await screen.findByRole("group", { name: "Secret files for staging" });
-    expect(within(files).getByText(/Everywhere it has tls.key/)).toBeTruthy();
-    expect(within(files).getByText(/Files need its own identity/)).toBeTruthy();
+    expect(within(files).getByText(/Everywhere: tls.key/)).toBeTruthy();
+    expect(within(files).getByText(/need the app's identity/)).toBeTruthy();
     // Without the package, the form says files won't be delivered.
     expect(await within(files).findByText(/package isn't installed/)).toBeTruthy();
     await within(files).findByRole("option", { name: "db" });
@@ -343,7 +343,7 @@ describe("the Secret page", () => {
     goTo("/secrets/s1/reads");
     mockFetch(routes, (url) => (url.startsWith("/v1/secrets/s1/accesslog?") ? json(200, { entries: [], audit: { state: "off" } }) : undefined));
     render(<App />);
-    expect(await screen.findByText(/Reads aren't being recorded/)).toBeTruthy();
+    expect(await screen.findByText(/Reads aren't recorded/)).toBeTruthy();
     expect(screen.getByText("No recorded reads in this time.")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Secrets settings" }).getAttribute("href")).toBe("/settings/secrets");
   });

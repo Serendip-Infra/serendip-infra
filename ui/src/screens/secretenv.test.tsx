@@ -195,7 +195,7 @@ describe("secret variables on a Deployment", () => {
 
 describe("encryption at rest on the Secrets page", () => {
   it.each([
-    ["off", "The cluster doesn't encrypt secrets at rest"],
+    ["off", "sit unencrypted in the cluster's store"],
     ["unknown", "It isn't known whether the cluster encrypts secrets at rest"],
   ])("says %s", async (state, text) => {
     goTo("/secrets");

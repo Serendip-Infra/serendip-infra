@@ -68,7 +68,7 @@ export function actionText(a: Approval): string {
     case "restore":
       return `Restore a backup over volume ${name}`;
     default:
-      return `Delete ${t.kind === "Component" ? "app" : countOf(t.kind ?? "", 1).slice(2)} ${name}`;
+      return `Delete ${countOf(t.kind ?? "", 1).slice(2)} ${name}`;
   }
 }
 

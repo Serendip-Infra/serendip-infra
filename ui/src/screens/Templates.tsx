@@ -387,7 +387,7 @@ function RequiresNotice({ requires }: { requires: string[] }) {
   if (missing.length === 0) return null;
   return (
     <Notice>
-      This template needs the {missing.join(", ")} package, which isn't ready here. Serendip refuses to create from it until it is. <Link to="/packages">See packages</Link>
+      This template needs the {missing.join(", ")} package, which isn't ready here, so it can't be used yet. <Link to="/packages">See packages</Link>
     </Notice>
   );
 }

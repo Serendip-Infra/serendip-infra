@@ -573,7 +573,7 @@ function RestoreOver({ v, names, onCancel }: { v: Volume; names: Names; onCancel
       onCancel={onCancel}
     >
       <p>
-        All of {v.metadata.name}'s files are replaced with the backup's, once it's copied whole.{v.status.attachedTo ? " The app keeps running until then, and restarts once." : ""}
+        All of {v.metadata.name}'s files are replaced with the backup's.{v.status.attachedTo ? " The app runs until the copy is whole, then restarts." : ""}
       </p>
       {all.error ? (
         <Notice tone="danger">The backups couldn't be read: {all.error.message}</Notice>
@@ -616,7 +616,7 @@ function Schedule({ p, vaults, now }: { p: BackupPolicy; vaults: BackupVault[] |
       {on && ready && ready.status !== "True" && <StatusText kind={ready.status === "False" ? "error" : "progress"}>{ready.message || ready.reason || "Not ready"}</StatusText>}
       {p.status.missedAt && (
         <p>
-          The backup due <When at={p.status.missedAt} now={now} /> was left out: Serendip wasn't running, and it was too late to stop the app for it.
+          The backup due <When at={p.status.missedAt} now={now} /> was left out: Serendip wasn't running then.
         </p>
       )}
       <Expand title="About this schedule">
@@ -863,7 +863,7 @@ function RestoreNew({ p, names, volumes, project: here, onCancel }: { p: Recover
       onDone={(v) => navigate(volumePath(v.metadata.id, here))}
       onCancel={onCancel}
     >
-      <p>Its files go into a volume an app in this project declares, in an environment where it doesn't have one yet.</p>
+      <p>Its files go to an app in this project, in an environment where it has no such volume yet.</p>
       {!ready ? (
         <p className="field-hint">Loading where it can go…</p>
       ) : (

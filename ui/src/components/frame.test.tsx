@@ -123,6 +123,9 @@ describe("the menus", () => {
     fireEvent.click(button);
     fireEvent.click(within(await menu()).getByRole("link", { name: "Home" }));
     await waitFor(() => expect(button.getAttribute("aria-expanded")).toBe("false"));
+    fireEvent.click(button);
+    fireEvent.click(within(await menu()).getByRole("link", { name: "Home" })); // the page that's open already
+    expect(button.getAttribute("aria-expanded")).toBe("false");
   });
 });
 

@@ -72,9 +72,9 @@ export function BlastRadius({ refs, caption }: { refs: ApprovalRef[]; caption: s
   );
 }
 
-/** "BackupPolicy", 2 is "2 backup policies". */
+/** "BackupPolicy", 2 is "2 backup policies". A Component is an app, as everywhere in the console. */
 export function countOf(kind: string, n: number): string {
-  const word = kind.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2").toLowerCase();
+  const word = kind === "Component" ? "app" : kind.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2").toLowerCase();
   return `${n} ${n === 1 ? word : word.endsWith("y") ? `${word.slice(0, -1)}ies` : `${word}s`}`;
 }
 
@@ -225,6 +225,7 @@ export function DeleteConfirm({
         </Notice>
       )}
       {volumes > 0 && <NeverBackedUp refs={removed.refs ?? []} />}
+      {cascade && ["Project", "Application", "Environment", "Component"].includes(target.kind) && <p className="field-hint">Access given in it goes too.</p>}
       {warning && <Notice>{warning}</Notice>}
       {note && <p className="field-hint">{note}</p>}
       {failure && <DeleteFailure error={failure} />}

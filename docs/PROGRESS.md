@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-27 (spec 034 merged, PR #645; cleaned up; spec 035 T017 done)
+Last updated: 2026-12-27 (spec 034 merged, PR #645; cleaned up; spec 035 T018 built, waiting for the user's try)
 
 ## Current phase
 
@@ -29,8 +29,11 @@ its people, journeys and QA checks are in `user-journeys.md`. `plan.md` and
 and Projects, the board, an app's pages, its logs and metrics, creating a
 Project and an app, alerts, incidents and approvals, costs, delivery, secrets, volumes,
 access control, the platform's pages and settings, the setup wizard and sign-in); each task's "Done as" note in `tasks.md` says what differs.
-**Next: T018**, short texts everywhere and the check that keeps them so. The
-user tries the console there, before anything is built on it.
+**T018 is built** (short texts everywhere, a check that keeps them so, the
+journeys walked by clicks); #664 stays open. **Next: the user tries the console**
+on http://localhost:8088; their changes come first, then T019 (Activity).
+- **The dev server** runs the new build on the upgraded store. The store and
+  program from before: `~/.serendip-t018/before-035/`, to delete at the end.
 - **GitHub:** the task issues are T001 #647 to T039 #685, in order. After each
   task: `D:\t035\gh\close_task.sh ISSUE "COMMENT"`, one at a time (it paces itself).
 - **Seeing a build without a new server:** `testdata/pages.mjs --dist=` opens

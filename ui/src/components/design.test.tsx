@@ -158,6 +158,7 @@ describe("small pieces", () => {
   it.each([
     ["Build", 1, "1 build"],
     ["Environment", 2, "2 environments"],
+    ["Component", 2, "2 apps"],
     ["BackupPolicy", 2, "2 backup policies"],
     ["SMTPServer", 1, "1 smtp server"],
   ])("counts %s, %d as %s", (kind, n, want) => {

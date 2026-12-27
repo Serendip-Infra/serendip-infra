@@ -197,7 +197,7 @@ function Summary({ v, now }: { v: HTTPSView; now: Date }) {
                   {c.message ? `${c.message}. ` : ""}
                   {t === "SingleNodeEndpoints"
                     ? "If that machine stops, the console, sign-in and every app can't be reached."
-                    : "This name depends on sslip.io: if it's down, or this machine's address changes, the names stop working. Your own domain avoids both."}
+                    : "It stops working if sslip.io is down or this machine's address changes. Your own domain avoids both."}
                 </p>
               </Notice>
             );
@@ -521,7 +521,7 @@ function UploadForm({ generation: opened, onDone, onCancel }: { generation: numb
       onCancel={onCancel}
     >
       <p>
-        It's checked before it's used. It must match its key and be valid for at least 7 more days. To serve the domain, it must name it and *.domain.
+        It must match its key, name the domain and *.domain, and be valid for at least 7 more days.
       </p>
       <UploadFields
         idPrefix="https-upload"

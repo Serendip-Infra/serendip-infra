@@ -2,6 +2,10 @@
 
 Each is cut, moved or excepted in T018 (criterion 26).
 
+**T018 (2026-12-27): all of them are cut or moved, none excepted.**
+`ui/scripts/check-copy.mjs`, part of the console's tests and build, finds no
+text of 20 words or more. The list below is what there was.
+
 ## `App.tsx`
 
 - [ ] 160: Serendip was restored from a backup taken {…} and is paused: it answers reads and changes nothing until an Owner of the platform reviews the restore and resumes. Review the restore

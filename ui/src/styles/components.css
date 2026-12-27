@@ -659,6 +659,43 @@ a.board-cell:hover {
   overflow-wrap: anywhere;
 }
 
+/* On a phone the line runs down, however many stages there are. */
+@media (max-width: 720px) {
+  .path {
+    grid-template-columns: none;
+    gap: 0;
+  }
+
+  .path-stage {
+    display: grid;
+    grid-template-columns: 12px minmax(0, 1fr);
+    column-gap: var(--space-3);
+    row-gap: 2px;
+    padding-bottom: var(--space-3);
+    position: relative;
+  }
+
+  .path-line {
+    grid-row: 1 / span 2;
+    align-items: flex-start;
+    padding-top: 5px;
+  }
+
+  .path-track {
+    position: absolute;
+    top: 17px;
+    bottom: -5px;
+    left: 5px;
+    width: 2px;
+    height: auto;
+  }
+
+  .path-label,
+  .path-detail {
+    grid-column: 2;
+  }
+}
+
 /* ---- Tables and key/value lists ---- */
 .table-wrap {
   position: relative; /* what's hidden inside it scrolls with it, not with the page */

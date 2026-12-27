@@ -67,7 +67,16 @@ function StatusSection({ status, now }: { status: ReturnType<typeof usePoll<AISt
             {s.runnerConnected ? <StatusText kind="ok">A runner is connected</StatusText> : <StatusText kind="warn">No runner connected</StatusText>}
           </p>
           {!s.runnerConnected && <p>Investigations wait for one, and fail if none comes.</p>}
-          {s.hint && (s.runnerConnected ? <p className="field-hint">{s.hint}</p> : <Notice>{s.hint}</Notice>)}
+          {s.tier === "tooSmall" ? (
+            !s.runnerConnected && (
+              <Notice>
+                <p>A local model needs a GPU with 6 GiB free, and there's none here.</p>
+                <p>Connect a model on your network below, or use the Claude Code plugin.</p>
+              </Notice>
+            )
+          ) : (
+            s.hint && <p className="field-hint">{s.hint}</p>
+          )}
           <KeyValueList items={statusFacts(s)} />
           <h3 className="subsection-title">People lending their own AI, last 10 minutes</h3>
           {(s.watchers ?? []).length === 0 ? (
@@ -272,7 +281,7 @@ function LocalModel({ status, conn }: { status: AIStatus | undefined; conn: AICo
           <KeyValueList
             items={[
               ["Installed", installed === undefined ? "Checking…" : installed ? "Yes" : "No"],
-              ["Offered here", pkg.installable === false ? (pkg.notInstallable ?? "No: it doesn't fit this hardware.") : status?.tier === "tooSmall" ? "No: the hardware is too small." : "Yes"],
+              ["Offered here", status?.tier === "tooSmall" ? "No: it needs a GPU with 6 GiB free." : pkg.installable === false ? (pkg.notInstallable ?? "No: it doesn't fit this hardware.") : "Yes"],
               ["Connection", conn?.spec.source === "package" ? "Uses this local model" : "Uses the one set above"],
             ]}
           />

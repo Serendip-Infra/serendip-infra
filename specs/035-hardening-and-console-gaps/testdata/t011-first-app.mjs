@@ -1,7 +1,7 @@
 // Spec 035 T011: journey 1 for real, on a dev cluster: a new Project and its
 // first app through the console's own forms, timed until the app's address
 // answers (with nginx's own page), then everything it made is deleted again.
-//   node t011-first-app.mjs --dist=<built console> [--base=http://localhost:8088] [--image=nginx:1.27-alpine] [--port=80] [--shots=<dir>]
+//   node t011-first-app.mjs --dist=<built console> [--base=http://localhost:8088] [--image=nginx:1.27-alpine] [--port=80] [--shots=<dir>] [--width=1366]
 // The browser gets the build's files under the server's address, as pages.mjs
 // does. A server older than GET /v1/projects/{id}/overview has that one answer
 // put together from its own lists.
@@ -15,7 +15,7 @@ const base = opt.base ?? "http://localhost:8088", image = opt.image ?? "nginx:1.
 const name = `t011-${Date.now().toString(36)}`;
 const { launch, thunderLogin, sleep } = await import(pathToFileURL(process.env.CDP ?? join(homedir(), ".serendip-t018/cdp.mjs")).href);
 if (opt.shots) mkdirSync(opt.shots, { recursive: true });
-const b = await launch({ width: 1366, height: 768, port: 9400 + (process.pid % 400) });
+const b = await launch({ width: Number(opt.width ?? 1366), height: 768, port: 9400 + Math.floor(Math.random() * 20000) });
 const shot = (n) => (opt.shots ? b.shot(join(opt.shots, `${n}.png`)) : undefined);
 const csp = (await fetch(base + "/")).headers.get("content-security-policy");
 const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", ".svg": "image/svg+xml" };

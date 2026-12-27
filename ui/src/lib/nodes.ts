@@ -214,7 +214,7 @@ export function bundledIngressNote(n: NodeResource): string | undefined {
   if (!n.status.primary) return undefined;
   const c = n.status.conditions?.find((x) => x.type === "BundledIngress");
   if (c?.status !== "True") return undefined;
-  return "The cluster still runs its bundled ingress controller, which Serendip doesn't use. A plan to remove it waits for your approval.";
+  return "The cluster runs an ingress controller Serendip doesn't use. A plan to remove it waits for your approval.";
 }
 
 export function planPhaseWords(p: TopologyPlan): { kind: StatusKind; word: string } {

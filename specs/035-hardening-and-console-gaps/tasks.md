@@ -492,6 +492,30 @@ used by Packages and Platform. Same requests as before.
   with a real cluster. **Then the user tries it; their changes come before
   T019's console work.**
 
+**Built** (2026-12-27; open until the user has tried it):
+- **Words:** no text of 20 words or more is left, so `copy-exceptions.json` is
+  empty. The check reads the source, counts the longer side of an either/or and
+  skips what's folded away; it failed on planted texts and runs in `pnpm test`
+  and `pnpm build`. One long text still shows: a template's own description,
+  which comes with the template.
+- **Features (criterion 27):** `t001-inventory.mjs` before and after: all of the
+  old console's API calls are still made (3 of 156 are written differently, the
+  same requests), and every field is there, 25 under plainer names.
+- **The walk:** `testdata/t018-journeys.mjs`, by clicks alone on the dev
+  `serendipd` and cluster, desktop (dark) and phone: J1, J2, J3 and J5 to J10
+  pass (`t018-journeys.txt`). First app: 3 clicks and 17 s from Home, image
+  already on the machine. No alert was firing, so J3 starts at a resolved one.
+  Not walked: J4 (T022) and setting a secret's value in J5 (T034).
+- **Three clicks (criterion 23):** all five places, at desktop width; on a phone
+  opening the menu is one tap more.
+- **All 59 pages at 390 px:** none scrolls sideways or throws an error; data in
+  6 ms at the median and 315 ms at p95, on the dev machine (the L480 is T038).
+- **Found and fixed:** on a phone, tapping the menu entry of the page you're on
+  left the menu open; who has access to an application took four clicks; a
+  delete's list said "component" and didn't mention the access that goes; the
+  first deploy's progress line broke in two on a phone; AI settings gave its
+  reason twice, in the API's words.
+
 ## Part A: Activity
 
 ### T019: Activity: what each audit row records

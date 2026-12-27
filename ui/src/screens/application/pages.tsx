@@ -190,6 +190,7 @@ export function ProjectApplications({ project }: { project: string }) {
               <th scope="col">Application</th>
               <th scope="col">Apps</th>
               <th scope="col">Status</th>
+              <th scope="col">Who has access</th>
             </tr>
           </thead>
           <tbody>
@@ -213,6 +214,11 @@ export function ProjectApplications({ project }: { project: string }) {
                         ))}
                   </td>
                   <td>{state ? <StatusText kind={state.kind}>{capital(state.word)}</StatusText> : <span className="field-hint">Not deployed</span>}</td>
+                  <td>
+                    <Link to={applicationPath(project, a.id, "access")} aria-label={`Who has access to ${a.name}`}>
+                      See access
+                    </Link>
+                  </td>
                 </tr>
               );
             })}

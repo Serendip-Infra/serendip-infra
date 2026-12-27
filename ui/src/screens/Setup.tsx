@@ -969,7 +969,7 @@ function InstallProgress({ code, onCodeGone, chosen }: { code: string; onCodeGon
               The platform's address
             </h2>
             <p>
-              The console will be at <span className="mono">{addressOf(chosen)}</span> in a few minutes, once its certificates are ready. This address keeps working on this machine.
+              The console will be at <span className="mono">{addressOf(chosen)}</span> once its certificates are ready. This address keeps working on this machine.
             </p>
             {chosen.certificateSource === "internalCA" && chosen.domain && <CATrust domain={chosen.domain} idPrefix="setup-ca" />}
           </section>
@@ -982,8 +982,7 @@ function InstallProgress({ code, onCodeGone, chosen }: { code: string; onCodeGon
   return (
     <SetupFrame title="Installing Serendip">
       <p className="state-body" role="status">
-        {items.length > 0 ? `${items.filter((it) => it.ready).length} of ${items.length} services are ready.` : "Starting."} It usually takes a few minutes. Anything that fails is tried again
-        {code ? "" : "; whoever has the setup code sees why"}.
+        {items.length > 0 ? `${items.filter((it) => it.ready).length} of ${items.length} services are ready.` : "Starting."} It usually takes a few minutes.{code ? "" : " Whoever has the setup code sees why one fails."}
       </p>
       {failure && <FormFailure error={failure} />}
       {!view ? (
@@ -1193,7 +1192,7 @@ function KitPage({
           </p>
         </Notice>
       )}
-      <p className="state-body">The text Serendip showed once, when its backups were set up. It's used for this restore only, and never stored.</p>
+      <p className="state-body">The text Serendip showed once, when backups were set up. It's never stored.</p>
       <form className="panel form" onSubmit={look} noValidate aria-label="Give the recovery kit">
         <TextAreaField id="setup-kit" label="Recovery kit" rows={8} value={kit} onChange={(e) => setKit(e.target.value)} hint="All of it, exactly as you saved it." />
         <div className="field">
@@ -1362,8 +1361,9 @@ function ConfirmRestore({
   return (
     <form className="panel form" onSubmit={start} noValidate aria-label="Confirm the restore">
       <p>
-        This brings back Serendip's settings, secrets, people and roles from {when}. It then waits, paused, until an Owner reviews it. Apps' files come from their own backups, chosen in that review.
+        This brings back Serendip's settings, secrets, people and roles from {when}. It then waits for an Owner's review.
       </p>
+      <p>Apps' files come from their own backups, chosen in that review.</p>
       <TextField id="setup-restore-word" label="Type restore to confirm" mono value={word} onChange={(e) => setWord(e.target.value)} />
       {failure && <FormFailure error={failure} />}
       <div className="form-actions">
@@ -1427,7 +1427,8 @@ function RestoreSteps({ code, first, onRefused, onAgain }: { code: string; first
   if (back) {
     return (
       <SetupFrame title="Serendip is restored">
-        <p className="state-body">It's paused, and changes nothing until an Owner signs in, reviews the restore and resumes it. Sign-in can take a minute or two to come back.</p>
+        <p className="state-body">It changes nothing until an Owner signs in, reviews the restore and resumes it.</p>
+        <p className="field-hint">Sign-in can take a minute or two to come back.</p>
         <div>
           <a className="button button--primary" href={signInTo("/platform/restore")}>
             Sign in
