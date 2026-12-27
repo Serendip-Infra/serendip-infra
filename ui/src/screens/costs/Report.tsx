@@ -237,6 +237,11 @@ export function CostReport({ place = {}, budgets, actions, noPrices }: { place?:
           No prices for this period, so this shows CPU use, not money. {noPrices ?? "The platform's owner enters them."}
         </Notice>
       )}
+      {priced && whole && a.coverage.observedHours > 0 && a.coverage.pricedHours === 0 && (
+        <Notice>
+          No machine has a price for this period, so apps aren't in this total. {noPrices ?? "The platform's owner enters prices."}
+        </Notice>
+      )}
       <div className="figure-row">
         <p className="figure">
           {partial && <span className="figure-unit">At least </span>}

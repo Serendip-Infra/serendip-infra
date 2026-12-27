@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-27 (spec 034 merged, PR #645; cleaned up; spec 035 T018 built, waiting for the user's try)
+Last updated: 2026-12-27 (spec 034 merged, PR #645; cleaned up; spec 035 T018 done: the user tried the console)
 
 ## Current phase
 
@@ -29,9 +29,9 @@ its people, journeys and QA checks are in `user-journeys.md`. `plan.md` and
 and Projects, the board, an app's pages, its logs and metrics, creating a
 Project and an app, alerts, incidents and approvals, costs, delivery, secrets, volumes,
 access control, the platform's pages and settings, the setup wizard and sign-in); each task's "Done as" note in `tasks.md` says what differs.
-**T018 is built** (short texts everywhere, a check that keeps them so, the
-journeys walked by clicks); #664 stays open. **Next: the user tries the console**
-on http://localhost:8088; their changes come first, then T019 (Activity).
+**T018 is done** (short texts everywhere, a check that keeps them so, the
+journeys walked by clicks, the user's try on 2026-12-27; #664). T040 (#686) and
+T041 (#687) are built and stay open until T038's checks on the L480.
 - **From the try so far:** pasted folder links are split (done, `e724457`).
   **T040, an address for each app** (`<environment>-<app>-<project>.<domain>`, RP-342), is
   built and runs on the dev server; open until its HTTPS check on the L480
@@ -86,7 +86,7 @@ on http://localhost:8088; their changes come first, then T019 (Activity).
   (`dataPlaneRef`), but Serendip points every one at `default`; not in any spec yet.
 - **The user's `openritidemo`** works: they set its port to 80, and it answers at
   `http://development-openritidemo-newconsole.localhost:30080`. Its Project has
-  `production` after `development` since 2026-12-27. Next they try promoting, Costs, Ctrl+K and a narrow window.
+  `production` after `development` since 2026-12-27. They tried promoting, Costs and Ctrl+K on 2026-12-27.
 - `~/.serendip-t018/before-address-form.db` is a copy of the dev store from before the
   new address form, and `before-names.db` from before T042; delete both at the end of
   the spec with `before-035/`.

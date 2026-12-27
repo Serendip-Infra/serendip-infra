@@ -492,7 +492,7 @@ used by Packages and Platform. Same requests as before.
   with a real cluster. **Then the user tries it; their changes come before
   T019's console work.**
 
-**Built** (2026-12-27; open until the user has tried it):
+**Done as** (2026-12-27; the user finished their try the same day):
 - **Words:** no text of 20 words or more is left, so `copy-exceptions.json` is
   empty. The check reads the source, counts the longer side of an either/or and
   skips what's folded away; it failed on planted texts and runs in `pnpm test`
@@ -545,6 +545,9 @@ used by Packages and Platform. Same requests as before.
   and turns into the named one.
 - Widening a narrow window with the menu open left the page squeezed into the menu's
   column. Fixed, and the menu is 280 px at most. Looked at on 390, 680, 916 and 1100 px.
+- The try ended with promoting, Ctrl+K and Costs. With one shared expense and no price for
+  the machine, Costs showed only "Shared costs" and left the apps out without a word. It
+  says so now, and leads an owner to entering the machine's cost.
 
 ## Part G: An address for each app
 

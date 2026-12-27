@@ -267,6 +267,16 @@ describe("/costs", () => {
     expect(screen.getAllByText(/GET \/v1\/costs\?scope=%2F/).length).toBeGreaterThan(0);
   });
 
+  it("says why apps have no cost when only a shared one was entered", async () => {
+    const shared = { platform: { usage, cost: { amount: 0, label: "entered" } }, shared: { cost: { amount: 5, label: "entered" }, days: [day(6, 5)] } };
+    const { unmount } = open("/costs", { "/v1/costs": root({ groups: [app("p1", "shop", 0, 0)], lines: shared, coverage: { hours: 126, observedHours: 126, pricedHours: 0, pricedShare: 0 } }) });
+    expect(await screen.findByText(/No machine has a price for this period/)).toBeTruthy();
+    unmount();
+    open("/costs", { "/v1/costs": root() });
+    await screen.findByRole("list", { name: "Where it goes" });
+    expect(screen.queryByText(/No machine has a price/)).toBeNull();
+  });
+
   it("has its machines, expenses, budgets and prices one step away", async () => {
     open("/costs", { "/v1/costs": root(), "/v1/costs/nodes": { nodes: [], storageNote: "", labels: {} } });
     expect((await screen.findByRole("link", { name: "Expenses" })).getAttribute("href")).toBe("/costs?tab=expenses");
