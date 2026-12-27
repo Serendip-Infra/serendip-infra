@@ -139,7 +139,11 @@ func TestActivity_EveryWriter_AndTheFillAgrees(t *testing.T) {
 			t.Errorf("%s: owners %v, want %v", what, gotPath, w.path)
 		}
 		wantScopes := map[string]bool{}
-		if !w.noScopes {
+		switch {
+		case w.noScopes:
+		case w.statusOnly && w.actor == audit.ActorSerendip && !w.shown:
+			// Its resource's page has it without a link.
+		default:
 			wantScopes["/"] = true
 			if w.kind != "" && w.id != "" {
 				wantScopes[w.kind+"/"+w.id] = true
@@ -181,6 +185,11 @@ func TestActivity_EveryWriter_AndTheFillAgrees(t *testing.T) {
 		r.Status = map[string]any{"phase": "Running"}
 	})
 	last("Serendip's status write", want{kind: "Deployment", id: idOf(dep), verb: "update", actor: audit.ActorSerendip, statusOnly: true,
+		path: []string{env, project}})
+	change(person, dep, func(r *resource.Resource[map[string]any, map[string]any]) {
+		r.Status = map[string]any{"phase": "Stopped"}
+	})
+	last("a person's status write", want{kind: "Deployment", id: idOf(dep), verb: "update", actor: audit.ActorPerson, statusOnly: true,
 		path: []string{env, project}, also: []string{comp, app}})
 
 	// Moved: in both places' activity, decided where it is now.

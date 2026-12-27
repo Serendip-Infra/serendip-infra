@@ -139,6 +139,10 @@ one ordered index read, however large the log is.
 - **Cost:** about four short rows per write, most of them for Serendip's own
   writes. T021 measures it at 1,000,000 entries. If it's too much, status-only
   rows link to their own resource alone.
+- **Decided in T021:** it was too much on the L480 (write p95 18% slower), so
+  Serendip's own status writes are on their resource's page alone, and that page
+  reads them from `audit_log`, without a link. Anyone else's write is on every page,
+  as before. No filter got an index.
 
 **8. What an entry shows is an allow-list.** Each kind lists the fields whose
 values may be shown. Any other changed field is named without its value
@@ -166,7 +170,8 @@ is hidden until someone lists it, which is the safe way to forget.
   otherwise only the scopes under it where the caller has roles. A resource whose ID was used
   again is not where the older entries are decided: their recorded owner is, since clients
   choose some kinds' IDs. A value or a reason that names a resource the caller may not read is
-  hidden. A page looks at 50,000 entries at most, then ends early with a `next`.
+  hidden. A page looks at 50,000 entries at most, and for about 250 ms (T021), then ends
+  early with a `next`.
 
 ### Protection
 

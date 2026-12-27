@@ -91,7 +91,8 @@ Azure analogues:
    activity includes what's under it.
 3. **People and agents first.** Serendip's own writes are hidden by default,
    with a visible switch to show them. A write that changed only status is
-   labelled as that.
+   labelled as that; Serendip's own are only on the page of the resource they
+   changed, not on those above it (T021: writing them everywhere cost too much).
 4. **Filters:** time range, actor, kind, resource, interface and result.
    Answers are paged and bounded, whatever the log's size.
 5. **Who may read it:** whoever may read the resource, as in Azure. An entry

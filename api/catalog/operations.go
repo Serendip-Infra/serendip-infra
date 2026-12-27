@@ -782,7 +782,7 @@ func alertingOperations() []Operation {
 				{Name: "resource", In: InQuery, Description: "Only entries about the resource with this ID, not what's under it"},
 				{Name: "interface", In: InQuery, Description: "Only through this interface: console, cli, mcp or http"},
 				{Name: "result", In: InQuery, Enum: []string{"done", "refused", "needsApproval"}, Description: "Only entries that ended this way"},
-				{Name: "includeSerendip", In: InQuery, Type: Boolean, Description: "Serendip's own changes too"},
+				{Name: "includeSerendip", In: InQuery, Type: Boolean, Description: "Serendip's own changes too; its status updates only when scope is the resource they're about"},
 				{Name: "limit", In: InQuery, Type: Integer, Max: 200, MCPMax: 50, Description: "At most this many (default 50; at most 200, or 50 for an AI agent)"},
 				{Name: "after", In: InQuery, Description: "next from the page before"},
 			}, Hints: Hints{ReadOnly: true}},

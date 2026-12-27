@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -144,6 +145,12 @@ func TestActivity_FiltersAndPaging(t *testing.T) {
 		}
 	}
 
+	// Out of time after every look: short pages, and still everything.
+	hurried := func(q audit.ActivityQuery) (audit.ActivityPage, error) { return log.PageWithin(ctx, q, 0) }
+	if got := ids(pages(t, hurried, audit.ActivityQuery{Scopes: root, IncludeSerendip: true, Allow: all, Limit: 200}, nil)); !slices.Equal(got, ids(everything)) {
+		t.Errorf("out of time: %d entries, want %d", len(got), len(everything))
+	}
+
 	// New entries while paging: the rest neither repeats nor skips one.
 	n := 0
 	got := ids(pages(t, read, audit.ActivityQuery{Scopes: root, IncludeSerendip: true, Allow: all, Limit: 9}, func() {
@@ -172,6 +179,87 @@ func TestActivity_FiltersAndPaging(t *testing.T) {
 	}
 	if none := pages(t, read, audit.ActivityQuery{Allow: all}, nil); len(none) != 0 {
 		t.Errorf("no scopes gave %d entries", len(none))
+	}
+}
+
+// Serendip's status writes are on the page of the resource they changed, with
+// its other entries and in their order, and on no other (T021).
+func TestActivity_StatusWritesOnTheirResourcesPage(t *testing.T) {
+	db := openMigrated(t)
+	person := audit.WithActor(context.Background(), "person:ann")
+	own := audit.WithActor(context.Background(), "system:reconciler")
+	p, err := sqlite.NewStore[resource.ProjectSpec, resource.ProjectStatus](db, resource.KindProject).Create(person, resource.Project{Metadata: resource.Metadata{Name: "shop"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	envs := sqlite.NewStore[resource.EnvironmentSpec, resource.EnvironmentStatus](db, resource.KindEnvironment)
+	e, err := envs.Create(person, resource.Environment{Metadata: resource.Metadata{Name: "e", OwnerRefs: []resource.OwnerRef{{Kind: resource.KindProject, ID: p.Metadata.ID}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 20 {
+		ctx := own
+		if i%5 == 4 {
+			ctx = person
+		}
+		e.Status.Conditions = []resource.Condition{{Type: "Ready", Status: resource.ConditionTrue, Reason: fmt.Sprintf("R%d", i)}}
+		if e, err = envs.Update(ctx, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	log := sqlite.NewActivity(db)
+	env := resource.Scope{Kind: resource.KindEnvironment, ID: e.Metadata.ID}
+	at := func(kind resource.Kind, id string) []resource.Scope { return []resource.Scope{{Kind: kind, ID: id}} }
+	for _, c := range []struct {
+		name  string
+		at    []resource.Scope
+		page  resource.Scope
+		own   bool
+		count int
+	}{
+		{"its page", at(resource.KindEnvironment, e.Metadata.ID), env, true, 21},
+		{"its page without Serendip's", at(resource.KindEnvironment, e.Metadata.ID), env, false, 5},
+		{"its Project's", at(resource.KindProject, p.Metadata.ID), at(resource.KindProject, p.Metadata.ID)[0], true, 6},
+		{"the platform's", []resource.Scope{resource.RootScope}, resource.RootScope, true, 6},
+		{"the platform's, for someone with a role on it alone", at(resource.KindEnvironment, e.Metadata.ID), resource.RootScope, true, 5},
+		{"its page and its Project's", append(at(resource.KindEnvironment, e.Metadata.ID), at(resource.KindProject, p.Metadata.ID)...), env, true, 22},
+	} {
+		for _, limit := range []int{1, 7, 200} {
+			got := pages(t, func(q audit.ActivityQuery) (audit.ActivityPage, error) { return log.PageScanning(person, q, 5) },
+				audit.ActivityQuery{Scopes: c.at, Page: c.page, IncludeSerendip: c.own, Allow: all, Limit: limit}, nil)
+			if len(got) != c.count || !slices.IsSortedFunc(got, func(a, b audit.Entry) int { return b.At.Compare(a.At) }) {
+				t.Errorf("%s, %d a page: %d entries, want %d, newest first", c.name, limit, len(got), c.count)
+			}
+			if got := len(slices.DeleteFunc(got, func(e audit.Entry) bool { return !e.Own() })); !c.own && got != 0 {
+				t.Errorf("%s: %d of Serendip's own", c.name, got)
+			}
+		}
+	}
+}
+
+// Entries are found by ID, whatever the filter: found by kind, one look read
+// every entry of that kind (T021).
+func TestActivity_FiltersFindByID(t *testing.T) {
+	db := openMigrated(t)
+	for _, q := range []audit.ActivityQuery{{Kind: "Deployment"}, {Kind: "Deployment", ResourceID: "d"}, {Actor: "a", ActorType: "person", Interface: "mcp", Result: "done"}} {
+		query, args := sqlite.ActivityEntriesSQL(q, `["x"]`)
+		rows, err := db.Query(`EXPLAIN QUERY PLAN `+query, args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		plan := ""
+		for rows.Next() {
+			var id, parent, unused int
+			var detail string
+			if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+				t.Fatal(err)
+			}
+			plan += detail + "\n"
+		}
+		rows.Close()
+		if !strings.Contains(plan, "sqlite_autoindex_audit_log_1 (id=?)") {
+			t.Errorf("%+v: found by\n%s", q, plan)
+		}
 	}
 }
 

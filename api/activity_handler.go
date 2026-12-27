@@ -153,6 +153,7 @@ func (h *activityHandler) list(w http.ResponseWriter, r *http.Request) {
 		writeStoreErr(w, r, err)
 		return
 	}
+	q.Page = at
 	q.Allow = newEntryReads(ctx).allows
 	page, err := h.log.Page(ctx, q)
 	if err != nil {

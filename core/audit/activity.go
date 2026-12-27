@@ -28,6 +28,10 @@ type ActivityQuery struct {
 	// Scopes are the pages to read, merged. The caller has to have a role
 	// at each, or above it.
 	Scopes []resource.Scope
+	// Page is the scope that was asked for, when it's one of Scopes: with
+	// IncludeSerendip, Serendip's status writes about it are included. They
+	// are on no other page.
+	Page resource.Scope
 	// From (included) and To (not included) bound the time; zero doesn't.
 	From, To time.Time
 	Actor    string

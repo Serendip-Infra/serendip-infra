@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"time"
 
 	"github.com/serendip-infra/serendip-infra/core/audit"
 )
@@ -32,5 +33,17 @@ func FillActivityOnce(ctx context.Context, db *sql.DB, batch int) (int, error) {
 
 // PageScanning is Page looking at no more than scan entries.
 func (s *Activity) PageScanning(ctx context.Context, q audit.ActivityQuery, scan int) (audit.ActivityPage, error) {
-	return s.page(ctx, q, scan)
+	return s.page(ctx, q, scan, time.Hour)
+}
+
+// PageWithin is Page taking no longer than most, and one look.
+func (s *Activity) PageWithin(ctx context.Context, q audit.ActivityQuery, most time.Duration) (audit.ActivityPage, error) {
+	return s.page(ctx, q, activityScan, most)
+}
+
+// ActivityEntriesSQL exposes the query that reads entries to a test that
+// pins its plan.
+func ActivityEntriesSQL(q audit.ActivityQuery, ids string) (string, []any) {
+	cond, args := entriesWhere(q, ids)
+	return entriesSelect + cond, args
 }

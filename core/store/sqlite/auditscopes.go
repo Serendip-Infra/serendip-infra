@@ -22,7 +22,8 @@ type places struct {
 	// who may read the entry is decided there once the resource is gone.
 	path []resource.Scope
 	// scopes are the activity pages it's on: "/", the resource, path, and
-	// for a Deployment its Component's own owners too.
+	// for a Deployment its Component's own owners too. A status write of
+	// Serendip's own has none: it's on the resource's page alone.
 	scopes []resource.Scope
 }
 
@@ -74,7 +75,7 @@ type scopeResolver struct {
 
 func newScopeResolver(q graph.Queryer) *scopeResolver { return &scopeResolver{q: q} }
 
-// placesOf is where rec belongs. A kind that isn't part of the activity log
+// placesOf is where rec, classified, belongs. A kind that isn't part of the activity log
 // has no scopes, so no page can show it.
 func (r *scopeResolver) placesOf(ctx context.Context, rec audit.Record) (places, error) {
 	self := resource.Scope{Kind: resource.Kind(rec.Kind), ID: rec.ResourceID}
@@ -113,6 +114,12 @@ func (r *scopeResolver) placesOf(ctx context.Context, rec audit.Record) (places,
 		return places{}, err
 	}
 	if !audit.Listed(rec.Kind) {
+		return p, nil
+	}
+	if named && rec.Own() && rec.StatusOnly {
+		// Most of the log, and what every write pays for: on its own
+		// resource's page alone, which reads it from audit_log (positions;
+		// spec 035 T021, RP-351).
 		return p, nil
 	}
 	p.scopes = []resource.Scope{resource.RootScope}

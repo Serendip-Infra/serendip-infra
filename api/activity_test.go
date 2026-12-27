@@ -98,6 +98,16 @@ func TestActivity_WhoDidWhat(t *testing.T) {
 	w.requestApproval("tok-agent", deleteRequest(w.scope("web"), false, "retired"), http.StatusCreated)
 
 	scope := w.scope("web").String()
+	// Serendip's status write is on the Component's page alone, whoever asks.
+	status := func(token, scope string) int {
+		p, _ := w.activity(token, "scope", scope, "includeSerendip", "true", "actor", "system:reconciler")
+		return len(p.Entries)
+	}
+	for _, token := range []string{"tok-reader", "key-ci"} {
+		if here, project, all := status(token, scope), status(token, w.scope("projA").String()), status(token, "/"); here != 1 || project != 0 || all != 0 {
+			t.Errorf("%s: Serendip's status write %d times on its page, %d on its Project's, %d on the platform's", token, here, project, all)
+		}
+	}
 	p, _ := w.activity("tok-reader", "scope", scope, "kind", "Component")
 	want := []string{
 		"agent:am-dev/agent-1 delete needsApproval Component web",

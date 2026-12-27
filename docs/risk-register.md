@@ -8526,23 +8526,27 @@ The text below is the T013 record.
 - **Revisit when:** 039, or the first report. Putting the whole source in every tag needs
   the restore to build from the source the old build recorded.
 
-## RP-351 — Every change writes about five more short rows for Activity
+## RP-351 — Changes write a few more short rows for Activity
 
-- **Kind:** performance. **Status:** Open, 2026-12-27 (measured in spec 035 T021).
+- **Kind:** performance. **Status:** Accepted, 2026-12-27 (spec 035 T021).
 - **What:** each audit row is linked to the scopes it belongs to (`audit_scopes`), about 4.8
-  rows and 0.5 KB per change on the dev store. Nine in ten are for Serendip's own writes.
-  Finding the owners takes a few lookups by key in the same transaction.
+  rows and 0.5 KB per change. With 1,000,000 entries on the L480 that made a write 18% slower
+  at p95, over the 10% the plan allowed.
+- **Fixed by:** Serendip's own status writes, over nine in ten rows, have no link: the page of
+  the resource they changed reads them from the log itself. A status write is then 6.0% slower
+  at p95 than before migration 0024 (21.5 against 20.3 ms): finding the owners, and the new columns.
+- **What that gives up:** those entries aren't on the pages above their resource, even with
+  Serendip's own shown. Other changes still write all their links.
 - **Also:** after the upgrade, older rows are filled in beside everything else, 500 at a time.
-  A batch held the dev store for about 90 ms; the L480 will take longer. Until it's done (about
-  20 s for 33,000 rows), older entries are missing from Activity, the newest first to appear.
-- **Why accepted for now:** a page of any scope is then one index read, however long the log.
-- **Revisit when:** T021 measures it with 1,000,000 entries on the L480. The fallback is to
-  link Serendip's status writes to their own resource alone.
+  A million took 16.5 minutes on the L480 (with all the links), and writes meanwhile waited 64 ms
+  at most. Until it's done, older entries are missing from Activity, the newest first to appear.
+- **Revisit when:** someone needs Serendip's status writes for a whole Project.
 
 ## RP-352 — A page of Activity can be short, and a narrow role sees only its own part
 
 - **Kind:** trade-off. **Status:** Accepted, 2026-12-27 (spec 035 T020).
-- **What:** a page looks at 50,000 entries at most. A filter that matches little gives a short
+- **What:** a page looks at 50,000 entries at most, and for about 250 ms (T021: on the L480, 50,000
+  entries that aren't in memory took up to 3.9 s). A filter that matches little gives a short
   or empty page with a `next`, so a client must go on until there's none. The `next` is sealed
   with a key each start makes anew, since a page can end at an entry the caller may not read;
   after a restart, paging starts again (400).
@@ -8551,8 +8555,10 @@ The text below is the T013 record.
   Environment's own page.
 - **Why accepted:** one request can't hold the reader for long, and nothing about
   other Projects affects a page.
-- **Revisit when:** T021 measures filters on 1,000,000 entries, or the console's pages (T022)
-  show it to be confusing.
+- **Measured:** T021, 1,000,000 entries on the L480: every filter's first page within 500 ms at p95.
+  One that matches nothing answers empty after about 260 ms, with a `next`.
+- **Revisit when:** the console's pages (T023) show it to be confusing. An index for a filter would
+  cost every write.
 
 ## RP-353 — Activity shows an Approval's reason, and titles and summaries people write
 

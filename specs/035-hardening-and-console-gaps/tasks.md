@@ -876,6 +876,20 @@ Added 2026-12-27, before T019 (spec item 58; plan decision 30).
   than 10% slower than before migration 0024. Otherwise the fallback, measured
   again.
 
+**Done as** (2026-12-27; `testdata/t021-l480.txt`):
+- **The tool** is `cmd/bench-activity`, not part of `bench-edge1`, which measures clusters: it has to
+  build at the commit before migration 0024 too. Its rows follow the dev store's kinds, sizes and actors.
+- **Pages:** 48 cases (each filter, with Serendip's own and without, three callers), p95 under 300 ms,
+  with writes going on. As it was, 11 took over 500 ms, up to 46 s: a filter by kind made SQLite
+  read every entry of that kind. Filters now never choose the index.
+- **No index was added:** a page also ends after about 250 ms, with a `next`. A filter that matches
+  nothing in what it looked at answers empty, so a client must go on (RP-352).
+- **Writes:** 18% slower at p95, so the fallback was needed, and with one link left still about 15%.
+  As built, Serendip's status writes have no link, and their resource's page reads them from the
+  log: 6.0% slower (21.5 against 20.3 ms, 3,600 each, in short alternating runs).
+- **Measured on a store made to match:** its links were cut to the new rule by a script. The 16.5
+  minutes the upgrade's fill took are with the old one.
+
 ### T022: Secret value reads leave an entry [P]
 
 - **Do:** plan decision 9's last-but-one point.
@@ -887,7 +901,8 @@ Added 2026-12-27, before T019 (spec item 58; plan decision 30).
 
 - **Do:** the page at `/`, in every menu, with the side panel, filters, the switch
   for Serendip's own, people round and agents square; the "last change" on an app's
-  overview.
+  overview. The switch says that Serendip's status updates are only on their own
+  resource's page (T021), and a short page with a `next` goes on by itself.
 - **Files:** `ui/src/screens/Activity.tsx`.
 - **Verify:** J4's checks as tests; the console checks.
 

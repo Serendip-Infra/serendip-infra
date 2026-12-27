@@ -110,7 +110,9 @@ serendip activity get <id>
   it's everything you may read.
 - **Who may read an entry:** whoever may read the resource. Once it's
   deleted, whoever may read the nearest of its owners that's still there.
-- **Serendip's own changes** are left out; add `--includeSerendip`.
+- **Serendip's own changes** are left out; add `--includeSerendip`. Its status
+  updates, most of the log, are only at the resource they're about:
+  `--scope Deployment/<id> --includeSerendip`.
 - **Values:** only fields known to be safe show theirs. Any other is named and
   marked `hidden`: a variable, a label, a description. A resource you may not
   read is hidden the same way. A Secret's value is never in the log.

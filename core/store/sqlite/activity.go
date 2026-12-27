@@ -22,12 +22,16 @@ const (
 	// activityScan bounds how many entries one page looks at, when a filter
 	// matches few of them. The page then ends early, with a next one.
 	activityScan = 50_000
+	// activityTime ends a page early the same way: on a small machine
+	// 50,000 entries that aren't in memory take seconds to read (T021).
+	// It's looked at between looks, so a page takes one look longer at most.
+	activityTime = 250 * time.Millisecond
 	// activityLook is how many it looks at at a time: few at first, for a
 	// page that fills at once, then more.
 	activityLook, maxActivityLook = 200, 2000
 	// activityScopes bounds the scopes read in one statement: SQLite takes
-	// 500 parts, and a scope has two.
-	activityScopes = 200
+	// 500 parts, and a scope has two, or three for the page's own.
+	activityScopes = 150
 )
 
 // Activity reads the activity log (audit_log by its audit_scopes).
@@ -40,10 +44,10 @@ var _ store.ActivityReader = (*Activity)(nil)
 
 // Page is one page of entries, newest first.
 func (s *Activity) Page(ctx context.Context, q audit.ActivityQuery) (audit.ActivityPage, error) {
-	return s.page(ctx, q, activityScan)
+	return s.page(ctx, q, activityScan, activityTime)
 }
 
-func (s *Activity) page(ctx context.Context, q audit.ActivityQuery, scan int) (audit.ActivityPage, error) {
+func (s *Activity) page(ctx context.Context, q audit.ActivityQuery, scan int, most time.Duration) (audit.ActivityPage, error) {
 	var page audit.ActivityPage
 	if len(q.Scopes) == 0 {
 		return page, nil
@@ -51,6 +55,7 @@ func (s *Activity) page(ctx context.Context, q audit.ActivityQuery, scan int) (a
 	if q.Limit <= 0 || q.Limit > maxActivityPage {
 		q.Limit = maxActivityPage
 	}
+	start := time.Now()
 	pl := newPlacer(s.db)
 	at := q.After
 	for look := activityLook; ; look = min(2*look, maxActivityLook) {
@@ -92,7 +97,7 @@ func (s *Activity) page(ctx context.Context, q audit.ActivityQuery, scan int) (a
 			page.Next = at
 			return page, s.bodies(ctx, page.Entries)
 		}
-		if scan -= len(found); scan <= 0 {
+		if scan -= len(found); scan <= 0 || time.Since(start) >= most {
 			page.Next = at
 			return page, s.bodies(ctx, page.Entries)
 		}
@@ -154,21 +159,34 @@ func (s *Activity) Pending(ctx context.Context) (bool, error) {
 // positions are the next entries of q's scopes after a position, newest
 // first, whatever its other filters.
 func (s *Activity) positions(ctx context.Context, q audit.ActivityQuery, after audit.Cursor, limit int) ([]audit.Cursor, error) {
-	cond := `scope = ? AND own = ?`
 	var bounds []any
+	// part reads one page's positions from a table, by its index.
+	part := func(table, id, cond string) string {
+		if !after.IsZero() {
+			cond += ` AND (at, ` + id + `) < (?, ?)`
+		}
+		if !q.From.IsZero() {
+			cond += ` AND at >= ?`
+		}
+		if !q.To.IsZero() {
+			cond += ` AND at < ?`
+		}
+		return `SELECT * FROM (SELECT at, ` + id + ` AS audit_id FROM ` + table + ` WHERE ` + cond + ` ORDER BY at DESC, ` + id + ` DESC LIMIT ?)`
+	}
 	if !after.IsZero() {
-		cond += ` AND (at, audit_id) < (?, ?)`
 		bounds = append(bounds, after.At, after.ID)
 	}
 	if !q.From.IsZero() {
-		cond += ` AND at >= ?`
 		bounds = append(bounds, q.From.UTC().Format(timeLayout))
 	}
 	if !q.To.IsZero() {
-		cond += ` AND at < ?`
 		bounds = append(bounds, q.To.UTC().Format(timeLayout))
 	}
-	part := `SELECT * FROM (SELECT at, audit_id FROM audit_scopes WHERE ` + cond + ` ORDER BY at DESC, audit_id DESC LIMIT ?)`
+	linked := part("audit_scopes", "audit_id", `scope = ? AND own = ?`)
+	// Serendip's status writes have no link (placesOf): a resource's page
+	// has them from the log itself. That finds its linked entries again, and
+	// UNION keeps one of each.
+	itself := part("audit_log", "id", `kind = ? AND resource_id = ? AND verb IS NOT NULL`)
 	owns := []int{0}
 	if q.IncludeSerendip {
 		owns = append(owns, 1)
@@ -179,8 +197,12 @@ func (s *Activity) positions(ctx context.Context, q audit.ActivityQuery, after a
 		var args []any
 		for _, sc := range scopes {
 			for _, own := range owns {
-				parts = append(parts, part)
+				parts = append(parts, linked)
 				args = append(append(append(args, sc.String(), own), bounds...), limit)
+			}
+			if q.IncludeSerendip && sc == q.Page && !sc.IsRoot() && audit.Listed(string(sc.Kind)) {
+				parts = append(parts, itself)
+				args = append(append(append(args, string(sc.Kind), sc.ID), bounds...), limit)
 			}
 		}
 		rows, err := s.db.QueryContext(ctx, strings.Join(parts, ` UNION `)+` ORDER BY at DESC, audit_id DESC LIMIT ?`, append(args, limit)...)
@@ -231,26 +253,36 @@ func (s *Activity) entries(ctx context.Context, q audit.ActivityQuery, at []audi
 	if err != nil {
 		return nil, err
 	}
-	cond, args := `a.id IN (SELECT value FROM json_each(?))`, []any{string(list)}
+	cond, args := entriesWhere(q, string(list))
+	return s.read(ctx, cond, args...)
+}
+
+// entriesWhere finds the entries of a JSON list of IDs that q lets through.
+func entriesWhere(q audit.ActivityQuery, ids string) (string, []any) {
+	// Each filter has a "+", which keeps SQLite from finding rows by it: by
+	// kind it read all of that kind for every look (T021: 45 s).
+	cond, args := `a.id IN (SELECT value FROM json_each(?))`, []any{ids}
 	for _, f := range []struct{ column, value string }{
 		{"actor", q.Actor}, {"actor_type", string(q.ActorType)}, {"kind", q.Kind}, {"resource_id", q.ResourceID}, {"result", string(q.Result)},
 	} {
 		if f.value != "" {
-			cond += ` AND a.` + f.column + ` = ?`
+			cond += ` AND +a.` + f.column + ` = ?`
 			args = append(args, f.value)
 		}
 	}
 	if q.Interface != "" {
-		cond += ` AND a.interface IN (?, ?)`
+		cond += ` AND +a.interface IN (?, ?)`
 		args = append(args, q.Interface, q.Interface+audit.DeclaredSuffix)
 	}
-	return s.read(ctx, cond, args...)
+	return cond, args
 }
 
-func (s *Activity) read(ctx context.Context, cond string, args ...any) ([]row, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT a.id, a.actor, a.interface, a.kind, a.resource_id, a.at, a.policy_decision, a.request_id,
+const entriesSelect = `SELECT a.id, a.actor, a.interface, a.kind, a.resource_id, a.at, a.policy_decision, a.request_id,
 			a.actor_sponsor, a.cause, a.verb, a.result, a.actor_type, a.status_only, a.owner_path
-		FROM audit_log a WHERE `+cond, args...)
+		FROM audit_log a WHERE `
+
+func (s *Activity) read(ctx context.Context, cond string, args ...any) ([]row, error) {
+	rows, err := s.db.QueryContext(ctx, entriesSelect+cond, args...)
 	if err != nil {
 		return nil, fmt.Errorf("sqlite: read activity: %w", err)
 	}

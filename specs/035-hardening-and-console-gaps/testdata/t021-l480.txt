@@ -1,0 +1,150 @@
+Spec 035 T021 on the L480 (i5-8250U, NVMe), 2026-12-27: 1,000,000 audit rows, serendipd and K3s running idle beside it.
+
+== Upgrade (every entry linked at every scope, as in T019)
+fill rows=1000000 in 1m0s
+migrate in 5.019s
+filled rows=1000000 in 16m28s
+writes meanwhile n=2000 p50=21.16 p95=26.28 p99=32.63 max=64.43 ms
+links=3848914 about 389 MiB
+
+== Writes, as in T019 (alternating runs of 1200)
+before write n=1200 p50=6.13 p95=9.40 p99=13.93 max=22.61 ms
+after  write n=1200 p50=6.42 p95=10.26 p99=20.01 max=24.10 ms
+after  write n=1200 p50=9.48 p95=14.62 p99=27.01 max=34.57 ms
+before write n=1200 p50=8.59 p95=12.49 p99=18.26 max=32.93 ms
+before write n=1200 p50=9.06 p95=12.82 p99=24.19 max=31.02 ms
+after  write n=1200 p50=10.52 p95=15.78 p99=30.99 max=42.15 ms
+after  write n=1200 p50=8.80 p95=13.97 p99=26.98 max=33.34 ms
+before write n=1200 p50=7.06 p95=10.86 p99=18.15 max=24.77 ms
+before write n=1200 p50=6.72 p95=10.56 p99=20.31 max=34.06 ms
+after  write n=1200 p50=6.78 p95=11.11 p99=23.10 max=28.59 ms
+after  write n=1200 p50=6.76 p95=11.58 p99=23.34 max=28.42 ms
+before write n=1200 p50=6.08 p95=9.23 p99=15.94 max=25.29 ms
+
+== Writes, Serendip's status writes linked at their own resource only (stores vacuumed)
+before write n=1000 p50=9.94 p95=13.14 p99=25.81 max=43.86 ms
+after  write n=1000 p50=10.82 p95=13.91 p99=32.03 max=37.92 ms
+after  write n=1000 p50=10.95 p95=14.54 p99=31.69 max=38.31 ms
+before write n=1000 p50=9.40 p95=13.10 p99=24.80 max=37.60 ms
+before write n=1000 p50=9.22 p95=12.84 p99=24.96 max=40.88 ms
+after  write n=1000 p50=10.89 p95=14.72 p99=32.91 max=45.78 ms
+after  write n=1000 p50=12.02 p95=17.73 p99=36.44 max=43.68 ms
+before write n=1000 p50=13.64 p95=19.82 p99=31.14 max=43.03 ms
+before write n=1000 p50=13.30 p95=18.25 p99=32.71 max=46.13 ms
+after  write n=1000 p50=15.67 p95=20.36 p99=43.28 max=46.94 ms
+after  write n=1000 p50=16.03 p95=23.79 p99=44.84 max=51.14 ms
+before write n=1000 p50=14.88 p95=19.33 p99=39.52 max=48.11 ms
+before write n=1000 p50=14.85 p95=19.30 p99=39.14 max=49.46 ms
+after  write n=1000 p50=15.90 p95=24.13 p99=44.97 max=65.28 ms
+after  write n=1000 p50=15.87 p95=24.47 p99=45.27 max=49.52 ms
+before write n=1000 p50=14.81 p95=21.42 p99=35.47 max=41.84 ms
+
+== Writes, as built: those have no link (t021-writes.sh)
+before n=3600 mean=15.31 p50=14.76 p95=20.32 p99=37.61 ms
+after  n=3600 mean=16.24 p50=15.59 p95=21.54 p99=37.87 ms
+
+== First pages, as in T019 (3 requests each)
+ok   no filter                                      first=71.8 p50=20.3 p95=71.8 max=71.8 ms  50 entries, next=true
+ok   no filter +Serendip's                          first=16.8 p50=16.8 p95=17.9 max=17.9 ms  50 entries, next=true
+ok   scope: a Project                               first=15.8 p50=13.7 p95=15.8 max=15.8 ms  50 entries, next=true
+ok   scope: a Project +Serendip's                   first=11.6 p50=11.6 p95=13.9 max=13.9 ms  50 entries, next=true
+ok   scope: a Component                             first=52.8 p50=29.5 p95=52.8 max=52.8 ms  50 entries, next=true
+ok   scope: a Component +Serendip's                 first=16.5 p50=13.2 p95=16.5 max=16.5 ms  50 entries, next=true
+ok   actor: a person                                first=30.6 p50=14.9 p95=30.6 max=30.6 ms  50 entries, next=true
+ok   actor: a person +Serendip's                    first=122.6 p50=122.6 p95=125.3 max=125.3 ms  50 entries, next=true
+SLOW actor: nobody                                  first=3852.1 p50=1617.2 p95=3852.1 max=3852.1 ms  0 entries, next=true
+SLOW actor: nobody +Serendip's                      first=727.4 p50=584.9 p95=727.4 max=727.4 ms  0 entries, next=true
+ok   actorType: agent                               first=58.7 p50=34.7 p95=58.7 max=58.7 ms  50 entries, next=true
+ok   actorType: agent +Serendip's                   first=414.8 p50=414.8 p95=416.7 max=416.7 ms  50 entries, next=true
+ok   actorType: serendip                            first=24.5 p50=16.6 p95=24.5 max=24.5 ms  50 entries, next=true
+ok   actorType: serendip +Serendip's                first=10.9 p50=10.9 p95=13.2 max=13.2 ms  50 entries, next=true
+SLOW kind: Deployment                               first=45853.1 p50=11551.3 p95=45853.1 max=45853.1 ms  50 entries, next=true
+SLOW kind: Deployment +Serendip's                   first=12646.0 p50=3905.1 p95=12646.0 max=12646.0 ms  50 entries, next=true
+ok   kind: Budget                                   first=473.0 p50=400.7 p95=473.0 max=473.0 ms  45 entries, next=true
+ok   kind: Budget +Serendip's                       first=461.6 p50=412.9 p95=461.6 max=461.6 ms  31 entries, next=true
+ok   kind: Node (none)                              first=96.1 p50=88.3 p95=96.1 max=96.1 ms  0 entries, next=true
+ok   kind: Node (none) +Serendip's                  first=156.7 p50=156.7 p95=163.8 max=163.8 ms  0 entries, next=true
+SLOW resource: a Component                          first=1904.8 p50=1159.8 p95=1904.8 max=1904.8 ms  39 entries, next=true
+ok   resource: a Component +Serendip's              first=75.7 p50=62.8 p95=75.7 max=75.7 ms  50 entries, next=true
+SLOW resource: an old Secret                        first=1857.8 p50=917.4 p95=1857.8 max=1857.8 ms  0 entries, next=true
+SLOW resource: an old Secret +Serendip's            first=666.4 p50=511.5 p95=666.4 max=666.4 ms  0 entries, next=true
+ok   interface: console                             first=15.8 p50=11.6 p95=15.8 max=15.8 ms  50 entries, next=true
+ok   interface: console +Serendip's                 first=119.8 p50=111.6 p95=119.8 max=119.8 ms  50 entries, next=true
+ok   interface: mcp                                 first=39.9 p50=22.6 p95=39.9 max=39.9 ms  50 entries, next=true
+ok   interface: mcp +Serendip's                     first=215.1 p50=215.1 p95=225.1 max=225.1 ms  50 entries, next=true
+ok   result: refused                                first=400.1 p50=265.0 p95=400.1 max=400.1 ms  50 entries, next=true
+SLOW result: refused +Serendip's                    first=1162.0 p50=952.2 p95=1162.0 max=1162.0 ms  19 entries, next=true
+SLOW result: needsApproval (none)                   first=2117.5 p50=1374.9 p95=2117.5 max=2117.5 ms  0 entries, next=true
+SLOW result: needsApproval (none) +Serendip's       first=1109.3 p50=985.7 p95=1109.3 max=1109.3 ms  0 entries, next=true
+ok   from: a week ago                               first=16.3 p50=16.3 p95=32.0 max=32.0 ms  50 entries, next=true
+ok   from: a week ago +Serendip's                   first=29.7 p50=16.7 p95=29.7 max=29.7 ms  50 entries, next=true
+ok   to: half a year ago                            first=31.8 p50=17.0 p95=31.8 max=31.8 ms  50 entries, next=true
+ok   to: half a year ago +Serendip's                first=23.7 p50=17.0 p95=23.7 max=23.7 ms  50 entries, next=true
+ok   one day, half a year ago                       first=12.4 p50=12.4 p95=14.0 max=14.0 ms  50 entries, next=true
+ok   one day, half a year ago +Serendip's           first=12.9 p50=12.9 p95=13.0 max=13.0 ms  50 entries, next=true
+ok   kind + person + result                         first=339.8 p50=339.8 p95=345.6 max=345.6 ms  0 entries, next=true
+ok   kind + person + result +Serendip's             first=405.2 p50=418.3 p95=420.3 max=420.3 ms  0 entries, next=true
+ok   200 entries                                    first=39.1 p50=39.1 p95=45.1 max=45.1 ms  200 entries, next=true
+ok   200 entries +Serendip's                        first=46.6 p50=46.1 p95=46.6 max=46.6 ms  200 entries, next=true
+ok   reader of one Project                          first=26.2 p50=17.1 p95=26.2 max=26.2 ms  50 entries, next=true
+ok   reader of one Project +Serendip's              first=17.8 p50=11.8 p95=17.8 max=17.8 ms  50 entries, next=true
+ok   reader of one Project, kind Budget             first=132.6 p50=132.6 p95=133.0 max=133.0 ms  7 entries, next=false
+SLOW reader of one Project, kind Budget +Serendip's first=663.6 p50=575.7 p95=663.6 max=663.6 ms  17 entries, next=true
+ok   may read Secrets only                          first=284.6 p50=186.6 p95=284.6 max=284.6 ms  50 entries, next=true
+ok   may read Secrets only +Serendip's              first=401.2 p50=401.2 p95=418.3 max=418.3 ms  50 entries, next=true
+writes alone           n=623 p50=10.45 p95=15.93 p99=30.38 max=42.17 ms
+writes while reading   n=3996 p50=9.43 p95=16.16 p99=20.07 max=247.36 ms
+11 of 48 over 500 ms
+
+== First pages, as built (40 requests each)
+ok   no filter                                      first=49.3 p50=11.9 p95=14.5 max=49.3 ms  50 entries, next=true
+ok   no filter +Serendip's                          first=44.6 p50=11.9 p95=15.5 max=44.6 ms  50 entries, next=true
+ok   scope: a Project                               first=23.3 p50=11.7 p95=15.3 max=23.3 ms  50 entries, next=true
+ok   scope: a Project +Serendip's                   first=51.2 p50=13.8 p95=27.0 max=51.2 ms  50 entries, next=true
+ok   scope: a Component                             first=19.4 p50=12.9 p95=31.6 max=35.1 ms  50 entries, next=true
+ok   scope: a Component +Serendip's                 first=14.2 p50=11.7 p95=17.2 max=21.7 ms  50 entries, next=true
+ok   actor: a person                                first=18.9 p50=14.4 p95=19.7 max=28.4 ms  50 entries, next=true
+ok   actor: a person +Serendip's                    first=19.9 p50=15.4 p95=22.3 max=25.5 ms  50 entries, next=true
+ok   actor: nobody                                  first=251.9 p50=257.4 p95=267.3 max=268.2 ms  0 entries, next=true
+ok   actor: nobody +Serendip's                      first=264.4 p50=260.8 p95=270.5 max=271.0 ms  0 entries, next=true
+ok   actorType: agent                               first=31.2 p50=21.7 p95=42.2 max=55.4 ms  50 entries, next=true
+ok   actorType: agent +Serendip's                   first=42.1 p50=39.5 p95=49.4 max=51.2 ms  50 entries, next=true
+ok   actorType: serendip                            first=33.1 p50=17.8 p95=31.3 max=33.1 ms  50 entries, next=true
+ok   actorType: serendip +Serendip's                first=18.9 p50=17.8 p95=25.4 max=32.1 ms  50 entries, next=true
+ok   kind: Deployment                               first=16.3 p50=15.4 p95=22.7 max=33.2 ms  50 entries, next=true
+ok   kind: Deployment +Serendip's                   first=15.8 p50=15.0 p95=19.0 max=25.5 ms  50 entries, next=true
+ok   kind: Budget                                   first=270.6 p50=264.1 p95=278.4 max=298.9 ms  28 entries, next=true
+ok   kind: Budget +Serendip's                       first=254.6 p50=221.7 p95=295.7 max=296.0 ms  50 entries, next=true
+ok   kind: Node (none)                              first=262.1 p50=258.1 p95=266.7 max=285.5 ms  0 entries, next=true
+ok   kind: Node (none) +Serendip's                  first=255.6 p50=261.1 p95=271.5 max=273.0 ms  0 entries, next=true
+ok   resource: a Component                          first=255.7 p50=261.1 p95=269.0 max=270.1 ms  26 entries, next=true
+ok   resource: a Component +Serendip's              first=253.8 p50=265.2 p95=273.9 max=276.6 ms  19 entries, next=true
+ok   resource: an old Secret                        first=271.9 p50=256.6 p95=268.1 max=271.9 ms  0 entries, next=true
+ok   resource: an old Secret +Serendip's            first=257.8 p50=258.7 p95=268.1 max=268.6 ms  0 entries, next=true
+ok   interface: console                             first=11.1 p50=11.3 p95=20.4 max=20.4 ms  50 entries, next=true
+ok   interface: console +Serendip's                 first=10.3 p50=10.9 p95=15.4 max=22.4 ms  50 entries, next=true
+ok   interface: mcp                                 first=20.9 p50=20.9 p95=33.2 max=54.7 ms  50 entries, next=true
+ok   interface: mcp +Serendip's                     first=37.9 p50=38.4 p95=45.5 max=47.0 ms  50 entries, next=true
+ok   result: refused                                first=143.2 p50=96.4 p95=189.7 max=205.3 ms  50 entries, next=true
+ok   result: refused +Serendip's                    first=151.9 p50=151.2 p95=167.1 max=189.4 ms  50 entries, next=true
+ok   result: needsApproval (none)                   first=251.5 p50=255.8 p95=266.8 max=272.1 ms  0 entries, next=true
+ok   result: needsApproval (none) +Serendip's       first=256.1 p50=256.5 p95=272.7 max=280.9 ms  0 entries, next=true
+ok   from: a week ago                               first=14.5 p50=12.0 p95=15.5 max=21.0 ms  50 entries, next=true
+ok   from: a week ago +Serendip's                   first=11.5 p50=11.9 p95=20.2 max=21.8 ms  50 entries, next=true
+ok   to: half a year ago                            first=16.2 p50=12.5 p95=27.5 max=33.5 ms  50 entries, next=true
+ok   to: half a year ago +Serendip's                first=15.7 p50=12.5 p95=20.8 max=49.3 ms  50 entries, next=true
+ok   one day, half a year ago                       first=11.7 p50=11.1 p95=15.6 max=22.8 ms  50 entries, next=true
+ok   one day, half a year ago +Serendip's           first=19.5 p50=12.1 p95=19.7 max=24.3 ms  50 entries, next=true
+ok   kind + person + result                         first=259.3 p50=258.3 p95=266.3 max=272.9 ms  0 entries, next=true
+ok   kind + person + result +Serendip's             first=269.0 p50=261.9 p95=269.5 max=270.4 ms  0 entries, next=true
+ok   200 entries                                    first=37.5 p50=34.9 p95=49.4 max=77.5 ms  200 entries, next=true
+ok   200 entries +Serendip's                        first=34.6 p50=36.6 p95=49.4 max=60.3 ms  200 entries, next=true
+ok   reader of one Project                          first=45.6 p50=11.7 p95=33.0 max=45.6 ms  50 entries, next=true
+ok   reader of one Project +Serendip's              first=17.0 p50=14.2 p95=16.8 max=17.0 ms  50 entries, next=true
+ok   reader of one Project, kind Budget             first=116.2 p50=101.4 p95=121.1 max=131.1 ms  7 entries, next=false
+ok   reader of one Project, kind Budget +Serendip's first=275.9 p50=242.4 p95=275.9 max=291.1 ms  15 entries, next=false
+ok   may read Secrets only                          first=206.1 p50=122.1 p95=224.0 max=295.1 ms  50 entries, next=true
+ok   may read Secrets only +Serendip's              first=136.7 p50=84.4 p95=136.7 max=139.6 ms  50 entries, next=true
+writes alone           n=534 p50=15.87 p95=20.74 p99=40.77 max=44.88 ms
+writes while reading   n=5734 p50=13.33 p95=17.54 p99=33.02 max=52.18 ms
+0 of 48 over 500 ms

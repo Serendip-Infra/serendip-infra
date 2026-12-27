@@ -65,8 +65,11 @@ on http://localhost:8088; their changes come first, then T019 (Activity).
   (`sqlite.FillActivity`). The dev server doesn't run it yet.
 - **T020, Activity's reading API, CLI and MCP,** is done (#666, RP-352, RP-353): `GET /v1/activity`,
   `serendip activity list|get`. What an entry may show is `core/audit/shown.go`; a new kind needs a line there.
-- **NEXT:** T021 (a million entries on the L480: page times, what a write costs, RP-351; which
-  filters need an index), then T022 (the console's pages, and reading a secret's value as an entry).
+- **T021, a million entries,** is done (#667, RP-351, RP-352), measured on the L480: every filter's first
+  page under 500 ms, a write 6% slower at p95. Serendip's status writes are only on their own resource's
+  page; a page ends after about 250 ms with a `next`. The tool is `cmd/bench-activity`.
+- **NEXT:** T022 (reading a secret's value leaves an entry), then T023 (the console's Activity pages: the
+  switch must say where Serendip's status updates are).
 - **Done from the second try:** the address form above (one label: the `*.<domain>`
   certificate covers one level only), and adding an environment from Promote or a
   Project's *More* menu, since the user had one environment and couldn't promote.
