@@ -362,6 +362,7 @@ purpose), **Closed** (fixed).
 | RP-339 | Replacing the internal CA isn't handled: the agent channel hands out the old CA until its own certificate is reissued | Correctness | Watch | Spec 034 T022, 2026-12-26 |
 | RP-340 | Version numbers given to releases from before the upgrade are a best effort, and permanent | Correctness | Accepted | Spec 035 T006, 2026-12-26 |
 | RP-341 | An alert that fires while a delete waits for approval makes that approval fail | Correctness | Watch | Spec 035 T012, 2026-12-26 |
+| RP-342 | A web app that asks for its files from the root opens as a blank page | Correctness | Open | Spec 035 T018, 2026-12-27 |
 
 ---
 
@@ -8374,3 +8375,19 @@ The text below is the T013 record.
 - **Revisit:** with the next change to approvals: treat Alerts as role
   assignments are, removed and listed but not part of the comparison
   (bug #549).
+
+## RP-342 — A web app that asks for its files from the root opens as a blank page
+
+- **Kind:** correctness. **Status:** Open, 2026-12-27 (found in spec 035 T018,
+  when the user tried a React sample).
+- **What:** every app in an environment shares one host and is told apart by a
+  path (`env-….<domain>/cmp-…-http`), which the gateway strips
+  (`providers/application/openchoreo/defaults.go`). A page that names its files
+  from the root, as a default React build does (`/static/js/…`), gets a 404 for
+  them. The app is healthy, Serendip says "Running", and the page is blank.
+- **Measured:** `webapp-react-nginx` from the user's sample repository: the page
+  answers 200, its script and its stylesheet 404. APIs and plain pages work.
+- **Fix, not decided:** a host name of each app's own, one label under the
+  domain so the wildcard certificate still covers it, with the old address kept
+  working. It changes every app's address.
+- **Until then:** the app has to be built to use relative addresses.

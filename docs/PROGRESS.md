@@ -32,6 +32,9 @@ access control, the platform's pages and settings, the setup wizard and sign-in)
 **T018 is built** (short texts everywhere, a check that keeps them so, the
 journeys walked by clicks); #664 stays open. **Next: the user tries the console**
 on http://localhost:8088; their changes come first, then T019 (Activity).
+- **From the try so far:** pasted folder links are split (done, `e724457`).
+  **Waiting for the user's decision: RP-342**, web apps under a path open blank;
+  proposed: a host name for each app, before T019.
 - **The dev server** runs the new build on the upgraded store. The store and
   program from before: `~/.serendip-t018/before-035/`, to delete at the end.
 - **GitHub:** the task issues are T001 #647 to T039 #685, in order. After each
