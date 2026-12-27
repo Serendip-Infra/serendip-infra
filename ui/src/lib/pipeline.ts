@@ -16,6 +16,11 @@ export function promotionTargets(p: Pipeline | undefined, envId: string): string
   return paths(p).find((x) => x.from === envId)?.to ?? [];
 }
 
+/** Where what runs in envId may be promoted: along the order, or, without one, to any other of all. */
+export function mayPromoteTo(p: Pipeline | undefined, envId: string, all: string[]): string[] {
+  return paths(p).length === 0 ? all.filter((id) => id !== envId) : promotionTargets(p, envId);
+}
+
 /** Where new versions go once envId is deleted: the server joins the order up around it. */
 export type AfterDelete = "same" | "no order" | "split" | { first: string } | { next: string[]; from: string[] };
 

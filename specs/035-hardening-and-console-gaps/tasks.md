@@ -524,6 +524,17 @@ used by Packages and Platform. Same requests as before.
   words whether the code couldn't be fetched or the image couldn't be built. The
   API still takes such a link as it is.
 
+- 2026-12-27: `test` was linked to development but nothing ran there, and nothing said
+  that promoting is a step of its own. Settings says so now, and "Not deployed" on the
+  board leads to the page with the Promote button.
+- The user expected any environment to take an app from any other. Without an order the
+  API always allowed it, but the console then offered no Promote. Now it does, and
+  Settings has the choice: "In an order" or "Between any environments". The order stays
+  what a new environment gets.
+- An nginx app got port 8080, the form's guess, and didn't answer. The port is empty now
+  unless the image is a known one (`ui/src/lib/imagePorts.ts`: nginx 80).
+- Why choose an application? It's under Advanced now; a new app goes in the first one.
+
 ## Part G: An address for each app
 
 ### T040: Each app at an address of its own

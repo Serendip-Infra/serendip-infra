@@ -52,7 +52,7 @@ export const direct = "Nowhere, deploy to it directly";
 export function AddEnvironment({ project, envs, canOrder, why, onClose, onAdded }: { project: Project; envs: Environment[]; canOrder: boolean; /** Why it's offered here. */ why?: string | undefined; onClose: () => void; onAdded: () => void }) {
   const id = project.metadata.id;
   const ordered = (project.spec.pipeline?.paths ?? []).length > 0;
-  // Never start an order that leaves another environment out of it.
+  // Without an order, one started here would leave the others out of it: Settings does that.
   const last = !ordered && envs.length > 1 ? "" : orderEnvironments(project.spec.pipeline, envs).filter((e) => e.inPipeline).at(-1)?.env.metadata.id ?? "";
   const [name, setName] = useState("");
   const [from, setFrom] = useState(canOrder ? last : "");
@@ -103,7 +103,7 @@ export function AddEnvironment({ project, envs, canOrder, why, onClose, onAdded 
           disabled={made}
           required
         />
-        {envs.length > 0 && canOrder && (
+        {(ordered || envs.length === 1) && canOrder && (
           <SelectField
             id="env-from"
             label="Promote from"

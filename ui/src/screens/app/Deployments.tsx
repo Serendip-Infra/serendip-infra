@@ -15,7 +15,7 @@ import { useNow, usePoll } from "../../hooks/usePoll";
 import { projectPath } from "../../lib/addresses";
 import { cellState } from "../../lib/attention";
 import { action } from "../../lib/permissions";
-import { acceptsNewRelease, orderEnvironments, promotionTargets } from "../../lib/pipeline";
+import { acceptsNewRelease, mayPromoteTo, orderEnvironments, promotionTargets } from "../../lib/pipeline";
 import { Link } from "../../lib/router";
 import { capital, goBackTo, problemOf, versionWords } from "../../lib/rollout";
 import { identityOn, mergeSecretFiles } from "../../lib/secretFiles";
@@ -256,7 +256,7 @@ function Stage({
       {bad.length > 0 && <KeyValueList items={bad} />}
       <div className="form-actions">
         <Actions
-          main={promotionTargets(pipeline, id).map((t) => {
+          main={mayPromoteTo(pipeline, id, envs.map((e) => e.metadata.id)).map((t) => {
             const to = envs.find((e) => e.metadata.id === t);
             // What already runs there has nowhere to go.
             return to && (!cell.release || runs(t) !== cell.release) && <PromoteButton key={t} to={{ id: t, name: to.metadata.name }} d={cell} main={false} onClick={() => act.open({ kind: "promote", from: cell, fromEnv: here, to: { id: t, name: to.metadata.name } })} />;

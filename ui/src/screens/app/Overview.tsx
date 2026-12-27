@@ -19,7 +19,7 @@ import { useNow, usePoll } from "../../hooks/usePoll";
 import { cellState, type Need } from "../../lib/attention";
 import { incidentName, incidentsOf, isOpen } from "../../lib/incidents";
 import { action, readLogs, readRuntime } from "../../lib/permissions";
-import { acceptsNewRelease, promotionTargets } from "../../lib/pipeline";
+import { acceptsNewRelease, mayPromoteTo, promotionTargets } from "../../lib/pipeline";
 import { Link, navigate } from "../../lib/router";
 import { capital, goBackTo, problemOf, runningRef, versionWords, type Problem } from "../../lib/rollout";
 import { buildFailed, componentStages, firstRunStages } from "../../lib/stages";
@@ -60,7 +60,7 @@ export function AppOverview({ project, app, comp, env: chosen, updatedAt }: { pr
   const cell = here && cells.find((d) => d.environment === here.id);
   const page = (section: string) => appPath(project, app.metadata.id, id, section);
 
-  const targets = (here ? promotionTargets(pipeline, here.id) : []).flatMap((t) => o!.environments.find((e) => e.id === t) ?? []);
+  const targets = (here ? mayPromoteTo(pipeline, here.id, o!.environments.map((e) => e.id)) : []).flatMap((t) => o!.environments.find((e) => e.id === t) ?? []);
   const has = (env: Named) => {
     const there = cells.find((d) => d.environment === env.id);
     return cell?.release !== undefined && (there?.rollingOut?.release ?? there?.release) === cell.release;
@@ -84,7 +84,11 @@ export function AppOverview({ project, app, comp, env: chosen, updatedAt }: { pr
   const state = cell && cellState(cell);
   const failing = state?.kind === "error" || state?.kind === "warn";
   // One environment may lead to several: offer each that doesn't run this version yet.
-  const [next, ...others] = targets.filter((t) => !has(t));
+  // Without an order none of them is the next step, so none stands out.
+  const ordered = (pipeline?.paths ?? []).length > 0;
+  const pending = targets.filter((t) => !has(t));
+  const next = ordered ? pending[0] : undefined;
+  const others = ordered ? pending.slice(1) : pending;
   // Its only environment: there's nowhere to promote to until there's another.
   // Only for someone who may add one: others may just not see the rest.
   const alone = o?.environments.length === 1;

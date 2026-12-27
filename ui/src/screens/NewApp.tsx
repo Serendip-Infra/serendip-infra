@@ -11,6 +11,7 @@ import { usePermissions } from "../hooks/usePermissions";
 import { usePoll } from "../hooks/usePoll";
 import { applicationPath, componentPath, projectPath } from "../lib/addresses";
 import { toSpec, validate, type ComponentFormState, type FormErrors } from "../lib/componentForm";
+import { usualPort } from "../lib/imagePorts";
 import { action } from "../lib/permissions";
 import { acceptsNewRelease } from "../lib/pipeline";
 import { Link, navigate } from "../lib/router";
@@ -19,9 +20,11 @@ import { inEnv, useOverview, useProject } from "./app/data";
 import { emptyApp, FieldsWrong, FilesAndVolumes, ImageField, RepositoryField, SourceDetails, SourcePathFields, Variables, type Change } from "./app/Form";
 import { useApplicationChoice } from "./application/Choice";
 
+const suggested = (image: string) => String(usualPort(image) ?? "");
+
 type From = "image" | "source" | "template";
 /** What's on the page without opening "Advanced". */
-const upFront = new Set(["name", "image", "repository", "port-0-port", "application"]);
+const upFront = new Set(["name", "image", "repository", "port-0-port"]);
 
 /**
  * NewApp makes an app in a Project and deploys it, from one short form
@@ -46,9 +49,10 @@ export function useStart(o: ProjectOverview, env: string | undefined) {
 
 function Form({ o, fixed, env }: { o: ProjectOverview; fixed: string | undefined; env: string | undefined }) {
   const [from, setFrom] = useState<From>("image");
-  const [state, setState] = useState<ComponentFormState>({ ...emptyApp, ports: [{ key: 0, name: "http", port: "8080", expose: true }] });
+  const [state, setState] = useState<ComponentFormState>({ ...emptyApp, ports: [{ key: 0, name: "http", port: "", expose: true }] });
   const [submitted, setSubmitted] = useState(false);
   const [advanced, setAdvanced] = useState(0);
+  const [typed, setTyped] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<ApiError | NetworkError>();
   const [made, setMade] = useState<{ app: string; comp: string }>();
@@ -67,11 +71,10 @@ function Form({ o, fixed, env }: { o: ProjectOverview; fixed: string | undefined
   };
   const errors = submitted ? check() : {};
   const update: Change = (patch) => setState((s) => ({ ...s, ...patch }));
-  // The usual port, until a person has written one: an image's has to be given, a repository's can be read.
+  // A known image fills its port in, until a person has written one. A guess for any other would be wrong as often as not.
   const start = (to: From) => {
     setFrom(to);
-    const usual = port.port === "8080" || port.port === "";
-    if (usual) update({ ports: [{ ...port, port: to === "source" ? "" : "8080" }] });
+    if (!typed) update({ ports: [{ ...port, port: to === "image" ? suggested(state.image) : "" }] });
   };
   const deploys = target !== undefined && allowed !== false;
   const place = o.name ?? "this project";
@@ -165,15 +168,18 @@ function Form({ o, fixed, env }: { o: ProjectOverview; fixed: string | undefined
         ) : (
           <>
             <TextField id="comp-name" label="Name" hint="For example web." value={state.name} onChange={(e) => update({ name: e.target.value })} {...(errors.name ? { error: errors.name } : {})} required />
-            {from === "image" ? <ImageField state={app} errors={errors} update={update} /> : <RepositoryField state={app} errors={errors} update={update} />}
+            {from === "image" ? <ImageField state={app} errors={errors} update={(p) => update(p.image !== undefined && !typed ? { ...p, ports: [{ ...port, port: suggested(p.image) }] } : p)} /> : <RepositoryField state={app} errors={errors} update={update} />}
             <div className="rows">
               <TextField
                 id="app-port"
                 label="Port"
-                hint={from === "source" ? "Leave it empty to use the port its Dockerfile exposes." : "Where the app listens."}
+                hint={from === "source" ? "Leave it empty to use the port its Dockerfile exposes." : !typed && port.port ? "The usual one for this image." : "The port the app listens on. Its image's page says which."}
                 inputMode="numeric"
                 value={port.port}
-                onChange={(e) => update({ ports: [{ ...port, port: e.target.value }] })}
+                onChange={(e) => {
+                  setTyped(e.target.value !== "");
+                  update({ ports: [{ ...port, port: e.target.value }] });
+                }}
                 {...(errors["port-0-port"] ? { error: errors["port-0-port"] } : {})}
               />
               <label className="checkbox">
@@ -181,9 +187,9 @@ function Form({ o, fixed, env }: { o: ProjectOverview; fixed: string | undefined
                 Open to the internet or your network
               </label>
             </div>
-            {choice.field(errors.application)}
             {starts.length > 1 && <SelectField id="app-env" label="Deploy to" value={target!.id} onChange={(e) => pick(e.target.value)} options={starts.map((e) => ({ value: e.id, label: e.name }))} />}
             <Expand key={advanced} title="Advanced" open={advanced > 0}>
+              {choice.field(errors.application)}
               {from === "source" && (
                 <>
                   <SourceDetails state={app} errors={errors} update={update} />

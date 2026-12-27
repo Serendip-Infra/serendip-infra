@@ -138,7 +138,9 @@ export function Board({ o, now }: { o: ProjectOverview; now: Date }) {
                     if (!d)
                       return (
                         <td key={e.id}>
-                          <span className="board-cell board-cell--none">Not deployed</span>
+                          <Link className="board-cell board-cell--none" to={inEnv(componentPath(o.id, a.id, c.id), e.id)} aria-label={`${c.name} in ${e.name}: not deployed`}>
+                            Not deployed
+                          </Link>
                         </td>
                       );
                     const { kind, word } = cellState(d);

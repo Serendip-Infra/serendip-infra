@@ -354,6 +354,7 @@ describe("a new app", () => {
     await type("Name", "invoices");
     expect(main().queryByLabelText("Application")).toBeNull();
     await type("Image", "x:1");
+    await type("Port", "9000");
     await press("Create and deploy");
     await waitFor(() => expect(here()).toContain("/applications/a2/components/com-invoices"));
   });
@@ -394,14 +395,38 @@ describe("a new app", () => {
     await open(newApp);
     await type("Start from", "source");
     expect((main().getByLabelText("Port") as HTMLInputElement).value).toBe("");
-    await type("Start from", "image");
-    expect((main().getByLabelText("Port") as HTMLInputElement).value).toBe("8080");
-    await type("Start from", "source");
     await type("Name", "web");
     await type("Repository", "https://github.com/org/web.git");
     await press("Create and deploy");
     await waitFor(() => expect(made.components).toHaveLength(1));
     expect(made.components[0]!.spec).toMatchObject({ ports: [{ name: "http", port: 0, expose: true }] });
+  });
+
+  it("fills in a known image's port, and never over one a person wrote", async () => {
+    shop("dev");
+    await open(newApp);
+    const port = () => (main().getByLabelText("Port") as HTMLInputElement).value;
+    await main().findByLabelText("Port");
+    expect(port()).toBe("");
+    await type("Image", "nginx:1.27");
+    expect(port()).toBe("80");
+    expect(main().getByText("The usual one for this image.")).toBeTruthy();
+    await type("Image", "ghcr.io/org/api@sha256:abc");
+    expect(port()).toBe("");
+    await type("Port", "9000");
+    await type("Image", "docker.io/library/nginx");
+    expect(port()).toBe("9000");
+  });
+
+  it("asks for an application only under Advanced", async () => {
+    shop("dev");
+    made.applications.push(doc("a1", "shop", "Application", ["Project", "p1"]), doc("a2", "billing", "Application", ["Project", "p1"]));
+    await open(newApp);
+    expect((await main().findByLabelText("Application")).closest("details")!.querySelector("summary")!.textContent).toBe("Advanced");
+    await type("Name", "web");
+    await type("Image", "nginx");
+    await press("Create and deploy");
+    await waitFor(() => expect(here()).toContain("/applications/a1/components/com-web"));
   });
 
   it("opens Advanced when what's wrong is in there", async () => {

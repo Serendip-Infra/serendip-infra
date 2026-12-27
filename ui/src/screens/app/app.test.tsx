@@ -154,6 +154,13 @@ describe("an app in one environment", () => {
     expect(await enabled("Promote to production")).toBeTruthy();
   });
 
+  it("offers any other environment when there's no order", async () => {
+    withOrder([]);
+    open(`${base}?env=stg`);
+    expect(await enabled("Promote to development")).toBeTruthy();
+    expect((await enabled("Promote to production")).className).toBe("button"); // none is the next step
+  });
+
   it("offers the other one when the first is up to date", async () => {
     withOrder([{ from: "dev", to: ["stg", "prod"] }]);
     deployments[1] = deployment("stg", { release: "r31" }, { release: "r31" });

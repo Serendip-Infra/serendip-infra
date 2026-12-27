@@ -29,7 +29,7 @@ export function useApplicationChoice(o: ProjectOverview, fixed: string | undefin
         <SelectField
           id="app-in"
           label="Application"
-          hint="Apps in the same application can call each other."
+          hint="A group of apps that can call each other. One is enough for most projects."
           value={value}
           onChange={(e) => setPicked(e.target.value)}
           options={[...o.applications.map((a) => ({ value: a.id, label: a.name })), ...(canAdd ? [{ value: makeNew, label: "A new application" }] : [])]}

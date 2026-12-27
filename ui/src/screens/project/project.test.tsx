@@ -2,6 +2,7 @@
 // its Settings (environments, their order, delete).
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { forgetShared } from "../../api/shared";
 import { App } from "../../App";
 import { orderProblem, pathsOf } from "../../lib/promotion";
 
@@ -87,8 +88,8 @@ describe("the board", () => {
     const board = main().getByRole("table");
     expect(within(board).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["App", "development", "staging", "production"]);
     const cells = (name: string) => within(within(board).getByRole("rowheader", { name }).closest("tr")!).getAllByRole("cell").map((c) => c.querySelector("a")?.getAttribute("aria-label") ?? c.textContent);
-    expect(cells("web")).toEqual(["web in development: version 14, running", "web in staging: version 13, in progress", "Not deployed"]);
-    expect(cells("api")).toEqual(["api in development: version 31, failing", "api in staging: requested", "Not deployed"]);
+    expect(cells("web")).toEqual(["web in development: version 14, running", "web in staging: version 13, in progress", "web in production: not deployed"]);
+    expect(cells("api")).toEqual(["api in development: version 31, failing", "api in staging: requested", "api in production: not deployed"]);
     expect(within(board).getByRole("link", { name: /web in staging/ }).getAttribute("href")).toBe("/projects/p1/applications/a1/components/web?env=stg");
     expect(within(board).getByRole("link", { name: "staging" }).getAttribute("href")).toBe("/projects/p1?env=stg");
   });
@@ -320,6 +321,25 @@ describe("a Project's settings", () => {
     await waitFor(() => expect(puts).toBe(2));
     expect(calls.filter((c) => c.method === "PUT").at(-1)!.body).toMatchObject({ metadata: { name: "acceptance", resourceVersion: 99 } });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("can let versions move between any environments, and go back to an order", async () => {
+    answer = (_url, method) => (method === "PUT" ? json(200, {}) : undefined);
+    open("/projects/p1/settings");
+    fireEvent.change(await screen.findByLabelText("Versions move"), { target: { value: "free" } });
+    expect(screen.queryByLabelText("Promote to staging from")).toBeNull();
+    expect(screen.getByText("Every environment also takes new versions directly, production too.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Save order" }));
+    await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body).toMatchObject({ spec: { pipeline: { paths: [] } } }));
+    cleanup();
+    forgetShared();
+
+    docs["/v1/projects/p1"] = { metadata: meta("p1", "shop"), spec: {}, status: {} };
+    open("/projects/p1/settings");
+    fireEvent.change(await screen.findByLabelText("Versions move"), { target: { value: "order" } });
+    expect(screen.getByRole("alert").textContent).toBe("Choose what at least one environment promotes from.");
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect((screen.getByLabelText("Versions move") as HTMLSelectElement).value).toBe("free");
   });
 
   it("shows how versions move, as the order is changed", async () => {

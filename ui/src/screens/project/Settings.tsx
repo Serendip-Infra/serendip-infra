@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from "react";
 import { apiFetch, apiList, ApiError, isShown, NetworkError } from "../../api/client";
-import type { Environment, Project } from "../../api/types";
+import type { Environment, Project, PromotionPath } from "../../api/types";
 import { ApiEquivalent } from "../../components/ApiEquivalent";
 import { Guarded } from "../../components/Guarded";
+import { SelectField } from "../../components/Field";
 import { FormFailure, RequestError } from "../../components/RequestError";
 import { PageHeader } from "../../components/Shell";
 import { say } from "../../components/Small";
@@ -85,23 +86,27 @@ export function ProjectSettings({ id }: { id: string }) {
 function OrderForm({ project, envs, canSave, onSaved, onRename, onDelete }: { project: Project; envs: Environment[]; canSave: boolean; onSaved: () => void; onRename: (env: Environment) => void; onDelete: (env: Environment) => void }) {
   const before = orderOf(project.spec.pipeline, envs);
   const [changes, setChanges] = useState<Order>({});
+  const had = (project.spec.pipeline?.paths ?? []).length > 0;
+  const [free, setFree] = useState(!had);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<ApiError | NetworkError>();
   const order: Order = { ...before, ...changes };
   const nameOf = (id: string) => envs.find((e) => e.metadata.id === id)?.metadata.name ?? "another environment";
-  const changed = Object.keys(changes).some((id) => changes[id]!.join() !== (before[id] ?? []).join());
+  const moved = Object.keys(changes).some((id) => changes[id]!.join() !== (before[id] ?? []).join());
   // With an order, an environment outside it gets nothing: the server refuses it.
   const ordered = Object.values(order).some((f) => f.length > 0);
   const outside = (id: string) => ordered && order[id]?.length === 0 && !Object.values(order).some((f) => f.includes(id));
-  const problem = changed ? orderProblem(order, nameOf) : undefined;
-  const routes = orderProblem(order, nameOf) ? [] : routesOf(order);
+  const changed = free ? had : moved || !had;
+  const problem = !changed || free ? undefined : !ordered ? "Choose what at least one environment promotes from." : orderProblem(order, nameOf);
+  const routes = free || orderProblem(order, nameOf) ? [] : routesOf(order);
+  const paths = (now: PromotionPath[] | undefined) => (free ? [] : pathsOf(order, now));
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setFailure(undefined);
     try {
-      await saveOrder(project.metadata.id, (paths) => pathsOf(order, paths));
+      await saveOrder(project.metadata.id, paths);
       say("Order saved");
       onSaved();
     } catch (err) {
@@ -112,6 +117,20 @@ function OrderForm({ project, envs, canSave, onSaved, onRename, onDelete }: { pr
 
   return (
     <form className="form" onSubmit={submit} aria-label="Promotion order">
+      {canSave && envs.length > 1 && (
+        <SelectField
+          id="order-mode"
+          label="Versions move"
+          {...(free ? { hint: "Every environment also takes new versions directly, production too." } : {})}
+          value={free ? "free" : "order"}
+          onChange={(e) => setFree(e.target.value === "free")}
+          disabled={busy}
+          options={[
+            { value: "order", label: "In an order" },
+            { value: "free", label: "Between any environments" },
+          ]}
+        />
+      )}
       {routes.length > 0 && (
         <ul className="plain-list" aria-label="How versions move">
           {routes.map((r) => (
@@ -119,12 +138,13 @@ function OrderForm({ project, envs, canSave, onSaved, onRename, onDelete }: { pr
           ))}
         </ul>
       )}
+      {envs.length > 1 && <p className="field-hint">Promoting is up to you: open an app and press Promote.</p>}
       <div className="table-wrap">
         <table className="table">
           <thead>
             <tr>
               <th scope="col">Name</th>
-              <th scope="col">Promote from</th>
+              {!free && <th scope="col">Promote from</th>}
               <th scope="col">
                 <span className="visually-hidden">Actions</span>
               </th>
@@ -138,7 +158,7 @@ function OrderForm({ project, envs, canSave, onSaved, onRename, onDelete }: { pr
               return (
                 <tr key={id}>
                   <td>{env.metadata.name}</td>
-                  <td>
+                  {!free && (<td>
                     {canSave ? (
                       <select className="input" aria-label={`Promote to ${env.metadata.name} from`} value={from.join(",")} disabled={busy} onChange={(e) => setChanges({ ...changes, [id]: e.target.value ? e.target.value.split(",") : [] })}>
                         <option value="">{outside(id) ? "Nowhere yet" : direct}</option>
@@ -153,7 +173,7 @@ function OrderForm({ project, envs, canSave, onSaved, onRename, onDelete }: { pr
                       from.map(nameOf).join(" or ") || (outside(id) ? "Nowhere yet" : direct)
                     )}
                     {outside(id) && <p className="field-hint">Choose one: until then, nothing can run here.</p>}
-                  </td>
+                  </td>)}
                   <td>
                     <RowActions env={env} project={project} onRename={onRename} onDelete={onDelete} />
                   </td>
@@ -175,11 +195,14 @@ function OrderForm({ project, envs, canSave, onSaved, onRename, onDelete }: { pr
             <button className="button button--primary" type="submit" disabled={busy || problem !== undefined}>
               {busy ? "Saving…" : "Save order"}
             </button>
-            <button type="button" className="button" disabled={busy} onClick={() => setChanges({})}>
+            <button type="button" className="button" disabled={busy} onClick={() => {
+                setChanges({});
+                setFree(!had);
+              }}>
               Undo
             </button>
           </div>
-          <ApiEquivalent request={{ method: "PUT", path: `/v1/projects/${project.metadata.id}`, body: { metadata: project.metadata, spec: { ...project.spec, pipeline: { paths: pathsOf(order, project.spec.pipeline?.paths) } } } }} />
+          <ApiEquivalent request={{ method: "PUT", path: `/v1/projects/${project.metadata.id}`, body: { metadata: project.metadata, spec: { ...project.spec, pipeline: { paths: paths(project.spec.pipeline?.paths) } } } }} />
         </>
       )}
     </form>
