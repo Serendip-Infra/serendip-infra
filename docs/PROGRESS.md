@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-27 (spec 034 merged, PR #645; cleaned up; spec 035 T018 done: the user tried the console)
+Last updated: 2026-12-27 (spec 034 merged, PR #645; cleaned up; spec 035 done up to T023)
 
 ## Current phase
 
@@ -70,8 +70,10 @@ T041 (#687) are built and stay open until T038's checks on the L480.
   page; a page ends after about 250 ms with a `next`. The tool is `cmd/bench-activity`.
 - **T022, reading a secret's value leaves an entry,** is done (#668): `sqlite.RecordRead`, before the
   answer; 503 without the value if it can't be written.
-- **NEXT:** T023 (the console's Activity pages: the switch must say where Serendip's status updates
-  are, and a `read` verb has no changes).
+- **T023, Activity in the console,** is done (#669): `/activity` and an entry in every menu, an entry beside
+  the list, and "Last change" on an app's overview. The dev server needs the new build to show any of
+  it (its store goes to migration 0024 then: copy it first).
+- **NEXT:** T024 (part B's spike: who writes the platform's objects, on a throwaway `serendip-t035`).
 - **Done from the second try:** the address form above (one label: the `*.<domain>`
   certificate covers one level only), and adding an environment from Promote or a
   Project's *More* menu, since the user had one environment and couldn't promote.

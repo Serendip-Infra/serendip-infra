@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { ApiError, apiFetch, apiList, isShown, NetworkError } from "../../api/client";
-import type { Application, Component, DependenciesView, Incident, LogLine, OverviewDeployment, Deployment, ProjectOverview, RuntimeObject } from "../../api/types";
+import type { ActivityList, Application, Component, DependenciesView, Incident, LogLine, OverviewDeployment, Deployment, ProjectOverview, RuntimeObject } from "../../api/types";
 import { ApiEquivalent } from "../../components/ApiEquivalent";
 import { ConditionsTable, KeyValueList, SafeLink } from "../../components/Data";
 import { Guarded } from "../../components/Guarded";
@@ -15,6 +15,8 @@ import { EmptyState, LoadingState } from "../../components/States";
 import { ReadyStatus, StatusText } from "../../components/Status";
 import { usePermissions } from "../../hooks/usePermissions";
 import { useNow, usePoll } from "../../hooks/usePoll";
+import { useSession } from "../../hooks/useSession";
+import { actorName, knownFrom, placeText, titleOf } from "../../lib/activity";
 import { cellState, type Need } from "../../lib/attention";
 import { incidentName, incidentsOf, isOpen } from "../../lib/incidents";
 import { useImagePorts } from "../../lib/imagePorts";
@@ -137,6 +139,7 @@ export function AppOverview({ project, app, comp, env: chosen, updatedAt }: { pr
               </>
             )}{" "}
             {overview.error && <UpdatedLine at={overview.updatedAt} now={now} />}
+            {o && <LastChange o={o} id={id} to={page("activity")} now={now} />}
           </>
         }
       />
@@ -185,6 +188,22 @@ export function AppOverview({ project, app, comp, env: chosen, updatedAt }: { pr
       )}
       <ApiEquivalent request={{ method: "GET", path: cell ? `/v1/deployments/${cell.id}` : `/v1/components/${id}` }} />
     </>
+  );
+}
+
+/** Who last changed the app or where it runs, and what they did: the way to "who did this?" (J4). Serendip's own work isn't a change someone made. */
+function LastChange({ o, id, to, now }: { o: ProjectOverview; id: string; to: string; now: Date }) {
+  const me = useSession().data?.actor;
+  const last = usePoll((s) => apiFetch<ActivityList>("GET", `/v1/activity?scope=Component/${enc(id)}&limit=1`, undefined, s), 30_000, `app-last-change-${id}`);
+  const e = last.data?.entries?.[0];
+  if (!e) return null;
+  const known = knownFrom([e], o);
+  const place = placeText(e, known);
+  return (
+    <span>
+      Last change: <Link to={`${to}?item=${enc(e.id)}`}>{titleOf(e, known)}</Link>
+      {place && ` ${place.replace(/^In/, "in")}`}, by {actorName(e.actor, me).replace(/^You$/, "you")}, <time dateTime={e.at}>{formatAge(e.at, now)}</time>
+    </span>
   );
 }
 

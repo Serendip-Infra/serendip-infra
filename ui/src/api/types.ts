@@ -2119,3 +2119,37 @@ export interface ReleaseRef {
   /** Its number in the app's own history; absent until it has run somewhere. */
   version?: number;
 }
+
+/** One entry of the activity log (GET /v1/activity, spec 035). */
+export interface ActivityEntry {
+  id: string;
+  at: string;
+  actor: string;
+  actorType: "person" | "agent" | "serendip" | "other";
+  /** For whom an agent acted. */
+  sponsor?: string;
+  interface: string;
+  verb: "create" | "update" | "delete" | "action" | "read" | "session";
+  result: "done" | "refused" | "needsApproval";
+  resource?: { kind: string; id?: string; name?: string };
+  statusOnly?: boolean;
+  decision?: string;
+  cause?: string;
+  requestId?: string;
+  changes?: ActivityChange[];
+  /** How many changes were left out. */
+  moreChanges?: number;
+}
+export interface ActivityChange {
+  field: string;
+  from?: unknown;
+  to?: unknown;
+  /** It changed, and its values aren't shown. */
+  hidden?: boolean;
+}
+export interface ActivityList {
+  entries: ActivityEntry[];
+  /** Only its absence ends the log: a page can be short, or empty, and have one. */
+  next?: string;
+  olderPending?: boolean;
+}

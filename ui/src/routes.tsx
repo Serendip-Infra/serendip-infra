@@ -16,6 +16,9 @@ import { ProjectOverviewPage } from "./screens/project/Overview";
 
 const access = area(() => import("./screens/AccessPage"));
 const AccessPage = access.page((m) => m.AccessPage);
+const activity = area(() => import("./screens/Activity"));
+const ActivityPage = activity.page((m) => m.ActivityPage);
+const ActivityDetail = activity.page((m) => m.ActivityDetail);
 const ai = area(() => import("./screens/AISettings"));
 const AISettingsPage = ai.page((m) => m.AISettingsPage);
 const projectSettings = area(() => import("./screens/project/Settings"));
@@ -127,7 +130,7 @@ const applicationRoutes = (app: string): Route[] => [
 /** A Secret's pages, in its Project or the platform's own. */
 function secretRoutes(at: string, wrap: (page: ReactNode, id: string, section: string, q: URLSearchParams) => ReactNode): Route[] {
   const pages = (["", "uses", "reads"] as const).map((section): Route => ({ at: section ? `${at}/${section}` : at, area: secrets, show: (p, q) => wrap(<SecretPage id={p.id!} project={p.p} section={section} />, p.id!, section, q) }));
-  return [...pages, { at: `${at}/access`, area: access, show: (p, q) => wrap(<AccessPage scope={{ kind: "Secret", id: p.id! }} initial={principalIn(q)} />, p.id!, "access", q) }];
+  return [...pages, { at: `${at}/activity`, area: activity, show: (p, q) => wrap(<ActivityPage scope={{ kind: "Secret", id: p.id! }} project={p.p} />, p.id!, "activity", q) }, { at: `${at}/access`, area: access, show: (p, q) => wrap(<AccessPage scope={{ kind: "Secret", id: p.id! }} initial={principalIn(q)} />, p.id!, "access", q) }];
 }
 
 /** The form for a new app, or for the template chosen in it. */
@@ -149,6 +152,7 @@ export const routes: Route[] = [
   { at: "/projects/new", area: newProject, show: () => <NewProject /> },
   { at: "/projects/:p", show: (p, q) => <ProjectOverviewPage id={p.p!} env={q.get("env") ?? undefined} /> },
   { at: "/projects/:p/access", area: access, show: (p, q) => <AccessPage scope={q.get("env") ? { kind: "Environment", id: q.get("env")! } : { kind: "Project", id: p.p! }} initial={principalIn(q)} /> },
+  { at: "/projects/:p/activity", area: activity, show: (p) => <ActivityPage scope={{ kind: "Project", id: p.p! }} project={p.p} /> },
   { at: "/projects/:p/secrets", area: secrets, show: (p) => <SecretList project={p.p!} /> },
   ...secretRoutes("/projects/:p/secrets/:id", (page) => page),
   { at: "/projects/:p/volumes", area: storage, show: (p, q) => <VolumesPage project={p.p!} env={q.get("env") ?? undefined} tab={q.get("tab") ?? "volumes"} /> },
@@ -177,6 +181,8 @@ export const routes: Route[] = [
   },
   ...applicationRoutes(app),
   { at: `${app}/settings`, area: apps, show: (p) => <GroupSettings project={p.p!} id={p.a!} /> },
+  { at: `${app}/activity`, area: activity, show: (p) => <ActivityPage scope={{ kind: "Application", id: p.a! }} project={p.p} /> },
+  { at: `${comp}/activity`, area: activity, show: (p) => <ActivityPage scope={{ kind: "Component", id: p.c! }} project={p.p} /> },
   { at: `${app}/access`, area: access, show: (p, q) => <AccessPage scope={{ kind: "Application", id: p.a! }} initial={principalIn(q)} /> },
   { at: `${app}/secrets`, area: secrets, show: (p) => <SecretList project={p.p!} application={p.a!} /> },
   { at: `${comp}/access`, area: access, show: (p, q) => <AccessPage scope={{ kind: "Component", id: p.c! }} initial={principalIn(q)} /> },
@@ -256,7 +262,10 @@ export const routes: Route[] = [
   { at: "/nodes", area: nodes, show: (_p, q) => <NodesPage tab={q.get("tab") ?? "machines"} /> },
   { at: "/nodes/plans/:id", area: nodes, show: (p) => <PlanDetail id={p.id!} /> },
   { at: "/nodes/:id", area: nodes, show: (p) => <NodeDetail id={p.id!} /> },
+  { at: "/nodes/:id/activity", area: activity, show: (p) => <ActivityPage scope={{ kind: "Node", id: p.id! }} /> },
   { at: "/nodes/:id/volumes", area: nodes, show: (p) => <NodeVolumes id={p.id!} /> },
+  { at: "/activity", area: activity, show: () => <ActivityPage /> },
+  { at: "/activity/:id", area: activity, show: (p) => <ActivityDetail id={p.id!} /> },
   { at: "/approvals", area: approvals, show: () => <ApprovalList /> },
   { at: "/approvals/:id", area: approvals, show: (p) => <ApprovalDetail id={p.id!} /> },
   { at: "/alerts", area: alerts, show: () => <AlertsPage /> },

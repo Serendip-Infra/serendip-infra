@@ -8558,8 +8558,9 @@ The text below is the T013 record.
   other Projects affects a page.
 - **Measured:** T021, 1,000,000 entries on the L480: every filter's first page within 500 ms at p95.
   One that matches nothing answers empty after about 260 ms, with a `next`.
-- **Revisit when:** the console's pages (T023) show it to be confusing. An index for a filter would
-  cost every write.
+- **In the console (T023):** the list goes on by itself through 40 short pages, then says nothing was
+  found so far and offers to look further back. After a restart it starts again on its own.
+- **Revisit when:** people find that confusing. An index for a filter would cost every write.
 
 ## RP-353 — Activity shows an Approval's reason, and titles and summaries people write
 

@@ -118,6 +118,7 @@ review; "Start empty" is never preselected there.
 | `Tabs` | Sections of one page as links (`?tab=`), the current one marked `aria-current="page"`, so a tab can be bookmarked and opened in a new tab. A tab with its own `to` is a sibling page instead (the settings pages: Notifications, AI). A resource's Settings tabs come from `lib/menus.ts`, drawn by the frame. With `inside` they look like `Segmented`: a choice within a page that's a tab itself. |
 | `PageHeader` | Breadcrumb, title, status, actions, and a meta line ("Updated 12 seconds ago"). |
 | `StatusText`, `ReadyStatus` | The status vocabulary above. |
+| `Activity` (screen) | Who did what, with one entry in the `SidePanel` or on its page (spec 035 T023). Its words come from `src/lib/activity.ts`: a kind, field or decision it doesn't know is shown as the API gives it, never guessed at. Serendip's own is behind a button that says so. `hooks/useActivity.ts` goes on through short pages. |
 | `ReconciliationPath` | The signature element. Stages come from real Conditions only, and each stage's state is spoken to screen readers. |
 | `ConditionsTable` | Conditions exactly as the API reports them: type, status, reason, message, since. |
 | `KeyValueList` | Configuration facts. |

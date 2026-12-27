@@ -918,6 +918,21 @@ Added 2026-12-27, before T019 (spec item 58; plan decision 30).
 - **Files:** `ui/src/screens/Activity.tsx`.
 - **Verify:** J4's checks as tests; the console checks.
 
+**Done as** (2026-12-27):
+- **The page** (`screens/Activity.tsx`) is at `/activity` and in the menu of a Project, a group, an app,
+  a Secret and a machine. An entry opens beside the list (`?item=`) or at `/activity/{id}`.
+- **In words** (`lib/activity.ts`): "Deployed app web", "Tried to give access"; under it the environment
+  or what changed. IDs are names where the page knows them. A decision it doesn't know is only in
+  "Technical details", as the API gives it.
+- **"Only this"** in an entry asks for that resource's own page (`?about=`), which is where Serendip's
+  status updates are, a Deployment's too; with the switch on, the page says so.
+- **Short pages** (`hooks/useActivity.ts`): it goes on by itself, 40 in a row at most, then asks. New
+  entries come on top every 15 s; when there could be a gap, the list starts again.
+- **An app's overview** says "Last change: …, by …" with a link to the entry, for all its environments.
+- **It covers all environments,** and says so when one is chosen.
+- **J4's checks** are `screens/activity.test.tsx`; what one may read is the server's (T020's tests). Looked
+  at with a copy of the dev store behind the new API, light, dark, at 390 px and by keyboard alone.
+
 ## Part B: only Serendip writes
 
 ### T024: Spike: who writes the platform's objects

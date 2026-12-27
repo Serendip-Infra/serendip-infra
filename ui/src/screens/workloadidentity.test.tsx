@@ -310,7 +310,7 @@ describe("the Secret page", () => {
     expect(await screen.findByText("secret/data/s1/db")).toBeTruthy();
     expect(window.location.pathname).toBe("/projects/p1/secrets/s1");
     const menu = screen.getByRole("navigation", { name: "Menu" });
-    expect(within(menu).getAllByRole("link").map((a) => a.textContent?.trim())).toEqual(["Serendip", "All secrets", "Overview", "Access control", "Used by", "Reads"]);
+    expect(within(menu).getAllByRole("link").map((a) => a.textContent?.trim())).toEqual(["Serendip", "All secrets", "Overview", "Activity", "Access control", "Used by", "Reads"]);
     expect((await screen.findByRole("link", { name: "Project shop" })).getAttribute("href")).toBe("/projects/p1");
     expect(screen.getByText(/by an app \(inferred/)).toBeTruthy();
     fireEvent.click(within(menu).getByRole("link", { name: "Used by" }));
