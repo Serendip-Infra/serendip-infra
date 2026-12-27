@@ -113,7 +113,7 @@ describe("an app in one environment", () => {
     fireEvent.click(await enabled("Promote"));
     const form = await screen.findByRole("form", { name: "Add environment" });
     expect(within(form).getByText("development is this project's only environment. Add another to promote web to it.")).toBeTruthy();
-    expect((within(form).getByLabelText("Gets versions from") as HTMLSelectElement).value).toBe("dev");
+    expect((within(form).getByLabelText("Promote from") as HTMLSelectElement).value).toBe("dev");
   });
 
   it("doesn't call an environment the only one for someone who may just not see the others", async () => {

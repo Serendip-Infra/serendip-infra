@@ -307,6 +307,11 @@ in the console had no Project to deploy through.
   - **Elsewhere,** "the latest" is refused (name the release to promote),
     and a release must run now in an Environment that promotes there, or
     be one this Environment ran before (a rollback).
+  - **A deleted Environment** leaves the order (`Pipeline.Without`): what
+    promoted to it now promotes to what it promoted to. Deleting the first
+    is refused while several come right after it
+    (`sqlite.EnvironmentDeleteGuard`), so nobody's production becomes the
+    first by a guess. The clean-up does it, and the Project reconciler too.
   - **Keeping the release a Deployment already has** is always allowed,
     so editing overrides further along doesn't depend on what earlier
     Environments run now.

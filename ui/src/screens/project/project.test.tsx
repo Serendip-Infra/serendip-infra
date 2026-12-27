@@ -215,7 +215,7 @@ describe("a Project's settings", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Add environment" }));
     const form = screen.getByRole("form", { name: "Add environment" });
     fireEvent.change(within(form).getByLabelText(/^Name/), { target: { value: "canary" } });
-    expect((within(form).getByLabelText("Gets versions from") as HTMLSelectElement).value).toBe("prod");
+    expect((within(form).getByLabelText("Promote from") as HTMLSelectElement).value).toBe("prod");
     fireEvent.click(within(form).getByRole("button", { name: "Add environment" }));
     await waitFor(() => expect(screen.queryByRole("form", { name: "Add environment" })).toBeNull());
     expect(calls.find((c) => c.method === "POST")!.body).toEqual({ metadata: { name: "canary", ownerRefs: [{ kind: "Project", id: "p1" }] }, spec: {} });
@@ -238,7 +238,7 @@ describe("a Project's settings", () => {
   it("changes the order, refusing one that can't work before sending it", async () => {
     answer = (_url, method) => (method === "PUT" ? json(200, {}) : undefined);
     open("/projects/p1/settings");
-    const from = (name: string) => screen.getByLabelText(`${name} gets versions from`);
+    const from = (name: string) => screen.getByLabelText(`Promote to ${name} from`);
     await screen.findByRole("form", { name: "Promotion order" });
     expect(screen.queryByRole("button", { name: "Save order" })).toBeNull(); // nothing to save yet
 
@@ -256,7 +256,56 @@ describe("a Project's settings", () => {
   it("says when an environment is outside the order", async () => {
     docs["/v1/projects/p1"] = { metadata: meta("p1", "shop"), spec: { pipeline: { paths: [{ from: "dev", to: ["stg"] }] } }, status: {} };
     open("/projects/p1/settings");
-    expect(await screen.findAllByText("Nothing can be deployed here until it's in the order.")).toHaveLength(1);
+    expect(await screen.findAllByText("Choose one: until then, nothing can run here.")).toHaveLength(1);
+  });
+
+  it("deletes an environment, saying what goes and where versions go then", async () => {
+    docs["/v1/graph/Environment/stg/children"] = [{ Kind: "Deployment", ID: "d-stg" }];
+    docs["/v1/deployments/d-stg"] = { metadata: meta("d-stg", "web") };
+    answer = (_url, method) => (method === "DELETE" ? json(202, {}) : undefined);
+    open("/projects/p1/settings");
+    const button = await screen.findByRole("button", { name: "Delete staging" });
+    await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(button);
+    const dialog = await screen.findByRole("dialog", { name: "Delete environment staging?" });
+    expect(await within(dialog).findByText("production will then be promoted from development.")).toBeTruthy();
+    expect(await within(dialog).findByText("1 deployment")).toBeTruthy();
+    const go = within(dialog).getByRole("button", { name: "Delete environment" }) as HTMLButtonElement;
+    expect(dialog.closest("form")).toBeNull(); // Enter must not save the order
+    expect(go.disabled).toBe(true);
+    fireEvent.change(within(dialog).getByLabelText("Type staging to confirm"), { target: { value: "staging" } });
+    fireEvent.click(go);
+    await waitFor(() => expect(calls.find((c) => c.method === "DELETE")?.url).toBe("/v1/environments/stg?cascade=true"));
+  });
+
+  it.each([
+    ["the first, with one after it", [{ from: "dev", to: ["stg"] }, { from: "stg", to: ["prod"] }], "development", "New versions will then go straight to staging."],
+    ["after one you can't see", [{ from: "hidden", to: ["stg"] }, { from: "stg", to: ["prod"] }], "staging", "production will then be promoted from another environment."],
+    ["the last of the order, with another outside it", [{ from: "dev", to: ["stg"] }], "staging", "No promotion order is left: new versions can then go straight to any environment."],
+    ["the first, when only one of two is next", [{ from: "dev", to: ["stg", "prod"] }, { from: "prod", to: ["stg"] }], "development", "New versions will then go straight to production."],
+  ])("says where versions go after deleting %s", async (_case, paths, name, text) => {
+    docs["/v1/projects/p1"] = { metadata: meta("p1", "shop"), spec: { pipeline: { paths } }, status: {} };
+    open("/projects/p1/settings");
+    const button = await screen.findByRole("button", { name: `Delete ${name}` });
+    await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(button);
+    expect(await screen.findByText(text)).toBeTruthy();
+  });
+
+  it("asks for a new first environment before deleting one that leads to several", async () => {
+    docs["/v1/projects/p1"] = { metadata: meta("p1", "shop"), spec: { pipeline: { paths: [{ from: "dev", to: ["stg", "prod"] }] } }, status: {} };
+    open("/projects/p1/settings");
+    const button = await screen.findByRole("button", { name: "Delete development" });
+    await waitFor(() => expect(button.title).toBe("Several environments come right after it. First choose which one is next."));
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("deletes the environment you're in from More, not the project", async () => {
+    open("/projects/p1?env=dev");
+    await title("shop, development");
+    fireEvent.click(main().getByRole("button", { name: "More" }));
+    expect(await screen.findByRole("menuitem", { name: "Delete development" })).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: "Delete project" })).toBeNull();
   });
 
   it("deletes only once the name is typed, when other things go too", async () => {

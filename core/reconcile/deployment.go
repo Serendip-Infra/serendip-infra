@@ -481,6 +481,14 @@ func ownerOf(m resource.Metadata, kind resource.Kind) string {
 type ProjectReconciler struct {
 	projects store.Store[resource.ProjectSpec, resource.ProjectStatus]
 	provider DeploymentProvider
+	envs     store.Store[resource.EnvironmentSpec, resource.EnvironmentStatus]
+}
+
+// DropDeletedStages also repairs a promotion order that names an
+// Environment deleted before its clean-up did that (spec 035).
+func (r *ProjectReconciler) DropDeletedStages(envs store.Store[resource.EnvironmentSpec, resource.EnvironmentStatus]) *ProjectReconciler {
+	r.envs = envs
+	return r
 }
 
 func NewProjectReconciler(projects store.Store[resource.ProjectSpec, resource.ProjectStatus], provider DeploymentProvider) *ProjectReconciler {
@@ -496,6 +504,11 @@ func (r *ProjectReconciler) Reconcile(ctx context.Context, ref graph.ResourceRef
 	}
 	if err != nil {
 		return err
+	}
+	if r.envs != nil {
+		if p, err = dropGoneStages(ctx, r.projects, r.envs, p); err != nil {
+			return err
+		}
 	}
 	ready := resource.Condition{Type: conditionReady, Status: resource.ConditionTrue, Reason: ReasonDeployed, Message: "pipeline in place", LastTransitionTime: time.Now()}
 	if err := resource.ValidatePipeline(p.Spec.Pipeline); err != nil {
@@ -545,11 +558,44 @@ func UndeployCleanup(provider DeploymentProvider, revoke RevokeIdentityFunc) Cle
 	}
 }
 
-// EnvironmentCleanup removes a removed Environment from the platform.
-func EnvironmentCleanup(provider DeploymentProvider) CleanupFunc {
+// EnvironmentCleanup removes a removed Environment from its Project's
+// promotion order, and from the platform.
+func EnvironmentCleanup(provider DeploymentProvider, projects store.Store[resource.ProjectSpec, resource.ProjectStatus], envs store.Store[resource.EnvironmentSpec, resource.EnvironmentStatus]) CleanupFunc {
 	return func(ctx context.Context, ref resource.ApprovalRef) error {
+		all, err := projects.List(ctx, store.ListOptions{})
+		if err != nil {
+			return err
+		}
+		for _, p := range all {
+			if !slices.Contains(p.Spec.Pipeline.Environments(), ref.ID) {
+				continue
+			}
+			if _, err := dropGoneStages(ctx, projects, envs, p); err != nil && !errors.Is(err, store.ErrNotFound) {
+				return err
+			}
+		}
 		return provider.DeleteEnvironment(ctx, resource.Environment{Metadata: resource.Metadata{ID: ref.ID, Name: ref.Name}})
 	}
+}
+
+// dropGoneStages takes Environments that no longer exist out of p's
+// promotion order: while it names one, the API refuses every change to it.
+func dropGoneStages(ctx context.Context, projects store.Store[resource.ProjectSpec, resource.ProjectStatus], envs store.Store[resource.EnvironmentSpec, resource.EnvironmentStatus], p resource.Project) (_ resource.Project, err error) {
+	changed := false
+	for _, id := range p.Spec.Pipeline.Environments() {
+		if _, err := envs.Get(ctx, id); errors.Is(err, store.ErrNotFound) {
+			p.Spec.Pipeline, changed = p.Spec.Pipeline.Without(id), true
+		} else if err != nil {
+			return p, err
+		}
+	}
+	if !changed {
+		return p, nil
+	}
+	if p, err = projects.Update(ctx, p); err != nil {
+		return p, fmt.Errorf("take deleted Environments out of the promotion order: %w", err)
+	}
+	return p, nil
 }
 
 // PipelineCleanup removes a removed Project's pipeline.

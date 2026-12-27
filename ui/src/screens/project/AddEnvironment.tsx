@@ -36,6 +36,9 @@ export function useAddEnvironment(id: string | undefined, onAdded: () => void) {
   };
 }
 
+/** An environment no other promotes to. */
+export const direct = "Nowhere, deploy to it directly";
+
 /**
  * AddEnvironment creates an Environment and, when it gets versions from
  * another, adds that step to the order (a second write: if it fails, the
@@ -98,12 +101,12 @@ export function AddEnvironment({ project, envs, canOrder, why, onClose, onAdded 
         {envs.length > 0 && canOrder && (
           <SelectField
             id="env-from"
-            label="Gets versions from"
-            {...(ordered && !from ? { hint: "Nothing can be deployed there until it's in the order." } : {})}
+            label="Promote from"
+            hint={from ? "Versions run there first." : "New versions go straight there."}
             value={from}
             onChange={(e) => setFrom(e.target.value)}
             disabled={made}
-            options={[{ value: "", label: ordered ? "Nothing yet" : "A new deploy" }, ...envs.map((e) => ({ value: e.metadata.id, label: e.metadata.name }))]}
+            options={[...(ordered ? [] : [{ value: "", label: direct }]), ...envs.map((e) => ({ value: e.metadata.id, label: e.metadata.name }))]}
           />
         )}
         {made && <p role="status">{name} was added, but the order wasn't changed. Set it in the list.</p>}

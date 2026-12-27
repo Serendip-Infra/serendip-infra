@@ -263,7 +263,7 @@ func run() error {
 	}
 	var platformCleaners map[resource.Kind]reconcile.CleanupFunc
 	// deleteGuards are the API's delete guards, for deletes approved later.
-	deleteGuards := map[resource.Kind]sqlite.DeleteGuard{resource.KindVolume: sqlite.VolumeDeleteGuard, resource.KindBackupVault: sqlite.BackupVaultDeleteGuard,
+	deleteGuards := map[resource.Kind]sqlite.DeleteGuard{resource.KindEnvironment: sqlite.EnvironmentDeleteGuard, resource.KindVolume: sqlite.VolumeDeleteGuard, resource.KindBackupVault: sqlite.BackupVaultDeleteGuard,
 		resource.KindRecoveryPoint: sqlite.RecoveryPointDeleteGuard}
 	if kube != nil {
 		platformCleaners = kube.cleaners

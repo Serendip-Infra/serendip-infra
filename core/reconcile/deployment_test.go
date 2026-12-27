@@ -368,9 +368,48 @@ func TestCleanups(t *testing.T) {
 	if len(fake.undeployed) != 2 || fake.undeployed[0].Metadata.ID != "d1" || fake.undeployed[1].Metadata.ID != "d2" {
 		t.Errorf("undeployed %+v", fake.undeployed)
 	}
-	reconcile.EnvironmentCleanup(fake)(ctx, resource.ApprovalRef{ID: "e1"})
+	s := newDeployStores(t)
+	made := map[string]string{}
+	for _, name := range []string{"dev", "prod"} {
+		e, err := s.envs.Create(ctx, resource.Environment{Metadata: resource.Metadata{Name: name}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		made[name] = e.Metadata.ID
+	}
+	order := resource.Pipeline{Paths: []resource.PromotionPath{{From: made["dev"], To: []string{"e1"}}, {From: "e1", To: []string{made["prod"]}}}}
+	p, err := s.projects.Create(ctx, resource.Project{Metadata: resource.Metadata{Name: "shop"}, Spec: resource.ProjectSpec{Pipeline: order}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined := func(when string, version int64) {
+		t.Helper()
+		after, err := s.projects.Get(ctx, p.Metadata.ID)
+		if err != nil || !after.Spec.Pipeline.Allows(made["dev"], made["prod"]) || slices.Contains(after.Spec.Pipeline.Environments(), "e1") || after.Metadata.ResourceVersion != version {
+			t.Errorf("%s: the order is %+v at version %d, want version %d (%v)", when, after.Spec.Pipeline, after.Metadata.ResourceVersion, version, err)
+		}
+		p = after
+	}
+	for range 2 { // again after a failure: nothing more to do
+		if err := reconcile.EnvironmentCleanup(fake, s.projects, s.envs)(ctx, resource.ApprovalRef{ID: "e1"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	joined("after the clean-up", p.Metadata.ResourceVersion+1)
+	// One deleted before the clean-up did this is found by the reconciler.
+	p.Spec.Pipeline = order
+	if p, err = s.projects.Update(ctx, p); err != nil {
+		t.Fatal(err)
+	}
+	r := reconcile.NewProjectReconciler(s.projects, fake).DropDeletedStages(s.envs)
+	for range 2 {
+		if err := r.Reconcile(ctx, graph.ResourceRef{Kind: resource.KindProject, ID: p.Metadata.ID}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	joined("after a reconcile", p.Metadata.ResourceVersion+2) // the order, then its status
 	reconcile.PipelineCleanup(fake)(ctx, resource.ApprovalRef{ID: "p1"})
-	if !slices.Equal(fake.envsGone, []string{"e1"}) || !slices.Equal(fake.pipesGone, []string{"p1"}) {
+	if !slices.Equal(fake.envsGone, []string{"e1", "e1"}) || !slices.Equal(fake.pipesGone, []string{"p1"}) {
 		t.Errorf("environments %v, pipelines %v", fake.envsGone, fake.pipesGone)
 	}
 }

@@ -59,11 +59,13 @@ on http://localhost:8088; their changes come first, then T019 (Activity).
 - **Done from the second try:** the address form above (one label: the `*.<domain>`
   certificate covers one level only), and adding an environment from Promote or a
   Project's *More* menu, since the user had one environment and couldn't promote.
+- **Deleting an environment** (part of T035) is built too: Settings and *More*; the
+  server joins the promotion order up around it. "Gets versions from" is "Promote from".
 - **Answered, not to build now:** the user asked about separate clusters for dev and prod: OpenChoreo's Environment names its DataPlane
   (`dataPlaneRef`), but Serendip points every one at `default`; not in any spec yet.
 - **The user's `openritidemo`** works: they set its port to 80, and it answers at
-  `http://development-openritidemo-newconsole.localhost:30080`. Next they try adding an
-  environment and promoting, Costs, Ctrl+K and a narrow window.
+  `http://development-openritidemo-newconsole.localhost:30080`. Its Project has
+  `production` after `development` since 2026-12-27. Next they try promoting, Costs, Ctrl+K and a narrow window.
 - `~/.serendip-t018/before-address-form.db` is a copy of the dev store from before the
   new address form; delete it at the end of the spec with `before-035/`.
 - **The dev server** runs the new build on the upgraded store. The store and

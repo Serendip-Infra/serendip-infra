@@ -13,7 +13,8 @@ import { action } from "../../lib/permissions";
 import { orderEnvironments } from "../../lib/pipeline";
 import { orderOf, orderProblem, pathsOf, saveOrder, type Order } from "../../lib/promotion";
 import { Budgets } from "../costs/Budgets";
-import { AddEnvironment } from "./AddEnvironment";
+import { AddEnvironment, direct } from "./AddEnvironment";
+import { DeleteEnvironment, useWhyNotDelete } from "./DeleteEnvironment";
 import { useProjectDelete } from "./DeleteProject";
 
 const enc = encodeURIComponent;
@@ -26,6 +27,7 @@ export function ProjectSettings({ id }: { id: string }) {
   const canOrder = access.can(action("Project", "write"));
   const remove = useProjectDelete(project.data);
   const [adding, setAdding] = useState(false);
+  const [deleting, setDeleting] = useState<Environment>();
 
   const failed = (project.data === undefined && project.error) || (envs.data === undefined && envs.error);
   if (failed) return <RequestError error={failed} what="project's settings" />;
@@ -51,7 +53,7 @@ export function ProjectSettings({ id }: { id: string }) {
         {envs.data.length === 0 ? (
           <p className="field-hint">None yet. Start with one, such as development.</p>
         ) : (
-          <OrderForm key={project.data.metadata.resourceVersion} project={project.data} envs={envs.data} canSave={canOrder === true} onSaved={refresh} />
+          <OrderForm key={project.data.metadata.resourceVersion} project={project.data} envs={envs.data} canSave={canOrder === true} onSaved={refresh} onDelete={setDeleting} />
         )}
       </section>
       {adding && <AddEnvironment project={project.data} envs={envs.data} canOrder={canOrder === true} onClose={() => setAdding(false)} onAdded={refresh} />}
@@ -72,11 +74,12 @@ export function ProjectSettings({ id }: { id: string }) {
         </div>
       </section>
       {remove.dialog}
+      {deleting && <DeleteEnvironment env={deleting} project={project.data} envs={envs.data} onCancel={() => setDeleting(undefined)} />}
     </>
   );
 }
 
-function OrderForm({ project, envs, canSave, onSaved }: { project: Project; envs: Environment[]; canSave: boolean; onSaved: () => void }) {
+function OrderForm({ project, envs, canSave, onSaved, onDelete }: { project: Project; envs: Environment[]; canSave: boolean; onSaved: () => void; onDelete: (env: Environment) => void }) {
   const before = orderOf(project.spec.pipeline, envs);
   const [changes, setChanges] = useState<Order>({});
   const [busy, setBusy] = useState(false);
@@ -110,7 +113,10 @@ function OrderForm({ project, envs, canSave, onSaved }: { project: Project; envs
           <thead>
             <tr>
               <th scope="col">Name</th>
-              <th scope="col">Gets versions from</th>
+              <th scope="col">Promote from</th>
+              <th scope="col">
+                <span className="visually-hidden">Delete</span>
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -123,8 +129,8 @@ function OrderForm({ project, envs, canSave, onSaved }: { project: Project; envs
                   <td>{env.metadata.name}</td>
                   <td>
                     {canSave ? (
-                      <select className="input" aria-label={`${env.metadata.name} gets versions from`} value={from.join(",")} disabled={busy} onChange={(e) => setChanges({ ...changes, [id]: e.target.value ? e.target.value.split(",") : [] })}>
-                        <option value="">{outside(id) ? "Nothing yet" : "A new deploy"}</option>
+                      <select className="input" aria-label={`Promote to ${env.metadata.name} from`} value={from.join(",")} disabled={busy} onChange={(e) => setChanges({ ...changes, [id]: e.target.value ? e.target.value.split(",") : [] })}>
+                        <option value="">{outside(id) ? "Nowhere yet" : direct}</option>
                         {several && <option value={several.join(",")}>{several.map(nameOf).join(" or ")}</option>}
                         {envs.filter((o) => o.metadata.id !== id).map((o) => (
                           <option key={o.metadata.id} value={o.metadata.id}>
@@ -133,9 +139,12 @@ function OrderForm({ project, envs, canSave, onSaved }: { project: Project; envs
                         ))}
                       </select>
                     ) : (
-                      from.map(nameOf).join(" or ") || (outside(id) ? "Nothing yet" : "A new deploy")
+                      from.map(nameOf).join(" or ") || (outside(id) ? "Nowhere yet" : direct)
                     )}
-                    {outside(id) && <p className="field-hint">Nothing can be deployed here until it's in the order.</p>}
+                    {outside(id) && <p className="field-hint">Choose one: until then, nothing can run here.</p>}
+                  </td>
+                  <td>
+                    <DeleteButton env={env} project={project} onDelete={onDelete} />
                   </td>
                 </tr>
               );
@@ -163,5 +172,14 @@ function OrderForm({ project, envs, canSave, onSaved }: { project: Project; envs
         </>
       )}
     </form>
+  );
+}
+
+function DeleteButton({ env, project, onDelete }: { env: Environment; project: Project; onDelete: (env: Environment) => void }) {
+  const reason = useWhyNotDelete(env, project);
+  return (
+    <button type="button" className="button" aria-label={`Delete ${env.metadata.name}`} disabled={reason !== undefined} title={reason} onClick={() => onDelete(env)}>
+      Delete
+    </button>
   );
 }

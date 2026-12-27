@@ -367,6 +367,7 @@ purpose), **Closed** (fixed).
 | RP-344 | Serendip sends each app one request after a rollout | Correctness | Accepted | Spec 035 T041, 2026-12-27 |
 | RP-345 | OpenChoreo 1.4 renames its API group and template functions | Maintenance | Open | Spec 035, 2026-12-27 |
 | RP-346 | Names in the cluster are hashes a person can't read | Operability | Open | Spec 035, 2026-12-27 |
+| RP-347 | Repairing an old promotion order can choose its first environment | Behaviour | Accepted | Spec 035, 2026-12-27 |
 
 ---
 
@@ -8453,3 +8454,13 @@ The text below is the T013 record.
 - **Not for apps that run already:** a new name is a new object, in a new namespace, so
   it would restart them and leave their volumes behind.
 - **Revisit:** when the user has answered. It's easiest before v1 GA.
+
+## RP-347 — Repairing an old promotion order can choose its first environment
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-27.
+- **What:** a Project whose first Environment was deleted through the API before spec
+  035, and led to several, still names it in its promotion order. The repair
+  (`dropGoneStages`) makes the first of those the start, which can be production.
+- **Why accepted:** left alone, that order refuses every change and nothing new can be
+  deployed. Such a delete is refused now, and the console never offered one before.
+- **Revisit when:** an install from before spec 035 reports it.

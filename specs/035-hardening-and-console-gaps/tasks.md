@@ -751,6 +751,23 @@ a refusal reads the same through K3s's tunnel):
   `ui/src/screens/project/*`.
 - **Verify:** each done as someone with the permission, and unavailable with its
   reason to someone without (criterion 19); the console checks.
+- **Deleting an environment was built early** (2026-12-27, the user missed it in their
+  try): from a Project's Settings and from *More* with that environment chosen.
+  - **The server now takes it out of the promotion order** and joins the rest: with
+    development, staging and production, deleting staging leaves development to
+    production. Before, the order kept naming it and refused every later change;
+    orders already in that state are repaired by the Project's next reconcile.
+  - **Refused (409, and unavailable with the reason)** when it's the first and several
+    come right after it: a person says which is next, so production never becomes the
+    first by accident. A delete approved later is checked too.
+  - **The dialog says where new versions go then,** with "another environment" for one
+    the person can't see.
+  - "Gets versions from" is now "Promote from", which the user found unclear. *Add
+    environment* no longer offers a choice that leaves the environment unusable.
+  - **`contract-guardian`** blocked it twice; all fixed with tests: the first stage was
+    guessed; Enter in the dialog saved the order; the text could be untrue; old orders
+    stayed stuck; two quick deletes got past the check.
+  - Walked by clicks on the dev server: the order joined in 0.2 s and could be changed.
 
 ### T036: The console coverage check [P] [A]
 

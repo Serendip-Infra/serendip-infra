@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -215,5 +216,35 @@ func TestPipeline_Last(t *testing.T) {
 	}
 	if got := (resource.Pipeline{}).Last([]string{"only"}); got != "" {
 		t.Errorf("empty pipeline: Last = %q", got)
+	}
+}
+
+// Deleting an Environment leaves an order that still works.
+func TestPipeline_Without(t *testing.T) {
+	for name, tt := range map[string]struct {
+		paths []resource.PromotionPath
+		id    string
+		want  []resource.PromotionPath
+	}{
+		"the last":                 {[]resource.PromotionPath{path("dev", "prod")}, "prod", nil},
+		"the first":                {[]resource.PromotionPath{path("dev", "prod")}, "dev", nil},
+		"the middle":               {[]resource.PromotionPath{path("dev", "stg"), path("stg", "prod")}, "stg", []resource.PromotionPath{path("dev", "prod")}},
+		"the first of three":       {[]resource.PromotionPath{path("dev", "stg"), path("stg", "prod")}, "dev", []resource.PromotionPath{path("stg", "prod")}},
+		"one of two after it":      {[]resource.PromotionPath{path("dev", "a", "b")}, "a", []resource.PromotionPath{path("dev", "b")}},
+		"the first, before two":    {[]resource.PromotionPath{path("dev", "a", "b"), path("a", "c"), path("b", "d")}, "dev", []resource.PromotionPath{path("a", "c", "b"), path("b", "d")}},
+		"the first, before a line": {[]resource.PromotionPath{path("dev", "a", "b"), path("b", "a")}, "dev", []resource.PromotionPath{path("b", "a")}},
+		"already led there":        {[]resource.PromotionPath{path("dev", "stg", "prod"), path("stg", "prod")}, "stg", []resource.PromotionPath{path("dev", "prod")}},
+		"not in it":                {[]resource.PromotionPath{path("dev", "prod")}, "qa", []resource.PromotionPath{path("dev", "prod")}},
+	} {
+		got := resource.Pipeline{Paths: tt.paths}.Without(tt.id)
+		if !reflect.DeepEqual(got.Paths, tt.want) {
+			t.Errorf("%s: %v, want %v", name, got.Paths, tt.want)
+		}
+		if err := resource.ValidatePipeline(got); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		if split := (resource.Pipeline{Paths: tt.paths}).SplitBy(tt.id); split != (name == "the first, before two") {
+			t.Errorf("%s: SplitBy = %v", name, split)
+		}
 	}
 }

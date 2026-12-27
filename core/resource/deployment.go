@@ -339,6 +339,74 @@ func (p Pipeline) Last(existing []string) string {
 	return last
 }
 
+// Without is p with the Environment id taken out: what promoted into it now
+// promotes to what it promoted to. When SplitBy(id), the first of those left
+// starts the order and leads to the others: valid, but nobody chose it, so a
+// delete is refused before it comes to that.
+func (p Pipeline) Without(id string) Pipeline {
+	out, starts := p.without(id)
+	if len(starts) > 1 {
+		out.link(starts[0], starts[1:])
+	}
+	return out
+}
+
+// SplitBy reports whether taking id out would leave several Environments
+// that could each be the first.
+func (p Pipeline) SplitBy(id string) bool {
+	_, starts := p.without(id)
+	return len(starts) > 1
+}
+
+// link lets from promote to each of to as well.
+func (p *Pipeline) link(from string, to []string) {
+	i := slices.IndexFunc(p.Paths, func(x PromotionPath) bool { return x.From == from })
+	if i < 0 {
+		p.Paths = append(p.Paths, PromotionPath{From: from})
+		i = len(p.Paths) - 1
+	}
+	for _, t := range to {
+		if t != from && !slices.Contains(p.Paths[i].To, t) {
+			p.Paths[i].To = append(p.Paths[i].To, t)
+		}
+	}
+}
+
+// without is p joined up around id, and, when id was the first, which of
+// those it led to nothing else leads to.
+func (p Pipeline) without(id string) (out Pipeline, starts []string) {
+	var next []string
+	for _, path := range p.Paths {
+		if path.From == id {
+			next = path.To
+		}
+	}
+	for _, path := range p.Paths {
+		if path.From == id {
+			continue
+		}
+		var to []string
+		for _, t := range path.To {
+			if t == id {
+				to = append(to, next...)
+			} else {
+				to = append(to, t)
+			}
+		}
+		if len(to) > 0 {
+			out.link(path.From, to)
+		}
+	}
+	if !p.targeted(id) {
+		for _, t := range next {
+			if !out.targeted(t) {
+				starts = append(starts, t)
+			}
+		}
+	}
+	return out, starts
+}
+
 func (p Pipeline) targeted(id string) bool {
 	for _, path := range p.Paths {
 		if slices.Contains(path.To, id) {

@@ -586,9 +586,10 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 		return ""
 	}
 	cleaners := map[resource.Kind]reconcile.CleanupFunc{
-		resource.KindDeployment:  reconcile.FreeAddresses(sqlite.NewAppAddresses(db), reconcile.UndeployCleanup(deployments, revoke)),
-		resource.KindEnvironment: reconcile.EnvironmentCleanup(deployments),
-		resource.KindProject:     reconcile.PipelineCleanup(deployments),
+		resource.KindDeployment: reconcile.FreeAddresses(sqlite.NewAppAddresses(db), reconcile.UndeployCleanup(deployments, revoke)),
+		resource.KindEnvironment: reconcile.EnvironmentCleanup(deployments, sqlite.NewStore[resource.ProjectSpec, resource.ProjectStatus](db, resource.KindProject).SetBus(bus),
+			sqlite.NewStore[resource.EnvironmentSpec, resource.EnvironmentStatus](db, resource.KindEnvironment)),
+		resource.KindProject: reconcile.PipelineCleanup(deployments),
 		// A restore into it stops first (spec 032).
 		resource.KindVolume: reconcile.RestoreCleanup(restic.NewRunner(client), reconcile.VolumeCleanup(storage, deployments)),
 	}
@@ -846,7 +847,7 @@ func registerKubernetesReconcilers(db *sql.DB, bus event.Bus, engine *reconcile.
 	}
 	engine.Register(resource.KindVolume, volumeReconciler, lister(volumes, resource.KindVolume))
 	engine.Register(resource.KindDeployment, deploymentReconciler, lister(deploymentStore, resource.KindDeployment))
-	engine.Register(resource.KindProject, reconcile.NewProjectReconciler(projects, deployments), lister(projects, resource.KindProject))
+	engine.Register(resource.KindProject, reconcile.NewProjectReconciler(projects, deployments).DropDeletedStages(envs), lister(projects, resource.KindProject))
 
 	return secretReconciler, volumeReconciler
 }

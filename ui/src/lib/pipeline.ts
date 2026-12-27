@@ -16,6 +16,23 @@ export function promotionTargets(p: Pipeline | undefined, envId: string): string
   return paths(p).find((x) => x.from === envId)?.to ?? [];
 }
 
+/** Where new versions go once envId is deleted: the server joins the order up around it. */
+export type AfterDelete = "same" | "no order" | "split" | { first: string } | { next: string[]; from: string[] };
+
+export function afterDelete(p: Pipeline | undefined, envId: string): AfterDelete {
+  const next = promotionTargets(p, envId);
+  const from = paths(p).filter((x) => x.to.includes(envId)).map((x) => x.from);
+  if (next.length === 0 && from.length === 0) return "same";
+  const left = paths(p).filter((x) => x.from !== envId);
+  if (from.length > 0) {
+    if (next.length > 0) return { next, from };
+    return left.some((x) => x.to.some((t) => t !== envId)) ? "same" : "no order";
+  }
+  const firsts = next.filter((t) => !left.some((x) => x.to.includes(t)));
+  if (firsts.length > 1) return "split";
+  return left.length === 0 ? "no order" : { first: firsts[0]! };
+}
+
 /**
  * Whether a new release (the Component's latest) may be deployed to envId:
  * anywhere without a pipeline, otherwise only where releases enter.
