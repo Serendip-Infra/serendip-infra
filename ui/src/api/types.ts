@@ -1750,17 +1750,36 @@ export interface CostGroup {
   environment?: CostRef;
   usage: CostUsage;
   cost?: CostMoney;
+  /** Its own days, with partDays; a day it has nothing on is left out. */
+  days?: CostDay[];
 }
 
 export interface CostLine {
   usage?: CostUsage;
   cost?: CostMoney;
+  days?: CostDay[];
 }
 
 export interface CostDay {
   day: string;
   usage: CostUnits;
   amount?: number;
+  /** Parts of amount, with partDays. */
+  cpu?: number;
+  memory?: number;
+}
+
+/** This month's end, with forecast; no amounts when there's too little data. */
+export interface CostForecast {
+  quality: "complete" | "partial" | "insufficient";
+  /** The month's last day. */
+  until: string;
+  label: CostLabel;
+  total?: number;
+  observed?: number;
+  estimatedGaps?: number;
+  projected?: number;
+  projectionOnly?: number;
 }
 
 export interface CostAnswer {
@@ -1775,8 +1794,10 @@ export interface CostAnswer {
   rates?: { cpuCoreHour: number; memoryGiBHour: number };
   groups: CostGroup[];
   lines?: Record<string, CostLine>;
-  categories?: Array<{ category: string; records: number; noneRecorded?: boolean; amount: number }>;
+  categories?: Array<{ category: string; records: number; noneRecorded?: boolean; amount: number; days?: CostDay[] }>;
   electricityEstimated?: number;
+  electricityEstimatedDays?: CostDay[];
+  forecast?: CostForecast;
   days: CostDay[];
   coverage: { hours: number; observedHours: number; pricedHours: number; pricedShare: number };
   policy: { name: string; cpuWeightPercent: number; memoryWeightPercent: number; note: string };

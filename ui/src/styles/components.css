@@ -367,6 +367,23 @@
   align-self: center;
 }
 
+/* A title and its control stay close when they wrap; two sections don't. */
+.section-row:has(> .section-title) {
+  row-gap: var(--space-2);
+}
+
+/* A card's name, how it does, and its options at the end. */
+.card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-6);
+}
+
+.card-head > .menu {
+  margin-inline-start: auto;
+}
+
 .panel {
   background: var(--surface-sunken);
   border-radius: var(--radius-md);
@@ -644,6 +661,7 @@ a.board-cell:hover {
 
 /* ---- Tables and key/value lists ---- */
 .table-wrap {
+  position: relative; /* what's hidden inside it scrolls with it, not with the page */
   overflow-x: auto;
 }
 
@@ -1364,14 +1382,88 @@ legend {
   font-weight: 600;
 }
 
-/* Spec 030's cost bars: the one data hue; the active bar lightens by a
-   step in opacity, never another colour. */
+/* Cost bars: the one data hue. What isn't being read or chosen fades by a
+   step in opacity, never to another colour. */
 .chart-bar {
   fill: var(--chart-series);
 }
 
-.chart-bar--active {
-  fill-opacity: 0.7;
+.chart-bar--off,
+.part-bar--off .chart-bar {
+  fill-opacity: 0.35;
+}
+
+/* Where it's heading: the same hue, dotted, as it isn't measured. */
+.chart-line--expected {
+  stroke-dasharray: 2 6;
+}
+
+/* A page's one headline number, with what qualifies it beside it (spec 035). */
+.figure-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3) var(--space-12);
+}
+
+.figure {
+  font-size: var(--text-figure);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.figure-unit {
+  color: var(--text-muted);
+  font-size: var(--text-lg);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+/* What a total is made of, one row each. */
+.part-bars {
+  display: grid;
+  margin: 0 calc(-1 * var(--space-2));
+  padding: 0;
+  list-style: none;
+}
+
+.part-bar {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr) 112px;
+  align-items: center;
+  gap: var(--space-4);
+  width: 100%;
+  min-height: 40px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text);
+  text-align: start;
+  cursor: pointer;
+}
+
+.part-bar:hover {
+  background: var(--surface-hover);
+}
+
+.part-name {
+  overflow-wrap: anywhere;
+}
+
+.part-track {
+  display: block;
+  width: 100%;
+  height: 18px;
+}
+
+.part-value {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
 }
 
 .chart-track {
@@ -1752,6 +1844,11 @@ legend {
   .button,
   .input,
   .segmented button {
+    min-height: 44px;
+  }
+  .part-bar {
+    grid-template-columns: 92px minmax(0, 1fr) 96px;
+    gap: var(--space-3);
     min-height: 44px;
   }
   .icon-button {

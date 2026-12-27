@@ -373,6 +373,22 @@ condition as stored, so the console keeps its one mapping to words.
   total, the verdict and the largest cost show without scrolling
   (criterion 30); the console checks.
 
+**Done as** (2026-12-27): `GET /v1/costs` takes `component` (narrows any
+scope; one the caller may not read is the same 400 as none), `partDays` (every
+group, line and category carries its own days) and `forecast` (this month's
+end). The two are asked for, so an assistant's answer stays small. The forecast
+moved out of the budget reconciler into `analysis.ForecastMonth`: a page and a
+budget can't show two. A test holds that on each day the groups and lines, and
+also the kinds of cost, add up to the total exactly. One page
+(`screens/costs/Report.tsx`) serves the platform, a Project, an environment, an
+Application and an app, all of it in the address. Below the platform "by kind"
+is CPU and memory, the only kinds a Project's cost has. Added past the task:
+last month, one click away (else the 1st shows nothing), and changing a budget
+(it could only be deleted). A Project's budgets are in its Settings; expenses,
+machines, platform budgets and prices are one step from `/costs`. At 1366×768
+the total, verdict and four largest costs show without scrolling. On real data
+(26 days, 19 Projects) the answer took 18 ms and 18 KB.
+
 ### T014: Delivery [P]
 
 - **Do:** the four delivery figures with their trend first, the table behind; in a

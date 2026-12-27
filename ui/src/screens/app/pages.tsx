@@ -7,6 +7,7 @@ import { usePoll } from "../../hooks/usePoll";
 import { ownerOf } from "../../lib/pipeline";
 import { Link } from "../../lib/router";
 import { ComponentAlerts } from "../Alerts";
+import { CostReport } from "../costs/Report";
 import { AppBuilds } from "./Builds";
 import { AppConfiguration, AppSecrets, AppVolumes } from "./Configuration";
 import { appPath } from "./data";
@@ -17,7 +18,7 @@ import { AppOverview } from "./Overview";
 
 const enc = encodeURIComponent;
 
-export type Section = "" | "deployments" | "builds" | "configuration" | "secrets" | "volumes" | "logs" | "metrics" | "traces" | "network" | "alerts";
+export type Section = "" | "deployments" | "builds" | "configuration" | "secrets" | "volumes" | "logs" | "metrics" | "traces" | "network" | "alerts" | "costs";
 
 /** An app's pages: they share the app itself, and each shows one thing. */
 export function AppPage({ appId, id, section = "", env, item, page, deployment }: { appId: string; id: string; section?: Section; env?: string | undefined; item?: string | undefined; page?: string; deployment?: string }) {
@@ -55,6 +56,7 @@ export function AppPage({ appId, id, section = "", env, item, page, deployment }
       if (section === "metrics") return <MetricsPage {...at} />;
       if (section === "traces") return <TracesPage {...at} />;
       if (section === "network") return <NetworkPage {...at} />;
+      if (section === "costs") return <CostReport place={{ project, application: appId, component: id, environment: env }} />;
       if (section === "alerts") return <AlertsPage project={project} comp={c} />;
     }
     return <AppOverview project={project} app={a} comp={c} env={env} updatedAt={comp.updatedAt} />;

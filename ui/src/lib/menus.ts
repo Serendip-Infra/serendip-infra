@@ -53,7 +53,7 @@ export const menus: Record<MenuKind, Entry[][]> = {
   project: [
     [{ ...start[0]!, follows: true }, start[1]!, { ...start[2]!, follows: true }],
     [{ label: "Applications", icon: "app", to: "applications" }, secrets, volumes],
-    [{ ...alerts, follows: true }, incidents, delivery, costs],
+    [{ ...alerts, follows: true }, incidents, delivery, { ...costs, follows: true }],
     [settings],
   ],
   application: [start, [{ label: "Topology", icon: "network", to: "topology" }, secrets], [{ label: "Logs", icon: "list", to: "logs", follows: true }, alerts, incidents, delivery, costs], [settings]],
@@ -66,7 +66,7 @@ export const menus: Record<MenuKind, Entry[][]> = {
       secrets,
       volumes,
     ],
-    [{ label: "Logs", icon: "list", to: "logs", follows: true }, { label: "Metrics", icon: "chart", to: "metrics", follows: true }, { label: "Traces", icon: "activity", to: "traces", follows: true }, { label: "Network", icon: "network", to: "network", follows: true }, alerts, costs],
+    [{ label: "Logs", icon: "list", to: "logs", follows: true }, { label: "Metrics", icon: "chart", to: "metrics", follows: true }, { label: "Traces", icon: "activity", to: "traces", follows: true }, { label: "Network", icon: "network", to: "network", follows: true }, alerts, { ...costs, follows: true }],
     [{ label: "Terminal", icon: "terminal", to: "terminal" }, settings],
   ],
   node: [start.slice(0, 2), [volumes], [alerts], [settings]],

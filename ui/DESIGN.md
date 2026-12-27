@@ -132,7 +132,8 @@ review; "Start empty" is never preselected there.
 | `MetricChart` | One measured series over a time range (spec 023): a 2 px `--chart-series` line with a 10% wash, hairline grid, gaps in the samples left as gaps, the latest sample dotted. Request and limit are neutral reference lines on the same axis (the request dashed), named at the plot's right end. A line above states the latest, highest, request and limit. A crosshair tooltip follows the pointer, and the arrow keys, Home and End when it has focus; every sample is also in "Show as a table". No samples is said in words, never drawn. Never two y-axes: CPU and memory are two charts. |
 | `TopologyDiagram` | An Application's declared calls drawn as boxes and arrows, callers left of callees. It's a picture (`role="img"`) of a table on the same page, which carries the facts for screen readers. Declared, never presented as observed traffic, except under spec 025's overlay, which is off until turned on: an observed call is labelled with its rate and failed share ("5.4/s, 9.9% failed") and stroked in a status colour (ok, warn above 0%, error at 5% or more), as an edge's health is a status, not data; an observed call nobody declared is dashed. The live traffic table beside it carries the same numbers. |
 | `ChartTable` | "Show as table": the numbers behind a chart. Every chart in `components/charts/` has one. |
-| `DailyBars` | One amount per UTC day (spec 030): `--chart-series` bars from the baseline, 4 px rounded tops, a 2 px gap between bars, the hovered or arrow-key bar lighter by opacity and named with its value above the plot. A day with nothing recorded is left empty, never drawn as 0. Every day is also in "Show as a table". |
+| `SpendChart` | A month's spend (spec 035): building up as a 2 px line with a wash towards the budget (a dashed neutral line) and a dotted line to what's expected, or each day's own bar. The axis covers the whole month. Pointing or the arrow keys read a day. A day with nothing recorded is said so, never drawn as 0, and a budget far above the spend is left to the figures, so it can't press the line flat. |
+| `PartBars` | What a total is made of: one row each, the largest first, on one scale, its amount always written. Choosing one shows only that and the others fade. More than nine are cut at eight, with "Show all". |
 | `BudgetMeter` | A month's spend as one bar on a sunken track, against the budget amount as a solid neutral reference line and the forecast as a dashed one, each named at its line (spec 030). The same facts are written beneath it, "at least" when the data is partial. |
 | Trace waterfall | A trace's spans as table rows (spec 025): name indented by depth (classes `waterfall-depth-N`, never inline style), component, duration, and an SVG bar placed by start time in `--chart-series`, a failed span's in `--danger` with an "Error" status word. Choosing a span lists its attributes. |
 | `AvailabilityGate` | A feature that needs an optional package: the feature once ready, otherwise the section greyed out (sunken surface, muted text) with the package's state, why, and the package's name. Nothing is mocked in its place. |
@@ -167,6 +168,19 @@ goes in its muted second line), `WithPanel` and `SidePanel` show the chosen one.
   taken back with the reason if it's refused. A deploy, a delete or a decision
   waits for the server.
 - A list that's cut says so, with the number it stops at.
+
+### A page about one number
+
+Costs, and what follows it (delivery, usage): the answer, then a picture of it,
+then what it's made of.
+
+- The number is `.figure`, one per page. What changes its meaning stands beside
+  it ("At least"), never in a footnote. No prices means units, never 0.
+- What it's held against (budget, expected) is `.facts` in the same row, and the
+  verdict a `StatusText` in words.
+- Choosing a part, a split or a period is in the address, and everything on the
+  page follows it.
+- How it's worked out, and the numbers as a table, are one step away.
 
 ## Writing
 

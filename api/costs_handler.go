@@ -144,13 +144,14 @@ func (h *costsHandler) analyze(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	by := analysis.GroupBy(r.URL.Query().Get("groupBy"))
+	narrowed := r.URL.Query().Get("component") != ""
 	switch {
-	case by == "" && scope.IsRoot():
+	case by == "" && scope.IsRoot() && !narrowed:
 		by = analysis.ByProject
 	case by == "":
 		by = analysis.ByDeployment
-	case by == analysis.ByNode && !scope.IsRoot():
-		h.fail(w, r, badQueryf("groupBy: node is only at scope /"))
+	case by == analysis.ByNode && (!scope.IsRoot() || narrowed):
+		h.fail(w, r, badQueryf("groupBy: node is only at scope /, for everything there"))
 		return
 	}
 	valid := false
@@ -161,22 +162,66 @@ func (h *costsHandler) analyze(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, badQueryf("groupBy: one of deployment, component, application, environment, project, node"))
 		return
 	}
-	q, spec, err := h.query(r, costFilter(scope), by)
+	params := r.URL.Query()
+	vis := &costVisibility{scope: scope, readable: map[resource.Scope]bool{}}
+	filter := costFilter(scope)
+	if id := params.Get("component"); id != "" {
+		// One the caller may not read answers like one that isn't there.
+		ok, err := vis.shown(r.Context(), resource.KindComponent, id)
+		if err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		if !ok {
+			h.fail(w, r, badQueryf("component: no Component with this ID here that you may read"))
+			return
+		}
+		filter.ComponentID = id
+	}
+	forecast := params.Get("forecast") == "true"
+	if forecast && (params.Get("from") != "" || params.Get("to") != "") {
+		h.fail(w, r, badQueryf("forecast: only for this month so far, so leave out from and to"))
+		return
+	}
+	q, spec, err := h.query(r, filter, by)
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
+	q.PartDays = params.Get("partDays") == "true"
 	res, err := analysis.Analyze(r.Context(), h.costs, q)
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
-	out, err := h.render(r.Context(), scope, spec, res)
+	out, err := h.render(r.Context(), vis, spec, res)
+	if err == nil && forecast && out.Cost != nil {
+		out.Forecast, err = h.forecast(r.Context(), q, res, spec)
+	}
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// forecast is this month's data quality and what it comes to by its end,
+// worked out as a budget's is.
+func (h *costsHandler) forecast(ctx context.Context, q analysis.Query, month analysis.Result, spec resource.InsightsSettingsSpec) (*costForecastView, error) {
+	end, err := analysis.ForecastMonth(ctx, h.costs, q, month, spec.Quality())
+	if err != nil {
+		return nil, err
+	}
+	last := cost.MonthStart(q.From).AddDate(0, 1, -1)
+	v := &costForecastView{Quality: end.Quality, Until: last.Format(resource.DateLayout), Label: cost.LabelUnavailable}
+	if p := end.Forecast; p != nil {
+		v.Label = cost.LabelEstimated
+		v.BudgetForecast = &resource.BudgetForecast{
+			Observed: units(p.Observed), EstimatedGaps: units(p.EstimatedGaps), Projected: units(p.Projected),
+			Total: units(p.Forecast), ProjectionOnly: units(p.FutureOnly),
+		}
+	}
+	return v, nil
 }
 
 func (h *costsHandler) nodes(w http.ResponseWriter, r *http.Request) {
@@ -290,11 +335,15 @@ type costGroupView struct {
 	Environment *costRef   `json:"environment,omitempty"`
 	Usage       usageView  `json:"usage"`
 	Cost        *moneyView `json:"cost,omitempty"`
+	// Days are its own days, asked for with partDays, in the answer's
+	// days' shape; a day it has nothing on is left out.
+	Days []costDayView `json:"days,omitempty"`
 }
 
 type costLineView struct {
-	Usage *usageView `json:"usage,omitempty"`
-	Cost  *moneyView `json:"cost,omitempty"`
+	Usage *usageView    `json:"usage,omitempty"`
+	Cost  *moneyView    `json:"cost,omitempty"`
+	Days  []costDayView `json:"days,omitempty"`
 }
 
 type costCategoryView struct {
@@ -302,12 +351,26 @@ type costCategoryView struct {
 	Records      int           `json:"records"`
 	NoneRecorded bool          `json:"noneRecorded,omitempty"`
 	Amount       float64       `json:"amount"`
+	Days         []costDayView `json:"days,omitempty"`
 }
 
 type costDayView struct {
 	Day    string   `json:"day"`
 	Usage  unitView `json:"usage"`
 	Amount *float64 `json:"amount,omitempty"`
+	// CPU and Memory are Amount's parts priced by shares, with partDays.
+	CPU    float64 `json:"cpu,omitempty"`
+	Memory float64 `json:"memory,omitempty"`
+}
+
+// costForecastView is this month's end: the parts are left out when there's
+// too little data (Quality "insufficient").
+type costForecastView struct {
+	Quality cost.Quality `json:"quality"`
+	// Until is the month's last day.
+	Until string     `json:"until"`
+	Label cost.Label `json:"label"`
+	*resource.BudgetForecast
 }
 
 type coverageView struct {
@@ -352,11 +415,15 @@ type costAnswer struct {
 	Lines                map[string]costLineView `json:"lines,omitempty"`
 	Categories           []costCategoryView      `json:"categories,omitempty"`
 	ElectricityEstimated *float64                `json:"electricityEstimated,omitempty"`
-	Days                 []costDayView           `json:"days"`
-	Coverage             coverageView            `json:"coverage"`
-	Policy               policyView              `json:"policy"`
-	StorageNote          string                  `json:"storageNote"`
-	Labels               map[string]cost.Label   `json:"labels"`
+	// ElectricityEstimatedDays are the estimate's days, with partDays.
+	ElectricityEstimatedDays []costDayView `json:"electricityEstimatedDays,omitempty"`
+	// Forecast is only for this month so far, when asked for and priced.
+	Forecast    *costForecastView     `json:"forecast,omitempty"`
+	Days        []costDayView         `json:"days"`
+	Coverage    coverageView          `json:"coverage"`
+	Policy      policyView            `json:"policy"`
+	StorageNote string                `json:"storageNote"`
+	Labels      map[string]cost.Label `json:"labels"`
 }
 
 type costNodeMoney struct {
@@ -450,11 +517,11 @@ var groupKinds = map[analysis.GroupBy]resource.Kind{
 	analysis.ByProject: resource.KindProject,
 }
 
-func (h *costsHandler) render(ctx context.Context, scope resource.Scope, spec resource.InsightsSettingsSpec, res analysis.Result) (costAnswer, error) {
+func (h *costsHandler) render(ctx context.Context, vis *costVisibility, spec resource.InsightsSettingsSpec, res analysis.Result) (costAnswer, error) {
 	money := moneyShown(res)
 	w := spec.CPUWeight()
 	out := costAnswer{
-		Scope: scope.String(), From: res.From, To: res.To, GroupBy: string(res.GroupBy), Currency: spec.Currency,
+		Scope: vis.scope.String(), From: res.From, To: res.To, GroupBy: string(res.GroupBy), Currency: spec.Currency,
 		Usage: usageOf(res.Units), Groups: []costGroupView{}, Days: []costDayView{},
 		Policy:      policyView{Name: "cpuMemoryWeight", CPUWeightPercent: w, MemoryWeightPercent: 100 - w, Note: costPolicyNote},
 		StorageNote: costStorageNote,
@@ -501,7 +568,6 @@ func (h *costsHandler) render(ctx context.Context, scope resource.Scope, spec re
 			return out, err
 		}
 	}
-	vis := &costVisibility{scope: scope, readable: map[resource.Scope]bool{}}
 	for _, g := range res.Groups {
 		v, err := h.group(ctx, vis, res.GroupBy, g, stored)
 		if err != nil {
@@ -510,49 +576,63 @@ func (h *costsHandler) render(ctx context.Context, scope resource.Scope, spec re
 		if money {
 			v.Cost = moneyOf(g.Money)
 		}
+		v.Days = daysOf(g.Days, money, true)
 		out.Groups = append(out.Groups, v)
 	}
-	for _, d := range res.Days {
-		v := costDayView{Day: d.Day.Format(resource.DateLayout), Usage: unitsOf(d.Units.Shares.Add(cost.Quantities{StorageBytes: d.Units.Requests.StorageBytes}))}
-		if money {
-			a := units(d.Amount)
-			v.Amount = &a
-		}
-		out.Days = append(out.Days, v)
-	}
+	out.Days = append(out.Days, daysOf(res.Days, money, res.PartDays)...)
 	if !res.Root {
 		return out, nil
 	}
-	line := func(l analysis.Line) costLineView {
+	line := func(l analysis.Line, name string) costLineView {
 		u := usageOf(l.Units)
-		v := costLineView{Usage: &u}
+		v := costLineView{Usage: &u, Days: daysOf(res.LineDays[name], money, true)}
 		if money {
 			v.Cost = moneyOf(l.Money)
 		}
 		return v
 	}
-	amount := func(m cost.Micro, label cost.Label) costLineView {
+	amount := func(m cost.Micro, name string) costLineView {
 		if !money {
 			return costLineView{}
 		}
-		return costLineView{Cost: &moneyView{Amount: units(m), Label: label}}
+		return costLineView{Cost: &moneyView{Amount: units(m), Label: cost.LabelEntered}, Days: daysOf(res.LineDays[name], money, true)}
 	}
 	out.Lines = map[string]costLineView{
-		"platform": line(res.Platform), "unattributed": line(res.Unattributed), "idle": line(res.Idle),
-		"unobservedHours": amount(res.Unobserved, cost.LabelEntered),
-		"shared":          amount(res.Shared, cost.LabelEntered),
-		"noRunningNode":   amount(res.NoRunningNode, cost.LabelEntered),
+		analysis.LinePlatform:        line(res.Platform, analysis.LinePlatform),
+		analysis.LineUnattributed:    line(res.Unattributed, analysis.LineUnattributed),
+		analysis.LineIdle:            line(res.Idle, analysis.LineIdle),
+		analysis.LineUnobservedHours: amount(res.Unobserved, analysis.LineUnobservedHours),
+		analysis.LineShared:          amount(res.Shared, analysis.LineShared),
+		analysis.LineNoRunningNode:   amount(res.NoRunningNode, analysis.LineNoRunningNode),
 	}
 	for _, c := range res.Categories {
-		out.Categories = append(out.Categories, costCategoryView{Category: c.Category, Records: c.Records, NoneRecorded: c.Records == 0, Amount: units(c.Amount)})
+		out.Categories = append(out.Categories, costCategoryView{Category: c.Category, Records: c.Records, NoneRecorded: c.Records == 0, Amount: units(c.Amount), Days: daysOf(c.Days, money, true)})
 	}
 	// Only an estimate that exists: with no watts or kWh price there is
 	// nothing estimated, and a 0 would read as a real figure.
 	if money && res.ElectricityEstimated > 0 {
 		e := units(res.ElectricityEstimated)
 		out.ElectricityEstimated = &e
+		out.ElectricityEstimatedDays = daysOf(res.ElectricityEstimatedDays, money, true)
 	}
 	return out, nil
+}
+
+// daysOf renders days, with their CPU and memory parts when split is set.
+func daysOf(days []analysis.Day, money, split bool) []costDayView {
+	var out []costDayView
+	for _, d := range days {
+		v := costDayView{Day: d.Day.Format(resource.DateLayout), Usage: unitsOf(d.Units.Shares.Add(cost.Quantities{StorageBytes: d.Units.Requests.StorageBytes}))}
+		if money {
+			a := units(d.Amount)
+			v.Amount = &a
+			if split {
+				v.CPU, v.Memory = units(d.CPU), units(d.Memory)
+			}
+		}
+		out = append(out, v)
+	}
+	return out
 }
 
 // costVisibility decides which names and references a scoped reader is

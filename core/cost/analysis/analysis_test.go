@@ -33,6 +33,7 @@ func (f *fakeSource) Rows(_ context.Context, q store.CostQuery) ([]store.CostRow
 			if s == nil ||
 				(q.Filter.ProjectID != "" && s.ProjectID != q.Filter.ProjectID) ||
 				(q.Filter.ApplicationID != "" && s.ApplicationID != q.Filter.ApplicationID) ||
+				(q.Filter.ComponentID != "" && s.ComponentID != q.Filter.ComponentID) ||
 				(q.Filter.EnvironmentID != "" && s.EnvironmentID != q.Filter.EnvironmentID) {
 				continue
 			}
@@ -411,5 +412,95 @@ func TestUnitsOnlyOrderByShares(t *testing.T) {
 	r := analyze(t, f, Query{From: march, To: march.Add(time.Hour)})
 	if len(r.Groups) != 2 || r.Groups[0].Key != "p-b" {
 		t.Fatalf("groups = %+v, want p-b (the larger) first", r.Groups)
+	}
+}
+
+// Spec 035 T013: with PartDays, on every day the groups and lines add up to
+// that day's total, as do the categories with the estimated electricity,
+// and each part's days add up to the part. Three days: one sampled, one
+// half sampled, one after the node was last seen.
+func TestPartDaysAddUp(t *testing.T) {
+	f := &fakeSource{progress: []store.CostNodeProgress{progress("uid-1", march, march.Add(35*time.Hour))}}
+	for h := range int64(36) {
+		if h != 5 { // an hour nobody sampled
+			hour(f, marchH+h, "uid-1", 3600-h)
+		}
+	}
+	q := Query{From: march, To: march.Add(72 * time.Hour), GroupBy: ByDeployment, PartDays: true,
+		Settings: cost.Settings{CPUWeightPercent: 33, KWhPrice: 317_001}, MilliWatts: map[string]int64{"uid-1": 14_300},
+		Expenses: []cost.Expense{hwExpense,
+			{Kind: cost.KindRecurring, Category: cost.CategoryInternet, Amount: 37_123_457, From: march}}}
+	r := analyze(t, f, q)
+	if r.Unobserved == 0 || r.NoRunningNode == 0 || r.Shared == 0 || r.ElectricityEstimated == 0 || len(r.Days) != 3 {
+		t.Fatalf("setup: unobserved %d, no running node %d, shared %d, estimated %d, %d days", r.Unobserved, r.NoRunningNode, r.Shared, r.ElectricityEstimated, len(r.Days))
+	}
+	byDay := func(parts ...[]Day) map[time.Time]Day {
+		out := map[time.Time]Day{}
+		for _, p := range parts {
+			for _, d := range p {
+				x := out[d.Day]
+				x.Amount, x.CPU, x.Memory = x.Amount+d.Amount, x.CPU+d.CPU, x.Memory+d.Memory
+				x.Units.Shares = x.Units.Shares.Add(d.Units.Shares)
+				out[d.Day] = x
+			}
+		}
+		return out
+	}
+	sum := func(days []Day) (a cost.Micro) {
+		for _, d := range days {
+			a += d.Amount
+		}
+		return a
+	}
+	var parts, kinds [][]Day
+	for _, g := range r.Groups {
+		if sum(g.Days) != g.Money.Amount {
+			t.Errorf("group %s: days %d, total %d", g.Key, sum(g.Days), g.Money.Amount)
+		}
+		parts = append(parts, g.Days)
+	}
+	for name, want := range map[string]cost.Micro{LinePlatform: r.Platform.Money.Amount, LineIdle: r.Idle.Money.Amount,
+		LineUnobservedHours: r.Unobserved, LineShared: r.Shared, LineNoRunningNode: r.NoRunningNode} {
+		if got := sum(r.LineDays[name]); got != want {
+			t.Errorf("line %s: days %d, total %d", name, got, want)
+		}
+	}
+	for _, days := range r.LineDays {
+		parts = append(parts, days)
+	}
+	for _, c := range r.Categories {
+		if sum(c.Days) != c.Amount {
+			t.Errorf("category %s: days %d, total %d", c.Category, sum(c.Days), c.Amount)
+		}
+		kinds = append(kinds, c.Days)
+	}
+	kinds = append(kinds, r.ElectricityEstimatedDays)
+	p, k := byDay(parts...), byDay(kinds...)
+	for _, d := range r.Days {
+		got := p[d.Day]
+		if got.Amount != d.Amount || got.CPU != d.CPU || got.Memory != d.Memory || got.Units.Shares != d.Units.Shares {
+			t.Errorf("%s: parts %+v, the day %+v", d.Day, got, d)
+		}
+		if k[d.Day].Amount != d.Amount {
+			t.Errorf("%s: kinds of cost %d, the day %d", d.Day, k[d.Day].Amount, d.Amount)
+		}
+	}
+	if sum(r.Days) != r.Money.Amount {
+		t.Errorf("days %d, total %d", sum(r.Days), r.Money.Amount)
+	}
+
+	// One Component, below "/": its groups are the day, and no line's or
+	// category's days come with them.
+	q.Filter = store.CostFilter{ComponentID: "c-a"}
+	own := analyze(t, f, q)
+	if len(own.Groups) != 1 || own.LineDays != nil || own.ElectricityEstimatedDays != nil || own.Categories != nil {
+		t.Fatalf("a Component's answer: %+v", own)
+	}
+	if got := sum(own.Groups[0].Days); got != own.Money.Amount || got != sum(own.Days) || got == 0 {
+		t.Errorf("a Component's days %d, total %d", got, own.Money.Amount)
+	}
+	q.PartDays = false
+	if plain := analyze(t, f, q); plain.Groups[0].Days != nil {
+		t.Error("days nobody asked for")
 	}
 }

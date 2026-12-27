@@ -86,13 +86,13 @@ covers it closes: a test's name, or a recorded check (criterion 31).
 
 | Check | Case | Where |
 |---|---|---|
-| J9-1 | No prices entered (units, and says so) | |
-| J9-2 | Part of the month not measured ("at least") | |
-| J9-3 | No budget | |
-| J9-4 | Over budget already | |
-| J9-5 | The first day of the month | |
-| J9-6 | One app costing nearly everything | |
-| J9-7 | Twenty apps | |
+| J9-1 | No prices entered (units, and says so) | `costs.test.tsx`, and looked at on real data: core-hours in place of money, a line that says why, no budget and no 0.00 |
+| J9-2 | Part of the month not measured ("at least") | `costs.test.tsx`, and real data (178 of 623 hours): "At least" beside the total, the hours under the title |
+| J9-3 | No budget | `costs.test.tsx`, "Set a budget" for who may, nothing for who may not |
+| J9-4 | Over budget already | `costs.test.tsx`, "Over budget by" with the amount |
+| J9-5 | The first day of the month | `costs.test.tsx`, its first hour says the month has just begun; after it one point is drawn; last month is one click away |
+| J9-6 | One app costing nearly everything | `costs.test.tsx`, the smallest still have a bar and their amount |
+| J9-7 | Twenty apps | `costs.test.tsx`, the largest eight, then "Show all 20" |
 
 ## J10. Remove something safely (Must)
 

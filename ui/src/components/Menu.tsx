@@ -15,7 +15,8 @@ export interface MenuItem {
  * More is the drop-down for actions used less often. Deleting is always
  * last, whatever order the items come in.
  */
-export function More({ items, label = "More" }: { items: MenuItem[]; label?: string }) {
+export function More({ items, of }: { items: MenuItem[]; /** What it's for, when a page has several: read out, not shown. */ of?: string }) {
+  const label = of ? `More for ${of}` : "More";
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const id = useId();
@@ -52,8 +53,8 @@ export function More({ items, label = "More" }: { items: MenuItem[]; label?: str
   }
   return (
     <div className="menu" ref={root}>
-      <button type="button" className="button" aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(!open)}>
-        {label}
+      <button type="button" className="button" aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined} aria-label={of && label} onClick={() => setOpen(!open)}>
+        More
       </button>
       {open && (
         <div className="menu-list" role="menu" id={id} aria-label={label} onKeyDown={keys}>

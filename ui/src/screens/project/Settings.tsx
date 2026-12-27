@@ -15,6 +15,7 @@ import { action } from "../../lib/permissions";
 import { orderEnvironments } from "../../lib/pipeline";
 import { orderOf, orderProblem, pathsOf, saveOrder, type Order } from "../../lib/promotion";
 import { dnsLabelError } from "../common";
+import { Budgets } from "../costs/Budgets";
 import { useProjectDelete } from "./DeleteProject";
 
 const enc = encodeURIComponent;
@@ -56,6 +57,8 @@ export function ProjectSettings({ id }: { id: string }) {
         )}
       </section>
       {adding && <AddEnvironment project={project.data} envs={envs.data} canOrder={canOrder === true} onClose={() => setAdding(false)} onAdded={refresh} />}
+
+      <Budgets projectId={id} />
 
       <section className="section" aria-labelledby="settings-delete">
         <h2 id="settings-delete" className="section-title">

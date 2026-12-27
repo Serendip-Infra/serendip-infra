@@ -203,8 +203,8 @@ export function MetricChart({
 }
 
 const HEIGHT = 220;
-const TIP_W = 150;
-const TIP_H = 44;
+export const TIP_W = 150;
+export const TIP_H = 44;
 const DEFAULT_WIDTH = 640;
 
 const r = (v: number) => Math.round(v * 10) / 10;
@@ -281,8 +281,8 @@ function referenceLines(request: number | undefined, limit: number | undefined, 
 }
 
 /** Where the tooltip box goes: right of the crosshair, or left of it near the right edge. */
-function tooltip(cx: number, cy: number, minX: number, maxX: number, top: number) {
+export function tooltip(cx: number, cy: number, minX: number, maxX: number, top: number, bottom = HEIGHT - 28) {
   const xPos = cx + 12 + TIP_W <= maxX ? cx + 12 : Math.max(minX, cx - 12 - TIP_W);
-  const yPos = Math.max(top, Math.min(cy - TIP_H / 2, HEIGHT - 28 - TIP_H));
+  const yPos = Math.max(top, Math.min(cy - TIP_H / 2, bottom - TIP_H));
   return { x: xPos, y: yPos };
 }

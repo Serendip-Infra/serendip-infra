@@ -3,7 +3,9 @@ package api_test
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -298,5 +300,101 @@ func TestCosts_ScopeAndPeriodEdges(t *testing.T) {
 	}
 	if len(m["groups"].([]any)) != 0 {
 		t.Errorf("an unsampled today has groups: %v", m["groups"])
+	}
+}
+
+// Spec 035 T013: one Component's costs in a scope, each part's days, and
+// this month's expected end.
+func TestCosts_ComponentPartDaysForecast(t *testing.T) {
+	w := insightsWorld(t)
+	w.grant("tok-nobody", policy.ReaderRoleID, "dev")
+	seedCosts(t, w)
+	w.mkAs("tok-owner", "/v1/expenses", expense("laptop", resource.ExpenseSpec{
+		Type: cost.KindAsset, Category: cost.CategoryComputeHardware, Amount: 744, LifetimeMonths: 1, From: "2026-03-01",
+		NodeLinks: []resource.NodeLink{{NodeName: "n1", NodeUID: nodeA, From: "2026-03-01"}},
+	}))
+	root := costAnswer(t, w, "tok-reader", "/v1/costs?partDays=true&"+costMarch)
+	total := root["days"].([]any)[0].(map[string]any)["amount"].(float64)
+	sum := 0.0
+	add := func(parts []any) {
+		for _, d := range parts {
+			sum += d.(map[string]any)["amount"].(float64)
+		}
+	}
+	for _, g := range root["groups"].([]any) {
+		add(g.(map[string]any)["days"].([]any))
+	}
+	for _, l := range root["lines"].(map[string]any) {
+		if d, ok := l.(map[string]any)["days"].([]any); ok {
+			add(d)
+		}
+	}
+	if total != 24 || sum != total {
+		t.Errorf("the day is %v, its parts %v", total, sum)
+	}
+	if g := costAnswer(t, w, "tok-reader", "/v1/costs?"+costMarch)["groups"].([]any)[0].(map[string]any); g["days"] != nil || root["forecast"] != nil {
+		t.Error("days or a forecast nobody asked for")
+	}
+
+	// Narrowed to a Component, even at "/": no lines, and only its groups.
+	one := costAnswer(t, w, "tok-reader", "/v1/costs?component=c-dep-a&"+costMarch)
+	if gs := one["groups"].([]any); one["lines"] != nil || one["groupBy"] != "deployment" || len(gs) != 1 || gs[0].(map[string]any)["id"] != "dep-a" {
+		t.Errorf("one Component: %v", one)
+	}
+	// Another Project's Component is nothing here, not its costs.
+	other := costAnswer(t, w, "tok-member", "/v1/costs?scope=Project/"+w.id["projA"]+"&component=c-dep-b&"+costMarch)
+	if len(other["groups"].([]any)) != 0 || other["cost"].(map[string]any)["amount"] != 0.0 {
+		t.Errorf("another Project's Component: %v", other)
+	}
+	// An Environment's reader may not ask about a Component they can't
+	// read, whether or not it exists.
+	for _, id := range []string{w.id["web"], "no-such"} {
+		got := w.do("tok-nobody", http.MethodGet, "/v1/costs?scope=Environment/"+w.id["dev"]+"&component="+id+"&"+costMarch, nil)
+		if got.Code != http.StatusBadRequest || !strings.Contains(got.Body.String(), "no Component with this ID here that you may read") {
+			t.Errorf("component %s: %d %s", id, got.Code, got.Body)
+		}
+	}
+	w.expect("tok-reader", http.MethodGet, "/v1/costs?component=c-dep-a&groupBy=node", nil, http.StatusBadRequest)
+	w.expect("tok-reader", http.MethodGet, "/v1/costs?forecast=true&"+costMarch, nil, http.StatusBadRequest)
+
+	// Nothing sampled this month: too little to say, never a guess. Its
+	// first hour has no period yet, so no cost to forecast.
+	now := time.Now().UTC()
+	if cost.Hour(now).Equal(cost.MonthStart(now)) {
+		t.Skip("the month's first hour")
+	}
+	w.mkAs("tok-owner", "/v1/expenses", expense("internet", resource.ExpenseSpec{
+		Type: cost.KindRecurring, Category: cost.CategoryInternet, Amount: 30, From: "2026-03-01"}))
+	fc, ok := costAnswer(t, w, "tok-reader", "/v1/costs?forecast=true")["forecast"].(map[string]any)
+	until := cost.MonthStart(now).AddDate(0, 1, -1).Format(resource.DateLayout)
+	if _, total := fc["total"]; !ok || total || fc["quality"] != "insufficient" || fc["until"] != until || fc["label"] != "unavailable" {
+		t.Errorf("forecast with no samples = %v, want insufficient until %s", fc, until)
+	}
+
+	// Sampled for the last 30 hours: the parts add up to the total.
+	hour := cost.Hour(now)
+	at := hour.Add(-30 * time.Hour)
+	q := cost.Quantities{CPUMilli: 1000, MemoryBytes: 1 << 30}
+	for ; at.Before(hour); at = at.Add(time.Hour) {
+		s := store.CostSample{At: at.Add(time.Hour), From: at,
+			Nodes: []store.CostNodeInterval{{CostNodeRef: store.CostNodeRef{UID: "node-now", Name: "n2"}, Capacity: q, Allocatable: q,
+				Lines: []store.CostLine{{Holder: cost.HolderPlatform, Requests: q, Shares: q}}}},
+			Seen: []store.CostNodeRef{{UID: "node-now", Name: "n2"}}}
+		if _, err := sqlite.NewCosts(w.db).ApplySample(context.Background(), s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w.mkAs("tok-owner", "/v1/expenses", expense("second", resource.ExpenseSpec{
+		Type: cost.KindAsset, Category: cost.CategoryComputeHardware, Amount: 744, LifetimeMonths: 12, From: at.AddDate(0, 0, -3).Format(resource.DateLayout),
+		NodeLinks: []resource.NodeLink{{NodeName: "n2", NodeUID: "node-now", From: at.AddDate(0, 0, -3).Format(resource.DateLayout)}}}))
+	fc = costAnswer(t, w, "tok-reader", "/v1/costs?forecast=true")["forecast"].(map[string]any)
+	total, _ = fc["total"].(float64)
+	parts := 0.0
+	for _, k := range []string{"observed", "estimatedGaps", "projected"} {
+		v, _ := fc[k].(float64)
+		parts += v
+	}
+	if total <= 0 || math.Abs(total-parts) > 1e-6 || fc["label"] != "estimated" {
+		t.Errorf("forecast = %v, its parts %v", fc, parts)
 	}
 }

@@ -1110,7 +1110,11 @@ DORA's metric definitions.
 - **What each scope sees:** `/` has the platform, unattributed, idle,
   unobserved-hours, shared and no-running-node lines and the expense
   categories; a Project, Application or Environment has only its own
-  Deployments, priced.
+  Deployments, priced. `component` narrows any of them to one Component.
+- **Parts over time** (spec 035): with `partDays`, every group, line and
+  category carries its own days, and they add up to each day exactly.
+  With `forecast`, this month's answer says what it comes to by its end,
+  by the same calculation as a budget's (`analysis.ForecastMonth`).
 - **Budgets:** after each hour closes, every Budget is analysed for its
   month: spend, data quality and a forecast (observed + estimated gaps
   + a straight-line projection). The status is written only on change.
@@ -1141,9 +1145,11 @@ DORA's metric definitions.
   `serendip cost expense`, `serendip cost settings`, `serendip budget`,
   `serendip deliveries`, `serendip insights delivery`). MCP reads cost
   and insights; it doesn't write expenses, budgets or settings.
-- **Console:** the Costs page (overview, nodes, expenses, budgets,
-  settings), a Project's Costs and Insights tabs, and the cost and
-  Insights cards on an Application page.
+- **Console:** Costs, platform-wide and in a Project, an Application and
+  an app: the month's total against its budget, spend building up, and
+  where it goes; choosing a part shows only that. Expenses, machines,
+  platform budgets and prices are one step from the platform's page; a
+  Project's budgets are in its Settings. Delivery has its own pages.
 
 ## Nodes (spec 031)
 
