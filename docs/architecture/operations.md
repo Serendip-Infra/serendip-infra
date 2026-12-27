@@ -149,7 +149,7 @@ only (`setup_get`): setup carries a password and the recovery kit.
 Every install starts on plain HTTP at `localhost`, and an upgrade never
 changes that. Choosing a domain `D` serves everything on 443: the console
 and API at `https://D`, sign-in at `https://identity.D`, apps at
-`https://<app>-<environment>.D/`. Port 80 only redirects. The
+`https://<environment>-<app>-<project>.D/`. Port 80 only redirects. The
 node's own `http://127.0.0.1:8088` stays, for recovery. Design:
 `gateway.md` and `identity.md` ("HTTPS"), ADR 0034, spec 034's plan.
 

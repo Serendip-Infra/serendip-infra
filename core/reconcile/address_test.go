@@ -85,16 +85,17 @@ func TestDeploymentReconciler_GivesEachOpenPortAnAddress(t *testing.T) {
 		taken    []string
 		want     []string // a trailing * is letters of its own
 	}{
-		"the plain name":           {"web", "development", open, nil, []string{"http=web-development"}},
-		"nothing open":             {"web", "development", open[:1], nil, nil},
-		"a second open port":       {"web", "development", append(slices.Clone(open), resource.ComponentPort{Name: "admin", Port: 81, Expose: true}), nil, []string{"http=web-development", "admin=web-admin-development"}},
-		"taken by another app":     {"web", "development", open, []string{"web-development"}, []string{"http=web-development-shop"}},
-		"both taken":               {"web", "development", open, []string{"web-development", "web-development-shop"}, []string{"http=web-development-*"}},
-		"characters DNS refuses":   {"My_Web.App", "Dev  1", open, nil, []string{"http=my-web-app-dev-1"}},
-		"never an xn-- name":       {"xn--web", "dev", open, nil, []string{"http=xn-web-dev"}},
-		"the platform's own form":  {"env-0123456789", "org", open, nil, []string{"http=app-env-0123456789-org"}},
-		"longer than a label":      {strings.Repeat("a", 60), "development", open, nil, []string{"http=" + strings.Repeat("a", 54) + "-*"}},
-		"nothing left of the name": {"_", "_", open, nil, []string{"http=app-1"}},
+		"environment, app, project":    {"web", "development", open, nil, []string{"http=development-web-shop"}},
+		"named like its project":       {"shop", "development", open, nil, []string{"http=development-shop"}},
+		"nothing open":                 {"web", "development", open[:1], nil, nil},
+		"a second open port":           {"web", "development", append(slices.Clone(open), resource.ComponentPort{Name: "admin", Port: 81, Expose: true}), nil, []string{"http=development-web-shop", "admin=development-web-admin-shop"}},
+		"both, named like its project": {"shop", "development", append(slices.Clone(open), resource.ComponentPort{Name: "admin", Port: 81, Expose: true}), nil, []string{"http=development-shop", "admin=development-shop-admin"}},
+		"taken by another app":         {"web", "development", open, []string{"development-web-shop"}, []string{"http=development-web-shop-*"}},
+		"characters DNS refuses":       {"My_Web.App", "Dev  1", open, nil, []string{"http=dev-1-my-web-app-shop"}},
+		"never an xn-- name":           {"web", "xn--dev", open, nil, []string{"http=xn-dev-web-shop"}},
+		"the platform's own form":      {"org", "env-0123456789", open, nil, []string{"http=app-env-0123456789-org-shop"}},
+		"longer than a label":          {strings.Repeat("a", 60), "dev", open, nil, []string{"http=dev-" + strings.Repeat("a", 50) + "-*"}},
+		"nothing left of the name":     {"_", "_", open, nil, []string{"http=app-shop"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, again := addressed(t, tc.app, tc.env, "shop", tc.ports, tc.taken...)
@@ -129,11 +130,11 @@ func TestDeploymentReconciler_AnAddressOutlivesItsPortsName(t *testing.T) {
 		ports []resource.ComponentPort
 		want  []string
 	}{
-		{nil, []string{"http=web-dev"}},
-		{[]resource.ComponentPort{port("web", true)}, []string{"web=web-dev"}},
+		{nil, []string{"http=dev-web-shop"}},
+		{[]resource.ComponentPort{port("web", true)}, []string{"web=dev-web-shop"}},
 		{[]resource.ComponentPort{port("web", false)}, nil},
-		{[]resource.ComponentPort{port("web", false), port("admin", true)}, []string{"admin=web-dev-shop"}},
-		{[]resource.ComponentPort{port("web", true), port("admin", true)}, []string{"web=web-dev", "admin=web-dev-shop"}},
+		{[]resource.ComponentPort{port("web", false), port("admin", true)}, []string{"admin=dev-web-admin-shop"}},
+		{[]resource.ComponentPort{port("web", true), port("admin", true)}, []string{"web=dev-web-shop", "admin=dev-web-admin-shop"}},
 	} {
 		if step.ports != nil {
 			got = pass(step.ports...)

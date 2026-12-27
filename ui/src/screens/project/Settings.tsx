@@ -2,8 +2,6 @@ import { useState, type FormEvent } from "react";
 import { apiFetch, apiList, ApiError, isShown, NetworkError } from "../../api/client";
 import type { Environment, Project } from "../../api/types";
 import { ApiEquivalent } from "../../components/ApiEquivalent";
-import { Dialog } from "../../components/Dialog";
-import { SelectField, TextField } from "../../components/Field";
 import { Guarded } from "../../components/Guarded";
 import { FormFailure, RequestError } from "../../components/RequestError";
 import { PageHeader } from "../../components/Shell";
@@ -14,8 +12,8 @@ import { usePoll } from "../../hooks/usePoll";
 import { action } from "../../lib/permissions";
 import { orderEnvironments } from "../../lib/pipeline";
 import { orderOf, orderProblem, pathsOf, saveOrder, type Order } from "../../lib/promotion";
-import { dnsLabelError } from "../common";
 import { Budgets } from "../costs/Budgets";
+import { AddEnvironment } from "./AddEnvironment";
 import { useProjectDelete } from "./DeleteProject";
 
 const enc = encodeURIComponent;
@@ -165,92 +163,5 @@ function OrderForm({ project, envs, canSave, onSaved }: { project: Project; envs
         </>
       )}
     </form>
-  );
-}
-
-/**
- * AddEnvironment creates an Environment and, when it gets versions from
- * another, adds that step to the order (a second write: if it fails, the
- * Environment stays and the dialog says so).
- */
-function AddEnvironment({ project, envs, canOrder, onClose, onAdded }: { project: Project; envs: Environment[]; canOrder: boolean; onClose: () => void; onAdded: () => void }) {
-  const id = project.metadata.id;
-  const ordered = (project.spec.pipeline?.paths ?? []).length > 0;
-  // Never start an order that leaves another environment out of it.
-  const last = !ordered && envs.length > 1 ? "" : orderEnvironments(project.spec.pipeline, envs).filter((e) => e.inPipeline).at(-1)?.env.metadata.id ?? "";
-  const [name, setName] = useState("");
-  const [from, setFrom] = useState(canOrder ? last : "");
-  const [touched, setTouched] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<ApiError | NetworkError>();
-  const [made, setMade] = useState(false);
-  const nameError = touched ? dnsLabelError(name, "name") : undefined;
-  const body = { metadata: { name, ownerRefs: [{ kind: "Project", id }] }, spec: {} };
-
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    setTouched(true);
-    if (dnsLabelError(name, "name")) return;
-    setBusy(true);
-    setFailure(undefined);
-    let created: Environment | undefined;
-    try {
-      created = await apiFetch<Environment>("POST", "/v1/environments", body);
-      const to = created.metadata.id;
-      if (from) await saveOrder(id, (paths) => pathsOf({ [to]: [from] }, paths));
-      say(`${name} added`);
-      onAdded();
-      onClose();
-    } catch (err) {
-      if (created) {
-        setMade(true);
-        onAdded();
-      }
-      if (isShown(err)) setFailure(err);
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Dialog title="Add environment" onClose={onClose} busy={busy}>
-      <form className="form" onSubmit={submit} noValidate aria-label="Add environment">
-        <TextField
-          id="env-name"
-          name="name"
-          label="Name"
-          hint="For example development or production."
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          onBlur={() => name && setTouched(true)}
-          {...(nameError ? { error: nameError } : {})}
-          disabled={made}
-          required
-        />
-        {envs.length > 0 && canOrder && (
-          <SelectField
-            id="env-from"
-            label="Gets versions from"
-            {...(ordered && !from ? { hint: "Nothing can be deployed there until it's in the order." } : {})}
-            value={from}
-            onChange={(e) => setFrom(e.target.value)}
-            disabled={made}
-            options={[{ value: "", label: ordered ? "Nothing yet" : "A new deploy" }, ...envs.map((e) => ({ value: e.metadata.id, label: e.metadata.name }))]}
-          />
-        )}
-        {made && <p role="status">{name} was added, but the order wasn't changed. Set it in the list.</p>}
-        {failure && <FormFailure error={failure} />}
-        <div className="form-actions">
-          <button type="button" className="button" onClick={onClose} disabled={busy}>
-            {made ? "Close" : "Cancel"}
-          </button>
-          {!made && (
-            <button className="button button--primary" type="submit" disabled={busy}>
-              {busy ? "Adding…" : "Add environment"}
-            </button>
-          )}
-        </div>
-        <ApiEquivalent request={{ method: "POST", path: "/v1/environments", body }} />
-      </form>
-    </Dialog>
   );
 }

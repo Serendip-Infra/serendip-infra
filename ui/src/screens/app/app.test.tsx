@@ -105,6 +105,27 @@ describe("an app in one environment", () => {
     expect(screen.queryByRole("table", { name: /nvironments$/ })).toBeNull();
   });
 
+  it("offers to add another environment when there's nowhere to promote to", async () => {
+    docs["/v1/projects/p1/overview"] = overviewOf(project, envs.slice(0, 1), [app], [comp], deployments.slice(0, 1), numbers);
+    docs["/v1/environments?ownerId=p1"] = envs.slice(0, 1);
+    docs["/v1/projects/p1"] = { ...project, spec: {} };
+    open(base);
+    fireEvent.click(await enabled("Promote"));
+    const form = await screen.findByRole("form", { name: "Add environment" });
+    expect(within(form).getByText("development is this project's only environment. Add another to promote web to it.")).toBeTruthy();
+    expect((within(form).getByLabelText("Gets versions from") as HTMLSelectElement).value).toBe("dev");
+  });
+
+  it("doesn't call an environment the only one for someone who may just not see the others", async () => {
+    docs["/v1/projects/p1/overview"] = overviewOf(project, envs.slice(0, 1), [app], [comp], deployments.slice(0, 1), numbers);
+    perms = (scope) => [{ actions: scope.startsWith("Environment") ? ["*"] : ["*/read"] }];
+    open(base);
+    await screen.findByText("In development");
+    await screen.findAllByRole("link", { name: "Logs" });
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([u]) => String(u).includes("permissions?scope=Project"))).toBe(true));
+    expect(screen.queryByRole("button", { name: "Promote" })).toBeNull();
+  });
+
   it("follows the environment switch, and says so nowhere", async () => {
     open(`${base}?env=dev`);
     await screen.findByText("In development");

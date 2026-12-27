@@ -42,6 +42,18 @@ export function forgetShared() {
   entries.clear(); // those still waiting keep their request; nobody new joins it
 }
 
+const writers = new Set<() => void>();
+
+/** Calls then after each write the console makes, until the returned function is called. */
+export function onWritten(then: () => void): () => void {
+  writers.add(then);
+  return () => void writers.delete(then);
+}
+
+export function written() {
+  for (const then of [...writers]) then();
+}
+
 /** Runs send, or joins the same request already made, when signal shares. Undefined when it doesn't. */
 export function sharedRequest(path: string, signal: AbortSignal | undefined, send: (signal: AbortSignal) => Promise<Response>): Promise<Response> | undefined {
   const s = signal && sharing.get(signal);

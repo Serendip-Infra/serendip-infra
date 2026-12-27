@@ -18,7 +18,7 @@ import (
 // domain the platform publishes apps on (spec 035 T040).
 type AppAddress struct {
 	Port  string // the ComponentPort's name
-	Label string // "web-development"
+	Label string // "development-web-shop"
 }
 
 // AddressBook keeps which Deployment has which name. A name is one
@@ -46,7 +46,7 @@ func FreeAddresses(book AddressBook, undeploy CleanupFunc) CleanupFunc {
 }
 
 // UseAddresses gives each open port a name of its own. projects supplies
-// the word that tells two apps of the same name apart.
+// the Project's name in it.
 func (r *DeploymentReconciler) UseAddresses(book AddressBook, projects store.Store[resource.ProjectSpec, resource.ProjectStatus]) *DeploymentReconciler {
 	r.addresses, r.projects = book, projects
 	return r
@@ -72,16 +72,11 @@ func (r *DeploymentReconciler) appAddresses(ctx context.Context, comp resource.C
 	}
 	slices.Sort(gone)
 	var out []AppAddress
-	first := true
+	plain := len(has) == len(gone) // no port it still has, open or not, has the plain name
 	for _, p := range comp.Spec.Ports {
 		if !p.Expose {
 			continue
 		}
-		app := comp.Metadata.Name
-		if !first {
-			app += "-" + p.Name
-		}
-		first = false
 		label := has[p.Name]
 		if label == "" && len(gone) > 0 {
 			if err := r.addresses.Move(ctx, d.Metadata.ID, gone[0], p.Name); err != nil {
@@ -90,18 +85,20 @@ func (r *DeploymentReconciler) appAddresses(ctx context.Context, comp resource.C
 			label, gone = has[gone[0]], gone[1:]
 		}
 		if label == "" {
-			if label, err = r.takeAddress(ctx, app, env, d.Metadata.ID, p.Name); err != nil {
+			if label, err = r.takeAddress(ctx, comp.Metadata.Name, !plain, env, d.Metadata.ID, p.Name); err != nil {
 				return nil, err
 			}
 		}
+		plain = false
 		out = append(out, AppAddress{Port: p.Name, Label: label})
 	}
 	return out, nil
 }
 
-// takeAddress takes the first free of <app>-<environment>, the same with
-// the Project's name, and the same with letters of its own.
-func (r *DeploymentReconciler) takeAddress(ctx context.Context, app string, env resource.Environment, deploymentID, port string) (string, error) {
+// takeAddress takes <environment>-<app>-<project>, or, when another app has
+// it, the same with letters of its own. An app named like its Project
+// doesn't say it twice.
+func (r *DeploymentReconciler) takeAddress(ctx context.Context, app string, withPort bool, env resource.Environment, deploymentID, port string) (string, error) {
 	try := func(parts ...string) (string, error) {
 		label := addressLabel(parts...)
 		ok, err := r.addresses.Take(ctx, deploymentID, port, label)
@@ -110,20 +107,22 @@ func (r *DeploymentReconciler) takeAddress(ctx context.Context, app string, env 
 		}
 		return label, nil
 	}
-	if label, err := try(app, env.Metadata.Name); err != nil || label != "" {
-		return label, err
+	parts := []string{env.Metadata.Name, app}
+	if withPort {
+		parts = append(parts, port)
 	}
 	project, err := r.projects.Get(ctx, ownerOf(env.Metadata, resource.KindProject))
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		return "", err
 	}
-	if err == nil {
-		if label, err := try(app, env.Metadata.Name, project.Metadata.Name); err != nil || label != "" {
-			return label, err
-		}
+	if err == nil && project.Metadata.Name != app {
+		parts = append(parts, project.Metadata.Name)
+	}
+	if label, err := try(parts...); err != nil || label != "" {
+		return label, err
 	}
 	sum := sha256.Sum256([]byte(deploymentID + "/" + port))
-	label, err := try(app, env.Metadata.Name, hex.EncodeToString(sum[:4]))
+	label, err := try(append(parts, hex.EncodeToString(sum[:4]))...)
 	if err == nil && label == "" {
 		err = fmt.Errorf("no free address for port %q of Deployment %s", port, deploymentID)
 	}

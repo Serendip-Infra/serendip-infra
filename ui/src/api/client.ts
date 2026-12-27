@@ -3,7 +3,7 @@
 // passes through here; the browser holds only the HttpOnly cookie. The one
 // exception is spec 033's setup code, before anyone can sign in (setupFetch).
 import { setConnectionLost } from "./connection";
-import { forgetShared, sharedRequest } from "./shared";
+import { forgetShared, sharedRequest, written } from "./shared";
 import type { FieldError, Problem } from "./types";
 
 const TIMEOUT_MS = 15_000;
@@ -88,10 +88,14 @@ async function request(...args: Parameters<typeof send>): Promise<Response> {
   // Whatever was read before a write may no longer be true, and so may
   // anything read while it ran.
   forgetShared();
+  let done = false;
   try {
-    return await send(...args);
+    const answer = await send(...args);
+    done = true;
+    return answer;
   } finally {
     forgetShared();
+    if (done) written();
   }
 }
 

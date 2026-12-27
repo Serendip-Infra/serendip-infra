@@ -33,7 +33,7 @@ spikes on a throwaway kind cluster checked them (T001–T004, evidence in
 
 - The console and API answer at `D` itself, sign-in at `identity.D`, and
   apps at `<env>-<org>.D`. Nothing else is published. (Since spec 035 T040
-  each app also has a name of its own, `<app>-<environment>.D`, still one
+  each app also has a name of its own, `<environment>-<app>-<project>.D`, still one
   label under `D`.)
 - **Domain sources:** `localhost` (today's behaviour, the value for every
   install until someone chooses), `addressName` (`<a-b-c-d>.sslip.io`, a

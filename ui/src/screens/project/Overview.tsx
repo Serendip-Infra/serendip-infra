@@ -17,6 +17,7 @@ import { action } from "../../lib/permissions";
 import { Link } from "../../lib/router";
 import { formatAge } from "../../lib/time";
 import { UpdatedLine } from "../common";
+import { useAddEnvironment } from "./AddEnvironment";
 import { useProjectDelete } from "./DeleteProject";
 
 const enc = encodeURIComponent;
@@ -35,6 +36,7 @@ export function ProjectOverviewPage({ id, env }: { id: string; env: string | und
   const access = usePermissions({ kind: "Project", id });
   const project = projects.data?.find((p) => p.metadata.id === id);
   const remove = useProjectDelete(project);
+  const add = useAddEnvironment(id, data.refresh);
 
   if (data.data === undefined) return data.error ? <RequestError error={data.error} what="project" action={<Link to="/projects">All projects</Link>} /> : <LoadingState what="the project" />;
   const o = data.data;
@@ -48,17 +50,21 @@ export function ProjectOverviewPage({ id, env }: { id: string; env: string | und
       New app
     </Link>
   );
-  const addEnv = access.can(action("Environment", "write")) && (
-    <Link className="button button--primary" to={projectPath(id, "settings")}>
+  const addEnv = add.allowed && (
+    <button type="button" className="button button--primary" onClick={() => add.ask()}>
       Add environment
-    </Link>
+    </button>
   );
+  const more = [
+    ...(project ? [{ label: "Add environment", onSelect: () => add.ask(), reason: add.allowed ? undefined : add.allowed === false ? "Your roles here don't allow adding environments." : "Checking your access…" }] : []),
+    ...remove.items,
+  ];
   return (
     <>
       <PageHeader
         title={chosen ? `${name}, ${chosen.name}` : name}
         status={unwell && <ReadyStatus conditions={project?.status.conditions} />}
-        actions={<Actions main={envs.length > 0 && o.applications.length > 0 && newApp} more={remove.items} />}
+        actions={<Actions main={envs.length > 0 && o.applications.length > 0 && newApp} more={more} />}
         meta={
           <>
             {unwell && ready?.message} {data.error && <UpdatedLine at={data.updatedAt} now={now} />}
@@ -66,6 +72,7 @@ export function ProjectOverviewPage({ id, env }: { id: string; env: string | und
         }
       />
       {remove.dialog}
+      {add.dialog}
       <Needs items={projectNeeds(o, chosen?.id)} now={now} />
       {envs.length === 0 ? (
         <EmptyState title="No environments yet" action={addEnv || undefined}>

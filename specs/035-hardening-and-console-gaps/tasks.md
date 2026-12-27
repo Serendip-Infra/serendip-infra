@@ -552,6 +552,14 @@ Added 2026-12-27, before T019 (spec item 47, criterion 34; plan decision 21).
   new route hid the address that worked; renaming a port changed the address; a
   deleted app's name was free before the app had stopped.
 - The app's page shows the address itself instead of "Open app".
+- **The form changed the same day, at the user's request:**
+  `<environment>-<app>-<project>`, before it was released anywhere. The dev server's
+  five apps got their new address after a restart, and the user's answers 200 there.
+
+**Found in the user's try** (2026-12-27): with one environment an app had no Promote,
+and nothing said why. Promote now offers to add another environment, and a Project's
+*More* menu does too. Walked by clicks: add production, promote, both run. What a
+person makes shows in the frame at once (0.3 s; it took up to a minute).
 
 ### T041: The right port, or a plain word about it
 

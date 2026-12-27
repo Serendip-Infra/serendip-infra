@@ -33,7 +33,7 @@ access control, the platform's pages and settings, the setup wizard and sign-in)
 journeys walked by clicks); #664 stays open. **Next: the user tries the console**
 on http://localhost:8088; their changes come first, then T019 (Activity).
 - **From the try so far:** pasted folder links are split (done, `e724457`).
-  **T040, an address for each app** (`web-development.<domain>`, RP-342), is
+  **T040, an address for each app** (`<environment>-<app>-<project>.<domain>`, RP-342), is
   built and runs on the dev server; open until its HTTPS check on the L480
   (T038). **T041, the right port,** is built: a Git app's port can be left empty,
   and an app nothing can reach says "Nothing answers on port N". Open until the
@@ -43,7 +43,7 @@ on http://localhost:8088; their changes come first, then T019 (Activity).
   started; each needs its spec item, plan decision and task (T042 on) first:
   1. **Readable names in the cluster, new apps only** (RP-346; the user agreed to the
      name but asked how dev and prod differ). So the pod's name has the environment
-     too: `openritidemo-development-<hash>`, like the web address; the namespace reads
+     too: `development-openritidemo-<hash>`, in the web address's order; the namespace reads
      `dp-openchoreo-co-newconsole-development-<hash>`. Try it on the dev cluster first.
      Component and environment names together stay within 63 characters.
   2. **Readable console addresses** (the user asked): `/projects/newconsole/development`
@@ -56,13 +56,16 @@ on http://localhost:8088; their changes come first, then T019 (Activity).
      together, one filter row (text, level, time or Live), links to lines, and "Why did
      it fail?" on failures only, read-only, quoting its lines and using the last change,
      the port and the last version that worked. The real page only after they accept it.
-- **Answered, not to build now:** the user asked for `development.<project>.<domain>`
-  as an app's address. Recommended to keep `<app>-<environment>.<domain>`: a Project has
-  several apps, and the `*.<domain>` certificate covers one level only. They also asked
-  about separate clusters for dev and prod: OpenChoreo's Environment names its DataPlane
+- **Done from the second try:** the address form above (one label: the `*.<domain>`
+  certificate covers one level only), and adding an environment from Promote or a
+  Project's *More* menu, since the user had one environment and couldn't promote.
+- **Answered, not to build now:** the user asked about separate clusters for dev and prod: OpenChoreo's Environment names its DataPlane
   (`dataPlaneRef`), but Serendip points every one at `default`; not in any spec yet.
-- **The user's `openritidemo`** still has port 8080 (its image listens on 80), so its
-  address gives "upstream connect error". They change it themselves in Configuration.
+- **The user's `openritidemo`** works: they set its port to 80, and it answers at
+  `http://development-openritidemo-newconsole.localhost:30080`. Next they try adding an
+  environment and promoting, Costs, Ctrl+K and a narrow window.
+- `~/.serendip-t018/before-address-form.db` is a copy of the dev store from before the
+  new address form; delete it at the end of the spec with `before-035/`.
 - **The dev server** runs the new build on the upgraded store. The store and
   program from before: `~/.serendip-t018/before-035/`, to delete at the end.
 - **GitHub:** the task issues are T001 #647 to T039 #685, in order. After each

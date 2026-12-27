@@ -25,6 +25,7 @@ import { capital, goBackTo, problemOf, runningRef, versionWords, type Problem } 
 import { buildFailed, componentStages, firstRunStages } from "../../lib/stages";
 import { formatAge } from "../../lib/time";
 import { UpdatedLine } from "../common";
+import { useAddEnvironment } from "../project/AddEnvironment";
 import { appPath, inEnv, useOverview, useProject } from "./data";
 import { PromoteButton, useReleaseActions, type Named } from "./Releases";
 
@@ -70,12 +71,20 @@ export function AppOverview({ project, app, comp, env: chosen, updatedAt }: { pr
   const state = cell && cellState(cell);
   const failing = state?.kind === "error" || state?.kind === "warn";
   const next = here && promotionTargets(pipeline, here.id).map((t) => o!.environments.find((e) => e.id === t)).find((t): t is Named => t !== undefined);
+  // Its only environment: there's nowhere to promote to until there's another.
+  // Only for someone who may add one: others may just not see the rest.
+  const alone = o?.environments.length === 1;
+  const add = useAddEnvironment(project, overview.refresh);
   const atNext = next && cells.find((d) => d.environment === next.id);
   const main =
     cell && here && failing && goBackTo(cell).length > 0 ? (
       <RollBackButton env={here} label={`Roll back${goBackTo(cell)[0]!.version ? ` to version ${goBackTo(cell)[0]!.version}` : ""}`} onClick={() => act.open({ kind: "rollback", d: cell, env: here })} />
     ) : cell && here && next && state?.kind === "ok" && (atNext?.rollingOut?.release ?? atNext?.release) !== cell.release ? (
       <PromoteButton to={next} d={cell} onClick={() => act.open({ kind: "promote", from: cell, fromEnv: here, to: next })} />
+    ) : cell && here && alone && state?.kind === "ok" && add.allowed ? (
+      <button type="button" className="button button--primary" onClick={() => add.ask(`${here.name} is this project's only environment. Add another to promote ${name} to it.`)}>
+        Promote
+      </button>
     ) : undefined;
 
   return (
@@ -103,6 +112,7 @@ export function AppOverview({ project, app, comp, env: chosen, updatedAt }: { pr
         }
       />
       {act.dialog}
+      {add.dialog}
       {deleting && (
         <DeleteConfirm
           target={{ kind: "Component", id, name }}

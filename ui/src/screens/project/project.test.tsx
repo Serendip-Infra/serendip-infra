@@ -126,7 +126,8 @@ describe("the board", () => {
     docs["/v1/projects/p1/overview"] = { ...overview, environments: [], applications: [], components: [], deployments: [] };
     open("/projects/p1");
     expect(await screen.findByText("No environments yet")).toBeTruthy();
-    expect((await main().findByRole("link", { name: "Add environment" })).getAttribute("href")).toBe("/projects/p1/settings");
+fireEvent.click(await main().findByRole("button", { name: "Add environment" }));
+    expect(await screen.findByRole("form", { name: "Add environment" })).toBeTruthy();
   });
 
   it("then asks for an app, once", async () => {
@@ -141,6 +142,25 @@ describe("the board", () => {
     open("/projects/p1");
     await title("shop");
     expect(await main().findByText(/The platform refused its pipeline/)).toBeTruthy();
+  });
+
+  it("adds an environment from More, and the switch has it at once", async () => {
+    open("/projects/p1");
+    await title("shop");
+    fireEvent.click(main().getByRole("button", { name: "More" }));
+    await waitFor(() => expect(screen.getByRole("menuitem", { name: "Add environment" }).getAttribute("aria-disabled")).not.toBe("true"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Add environment" }));
+    const form = await screen.findByRole("form", { name: "Add environment" });
+    fireEvent.change(within(form).getByLabelText(/^Name/), { target: { value: "canary" } });
+    const made = { metadata: meta("e4", "canary", ["Project", "p1"]), spec: {}, status: {} };
+    answer = (url, method) => {
+      if (method === "PUT") return json(200, {});
+      if (method !== "POST" || url !== "/v1/environments") return undefined;
+      docs["/v1/environments?ownerId=p1"] = [...(docs["/v1/environments?ownerId=p1"] as object[]), made];
+      return json(201, made);
+    };
+    fireEvent.click(within(form).getByRole("button", { name: "Add environment" }));
+    expect(await within(screen.getByLabelText("Environment")).findByRole("option", { name: "canary" })).toBeTruthy();
   });
 
   it("offers a reader nothing they can't do, and says why delete isn't possible", async () => {

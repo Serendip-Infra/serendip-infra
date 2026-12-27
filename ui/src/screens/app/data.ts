@@ -1,6 +1,6 @@
 import { apiFetch, apiList } from "../../api/client";
 import type { Deployment, Environment, Project, ProjectOverview } from "../../api/types";
-import { usePoll } from "../../hooks/usePoll";
+import { useAfterWrites, usePoll } from "../../hooks/usePoll";
 import { componentPath } from "../../lib/addresses";
 import { ownerOf } from "../../lib/pipeline";
 
@@ -36,6 +36,7 @@ export function useOverview(project: string | undefined) {
 /** The Project itself, for the order versions move in. Someone with a role on one environment may not read it. */
 export function useProject(project: string | undefined): Project | undefined {
   const list = usePoll((s) => (project ? apiList<Project>("/v1/projects", s) : Promise.resolve([])), 60_000, `app-projects-${project !== undefined}`);
+  useAfterWrites(list);
   return list.data?.find((p) => p.metadata.id === project);
 }
 

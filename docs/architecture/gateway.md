@@ -129,14 +129,15 @@ need nothing.** The same mechanism works on kind (via `extraPortMappings` of
 the nodePort) and on K3s.
 
 **Each app's own address** (spec 035 T040) is what Serendip reports:
-`http://<app>-<environment>.<SERENDIP_GATEWAY_HOST>:<nodePort>/`, for example
-`http://web-development.localhost:30080/`, or `https://web-development.D/`.
+`http://<environment>-<app>-<project>.<SERENDIP_GATEWAY_HOST>:<nodePort>/`, for example
+`http://development-web-shop.localhost:30080/`, or `https://development-web-shop.D/`.
 The app is at the root, so a web app that asks for `/static/…` finds it.
 
 - **The name** is taken once per Deployment and open port and kept
-  (`app_address`, `core/reconcile/address.go`): the app and its Environment,
-  then with the Project, then with letters of its own if those are taken. A
-  second open port adds its name (`web-admin-development`), and a renamed
+  (`app_address`, `core/reconcile/address.go`): the Environment, the app and
+  its Project (once, if the two are named alike), with letters of its own if
+  that's taken. A
+  second open port adds its name (`development-web-admin-shop`), and a renamed
   port keeps the one it had. It's free again once the Deployment's clean-up
   has undeployed it.
 - **The route** is `<component>-<port name>-address`, applied by the
@@ -172,7 +173,7 @@ With a domain chosen (`operations.md`, "HTTPS"), the HTTPS reconciler calls
 the gateway's `EnsureHTTPS` (`providers/gateway/kgateway/https.go`) and the
 application platform's `EnsureAppsHTTPS`
 (`providers/application/openchoreo/dataplane.go`). The names: the console
-and API at `D`, sign-in at `identity.D`, apps at `<app>-<environment>.D`
+and API at `D`, sign-in at `identity.D`, apps at `<environment>-<app>-<project>.D`
 (and, underneath, `<env>-<org>.D`). The
 detail is in spec 034's plan, decisions 7 and 8 ("As built in T010").
 
@@ -229,7 +230,7 @@ detail is in spec 034's plan, decisions 7 and 8 ("As built in T010").
   identity's route sets it for `identity.D` (a ResponseHeaderModifier; planned
   for T012, built in T021).
   Apps get none. No `includeSubDomains`, no preload.
-- **Apps' URLs** become `https://<app>-<environment>.D/`, from
+- **Apps' URLs** become `https://<environment>-<app>-<project>.D/`, from
   OpenChoreo's `https://<env>-<org>.D/<component>-<port name>`.
   The DataPlane gets the https block alone (`{listenerName: https, port:
   443, host: D}`; ready once its `status.observedGeneration` catches up),

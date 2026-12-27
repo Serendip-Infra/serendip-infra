@@ -33,11 +33,11 @@ func TestObserveReachability_OwnAddress(t *testing.T) {
 		wantWhy  string
 	}{
 		"plain HTTP keeps the port": {map[string]any{"http": map[string]any{"scheme": "http", "host": "env-1-org.localhost", "port": 30080, "path": "/cmp-x-http"}},
-			gatewayAnswer("True"), "http://web-development.localhost:30080/", ""},
+			gatewayAnswer("True"), "http://development-web-shop.localhost:30080/", ""},
 		"HTTPS under the domain": {map[string]any{"https": map[string]any{"scheme": "https", "host": "env-1-org.apps.example.com", "port": 443, "path": "/cmp-x-http"}},
-			gatewayAnswer("True"), "https://web-development.apps.example.com/", ""},
-		"not taken by the gateway yet": {nil, nil, testInvokeURL, "the address web-development: route for port \"http\" not yet attached to the gateway"},
-		"refused by the gateway":       {nil, gatewayAnswer("False"), testInvokeURL, "the address web-development: route for port \"http\": NotAllowedByListeners: no"},
+			gatewayAnswer("True"), "https://development-web-shop.apps.example.com/", ""},
+		"not taken by the gateway yet": {nil, nil, testInvokeURL, "the address development-web-shop: route for port \"http\" not yet attached to the gateway"},
+		"refused by the gateway":       {nil, gatewayAnswer("False"), testInvokeURL, "the address development-web-shop: route for port \"http\": NotAllowedByListeners: no"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, api := deployedExposed(t, routeOpt{externalURLs: tc.platform})
@@ -50,7 +50,7 @@ func TestObserveReachability_OwnAddress(t *testing.T) {
 			}
 			p := NewProvider(newTestKubeClient(t, api.handler(t)), testGateway)
 			binding := api.objects[nsItem("releasebindings", releaseBindingName(testCompID))]
-			at := []reconcile.AppAddress{{Port: "http", Label: "web-development"}}
+			at := []reconcile.AppAddress{{Port: "http", Label: "development-web-shop"}}
 			observe := func() reconcile.Reachability {
 				t.Helper()
 				reach, err := p.observeReachability(context.Background(), projectReleaseBindingName(testAppID), testComp(exposedSpec), binding, exposedPorts(exposedSpec), at)
@@ -74,7 +74,7 @@ func TestObserveReachability_OwnAddress(t *testing.T) {
 			if got := string(spec["rules"]); got != `[{"backendRefs":[{"kind":"Service","name":"cmp-x","port":80}]}]` {
 				t.Errorf("rules = %s, want the platform's backend and no path", got)
 			}
-			if !strings.HasPrefix(string(spec["hostnames"]), `["web-development.`) || !strings.Contains(string(spec["parentRefs"]), "serendip-external") {
+			if !strings.HasPrefix(string(spec["hostnames"]), `["development-web-shop.`) || !strings.Contains(string(spec["parentRefs"]), "serendip-external") {
 				t.Errorf("spec = %s", applied.Spec)
 			}
 			if o := applied.Metadata.OwnerReferences; len(o) != 1 || o[0].UID != "uid-1" || o[0].Kind != "HTTPRoute" || o[0].Name != "r1" {

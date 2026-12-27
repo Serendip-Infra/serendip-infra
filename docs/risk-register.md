@@ -8400,7 +8400,7 @@ The text below is the T013 record.
 - **Kind:** security. **Status:** Accepted, 2026-12-27 (spec 035 T040).
 - **What:** an open port was reached under a hash
   (`env-<hash>-….D/cmp-<hash>-http`); it's now also at
-  `<app>-<environment>.D`, which someone who can reach the gateway can guess.
+  `<environment>-<app>-<project>.D`, which someone who can reach the gateway can guess.
   The old form was never a protection, but it did hide an app from guesses.
 - **What limits it:** only ports a person opened have an address; the console
   says "Open to the internet or your network" where they do. The names aren't in

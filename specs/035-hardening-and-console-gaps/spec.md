@@ -292,13 +292,17 @@ The people, their journeys and the checks for each are in
 **G. An address for each app** (added 2026-12-27 at the user's request, after a
 React app opened as a blank page: RP-342)
 
-47. **Every open port has an address of its own,** `web-development.<domain>`, with
+47. **Every open port has an address of its own,** `development-web-shop.<domain>`, with
     the app at its root, as Azure App Service, Netlify and Vercel do it. Nothing to
     set up: it's there when the app runs, over HTTPS when the platform is.
     - **It's the app's for good.** It never moves to another app while this one
-      exists. If another app has the plain name, the Project's name is added.
+      exists. It says the environment, the app and the Project, in that order (the
+      user's choice, 2026-12-27), and an app named like its Project once.
     - **Apps already running get one too,** without a new version.
     - **Addresses given out before keep working.**
+
+    - **One label, with hyphens,** not `development.web.shop.<domain>`: the platform's
+      certificate covers one level under the domain.
 
 48. **The right port, or a plain word about it** (added 2026-12-27; approved by the
     user after their app said "Running" on a port nothing listened on).

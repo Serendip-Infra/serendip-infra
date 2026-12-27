@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, isShown, NetworkError } from "../api/client";
 import { connectionLost, onConnection } from "../api/connection";
-import { share } from "../api/shared";
+import { onWritten, share } from "../api/shared";
 
 const MAX_BACKOFF_MS = 60_000;
 // What one page's parts ask for as it opens is asked once.
@@ -112,6 +112,13 @@ export function usePoll<T>(load: (signal: AbortSignal) => Promise<T>, intervalMs
   }, []);
   const kept = data !== undefined && error instanceof NetworkError && error.unreachable;
   return { data, error: kept ? undefined : error, loading: data === undefined && error === undefined, updatedAt, refresh };
+}
+
+/** Asks a slow poll again after each write: what a person just made shows at once in the frame around it. */
+export function useAfterWrites(...polls: Array<{ refresh: () => void }>) {
+  const latest = useRef(polls);
+  latest.current = polls;
+  useEffect(() => onWritten(() => latest.current.forEach((p) => p.refresh())), []);
 }
 
 /** Re-renders every few seconds so relative times ("12 s ago") stay true. */

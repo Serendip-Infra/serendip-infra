@@ -288,8 +288,8 @@ so a page that asks for `/static/main.js` gets a 404 (RP-342).
 - **Scheme, domain and port come from the URL the platform reports,** so changing
   the domain or turning HTTPS on carries over. One label under `D`, so the wildcard
   certificate covers it.
-- **The name** is `<app>-<environment>`, then with the Project's name, then with
-  letters of its own; a second open port adds its own name. The store's keys make
+- **The name** is `<environment>-<app>-<project>`, then with letters of its own if
+  another app has it; a second open port adds its own name. The store's keys make
   it one Deployment's alone (migration `0022_app_address.sql`). It always has a
   hyphen, so it's never `identity`, and never the form of the platform's own hosts.
 - **Shown only once the gateway has taken it.** Until then, or if that fails, the

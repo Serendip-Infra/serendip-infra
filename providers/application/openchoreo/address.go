@@ -11,7 +11,7 @@ import (
 	"github.com/serendip-infra/serendip-infra/providers/kubernetes"
 )
 
-// An app's own address (spec 035 T040): https://web-development.D/, so a
+// An app's own address (spec 035 T040): https://development-web-shop.D/, so a
 // web app that asks for its files from the root finds them. OpenChoreo
 // publishes every app of an Environment on one host, told apart by a path
 // it strips, and a ComponentRelease keeps its type's template, so a changed

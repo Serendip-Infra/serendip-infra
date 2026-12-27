@@ -2,7 +2,7 @@ import { createContext, lazy, Suspense, useContext, useEffect, useMemo, useRef, 
 import { createPortal } from "react-dom";
 import { apiFetch, apiList } from "../api/client";
 import type { AlertSummary, Application, Component, Environment, Project } from "../api/types";
-import { usePoll } from "../hooks/usePoll";
+import { useAfterWrites, usePoll } from "../hooks/usePoll";
 import { applicationPath, componentPath, placeOf, projectPath, thingOf, type Place, type Thing } from "../lib/addresses";
 import { bellCounts, bellLabel } from "../lib/alerts";
 import { entryPath, isCurrent, kindOf, menus, type Entry } from "../lib/menus";
@@ -214,6 +214,7 @@ function useNames(p: Place | undefined, thing: Thing | undefined): Names {
   const inside = p !== undefined;
   const projects = usePoll((s) => (inside ? apiList<Project>("/v1/projects", s) : Promise.resolve([])), 60_000, `frame-projects-${inside}`);
   const envs = usePoll((s) => (p ? apiList<Environment>(`/v1/environments?ownerId=${enc(p.project)}`, s) : Promise.resolve([])), 60_000, `frame-envs-${p?.project ?? ""}`);
+  useAfterWrites(projects, envs);
   const app = usePoll((s) => (p?.application ? apiFetch<Application>("GET", `/v1/applications/${enc(p.application)}`, undefined, s) : Promise.resolve(undefined)), 60_000, `frame-app-${p?.application ?? ""}`);
   const comp = usePoll((s) => (p?.component ? apiFetch<Component>("GET", `/v1/components/${enc(p.component)}`, undefined, s) : Promise.resolve(undefined)), 60_000, `frame-comp-${p?.component ?? ""}`);
   // Outside a Project the page shows its own path.
