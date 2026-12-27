@@ -62,7 +62,7 @@ T041 (#687) are built and stay open until T038's checks on the L480.
   repository. Buildpacks wait until after GA.
 - **T019, what each audit row records,** is done (#665, migration 0024, RP-351): verb, result, who,
   owners and scopes (`audit_scopes`) with each row; older rows are filled in after a start
-  (`sqlite.FillActivity`). The dev server doesn't run it yet.
+  (`sqlite.FillActivity`).
 - **T020, Activity's reading API, CLI and MCP,** is done (#666, RP-352, RP-353): `GET /v1/activity`,
   `serendip activity list|get`. What an entry may show is `core/audit/shown.go`; a new kind needs a line there.
 - **T021, a million entries,** is done (#667, RP-351, RP-352), measured on the L480: every filter's first
@@ -71,8 +71,9 @@ T041 (#687) are built and stay open until T038's checks on the L480.
 - **T022, reading a secret's value leaves an entry,** is done (#668): `sqlite.RecordRead`, before the
   answer; 503 without the value if it can't be written.
 - **T023, Activity in the console,** is done (#669): `/activity` and an entry in every menu, an entry beside
-  the list, and "Last change" on an app's overview. The dev server needs the new build to show any of
-  it (its store goes to migration 0024 then: copy it first).
+  the list, and "Last change" on an app's overview. The dev server runs it since 2026-12-27 (migration
+  0024, older entries filled in); its store and program from before are in `~/.serendip-t018/before-activity/`,
+  to delete at the end of the spec too.
 - **NEXT:** T024 (part B's spike: who writes the platform's objects, on a throwaway `serendip-t035`).
 - **Done from the second try:** the address form above (one label: the `*.<domain>`
   certificate covers one level only), and adding an environment from Promote or a
