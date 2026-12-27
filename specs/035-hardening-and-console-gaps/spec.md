@@ -317,6 +317,18 @@ React app opened as a blank page: RP-342)
     - **When the image names one port, one press changes to it.**
     - An app without any port isn't offered: the platform can't run one.
 
+49. **A Project holds apps, and nothing in between** (added 2026-12-27; the user:
+    "why would i need to have an app inside an app"). The board, the *Apps* page and the
+    path show one flat list.
+    - **The level stays, as a "group",** because it decides something: apps in one group
+      can call each other, and a role can be given on it. The API still calls it an
+      Application.
+    - **Nobody has to choose one.** New apps go in the Project's first group; another is
+      under "Advanced". A group shows only when a Project has more than one.
+50. **Addresses say names:** `/projects/newconsole/development/apps/web/logs`. The
+    environment is part of the path. Links with IDs, sent before or used where two things
+    share a name, keep working.
+
 ### Out
 
 - **The rest of `docs/hardening-backlog.md`** (spec 039), as decided on

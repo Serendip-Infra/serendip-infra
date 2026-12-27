@@ -17,7 +17,6 @@ import { applicationPath, componentPath, projectPath } from "../../lib/addresses
 import { cellState, projectNeeds } from "../../lib/attention";
 import { action } from "../../lib/permissions";
 import { ownerOf } from "../../lib/pipeline";
-import { capital } from "../../lib/rollout";
 import { Link, navigate } from "../../lib/router";
 import { provenance } from "../../lib/template";
 import { formatAge } from "../../lib/time";
@@ -59,8 +58,8 @@ export function ApplicationPage({ project, id }: { project: string | undefined; 
  */
 export function InApplication({ project, id, children }: { project: string | undefined; id: string; children: (app: Application, updatedAt: Date | undefined, project: string) => ReactNode }) {
   const app = usePoll((s) => apiFetch<Application>("GET", `/v1/applications/${enc(id)}`, undefined, s), 15_000, `app-${id}`);
-  if (app.error) return <RequestError error={app.error} what="application" action={<Link to={project ? projectPath(project) : "/projects"}>{project ? "Back to the project" : "All projects"}</Link>} />;
-  if (!app.data) return <LoadingState what="the application" />;
+  if (app.error) return <RequestError error={app.error} what="group" action={<Link to={project ? projectPath(project) : "/projects"}>{project ? "Back to the project" : "All projects"}</Link>} />;
+  if (!app.data) return <LoadingState what="the group" />;
   if (!project) return <WithoutProject app={app.data} />;
   return <>{children(app.data, app.updatedAt, project)}</>;
 }
@@ -75,7 +74,7 @@ function useDelete(app: Application, after: string) {
   const allowed = usePermissions({ kind: "Application", id }).can(action("Application", "delete"));
   const [asking, setAsking] = useState(false);
   return {
-    more: [{ label: "Delete application", danger: true, onSelect: () => setAsking(true), reason: allowed === true ? undefined : allowed === false ? "Your roles here don't allow deleting this application." : "Checking your access…" }],
+    more: [{ label: "Delete group", danger: true, onSelect: () => setAsking(true), reason: allowed === true ? undefined : allowed === false ? "Your roles here don't allow deleting this group." : "Checking your access…" }],
     dialog: asking && (
       <DeleteConfirm target={{ kind: "Application", id, name: app.metadata.name }} cascade onDeleted={(approval) => navigate(approval ? `/approvals/${enc(approval)}` : after)} onCancel={() => setAsking(false)} />
     ),
@@ -117,7 +116,7 @@ function Overview({ project, app, updatedAt }: { project: string; app: Applicati
         <KeyValueList
           items={[
             [
-              "Application",
+              "Application (its name in the API)",
               <span className="mono" translate="no">
                 {id}
               </span>,
@@ -140,7 +139,7 @@ function WithoutProject({ app }: { app: Application }) {
   const remove = useDelete(app, "/applications");
   return (
     <>
-      <PageHeader crumbs={[{ label: "Applications", to: "/applications" }]} title={app.metadata.name} status={<ReadyStatus conditions={app.status.conditions} />} actions={<Actions more={remove.more} />} />
+      <PageHeader crumbs={[{ label: "App groups", to: "/applications" }]} title={app.metadata.name} status={<ReadyStatus conditions={app.status.conditions} />} actions={<Actions more={remove.more} />} />
       {remove.dialog}
       <EmptyState title="Not in a project" action={<Link to="/projects">Go to projects</Link>}>
         It has no environments, so its apps can't run. Make them again in a project.
@@ -160,71 +159,88 @@ function WithoutProject({ app }: { app: Application }) {
   );
 }
 
-const worst = ["error", "warn", "progress", "ok", "unknown"] as const;
-
-/** A Project's Applications, each with its apps and the worst of how they do. */
+/**
+ * A Project's apps in one list. Which group an app is in shows only when
+ * there's more than one: groups decide which apps can call each other.
+ */
 export function ProjectApplications({ project }: { project: string }) {
   const overview = useOverview(project);
   const canCreate = usePermissions({ kind: "Project", id: project }).can(action("Application", "write"));
   const o = overview.data;
-  if (!o) return overview.error ? <RequestError error={overview.error} what="applications" /> : <LoadingState what="applications" />;
+  if (!o) return overview.error ? <RequestError error={overview.error} what="apps" /> : <LoadingState what="the apps" />;
   const newApp = canCreate && (
     <Link className="button button--primary" to={projectPath(project, "applications/new")}>
       New app
     </Link>
   );
-  if (o.applications.length === 0)
-    return (
-      <>
-        <PageHeader title="Applications" />
-        <EmptyState title="No apps yet" action={newApp || undefined} />
-      </>
-    );
+  const grouped = o.applications.length > 1;
+  const apps = [...o.components].sort((a, b) => a.name.localeCompare(b.name));
+  const empty = grouped ? o.applications.filter((a) => !apps.some((c) => c.application === a.id)) : [];
+  const groupOf = (id: string) => o.applications.find((a) => a.id === id);
   return (
     <>
-      <PageHeader title="Applications" actions={newApp || undefined} />
-      <div className="table-wrap">
-        <table className="table">
-          <thead>
-            <tr>
-              <th scope="col">Application</th>
-              <th scope="col">Apps</th>
-              <th scope="col">Status</th>
-              <th scope="col">Who has access</th>
-            </tr>
-          </thead>
-          <tbody>
-            {o.applications.map((a) => {
-              const part = only(o, a.id);
-              const states = part.deployments.map(cellState);
-              const state = worst.map((k) => states.find((s) => s.kind === k)).find(Boolean);
-              return (
-                <tr key={a.id}>
-                  <td>
-                    <Link to={applicationPath(project, a.id)}>{a.name}</Link>
-                  </td>
-                  <td>
-                    {part.components.length === 0
-                      ? "None"
-                      : part.components.map((c, i) => (
-                          <span key={c.id}>
-                            {i > 0 && ", "}
-                            <Link to={componentPath(project, a.id, c.id)}>{c.name}</Link>
-                          </span>
-                        ))}
-                  </td>
-                  <td>{state ? <StatusText kind={state.kind}>{capital(state.word)}</StatusText> : <span className="field-hint">Not deployed</span>}</td>
-                  <td>
-                    <Link to={applicationPath(project, a.id, "access")} aria-label={`Who has access to ${a.name}`}>
-                      See access
-                    </Link>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+      <PageHeader title="Apps" actions={(apps.length > 0 && newApp) || undefined} />
+      {apps.length === 0 ? (
+        <EmptyState title="No apps yet" action={newApp || undefined} />
+      ) : (
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <th scope="col">App</th>
+                <th scope="col">Runs in</th>
+                {grouped && <th scope="col">Group</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {apps.map((c) => {
+                const group = groupOf(c.application);
+                const runs = o.environments.flatMap((e) => {
+                  const d = o.deployments.find((x) => x.component === c.id && x.environment === e.id);
+                  return d ? [{ e, s: cellState(d) }] : [];
+                });
+                return (
+                  <tr key={c.id}>
+                    <td>
+                      <Link to={componentPath(project, c.application, c.id)}>{c.name}</Link>
+                    </td>
+                    <td>
+                      {runs.length === 0 ? (
+                        <span className="field-hint">Not deployed</span>
+                      ) : (
+                        <span className="page-title-row">
+                          {runs.map(({ e, s }) => (
+                            <StatusText key={e.id} kind={s.kind}>
+                              {s.kind === "ok" ? e.name : `${e.name}, ${s.word}`}
+                            </StatusText>
+                          ))}
+                        </span>
+                      )}
+                    </td>
+                    {grouped && <td>{group && <Link to={applicationPath(project, group.id)}>{group.name}</Link>}</td>}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {empty.length > 0 && (
+        <p>
+          Groups without apps:{" "}
+          {empty.map((a, i) => (
+            <span key={a.id}>
+              {i > 0 && ", "}
+              <Link to={applicationPath(project, a.id)}>{a.name}</Link>
+            </span>
+          ))}
+        </p>
+      )}
+      {apps.length > 0 && (
+        <p className="field-hint">
+          {grouped ? "Apps in the same group can call each other." : <Link to={applicationPath(project, o.applications[0]!.id, "topology")}>See how they call each other</Link>}
+        </p>
+      )}
       <ApiEquivalent request={{ method: "GET", path: `/v1/projects/${project}/overview` }} />
     </>
   );
@@ -243,11 +259,11 @@ export function ApplicationList() {
   );
   return (
     <>
-      <PageHeader title="Applications" actions={apps.data && apps.data.length > 0 && newApp} />
+      <PageHeader title="App groups" actions={apps.data && apps.data.length > 0 && newApp} />
       {apps.error ? (
-        <RequestError error={apps.error} what="applications" />
+        <RequestError error={apps.error} what="groups" />
       ) : !apps.data ? (
-        <LoadingState what="applications" />
+        <LoadingState what="groups" />
       ) : apps.data.length === 0 ? (
         <EmptyState title="No apps yet" action={newApp || undefined} />
       ) : (
@@ -255,7 +271,7 @@ export function ApplicationList() {
           <table className="table">
             <thead>
               <tr>
-                <th scope="col">Application</th>
+                <th scope="col">Group</th>
                 <th scope="col">Project</th>
                 <th scope="col">Created</th>
               </tr>

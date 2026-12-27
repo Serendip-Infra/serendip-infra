@@ -154,7 +154,7 @@ export function DeliveryReport({ project, application, env }: { project: string;
       ) : one ? (
         <One key={one.application.id} a={one} project={project} from={from} weeks={weeks} />
       ) : d.applications.length === 0 ? (
-        <EmptyState title="No applications yet" />
+        <EmptyState title="No apps yet" />
       ) : (
         <SideBySide apps={d.applications} project={project} from={from} weeks={weeks} />
       )}
@@ -406,7 +406,7 @@ function SideBySide({ apps, project, from, weeks }: { apps: AppInsight[]; projec
         <table className="table">
           <thead>
             <tr>
-              <th scope="col">Application</th>
+              <th scope="col">Group</th>
               {figures(apps[0]!).map((f) => (
                 <th key={f.show} scope="col">
                   {f.label}
@@ -432,7 +432,7 @@ function SideBySide({ apps, project, from, weeks }: { apps: AppInsight[]; projec
           </tbody>
         </table>
       </div>
-      <p className="field-hint">Each application is measured on its own, so there's no total.</p>
+      <p className="field-hint">Each group of apps is measured on its own, so there's no total.</p>
       <Expand title="How this is worked out">
         <Limitations items={projectLimitations(apps)} />
       </Expand>

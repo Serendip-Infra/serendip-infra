@@ -1,6 +1,6 @@
 // Spec 035 T005: one menu that switches, the environment that stays, and
 // the quick menu (criteria 22 and 24).
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import { menus, type MenuKind } from "../lib/menus";
@@ -58,7 +58,7 @@ describe("the menus", () => {
   it("have the order the spec gives, everywhere", () => {
     const words = (k: MenuKind) => menus[k].map((g) => g.map((e) => e.label).join(", "));
     expect(words("platform")).toEqual(["Home, Projects", "Alerts, Incidents, Approvals, Activity", "Nodes, Packages, Backup, Costs, Templates", "Settings"]);
-    expect(words("project")).toEqual(["Overview, Activity, Access control", "Applications, Secrets, Volumes", "Alerts, Incidents, Delivery, Costs", "Settings"]);
+    expect(words("project")).toEqual(["Overview, Activity, Access control", "Apps, Secrets, Volumes", "Alerts, Incidents, Delivery, Costs", "Settings"]);
     expect(words("component")).toEqual(["Overview, Activity, Access control", "Deployments, Builds, Configuration, Secrets, Volumes", "Logs, Metrics, Traces, Network, Alerts, Costs", "Terminal, Settings"]);
     for (const kind of ["project", "application", "component", "secret"] as const) expect(words(kind)[0]).toBe("Overview, Activity, Access control");
     for (const kind of Object.keys(menus) as MenuKind[]) expect(menus[kind].at(-1)!.at(-1)!.label).toBe("Settings");
@@ -102,12 +102,11 @@ describe("the menus", () => {
     expect(within(path).getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
       ["Projects", "/projects"],
       ["shop", "/projects/p1"],
-      ["storefront", "/projects/p1/applications/a1"],
       ["api", comp],
     ]);
   });
 
-  it("leave out an application named like its project, except on its own page", async () => {
+  it("name an app's group on the group's own pages only", async () => {
     docs["/v1/applications/a1"] = res("a1", "shop", "Application", ["Project", "p1"]);
     const crumbs = async () => within(await screen.findByRole("navigation", { name: "Breadcrumb" })).getAllByRole("link").map((a) => a.textContent);
     go(comp);
@@ -136,6 +135,20 @@ describe("the menus", () => {
     fireEvent.click(button);
     fireEvent.click(within(await menu()).getByRole("link", { name: "Home" })); // the page that's open already
     expect(button.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("closes when the window is made wide again, leaving nothing over the page", async () => {
+    let changed = () => {};
+    const narrow = { matches: true, addEventListener: (_: string, fn: () => void) => (changed = fn), removeEventListener: () => {} };
+    vi.stubGlobal("matchMedia", () => narrow);
+    go("/projects");
+    const button = await screen.findByRole("button", { name: "Menu" });
+    fireEvent.click(button);
+    expect(document.querySelector(".side-veil")).toBeTruthy();
+    narrow.matches = false;
+    act(() => changed());
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    expect(document.querySelector(".side-veil")).toBeNull();
   });
 });
 
@@ -196,7 +209,7 @@ describe("the quick menu", () => {
     const input = await open();
     await waitFor(() => {
       fireEvent.change(input, { target: { value: "api logs" } });
-      expect(options()).toEqual(["api logsshop / storefront"]);
+      expect(options()).toEqual(["api logsshop"]);
     });
     fireEvent.keyDown(input, { key: "Enter" });
     expect(here()).toBe(`${comp}/logs`);

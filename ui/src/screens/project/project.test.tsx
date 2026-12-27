@@ -115,12 +115,16 @@ describe("the board", () => {
     expect(rows[0]!.textContent).not.toContain("It stops right after starting");
   });
 
-  it("groups several applications, and shows one that has no apps", async () => {
+  it("lists every app once, whatever group it's in", async () => {
     docs["/v1/projects/p1/overview"] = { ...overview, applications: [...overview.applications, { id: "a2", name: "billing" }] };
     open("/projects/p1");
     await title("shop");
-    expect(main().getByRole("link", { name: "billing" }).getAttribute("href")).toBe("/projects/p1/applications/a2");
-    expect(main().getByText(/has no apps yet/)).toBeTruthy();
+    expect(main().queryByText("storefront")).toBeNull();
+    expect(main().queryByText("billing")).toBeNull();
+    cleanup();
+    open("/projects/p1/applications");
+    await screen.findByRole("main");
+    expect((await main().findByRole("link", { name: "billing" })).getAttribute("href")).toBe("/projects/p1/applications/a2");
   });
 
   it("starts an empty project with an environment", async () => {

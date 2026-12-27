@@ -10,7 +10,7 @@ import { EmptyState, LoadingState } from "../../components/States";
 import { conditionKind, findCondition, ReadyStatus, statusIcon } from "../../components/Status";
 import { usePermissions } from "../../hooks/usePermissions";
 import { useNow, usePoll } from "../../hooks/usePoll";
-import { applicationPath, componentPath, projectPath } from "../../lib/addresses";
+import { componentPath, projectPath } from "../../lib/addresses";
 import { cellState, projectNeeds } from "../../lib/attention";
 import { money } from "../../lib/money";
 import { action } from "../../lib/permissions";
@@ -73,7 +73,7 @@ export function ProjectOverviewPage({ id, env }: { id: string; env: string | und
       <PageHeader
         title={chosen ? `${name}, ${chosen.name}` : name}
         status={unwell && <ReadyStatus conditions={project?.status.conditions} />}
-        actions={<Actions main={envs.length > 0 && o.applications.length > 0 && newApp} more={more} />}
+        actions={<Actions main={envs.length > 0 && o.components.length > 0 && newApp} more={more} />}
         meta={
           <>
             {unwell && ready?.message} {data.error && <UpdatedLine at={data.updatedAt} now={now} />}
@@ -89,7 +89,7 @@ export function ProjectOverviewPage({ id, env }: { id: string; env: string | und
         <EmptyState title="No environments yet" action={addEnv || undefined}>
           Apps run in an environment, such as development or production.
         </EmptyState>
-      ) : o.applications.length === 0 ? (
+      ) : o.components.length === 0 ? (
         <EmptyState title="No apps yet" action={newApp || undefined} />
       ) : chosen ? (
         <EnvironmentView o={o} env={chosen} now={now} />
@@ -102,6 +102,7 @@ export function ProjectOverviewPage({ id, env }: { id: string; env: string | und
 
 export function Board({ o, now }: { o: ProjectOverview; now: Date }) {
   const at = new Map(o.deployments.map((d) => [`${d.component} ${d.environment}`, d]));
+  const apps = [...o.components].sort((a, b) => a.name.localeCompare(b.name));
   return (
     <div className="table-wrap">
       <table className="table board">
@@ -116,55 +117,42 @@ export function Board({ o, now }: { o: ProjectOverview; now: Date }) {
             ))}
           </tr>
         </thead>
-        {o.applications.map((a) => {
-          const own = o.components.filter((c) => c.application === a.id);
-          return (
-            <tbody key={a.id}>
-              {(o.applications.length > 1 || own.length === 0) && (
-                <tr>
-                  <th scope="rowgroup" colSpan={o.environments.length + 1}>
-                    <Link to={applicationPath(o.id, a.id)}>{a.name}</Link>
-                    {own.length === 0 && <span className="field-hint"> has no apps yet</span>}
-                  </th>
-                </tr>
-              )}
-              {own.map((c) => (
-                <tr key={c.id}>
-                  <th scope="row">
-                    <Link to={componentPath(o.id, a.id, c.id)}>{c.name}</Link>
-                  </th>
-                  {o.environments.map((e) => {
-                    const d = at.get(`${c.id} ${e.id}`);
-                    if (!d)
-                      return (
-                        <td key={e.id}>
-                          <Link className="board-cell board-cell--none" to={inEnv(componentPath(o.id, a.id, c.id), e.id)} aria-label={`${c.name} in ${e.name}: not deployed`}>
-                            Not deployed
-                          </Link>
-                        </td>
-                      );
-                    const { kind, word } = cellState(d);
-                    return (
-                      <td key={e.id}>
-                        <Link
-                          className={`board-cell board-cell--${kind}`}
-                          to={inEnv(componentPath(o.id, a.id, c.id), e.id)}
-                          aria-label={`${c.name} in ${e.name}: ${d.version ? `version ${d.version}, ` : ""}${word}`}
-                        >
-                          <span className={`status status--${kind}`}>
-                            <Icon name={statusIcon[kind]} className={kind === "progress" ? "spin" : undefined} />
-                          </span>
-                          <strong>{version(d) || word}</strong>
-                          {d.releasedAt && <span className="field-hint">{formatAge(d.releasedAt, now)}</span>}
-                        </Link>
-                      </td>
-                    );
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          );
-        })}
+        <tbody>
+          {apps.map((c) => (
+            <tr key={c.id}>
+              <th scope="row">
+                <Link to={componentPath(o.id, c.application, c.id)}>{c.name}</Link>
+              </th>
+              {o.environments.map((e) => {
+                const d = at.get(`${c.id} ${e.id}`);
+                if (!d)
+                  return (
+                    <td key={e.id}>
+                      <Link className="board-cell board-cell--none" to={inEnv(componentPath(o.id, c.application, c.id), e.id)} aria-label={`${c.name} in ${e.name}: not deployed`}>
+                        Not deployed
+                      </Link>
+                    </td>
+                  );
+                const { kind, word } = cellState(d);
+                return (
+                  <td key={e.id}>
+                    <Link
+                      className={`board-cell board-cell--${kind}`}
+                      to={inEnv(componentPath(o.id, c.application, c.id), e.id)}
+                      aria-label={`${c.name} in ${e.name}: ${d.version ? `version ${d.version}, ` : ""}${word}`}
+                    >
+                      <span className={`status status--${kind}`}>
+                        <Icon name={statusIcon[kind]} className={kind === "progress" ? "spin" : undefined} />
+                      </span>
+                      <strong>{version(d) || word}</strong>
+                      {d.releasedAt && <span className="field-hint">{formatAge(d.releasedAt, now)}</span>}
+                    </Link>
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
       </table>
     </div>
   );

@@ -210,10 +210,10 @@ export const noEarlier = "No earlier version has run here.";
 /** For an environment that no other promotes to, in a project with an order. */
 export const notLinked = (env: string) => `Nothing can run here until you choose which environment ${env} promotes from.`;
 
-export function ChooseSource({ project }: { project: string }) {
+export function ChooseSource({ project, label = "Choose in settings" }: { project: string; label?: string }) {
   return (
     <Link className="button" to={`/projects/${encodeURIComponent(project)}/settings`}>
-      Choose in settings
+      {label}
     </Link>
   );
 }

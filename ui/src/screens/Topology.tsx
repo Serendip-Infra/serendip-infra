@@ -134,7 +134,7 @@ export function ApplicationTopology({ id }: { id: string }) {
             )}
           </div>
           {!projectId && app.data ? (
-            <p className="state-body">This application isn't in a Project, so it has no Environments to read traffic in.</p>
+            <p className="state-body">This group isn't in a Project, so it has no Environments to read traffic in.</p>
           ) : envs.error ? (
             <RequestError error={envs.error} what="environments" />
           ) : !envs.data || !currentEnv ? (

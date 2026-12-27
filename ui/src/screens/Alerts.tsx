@@ -571,7 +571,7 @@ export function RuleForm({ owner, envs, nodes, channels, rule, idPrefix, onDone,
             onChange={(e) => update({ grouping: e.target.value as IncidentGrouping })}
             options={[
               { value: "none", label: "No: one incident each" },
-              { value: "applicationEnvironment", label: "Same application and environment" },
+              { value: "applicationEnvironment", label: "Same group and environment" },
               { value: "rule", label: "Same rule" },
             ]}
           />
@@ -706,7 +706,7 @@ function AppAlerts({ app, comps }: { app: Application; comps: Component[] | unde
       ) : !rules.data ? (
         <LoadingState what="alert rules" />
       ) : rules.data.length === 0 ? (
-        <p className="state-body">None for the application as a whole. An app's own rules are on its Alerts page.</p>
+        <p className="state-body">None for the group as a whole. An app's own rules are on its Alerts page.</p>
       ) : (
         <RuleList idPrefix="app-rule" rules={rules.data} envNames={names} access={access} channels={channels.data} owner={{ kind: "Application", id }} envs={envs.data ?? []} onChanged={refresh} />
       )}

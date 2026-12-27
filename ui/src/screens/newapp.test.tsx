@@ -278,9 +278,9 @@ describe("a new app", () => {
     expect(main().getByText(/Use lowercase letters/)).toBeTruthy();
     expect(main().getByText(/One field needs attention/)).toBeTruthy();
     await type("Name", "api");
-    await type("Application", "new");
-    await type("Application name", "storefront");
-    expect(main().getByText("There's already an application named storefront here.")).toBeTruthy();
+    await type("Group", "new");
+    await type("Group name", "storefront");
+    expect(main().getByText("There's already a group named storefront here.")).toBeTruthy();
     expect(sent).toEqual([]);
     close();
 
@@ -454,11 +454,11 @@ describe("a new app", () => {
     await waitFor(() => expect(made.components[0]?.spec).toMatchObject({ ports: [{ port: 9000 }] }));
   }, 20_000);
 
-  it("asks for an application only under Advanced", async () => {
+  it("asks for a group only under Advanced", async () => {
     shop("dev");
     made.applications.push(doc("a1", "shop", "Application", ["Project", "p1"]), doc("a2", "billing", "Application", ["Project", "p1"]));
     await open(newApp);
-    expect((await main().findByLabelText("Application")).closest("details")!.querySelector("summary")!.textContent).toBe("Advanced");
+    expect((await main().findByLabelText("Group")).closest("details")!.querySelector("summary")!.textContent).toBe("Advanced");
     await type("Name", "web");
     await type("Image", "nginx");
     await press("Create and deploy");
@@ -524,12 +524,12 @@ describe("an Application's pages", () => {
     expect((await main().findByRole("link", { name: "New app" })).getAttribute("href")).toBe("/projects/p1/applications/a1/components/new");
   });
 
-  it("are listed in the Project with the worst of how their apps do", async () => {
+  it("are only a column of the Project's one list of apps", async () => {
     await open("/projects/p1/applications");
     const rows = within(await main().findByRole("table")).getAllByRole("row").slice(1).map(text);
-    expect(rows).toEqual(["storefrontwebFailingSee access", "billinginvoicesNot deployedSee access"]);
-    expect(main().getByRole("link", { name: "Who has access to storefront" }).getAttribute("href")).toMatch(/\/applications\/[^/]+\/access$/);
-    const menu = within(screen.getAllByRole("navigation").find((n) => within(n).queryByRole("link", { name: "Applications" }))!);
-    expect(menu.getByRole("link", { name: "Applications" }).getAttribute("aria-current")).toBe("page");
+    expect(rows).toEqual(["invoicesNot deployedbilling", expect.stringMatching(/^web.*failing.*storefront$/)]);
+    expect(main().getByText("Apps in the same group can call each other.")).toBeTruthy();
+    const menu = within(screen.getAllByRole("navigation").find((n) => within(n).queryByRole("link", { name: "Apps" }))!);
+    expect(menu.getByRole("link", { name: "Apps" }).getAttribute("aria-current")).toBe("page");
   });
 });

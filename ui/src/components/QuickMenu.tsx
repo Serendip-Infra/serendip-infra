@@ -19,7 +19,7 @@ interface Item {
 
 /** Pages that are in no menu: lists across all Projects, and the settings. */
 const more: Item[] = [
-  { label: "All applications", hint: "Platform", to: "/applications" },
+  { label: "All app groups", hint: "Platform", to: "/applications" },
   { label: "All secrets", hint: "Platform", to: "/secrets" },
   { label: "All volumes", hint: "Platform", to: "/volumes" },
   { label: "Backup vaults", hint: "Platform", to: "/volumes?tab=vaults" },
@@ -74,14 +74,16 @@ export function QuickMenu({ place, opens, onClose }: { place: Place | undefined;
     const owner = apps.data?.find((a) => a.metadata.id === app);
     const project = owner && ownerOf(owner.metadata, "Project");
     if (!app || !project) continue;
-    const hint = [nameOf(projects.data, project), owner.metadata.name].filter(Boolean).join(" / ");
+    // Its group only says something when another app here has the same name.
+    const twin = comps.data!.some((x) => x !== c && x.metadata.name === c.metadata.name && apps.data!.some((a) => a.metadata.id === ownerOf(x.metadata, "Application") && ownerOf(a.metadata, "Project") === project));
+    const hint = [nameOf(projects.data, project), twin && owner.metadata.name].filter(Boolean).join(" / ");
     items.push({ label: c.metadata.name, hint, to: componentPath(project, app, c.metadata.id) });
     // "api logs": a second word reaches one of its pages.
     if (typing) items.push(...pages("component", { project, application: app, component: c.metadata.id, section: "" }, hint).slice(1).map((i) => ({ ...i, label: `${c.metadata.name} ${i.label.toLowerCase()}` })));
   }
   for (const a of apps.data ?? []) {
     const project = ownerOf(a.metadata, "Project");
-    if (project) items.push({ label: a.metadata.name, hint: `Application in ${nameOf(projects.data, project)}`, to: applicationPath(project, a.metadata.id) });
+    if (project) items.push({ label: a.metadata.name, hint: `Group in ${nameOf(projects.data, project)}`, to: applicationPath(project, a.metadata.id) });
   }
   items.push(...pages("platform", undefined, "Platform"), ...more);
 

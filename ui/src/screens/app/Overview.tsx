@@ -67,10 +67,14 @@ export function AppOverview({ project, app, comp, env: chosen, updatedAt }: { pr
     const there = cells.find((d) => d.environment === env.id);
     return cell?.release !== undefined && (there?.rollingOut?.release ?? there?.release) === cell.release;
   };
+  const before = (e: Named) => (o?.environments ?? []).filter((x) => promotionTargets(pipeline, x.id).includes(e.id));
+  // Those the order keeps this one from, so nobody has to guess why there's no button.
+  const elsewhere = (o?.environments ?? []).flatMap((to) => (to.id === here?.id || targets.includes(to) || before(to).length === 0 ? [] : [{ to, from: before(to) }]));
   const more: MenuItem[] = [
     ...(cell && here
       ? [
           ...targets.filter(has).map((t) => ({ label: `Promote to ${t.name}`, reason: "It already runs this version." })),
+          ...elsewhere.map(({ to, from }) => ({ label: `Promote to ${to.name}`, reason: `The project's order lets only ${from.map((e) => e.name).join(" or ")} promote there.` })),
           {
             label: "Roll back",
             onSelect: () => act.open({ kind: "rollback" as const, d: cell, env: here }),
@@ -365,6 +369,9 @@ function NotHere({ o, cells, env, pipeline, open, name }: { o: ProjectOverview; 
   const first = o.environments.find((e) => acceptsNewRelease(pipeline, e.id));
   const target = env && acceptsNewRelease(pipeline, env.id) ? env : env ? undefined : first;
   const canWrite = usePermissions({ kind: "Environment", id: (target ?? env ?? first)?.id ?? "" }).can(action("Deployment", "write"));
+  // It comes along the order versions move in: from what runs just before.
+  const from = env && o.environments.find((e) => promotionTargets(pipeline, e.id).includes(env.id));
+  const canFrom = usePermissions({ kind: "Environment", id: from?.id ?? "" }).can(action("Deployment", "write"));
   if (o.environments.length === 0)
     return (
       <EmptyState title="No environments yet" action={<Link to={`/projects/${enc(o.id)}/settings`}>Add an environment</Link>}>
@@ -384,8 +391,6 @@ function NotHere({ o, cells, env, pipeline, open, name }: { o: ProjectOverview; 
         }
       />
     );
-  // It comes along the order versions move in: from what runs just before.
-  const from = o.environments.find((e) => promotionTargets(pipeline, e.id).includes(env!.id));
   const source = from && cells.find((d) => d.environment === from.id);
   return (
     <EmptyState
@@ -393,12 +398,21 @@ function NotHere({ o, cells, env, pipeline, open, name }: { o: ProjectOverview; 
       action={
         source && from ? (
           <PromoteButton to={env!} d={source} onClick={() => open({ kind: "promote", from: source, fromEnv: from, to: env! })} />
-        ) : from ? undefined : (
+        ) : from ? (
+          <>
+            {acceptsNewRelease(pipeline, from.id) && canFrom && (
+              <button type="button" className="button button--primary" onClick={() => open({ kind: "deploy", env: from })}>
+                Deploy to {from.name}
+              </button>
+            )}
+            {cells.length > 0 && <ChooseSource project={o.id} label="Change the order" />}
+          </>
+        ) : (
           <ChooseSource project={o.id} />
         )
       }
     >
-      {source ? "" : from ? `Versions of ${name} come from ${from.name}, and nothing runs there yet.` : notLinked(env!.name)}
+      {source ? "" : from ? `The project's order brings versions here from ${from.name}, and ${name} doesn't run there.` : notLinked(env!.name)}
     </EmptyState>
   );
 }

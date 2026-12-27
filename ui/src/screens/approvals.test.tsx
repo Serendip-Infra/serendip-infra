@@ -140,7 +140,7 @@ describe("deleting through an approval", () => {
     );
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "More" }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete application" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete group" }));
     const confirm = await screen.findByRole("dialog", { name: /^Delete [\w ]+ storefront\?$/ });
     const table = await within(confirm).findByRole("table");
     for (const name of ["web", "db-password"]) expect(within(table).getByText(name)).toBeTruthy();

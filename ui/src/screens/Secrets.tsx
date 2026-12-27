@@ -99,7 +99,7 @@ export function SecretList({ project, application }: { project?: string | undefi
   // A Project's own, and those of its applications.
   const owners = project && !application ? new Set([project, ...(apps.data ?? []).filter((a) => ownerOf(a.metadata, "Project") === project).map((a) => a.metadata.id)]) : undefined;
   const list = owners && !apps.data && !apps.error ? undefined : secrets.data?.filter((s) => !owners || s.metadata.ownerRefs?.some((o) => owners.has(o.id)));
-  const here = application ? "this application" : project ? "this project" : "Serendip";
+  const here = application ? "this group" : project ? "this project" : "Serendip";
 
   return (
     <>

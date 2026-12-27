@@ -8,7 +8,7 @@ import { dnsLabelError } from "../common";
 const makeNew = "new";
 
 /**
- * Which Application a new app goes in. A Project's first app makes one,
+ * Which Application (a "group" in the console) a new app goes in. A Project's first app makes one,
  * named after the Project, without asking. After that it goes in the first
  * one unless another, or a new one, is chosen. On an Application's own
  * page there's nothing to choose.
@@ -22,20 +22,20 @@ export function useApplicationChoice(o: ProjectOverview, fixed: string | undefin
   const id = value === makeNew ? undefined : value;
   const own = o.name && !dnsLabelError(o.name, "name") ? o.name : "apps";
   const name = first ? own : typed.trim();
-  const problem = id || first ? undefined : (dnsLabelError(name, "name") ?? (o.applications.some((a) => a.name === name) ? `There's already an application named ${name} here.` : undefined));
+  const problem = id || first ? undefined : (dnsLabelError(name, "name") ?? (o.applications.some((a) => a.name === name) ? `There's already a group named ${name} here.` : undefined));
   const field = (error: string | undefined) =>
     fixed || first ? null : (
       <>
         <SelectField
           id="app-in"
-          label="Application"
-          hint="A group of apps that can call each other. One is enough for most projects."
+          label="Group"
+          hint="Apps in the same group can call each other. One group is enough for most projects."
           value={value}
           onChange={(e) => setPicked(e.target.value)}
-          options={[...o.applications.map((a) => ({ value: a.id, label: a.name })), ...(canAdd ? [{ value: makeNew, label: "A new application" }] : [])]}
+          options={[...o.applications.map((a) => ({ value: a.id, label: a.name })), ...(canAdd ? [{ value: makeNew, label: "A new group" }] : [])]}
           {...(error && id ? { error } : {})}
         />
-        {!id && <TextField id="app-in-name" label="Application name" value={typed} onChange={(e) => setTyped(e.target.value)} {...(error ? { error } : {})} required />}
+        {!id && <TextField id="app-in-name" label="Group name" value={typed} onChange={(e) => setTyped(e.target.value)} {...(error ? { error } : {})} required />}
       </>
     );
   return {

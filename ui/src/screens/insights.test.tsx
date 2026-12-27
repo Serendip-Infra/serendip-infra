@@ -243,7 +243,7 @@ describe("a Project's page", () => {
     expect(within(rows[1]!).getByRole("link", { name: "storefront" }).getAttribute("href")).toBe("/projects/p1/applications/app1/delivery");
     expect(within(rows[1]!).getByText("1 of 3")).toBeTruthy();
     expect(within(rows[2]!).getByText("admin")).toBeTruthy();
-    expect(screen.getByText("Each application is measured on its own, so there's no total.")).toBeTruthy();
+    expect(screen.getByText("Each group of apps is measured on its own, so there's no total.")).toBeTruthy();
     expect(screen.getByText(/^Storefront: Environment production/)).toBeTruthy();
   });
 

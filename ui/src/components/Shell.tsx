@@ -20,7 +20,7 @@ const enc = encodeURIComponent;
 /** Each kind's list, as the way back from one of them. */
 const thingLists: Record<Thing["kind"], string> = { secret: "All secrets", node: "All nodes" };
 /** Pages in no menu still say what they are in the top bar. */
-const others: Record<string, string> = { applications: "Applications", secrets: "Secrets", volumes: "Volumes", access: "Access control", setup: "Setup" };
+const others: Record<string, string> = { applications: "App groups", secrets: "Secrets", volumes: "Volumes", access: "Access control", setup: "Setup" };
 const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent);
 
 /**
@@ -65,6 +65,13 @@ export function Shell({
   useEffect(() => {
     if (open) side.current?.querySelector("a")?.focus();
   }, [open]);
+  // A window made wider shows the menu beside the page again, so it isn't left open for the next narrow one.
+  useEffect(() => {
+    const narrow = window.matchMedia?.("(max-width: 720px)");
+    const widened = () => !narrow?.matches && setOpen(false);
+    narrow?.addEventListener("change", widened);
+    return () => narrow?.removeEventListener("change", widened);
+  }, []);
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") {
@@ -230,18 +237,14 @@ function useNames(p: Place | undefined, thing: Thing | undefined): Names {
   };
 }
 
-/**
- * Projects / shop / storefront / web, each a link (item 31). An application
- * named like its project, as a project's first one is, says nothing twice.
- */
+/** Projects / shop / web, each a link (item 31). The app's group isn't a step on the way: its own pages show it. */
 function Path({ place: p, names, thing }: { place: Place; names: Names; thing: Thing | undefined }) {
   const crumbs = [
     { label: "Projects", to: "/projects" },
     { label: names.project || "Project", to: projectPath(p.project) },
   ];
-  const twice = p.component && names.project !== "" && names.application === names.project;
-  if (p.application && !twice) crumbs.push({ label: names.application || "Application", to: applicationPath(p.project, p.application) });
-  if (p.component) crumbs.push({ label: names.component || "Component", to: componentPath(p.project, p.application!, p.component) });
+  if (p.application && !p.component) crumbs.push({ label: names.application || "Group", to: applicationPath(p.project, p.application) });
+  if (p.component) crumbs.push({ label: names.component || "App", to: componentPath(p.project, p.application!, p.component) });
   if (thing) crumbs.push({ label: names.thing || "Secret", to: thing.base });
   return <Crumbs crumbs={crumbs} atLast={(thing ?? p).section === ""} />;
 }

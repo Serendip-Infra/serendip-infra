@@ -234,6 +234,24 @@ describe("an app in one environment", () => {
     expect(await enabled("Promote to production")).toBeTruthy();
   });
 
+  it("says why an app can't get somewhere from here, and how to change that", async () => {
+    deployments = [deployment("dev", { release: "r31", releasedAt: at })];
+    open(`${base}?env=prod`);
+    expect(await screen.findByText("The project's order brings versions here from staging, and web doesn't run there.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Change the order" }).getAttribute("href")).toContain("/projects/p1/settings");
+    expect(screen.queryByRole("button", { name: /^Deploy to/ })).toBeNull();
+    cleanup();
+    open(`${base}?env=dev`);
+    fireEvent.click(await enabled("More"));
+    expect((await screen.findByRole("menuitem", { name: /Promote to production/ })).textContent).toContain("The project's order lets only staging promote there.");
+  });
+
+  it("offers to put it back where versions come from", async () => {
+    deployments = [deployment("prod", { release: "r30", releasedAt: at }, { release: "r30" })];
+    open(`${base}?env=stg`);
+    expect(await enabled("Deploy to development")).toBeTruthy();
+  });
+
   it("deploys an app that runs nowhere", async () => {
     deployments = [];
     open(base);
