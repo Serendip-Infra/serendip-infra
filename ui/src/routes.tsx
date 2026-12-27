@@ -9,7 +9,7 @@ import { parseScopeParam } from "./lib/permissions";
 import { match, navigate, onPrefetch } from "./lib/router";
 import { NotFound } from "./screens/common";
 import { InProject } from "./screens/InProject";
-import { findAccess, findApplication, findOwner, Moved } from "./screens/Moved";
+import { findAccess, findApplication, findBackup, findOwner, findSecret, findVolume, Moved } from "./screens/Moved";
 import { Home } from "./screens/Home";
 import { ProjectList } from "./screens/Projects";
 import { ProjectOverviewPage } from "./screens/project/Overview";
@@ -77,7 +77,7 @@ const PlatformBackupDetail = backup.page((m) => m.PlatformBackupDetail);
 const PlatformRestorePage = backup.page((m) => m.PlatformRestorePage);
 const secrets = area(() => import("./screens/Secrets"));
 const SecretList = secrets.page((m) => m.SecretList);
-const SecretDetail = secrets.page((m) => m.SecretDetail);
+const SecretPage = secrets.page((m) => m.SecretPage);
 const secretsSettings = area(() => import("./screens/SecretsSettings"));
 const SecretsSettingsPage = secretsSettings.page((m) => m.SecretsSettingsPage);
 const finish = area(() => import("./screens/SetupFinish"));
@@ -122,6 +122,12 @@ const applicationRoutes = (app: string): Route[] => [
   { at: `${app}/components/:c/builds/:b`, area: comps, show: (p) => <AppPage appId={p.a!} id={p.c!} section="builds" page={p.b!} /> },
 ];
 
+/** A Secret's pages, in its Project or the platform's own. */
+function secretRoutes(at: string, wrap: (page: ReactNode, id: string, section: string, q: URLSearchParams) => ReactNode): Route[] {
+  const pages = (["", "uses", "reads"] as const).map((section): Route => ({ at: section ? `${at}/${section}` : at, area: secrets, show: (p, q) => wrap(<SecretPage id={p.id!} project={p.p} section={section} />, p.id!, section, q) }));
+  return [...pages, { at: `${at}/access`, area: access, show: (p, q) => wrap(<AccessPage scope={{ kind: "Secret", id: p.id! }} initial={principalIn(q)} />, p.id!, "access", q) }];
+}
+
 /** The form for a new app, or for the template chosen in it. */
 const making = (p: Params, q: URLSearchParams) => {
   const at = { project: p.p!, application: p.a, env: q.get("env") ?? undefined };
@@ -141,7 +147,11 @@ export const routes: Route[] = [
   { at: "/projects/new", area: newProject, show: () => <NewProject /> },
   { at: "/projects/:p", show: (p, q) => <ProjectOverviewPage id={p.p!} env={q.get("env") ?? undefined} /> },
   { at: "/projects/:p/access", area: access, show: (p, q) => <AccessPage scope={q.get("env") ? { kind: "Environment", id: q.get("env")! } : { kind: "Project", id: p.p! }} initial={principalIn(q)} /> },
-  { at: "/projects/:p/secrets", area: secrets, show: (p) => <SecretList ownerId={p.p!} /> },
+  { at: "/projects/:p/secrets", area: secrets, show: (p) => <SecretList project={p.p!} /> },
+  ...secretRoutes("/projects/:p/secrets/:id", (page) => page),
+  { at: "/projects/:p/volumes", area: storage, show: (p, q) => <VolumesPage project={p.p!} env={q.get("env") ?? undefined} tab={q.get("tab") ?? "volumes"} /> },
+  { at: "/projects/:p/volumes/backups/:id", area: storage, show: (p) => <BackupDetail id={p.id!} project={p.p!} /> },
+  { at: "/projects/:p/volumes/:id", area: storage, show: (p) => <VolumeDetail id={p.id!} project={p.p!} /> },
   { at: "/projects/:p/settings", area: projectSettings, show: (p) => <ProjectSettings id={p.p!} /> },
   { at: "/projects/:p/applications", area: apps, show: (p) => <ProjectApplications project={p.p!} /> },
   { at: "/projects/:p/applications/new", area: newApp, show: making },
@@ -165,7 +175,7 @@ export const routes: Route[] = [
   },
   ...applicationRoutes(app),
   { at: `${app}/access`, area: access, show: (p, q) => <AccessPage scope={{ kind: "Application", id: p.a! }} initial={principalIn(q)} /> },
-  { at: `${app}/secrets`, area: secrets, show: (p) => <SecretList ownerId={p.a!} /> },
+  { at: `${app}/secrets`, area: secrets, show: (p) => <SecretList project={p.p!} application={p.a!} /> },
   { at: `${comp}/access`, area: access, show: (p, q) => <AccessPage scope={{ kind: "Component", id: p.c! }} initial={principalIn(q)} /> },
   ...(["deployments", "configuration", "secrets", "volumes", "logs", "metrics", "traces", "network", "alerts", "costs"] as const).map(
     (section): Route => ({ at: `${comp}/${section}`, area: comps, show: (p, q) => <AppPage appId={p.a!} id={p.c!} section={section} env={q.get("env") ?? undefined} item={q.get("item") ?? undefined} /> }),
@@ -183,7 +193,7 @@ export const routes: Route[] = [
       const scope = parseScopeParam(q.get("scope"));
       if (!scope) return <NotFound />;
       const page = <AccessPage scope={scope} initial={principalIn(q)} />;
-      const moves = scope.kind && scope.id && ["Application", "Component", "Environment"].includes(scope.kind);
+      const moves = scope.kind && scope.id && ["Application", "Component", "Environment", "Secret"].includes(scope.kind);
       return moves ? (
         <Moved from={`/access?${q}`} find={findAccess(scope.kind!, scope.id!, q)}>
           {page}
@@ -200,19 +210,39 @@ export const routes: Route[] = [
       const owner = q.get("owner");
       return owner ? (
         <Moved from={`/secrets?${q}`} find={findOwner(owner)}>
-          <SecretList ownerId={owner} />
+          <SecretList application={owner} />
         </Moved>
       ) : (
         <SecretList />
       );
     },
   },
-  { at: "/secrets/:id", area: secrets, show: (p) => <SecretDetail id={p.id!} /> },
+  ...secretRoutes("/secrets/:id", (page, id, section, q) => (
+    <Moved from={`/secrets/${id}/${section}?${q}`} find={findSecret(id, section, q)}>
+      {page}
+    </Moved>
+  )),
   { at: "/volumes", area: storage, show: (_p, q) => <VolumesPage tab={q.get("tab") ?? "volumes"} /> },
   { at: "/volumes/vaults/new", area: vaults, show: () => <NewVault /> },
   { at: "/volumes/vaults/:id", area: vaults, show: (p) => <VaultDetail id={p.id!} /> },
-  { at: "/volumes/backups/:id", area: storage, show: (p) => <BackupDetail id={p.id!} /> },
-  { at: "/volumes/:id", area: storage, show: (p) => <VolumeDetail id={p.id!} /> },
+  {
+    at: "/volumes/backups/:id",
+    area: storage,
+    show: (p) => (
+      <Moved from={`/volumes/backups/${p.id}`} find={findBackup(p.id!)}>
+        <BackupDetail id={p.id!} />
+      </Moved>
+    ),
+  },
+  {
+    at: "/volumes/:id",
+    area: storage,
+    show: (p) => (
+      <Moved from={`/volumes/${p.id}`} find={findVolume(p.id!)}>
+        <VolumeDetail id={p.id!} />
+      </Moved>
+    ),
+  },
   { at: "/costs", area: costs, show: (_p, q) => <CostsPage tab={q.get("tab") ?? "overview"} /> },
   { at: "/setup/finish", area: finish, show: () => <SetupFinishPage /> },
   { at: "/platform", area: platform, show: () => <PlatformPage /> },

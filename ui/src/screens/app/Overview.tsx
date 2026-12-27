@@ -43,6 +43,7 @@ export function AppOverview({ project, app, comp, env: chosen, updatedAt }: { pr
   const pipeline = useProject(project)?.spec.pipeline;
   const act = useReleaseActions({ project: project ?? "", comp, overview: overview.data, refresh: overview.refresh });
   const [deleting, setDeleting] = useState(false);
+  const callers = useCallers(app.metadata.id, id);
   const canDelete = usePermissions({ kind: "Component", id }).can(action("Component", "delete"));
   const o = overview.data;
   // With one environment there's nothing to choose between.
@@ -104,6 +105,7 @@ export function AppOverview({ project, app, comp, env: chosen, updatedAt }: { pr
           target={{ kind: "Component", id, name }}
           cascade
           noun="app"
+          warning={callers.length > 0 && <p>{`${callers.join(", ")} ${callers.length === 1 ? "calls" : "call"} it, and will stop getting an answer.`}</p>}
           onDeleted={(approval) => navigate(approval ? `/approvals/${enc(approval)}` : project ? `/projects/${enc(project)}` : `/applications/${enc(app.metadata.id)}`)}
           onCancel={() => setDeleting(false)}
         />
@@ -365,6 +367,14 @@ function OpenIncidents({ comp, project, now }: { comp: Component; project: strin
       <Needs items={items} now={now} atFirst={3} />
     </section>
   );
+}
+
+/** The apps that stop getting an answer once this one is gone. */
+function useCallers(appId: string, id: string): string[] {
+  const deps = usePoll((s) => apiFetch<Partial<DependenciesView>>("GET", `/v1/components/${enc(id)}/dependencies`, undefined, s), 15_000, `deps-${id}`);
+  const calledBy = [...new Set((deps.data?.calledBy ?? []).map((l) => l.from))];
+  const comps = usePoll((s) => (calledBy.length > 0 ? apiList<Component>(`/v1/components?ownerId=${enc(appId)}`, s) : Promise.resolve([])), 30_000, `deps-comps-${appId}-${calledBy.length > 0}`);
+  return calledBy.map((cid) => comps.data?.find((c) => c.metadata.id === cid)?.metadata.name ?? cid);
 }
 
 /** What it calls, and what calls it, in its Application: declared, not observed. Nothing when there's none. */

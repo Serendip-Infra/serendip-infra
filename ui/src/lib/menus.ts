@@ -3,7 +3,7 @@
 // what belongs to it, then what watches it, then settings. The frame draws
 // it, and shows an entry once its page exists.
 import type { IconName } from "../components/Icon";
-import { applicationPath, componentPath, projectPath, type Place } from "./addresses";
+import { applicationPath, componentPath, projectPath, type Place, type Thing } from "./addresses";
 
 export type MenuKind = "platform" | "project" | "application" | "component" | "node" | "secret";
 
@@ -52,7 +52,7 @@ export const menus: Record<MenuKind, Entry[][]> = {
   ],
   project: [
     [{ ...start[0]!, follows: true }, start[1]!, { ...start[2]!, follows: true }],
-    [{ label: "Applications", icon: "app", to: "applications" }, secrets, volumes],
+    [{ label: "Applications", icon: "app", to: "applications" }, secrets, { ...volumes, follows: true }],
     [{ ...alerts, follows: true }, incidents, delivery, { ...costs, follows: true }],
     [settings],
   ],
@@ -76,14 +76,16 @@ export const menus: Record<MenuKind, Entry[][]> = {
 export const kindOf = (p: Place): "project" | "application" | "component" => (p.component ? "component" : p.application ? "application" : "project");
 
 /** An entry's address. */
-export function entryPath(e: Entry, p: Place | undefined): string {
+export function entryPath(e: Entry, p: Place | undefined, thing?: Thing): string {
+  if (thing) return e.to ? `${thing.base}/${e.to}` : thing.base;
   if (!p) return e.to;
   if (p.component) return componentPath(p.project, p.application!, p.component, e.to);
   return p.application ? applicationPath(p.project, p.application, e.to) : projectPath(p.project, e.to);
 }
 
 /** Whether path is entry's page, or one below it. */
-export function isCurrent(e: Entry, path: string, p: Place | undefined): boolean {
+export function isCurrent(e: Entry, path: string, p: Place | undefined, thing?: Thing): boolean {
+  if (thing) return thing.section.split("/")[0] === e.to;
   // An environment's own settings are part of Configuration.
   if (p) return (p.section.endsWith("/configure") ? "configuration" : p.section.split("/")[0]) === e.to;
   return e.to === "/" ? path === "/" : path.split("/")[1] === e.to.split("/")[1];

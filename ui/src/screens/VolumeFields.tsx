@@ -7,7 +7,7 @@ import { LoadingState } from "../components/States";
 import { StatusText } from "../components/Status";
 import { usePoll } from "../hooks/usePoll";
 import { Link } from "../lib/router";
-import { backupWords, bytesText, emptyOverride, maxVolumes, newVolumeRow, protectionText, restoreWords, storageOptions, storageWords, unitOptions, volumePath, type OverrideFields, type SizeOverrides, type VolumeRow } from "../lib/volumes";
+import { backupWords, bytesText, emptyOverride, maxVolumes, newVolumeRow, lossText, restoreWords, storageOptions, storageWords, unitOptions, volumePath, type OverrideFields, type SizeOverrides, type VolumeRow } from "../lib/volumes";
 
 // Volumes (spec 032) on the Component and Deployment pages and forms. The
 // pages about volumes themselves are in Storage.tsx, which loads on demand.
@@ -147,20 +147,20 @@ export function ComponentVolumes({ comp, now }: { comp: Component; now: Date }) 
         </div>
       )}
       {all.error ? (
-        <p className="field-hint">The volumes each Environment has couldn't be read: {all.error.message}</p>
+        <p className="field-hint">Each environment's volumes couldn't be read: {all.error.message}</p>
       ) : mine.length === 0 ? (
         all.data && <p className="field-hint">None made yet. Each environment gets its own when the app is deployed there.</p>
       ) : (
         <div className="table-wrap">
           <table className="table">
-            <caption className="visually-hidden">Each Environment's volumes</caption>
+            <caption className="visually-hidden">Each environment's volumes</caption>
             <thead>
               <tr>
                 <th scope="col">Volume</th>
                 <th scope="col">Environment</th>
                 <th scope="col">In use</th>
-                <th scope="col">Protection from node loss</th>
                 <th scope="col">Backup</th>
+                <th scope="col">If its machine is lost</th>
               </tr>
             </thead>
             <tbody>
@@ -172,11 +172,11 @@ export function ComponentVolumes({ comp, now }: { comp: Component; now: Date }) 
                       <Link to={volumePath(v.metadata.id)}>{v.spec.name ?? v.metadata.name}</Link>
                     </td>
                     <td>{envName(v.spec.environment)}</td>
-                    <td>{v.status.attachedTo ? "Yes" : "Unattached"}</td>
-                    <td>{protectionText(v)}</td>
+                    <td>{v.status.attachedTo ? "Yes" : "No"}</td>
                     <td>
                       <StatusText kind={b.kind}>{b.word}</StatusText>
                     </td>
+                    <td>{lossText(v)}</td>
                   </tr>
                 );
               })}

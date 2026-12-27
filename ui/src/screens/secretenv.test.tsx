@@ -195,9 +195,8 @@ describe("secret variables on a Deployment", () => {
 
 describe("encryption at rest on the Secrets page", () => {
   it.each([
-    ["off", "The cluster doesn't encrypt Secrets at rest"],
-    ["unknown", "It isn't known whether the cluster encrypts Secrets at rest"],
-    ["on", "Values delivered to workloads rest in the cluster encrypted"],
+    ["off", "The cluster doesn't encrypt secrets at rest"],
+    ["unknown", "It isn't known whether the cluster encrypts secrets at rest"],
   ])("says %s", async (state, text) => {
     goTo("/secrets");
     mockFetch({ ...routes, "/v1/secrets/status": { ready: true, encryptionAtRest: state, reason: "X", message: "because" } });
@@ -206,11 +205,14 @@ describe("encryption at rest on the Secrets page", () => {
     noValueReads();
   });
 
-  it("shows nothing when the status can't be read", async () => {
+  it.each([
+    ["it's on, which its settings say", () => new Response(JSON.stringify({ ready: true, encryptionAtRest: "on", reason: "X", message: "" }))],
+    ["the status can't be read", () => json(403, { title: "forbidden", status: 403 })],
+  ])("shows nothing when %s", async (_why, answer) => {
     goTo("/secrets");
-    mockFetch(routes, (url) => (url === "/v1/secrets/status" ? json(403, { title: "forbidden", status: 403 }) : undefined));
+    mockFetch(routes, (url) => (url === "/v1/secrets/status" ? answer() : undefined));
     render(<App />);
-    await screen.findByRole("link", { name: "db" });
+    expect((await screen.findByRole("link", { name: "db" })).getAttribute("href")).toBe("/secrets/s1");
     await waitFor(() => expect(calls.some((c) => c.url === "/v1/secrets/status")).toBe(true));
     expect(screen.queryByText(/encrypt/)).toBeNull();
   });

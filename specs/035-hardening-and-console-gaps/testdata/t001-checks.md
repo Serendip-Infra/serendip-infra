@@ -69,10 +69,10 @@ covers it closes: a test's name, or a recorded check (criterion 31).
 
 | Check | Case | Where |
 |---|---|---|
-| J7-1 | The wrong scope chosen by accident (the confirmation names it) | |
-| J7-2 | Access inherited from above (where to remove it) | |
-| J7-3 | Removing the last Owner | |
-| J7-4 | Giving oneself more | |
+| J7-1 | The wrong scope chosen by accident (the confirmation names it) | `access.test.tsx`: in a Project, names every environment it reaches, or gives access in only one; no role is chosen beforehand |
+| J7-2 | Access inherited from above (where to remove it) | `access.test.tsx`: says where each role was given, and links to where an inherited one is changed |
+| J7-3 | Removing the last Owner | `access.test.tsx`: says why the last Owner can't be removed, and what to do; the refusal itself: `core/policy` `TestLastOwnerAtRoot` |
+| J7-4 | Giving oneself more | `access.test.tsx`: says when it's you, and shows why the server refused; the refusal itself: `api` `TestAuthzAPI_ConstrainedDelegation` |
 
 ## J8. Is the platform healthy? (Must)
 
@@ -98,7 +98,7 @@ covers it closes: a test's name, or a recorded check (criterion 31).
 
 | Check | Case | Where |
 |---|---|---|
-| J10-1 | Volumes with data and no backup | |
-| J10-2 | Another app calls it | |
-| J10-3 | Approval needed | |
-| J10-4 | Half of it fails | |
+| J10-1 | Volumes with data and no backup | `storage.test.tsx`: the delete names the volumes never backed up; the Volumes page counts them |
+| J10-2 | Another app calls it | `storage.test.tsx`: the delete names the apps that call it; a secret's delete names what uses it |
+| J10-3 | Approval needed | `approvals.test.tsx`: confirms a component's delete, then shows its approval; `project.test.tsx`: the typed name |
+| J10-4 | Half of it fails | `approvals.test.tsx`: says what isn't cleaned up yet, and that it goes on. Records go all at once or not at all (`core/reconcile` approval tests) |

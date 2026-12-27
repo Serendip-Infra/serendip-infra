@@ -173,7 +173,7 @@ describe("secrets", () => {
   it("deletes a secret from its page, never reading its value", async () => {
     goTo("/secrets/s1");
     mockFetch(
-      { "/v1/session": { actor: "person:pat", method: "session" }, [perms("Secret/s1")]: owner, "/v1/secrets/s1": secret, "/v1/applications": [app] },
+      { "/v1/session": { actor: "person:pat", method: "session" }, [perms("Secret/s1")]: owner, "/v1/secrets/s1": secret, "/v1/applications": [app], "/v1/applications/app1": app },
       // The approval page it lands on gets a real answer, not the default [].
       (url, init) =>
         init.method === "DELETE"
@@ -183,7 +183,9 @@ describe("secrets", () => {
             : undefined,
     );
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Delete secret" }));
+    fireEvent.click(await screen.findByRole("button", { name: "More" }));
+    await waitFor(() => expect(screen.getByRole("menuitem", { name: /^Delete secret/ }).getAttribute("aria-disabled")).toBeNull());
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete secret" }));
     const confirm = await screen.findByRole("dialog", { name: /^Delete [\w ]+ db-password\?$/ });
     expect(await within(confirm).findByText(/value is erased/)).toBeTruthy();
     // Nothing else goes with it: no table and no name to type.
@@ -242,6 +244,15 @@ describe("approvals", () => {
     mockFetch({ ...signedIn, "/v1/approvals/ap1": { ...pendingApproval, status: { ...pendingApproval.status, phase: "Failed", conditions: [{ type: "Executed", status: "False", reason: "StaleTarget", message, lastTransitionTime: hours(0) }] } } });
     render(<App />);
     expect(await screen.findByText("The target changed since the request, so nothing was deleted: it's at version 3.")).toBeTruthy();
+  });
+
+  it("says what isn't cleaned up yet after a delete, and that it goes on (J10-4)", async () => {
+    goTo("/approvals/ap1");
+    const conditions = [{ type: "CleanedUp", status: "False", reason: "Pending", message: "erasing secret db-password's value: the secrets store isn't ready", lastTransitionTime: hours(0) }];
+    mockFetch({ ...signedIn, "/v1/approvals/ap1": { ...pendingApproval, status: { ...pendingApproval.status, phase: "Executed", conditions } } });
+    render(<App />);
+    expect(await screen.findByText(/It's deleted, but not everything it left behind is cleaned up yet: erasing secret db-password's value.*Serendip keeps trying\./)).toBeTruthy();
+    expect(screen.getByText("Done, cleaning up")).toBeTruthy();
   });
 
   // The checks of journey 6 (testdata/t001-checks.md).

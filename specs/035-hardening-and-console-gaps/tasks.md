@@ -416,6 +416,19 @@ applications are never summed.
   always names its scope and where an inherited role is removed.
 - **Files:** `ui/src/screens/{Secrets,Storage,BackupVaults,Access}.tsx`.
 - **Verify:** J7's and J10's checks as tests; the console checks.
+- **Done as** (2026-12-27): *Access control* says where its roles apply, gives
+  a role in a dialog that states who gets what and where before the button, in
+  the whole Project or one environment, and links an inherited role to where it
+  was given. No role is chosen beforehand (the first in the list was Owner).
+  *Secrets*: a Project's list has its applications' too; a Secret has its own
+  menu (Overview, Access control, Used by, Reads) and opens inside its Project.
+  *Volumes*: `/projects/{p}/volumes`, following the environment, with its
+  backups; a volume and a backup open there too, and the old addresses lead to
+  it. Lists say which files were never backed up. *Deletes* name the volumes
+  never backed up and the apps that call or use it; an approval says what isn't
+  cleaned up yet. Creating a Secret in the console is T034. The Secret menu's
+  Activity comes with T022. `pages.mjs` got `--answers`, for what a store has
+  none of.
 
 ### T016: The platform's pages
 

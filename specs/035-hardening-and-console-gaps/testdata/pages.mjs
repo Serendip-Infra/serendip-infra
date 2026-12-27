@@ -4,6 +4,7 @@
 // baseline and again after the rebuild.
 //   node pages.mjs <outDir> [baseUrl] [--width=1366] [--dark] [--only=/a,/b] [--shots]
 //     [--dist=<built console>] [--part=1/3] [--open=<button>] [--api=<url> --routes=<regexp>]
+//     [--answers=<file.json>]
 // --dist shows a build that no server embeds yet: the browser gets its files
 // under the real address, with the server's own security policy, and every API
 // call still goes to the server. --part opens every third page, so three runs
@@ -12,6 +13,8 @@
 // --api, with --dist, answers the GETs whose path matches --routes from another
 // serendipd: a new build on a copy of the store, for a route the running server
 // doesn't have yet. Its key is in API_KEY, which never reaches the page.
+// --answers, with --dist, answers GETs from a file, by path: what this store has
+// none of (volumes, vaults), without putting anything invented in it.
 // CDP: the driver file (default ~/.serendip-t018/cdp.mjs), which also knows how
 // to sign in to the dev cluster. It never prints the password.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -40,9 +43,12 @@ if (opt.dist) {
   const csp = (await fetch(base + "/")).headers.get("content-security-policy");
   if (!csp) throw new Error("the server sent no Content-Security-Policy to copy");
   const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", ".woff": "font/woff", ".svg": "image/svg+xml" };
+  const answers = opt.answers ? JSON.parse(readFileSync(opt.answers, "utf8")) : {};
   b.on((m) => {
     if (m.method !== "Fetch.requestPaused") return;
     const { requestId, request } = m.params, u = new URL(request.url);
+    const answer = answers[u.pathname + u.search] ?? answers[u.pathname];
+    if (answer && request.method === "GET") return void b.send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(JSON.stringify(answer)).toString("base64") });
     if (opt.api && request.method === "GET" && new RegExp(opt.routes).test(u.pathname))
       return void fetch(opt.api + u.pathname + u.search, { headers: { Authorization: `Bearer ${process.env.API_KEY}` } })
         .then(async (r) => b.send("Fetch.fulfillRequest", { requestId, responseCode: r.status, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(await r.arrayBuffer()).toString("base64") }))

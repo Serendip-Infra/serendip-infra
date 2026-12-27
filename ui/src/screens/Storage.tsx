@@ -7,19 +7,23 @@ import { ConditionsTable, KeyValueList } from "../components/Data";
 import { DeleteConfirm } from "../components/Delete";
 import { SelectField, TextField } from "../components/Field";
 import { Guarded } from "../components/Guarded";
+import { Actions, More } from "../components/Menu";
 import { RequestError } from "../components/RequestError";
 import { PageHeader } from "../components/Shell";
+import { Expand } from "../components/Small";
 import { EmptyState, LoadingState, Notice } from "../components/States";
 import { StatusText } from "../components/Status";
 import { Tabs } from "../components/Tabs";
 import { usePermissions } from "../hooks/usePermissions";
 import { useNow, usePoll } from "../hooks/usePoll";
+import { projectPath } from "../lib/addresses";
 import { accessPath, action, backupActions, permissionScope } from "../lib/permissions";
 import { ownerOf } from "../lib/pipeline";
 import { Link, navigate } from "../lib/router";
 import { putSpec } from "../lib/specWrite";
 import { formatAge } from "../lib/time";
-import { sourceText,
+import {
+  sourceText,
   awaitingRestore,
   backupPath,
   backupWords,
@@ -29,14 +33,13 @@ import { sourceText,
   pointTime,
   pointWords,
   policyVolume,
+  lossText,
   protectionText,
   restoreWords,
   scheduledCount,
   scheduleText,
-  sizeText,
   storageWords,
   timeZoneOK,
-  usageText,
   vaultPath,
   vaultUsable,
   vaultWords,
@@ -44,7 +47,6 @@ import { sourceText,
   weekdays,
 } from "../lib/volumes";
 import { VaultList } from "./BackupVaults";
-import { UpdatedLine } from "./common";
 
 // Volumes, their backups and restores (spec 032). Loaded on demand. A
 // volume's protection from losing a node and its backups are separate facts
@@ -80,71 +82,72 @@ export function useNames() {
 }
 type Names = ReturnType<typeof useNames>;
 
-export function VolumesPage({ tab }: { tab: string }) {
-  const current = tab === "backups" || tab === "vaults" ? tab : "volumes";
+/** Every volume, with the backups and the vaults, or those of one Project, in one environment or all of them. */
+export function VolumesPage({ project, env, tab }: { project?: string; env?: string | undefined; tab: string }) {
+  const current = tab === "backups" || (tab === "vaults" && !project) ? tab : "volumes";
   return (
     <>
       <PageHeader title="Volumes" />
       <Tabs
         label="Volume sections"
-        base="/volumes"
+        base={project ? projectPath(project, "volumes") : "/volumes"}
         current={current}
-        tabs={[
-          { id: "volumes", label: "Volumes" },
-          { id: "backups", label: "Backups" },
-          { id: "vaults", label: "Backup vaults" },
-        ]}
+        tabs={[{ id: "volumes", label: "Volumes" }, { id: "backups", label: "Backups" }, ...(project ? [] : [{ id: "vaults", label: "Backup vaults" }])]}
       />
-      {current === "volumes" ? <VolumeList /> : current === "backups" ? <AllBackups /> : <VaultList />}
+      {current === "volumes" ? <VolumeList project={project} env={env} /> : current === "backups" ? <AllBackups project={project} env={env} /> : <VaultList />}
     </>
   );
 }
 
-function VolumeList() {
+function VolumeList({ project, env }: { project: string | undefined; env: string | undefined }) {
   const now = useNow();
   const names = useNames();
   const volumes = usePoll((s) => apiList<Volume>("/v1/volumes", s), 10_000, "volumes");
   if (volumes.error) return <RequestError error={volumes.error} what="volumes" />;
-  if (!volumes.data) return <LoadingState what="volumes" />;
-  const apps = volumes.data.filter((v) => v.spec.component);
+  if (!volumes.data || (project && !names.envs)) return <LoadingState what="volumes" />;
+  const envOf = (v: Volume) => v.spec.environment ?? ownerOf(v.metadata, "Environment");
+  const here = volumes.data.filter((v) => (env ? envOf(v) === env : !project || ownerOf(names.env(envOf(v))?.metadata ?? {}, "Project") === project));
+  const apps = here.filter((v) => v.spec.component);
   const used = apps.filter((v) => v.status.attachedTo);
   const unattached = apps.filter((v) => !v.status.attachedTo);
-  const other = volumes.data.filter((v) => !v.spec.component);
+  const other = here.filter((v) => !v.spec.component);
+  // What's at stake, before the list: files that exist only once.
+  const bare = apps.filter((v) => !v.status.lastBackup && !awaitingRestore(v));
   return (
     <>
-      <section className="section" aria-labelledby="vols-used">
-        <h2 id="vols-used" className="section-title">
-          In use
-        </h2>
-        {used.length === 0 ? (
-          <EmptyState title="No app uses a volume you can see">Declare one when you create or edit a component. Each Environment it's deployed to gets its own.</EmptyState>
-        ) : (
-          <VolumeTable volumes={used} names={names} now={now} caption="Volumes in use" />
-        )}
-      </section>
-      <section className="section" aria-labelledby="vols-unattached">
-        <h2 id="vols-unattached" className="section-title">
-          Unattached
-        </h2>
-        {unattached.length === 0 ? (
-          <p className="state-body">None. A volume is unattached when its app was undeployed, or no longer declares it.</p>
-        ) : (
-          <>
-            <p className="state-body">No app uses these now. They keep their files, and take up space, until someone deletes them. Deploying the app again attaches them.</p>
-            <VolumeTable volumes={unattached} names={names} now={now} caption="Unattached volumes" />
-          </>
-        )}
-      </section>
+      {here.length === 0 ? (
+        <EmptyState title={env ? `No volumes in ${names.envName(env)}` : "No volumes yet"}>An app that keeps files declares one in its configuration, under Advanced.</EmptyState>
+      ) : (
+        bare.length > 0 && (
+          <Notice>
+            <p>{bare.length === 1 ? `${nameOf(bare[0]!)} has never been backed up.` : `${bare.length} volumes have never been backed up.`} If their files are lost, they can't be brought back.</p>
+          </Notice>
+        )
+      )}
+      {used.length > 0 && (
+        <section className="section" aria-label="In use">
+          <VolumeTable volumes={used} names={names} now={now} caption="Volumes in use" project={project} />
+        </section>
+      )}
+      {unattached.length > 0 && (
+        <section className="section" aria-labelledby="vols-unattached">
+          <h2 id="vols-unattached" className="section-title">
+            Not in use
+          </h2>
+          <p className="state-body">Their files are kept until someone deletes them. Deploying the app again uses them.</p>
+          <VolumeTable volumes={unattached} names={names} now={now} caption="Volumes not in use" project={project} />
+        </section>
+      )}
       {other.length > 0 && (
         <section className="section" aria-labelledby="vols-other">
           <h2 id="vols-other" className="section-title">
             Made through the API
           </h2>
-          <p className="state-body">These belong to no component, so no app mounts them and they can't be backed up.</p>
+          <p className="state-body">No app can use these, and they can't be backed up.</p>
           <ul className="plain-list">
             {other.map((v) => (
               <li key={v.metadata.id}>
-                <Link to={volumePath(v.metadata.id)}>{v.metadata.name}</Link>, {bytesText(v.spec.sizeBytes)}
+                <Link to={volumePath(v.metadata.id, project)}>{v.metadata.name}</Link>, {bytesText(v.spec.sizeBytes)}
               </li>
             ))}
           </ul>
@@ -155,7 +158,11 @@ function VolumeList() {
   );
 }
 
-function VolumeTable({ volumes, names, now, caption }: { volumes: Volume[]; names: Names; now: Date; caption: string }) {
+const nameOf = (v: Volume) => v.spec.name ?? v.metadata.name;
+/** "20 MiB of 1 GiB", or only the size while nothing has measured it. */
+const spaceText = (v: Volume) => (v.status.usage ? `${bytesText(v.status.usage.bytes)} of ${bytesText(v.spec.sizeBytes)}` : bytesText(v.spec.sizeBytes));
+
+function VolumeTable({ volumes, names, now, caption, project }: { volumes: Volume[]; names: Names; now: Date; caption: string; project: string | undefined }) {
   return (
     <div className="table-wrap">
       <table className="table">
@@ -163,13 +170,9 @@ function VolumeTable({ volumes, names, now, caption }: { volumes: Volume[]; name
         <thead>
           <tr>
             <th scope="col">Volume</th>
-            <th scope="col">Component</th>
-            <th scope="col">Environment</th>
-            <th scope="col">Size</th>
-            <th scope="col">Used</th>
-            <th scope="col">Storage</th>
-            <th scope="col">Protection from node loss</th>
+            <th scope="col">Space</th>
             <th scope="col">Backup</th>
+            <th scope="col">If its machine is lost</th>
           </tr>
         </thead>
         <tbody>
@@ -179,19 +182,18 @@ function VolumeTable({ volumes, names, now, caption }: { volumes: Volume[]; name
             return (
               <tr key={v.metadata.id}>
                 <td>
-                  <Link to={volumePath(v.metadata.id)}>{v.spec.name ?? v.metadata.name}</Link>
+                  <Link to={volumePath(v.metadata.id, project)}>{nameOf(v)}</Link>
+                  <span className="cell-detail">
+                    {names.compName(v.spec.component)} in {names.envName(v.spec.environment)}
+                  </span>
+                  {/* Working storage isn't news; anything else is. */}
+                  {s.kind !== "ok" && <StatusText kind={s.kind}>{s.word}</StatusText>}
                 </td>
-                <td>{names.compLink(v.spec.component)}</td>
-                <td>{names.envName(v.spec.environment)}</td>
-                <td>{bytesText(v.spec.sizeBytes)}</td>
-                <td>{v.status.usage ? bytesText(v.status.usage.bytes) : "Not measured"}</td>
-                <td>
-                  <StatusText kind={s.kind}>{s.word}</StatusText>
-                </td>
-                <td>{protectionText(v)}</td>
+                <td>{spaceText(v)}</td>
                 <td>
                   <StatusText kind={b.kind}>{b.word}</StatusText>
                 </td>
+                <td>{lossText(v)}</td>
               </tr>
             );
           })}
@@ -207,22 +209,25 @@ function restoreBusy(v: Volume) {
   return r && r.kind !== "ok" ? r : undefined;
 }
 
-function AllBackups() {
+function AllBackups({ project, env }: { project: string | undefined; env: string | undefined }) {
   const now = useNow();
   const names = useNames();
   const points = usePoll((s) => apiList<RecoveryPoint>("/v1/recoverypoints", s), 10_000, "backups");
   const volumes = usePoll((s) => apiList<Volume>("/v1/volumes", s), 30_000, "backups-volumes");
+  const here = points.data?.filter((p) => (!project || ownerOf(p.metadata, "Project") === project) && (!env || p.spec.environment === env));
   return (
     <>
-      <p className="state-body">Backups outlive their volume and its Environment. To make one, open the volume.</p>
       {points.error ? (
         <RequestError error={points.error} what="backups" />
-      ) : !points.data ? (
+      ) : !here ? (
         <LoadingState what="backups" />
-      ) : points.data.length === 0 ? (
-        <EmptyState title="No backups you can see">A volume's page makes one now, or on a schedule.</EmptyState>
+      ) : here.length === 0 ? (
+        <EmptyState title="No backups yet">Open a volume to make one now, or on a schedule.</EmptyState>
       ) : (
-        <BackupTable points={points.data} now={now} names={names} volumes={volumes.data} />
+        <>
+          <p className="state-body">A backup stays when its volume or environment is deleted.</p>
+          <BackupTable points={here} now={now} names={names} volumes={volumes.data} project={project} />
+        </>
       )}
       <ApiEquivalent request={{ method: "GET", path: "/v1/recoverypoints" }} />
     </>
@@ -230,7 +235,7 @@ function AllBackups() {
 }
 
 /** BackupTable lists backups; with names it also says what each is a copy of. */
-function BackupTable({ points, now, names, volumes }: { points: RecoveryPoint[]; now: Date; names?: Names; volumes?: Volume[] | undefined }) {
+function BackupTable({ points, now, names, volumes, project }: { points: RecoveryPoint[]; now: Date; names?: Names; volumes?: Volume[] | undefined; project: string | undefined }) {
   return (
     <div className="table-wrap">
       <table className="table">
@@ -239,10 +244,8 @@ function BackupTable({ points, now, names, volumes }: { points: RecoveryPoint[];
           <tr>
             <th scope="col">Taken</th>
             {names && <th scope="col">Of</th>}
-            <th scope="col">Status</th>
+            <th scope="col">Result</th>
             <th scope="col">Size</th>
-            <th scope="col">Made by</th>
-            <th scope="col">App stopped for</th>
           </tr>
         </thead>
         <tbody>
@@ -251,20 +254,25 @@ function BackupTable({ points, now, names, volumes }: { points: RecoveryPoint[];
             return (
               <tr key={p.metadata.id}>
                 <td>
-                  <Link to={backupPath(p.metadata.id)}>{new Date(pointTime(p)).toLocaleString()}</Link> <span className="field-hint">{formatAge(pointTime(p), now)}</span>
+                  <Link to={backupPath(p.metadata.id, project)}>{new Date(pointTime(p)).toLocaleString()}</Link>
+                  <span className="cell-detail">
+                    {formatAge(pointTime(p), now)}, {p.spec.policy ? "on schedule" : `by ${p.status.requestedBy?.actor.replace(/^person:/, "") ?? "a person"}`}
+                  </span>
                 </td>
                 {names && (
                   <td>
-                    {p.spec.volumeName} of {names.compName(p.spec.component)} in {names.envName(p.spec.environment)}
-                    {volumes && !volumes.some((v) => v.metadata.id === p.spec.volume) && <span className="field-hint"> The volume is gone, or you can't see it.</span>}
+                    {p.spec.volumeName}
+                    <span className="cell-detail">
+                      {names.compName(p.spec.component)} in {names.envName(p.spec.environment)}
+                      {volumes && !volumes.some((v) => v.metadata.id === p.spec.volume) && ". The volume is gone, or you can't see it"}
+                    </span>
                   </td>
                 )}
                 <td>
                   <StatusText kind={w.kind}>{w.word}</StatusText>
+                  {outageText(p) && <span className="cell-detail">App stopped for {outageText(p)}</span>}
                 </td>
                 <td>{p.status.phase === "Succeeded" ? bytesText(p.status.sizeBytes ?? 0) : ""}</td>
-                <td>{p.spec.policy ? "Schedule" : (p.status.requestedBy?.actor.replace(/^person:/, "") ?? "A person")}</td>
-                <td>{outageText(p) ?? "Not stopped"}</td>
               </tr>
             );
           })}
@@ -278,7 +286,7 @@ function BackupTable({ points, now, names, volumes }: { points: RecoveryPoint[];
 
 type VolumeOpen = "backup" | "restore" | "delete" | "policy" | "deletePolicy";
 
-export function VolumeDetail({ id }: { id: string }) {
+export function VolumeDetail({ id, project }: { id: string; project?: string }) {
   const now = useNow();
   const names = useNames();
   const volume = usePoll((s) => apiFetch<Volume>("GET", `/v1/volumes/${enc(id)}`, undefined, s), 3_000, `volume-${id}`);
@@ -288,8 +296,9 @@ export function VolumeDetail({ id }: { id: string }) {
   const scope = { kind: "Volume", id };
   const access = usePermissions(scope);
   const [open, setOpen] = useState<VolumeOpen>();
+  const list = project ? projectPath(project, "volumes") : "/volumes";
 
-  if (volume.error) return <RequestError error={volume.error} what="volume" action={<Link to="/volumes">Back to volumes</Link>} />;
+  if (volume.error) return <RequestError error={volume.error} what="volume" action={<Link to={list}>Back to volumes</Link>} />;
   if (!volume.data) return <LoadingState what="the volume" />;
   const v = volume.data;
   const forApp = Boolean(v.spec.component);
@@ -299,52 +308,55 @@ export function VolumeDetail({ id }: { id: string }) {
   const policy = policies.data?.find((p) => policyVolume(p) === id);
   const close = () => setOpen(undefined);
   const no = (what: string) => `Your roles here don't allow ${what}.`;
+  const may = (what: string, doing: string) => (access.can(what) ? undefined : access.can(what) === undefined ? "Checking your access…" : no(doing));
 
   return (
     <>
       <PageHeader
-        crumbs={[{ label: "Volumes", to: "/volumes" }]}
+        crumbs={[{ label: "Volumes", to: list }]}
         title={v.metadata.name}
         status={
           <span role="status">
             <StatusText kind={st.kind}>{st.word}</StatusText>
           </span>
         }
+        meta={
+          forApp ? (
+            <>
+              {v.status.attachedTo ? "Files of " : awaitingRestore(v) ? "Being restored for " : "Not in use. Kept for "}
+              {names.compLink(v.spec.component)} in {names.envName(v.spec.environment)}
+            </>
+          ) : (
+            "Made through the API: no app can use it, and it can't be backed up."
+          )
+        }
         actions={
-          <>
-            <Link className="button" to={accessPath(scope)}>
-              Access control (IAM)
-            </Link>
-            <Guarded
-              allowed={v.status.attachedTo ? false : access.can(action("Volume", "delete"))}
-              label="Delete volume"
-              reason={v.status.attachedTo ? "An app uses it. Undeploy the app, or remove the volume from its component, first." : no("deleting this volume")}
-            >
-              <button type="button" className="button" onClick={() => setOpen("delete")} disabled={open !== undefined}>
-                Delete volume
-              </button>
-            </Guarded>
-            {forApp && (
-              <>
-                <Guarded allowed={access.can(backupActions.restoreOver)} label="Restore a backup" reason={no("replacing this volume's data")}>
-                  <button type="button" className="button" onClick={() => setOpen("restore")} disabled={open !== undefined}>
-                    Restore a backup
-                  </button>
-                </Guarded>
+          <Actions
+            main={
+              forApp && (
                 <Guarded allowed={access.can(action("RecoveryPoint", "write"))} label="Back up now" reason={no("backing this volume up")}>
-                  <button type="button" className="button button--primary" onClick={() => setOpen("backup")} disabled={open !== undefined}>
+                  <button type="button" className="button button--primary" onClick={() => setOpen("backup")}>
                     Back up now
                   </button>
                 </Guarded>
-              </>
-            )}
-          </>
+              )
+            }
+            more={[
+              ...(forApp ? [{ label: "Restore a backup", onSelect: () => setOpen("restore"), reason: may(backupActions.restoreOver, "replacing this volume's data") }] : []),
+              { label: "Access control", to: accessPath(scope) },
+              {
+                label: "Delete volume",
+                danger: true,
+                onSelect: () => setOpen("delete"),
+                reason: v.status.attachedTo ? "An app uses it. Remove the app from this environment, or the volume from its configuration, first." : may(action("Volume", "delete"), "deleting this volume"),
+              },
+            ]}
+          />
         }
-        meta={<UpdatedLine at={volume.updatedAt} now={now} />}
       />
 
       {open === "delete" && (
-        <DeleteConfirm target={{ kind: "Volume", id, name: v.metadata.name }} cascade={policy !== undefined} note={policy ? "Its backup policy goes with it." : undefined} onDeleted={(a) => toApproval(a, "/volumes")} onCancel={close} />
+        <DeleteConfirm target={{ kind: "Volume", id, name: v.metadata.name }} cascade={policy !== undefined} note={policy ? "Its backup policy goes with it." : undefined} onDeleted={(a) => toApproval(a, list)} onCancel={close} />
       )}
       {open === "backup" && (
         <BackUpNow
@@ -359,131 +371,106 @@ export function VolumeDetail({ id }: { id: string }) {
       )}
       {open === "restore" && <RestoreOver v={v} names={names} onCancel={close} />}
 
-      <div className="section-row">
-        <section className="section" aria-labelledby="vol-facts">
-          <h2 id="vol-facts" className="section-title">
-            Volume
-          </h2>
+      <KeyValueList
+        items={[
+          ["Space", v.status.usage ? `${spaceText(v)}, measured ${formatAge(v.status.usage.measuredAt, now)}` : `${spaceText(v)}. How much is used isn't measured until a backup`],
+          ...(forApp
+            ? ([
+                ["Backup", <StatusText kind={backup.kind}>{backup.word}</StatusText>],
+                ["If its machine is lost", protectionText(v)],
+              ] as Array<[string, React.ReactNode]>)
+            : []),
+          ...(restore && v.status.restore
+            ? ([
+                [
+                  "Last restore",
+                  <>
+                    <StatusText kind={restore.kind}>{restore.word}</StatusText> From <Link to={backupPath(v.status.restore.recoveryPoint, project)}>this backup</Link>, <When at={v.status.restore.requestedAt} now={now} />
+                    {v.status.restore.approval && (
+                      <>
+                        . <Link to={`/approvals/${enc(v.status.restore.approval)}`}>Its approval</Link>
+                      </>
+                    )}
+                  </>,
+                ],
+              ] as Array<[string, React.ReactNode]>)
+            : []),
+        ]}
+      />
+      {v.status.sizeEnforced === false && <p className="field-hint">The size isn't a limit: files can grow past it and fill the machine's disk.</p>}
+
+      {forApp && (
+        <section className="section" aria-labelledby="vol-backups">
+          <div className="card-head">
+            <h2 id="vol-backups" className="section-title">
+              Backups
+            </h2>
+            {!policies.error && policies.data && (
+              <>
+                <Guarded allowed={access.can(action("BackupPolicy", "write"))} label={policy ? "Change schedule" : "Back up on a schedule"} reason={no("changing its backup schedule")}>
+                  <button type="button" className="button" onClick={() => setOpen("policy")}>
+                    {policy ? "Change schedule" : "Back up on a schedule"}
+                  </button>
+                </Guarded>
+                {policy && <More of="the schedule" items={[{ label: "Delete schedule", danger: true, onSelect: () => setOpen("deletePolicy"), reason: may(action("BackupPolicy", "delete"), "deleting its backup schedule") }]} />}
+              </>
+            )}
+          </div>
+          {policies.error ? <RequestError error={policies.error} what="the backup schedule" /> : policies.data && (policy ? <Schedule p={policy} vaults={vaults.data} now={now} /> : <p className="state-body">Not on a schedule: it's backed up only when someone asks.</p>)}
+          {open === "policy" && (
+            <PolicyForm
+              v={v}
+              policy={policy}
+              vaults={vaults.data}
+              scheduled={scheduledCount(points.data ?? [], id)}
+              onDone={() => {
+                close();
+                policies.refresh();
+              }}
+              onCancel={close}
+            />
+          )}
+          {open === "deletePolicy" && policy && (
+            <DeleteConfirm
+              target={{ kind: "BackupPolicy", id: policy.metadata.id, name: policy.metadata.name }}
+              cascade={false}
+              noun="backup schedule"
+              note="Scheduled backups stop. The ones it made stay, and none expires any more."
+              onDeleted={(a) => toApproval(a, volumePath(id, project))}
+              onCancel={close}
+            />
+          )}
+          {points.error ? (
+            <RequestError error={points.error} what="backups" />
+          ) : !points.data ? (
+            <LoadingState what="backups" />
+          ) : points.data.length === 0 ? (
+            <Notice>None yet. If the machine's disk dies, these files are lost.</Notice>
+          ) : (
+            <BackupTable points={points.data} now={now} project={project} />
+          )}
+          <p className="field-hint">
+            To hear when one fails or is late, add a rule under <Link to={project ? projectPath(project, "alerts") : "/alerts"}>Alerts</Link>.
+          </p>
+        </section>
+      )}
+      <div>
+        <Expand title="Technical details">
           <KeyValueList
             items={[
               ...(forApp
                 ? ([
-                    ["Component", names.compLink(v.spec.component)],
-                    ["Environment", names.envName(v.spec.environment)],
-                    ["In use", v.status.attachedTo ? "Yes, by the component's deployment there" : awaitingRestore(v) ? "Not yet: no app uses it, and it has no files until its restore is done" : "Unattached: no app uses it, and its files are kept until it's deleted"],
+                    ["Storage", v.spec.storage === "replicated" ? "Replicated: copies on different machines" : "Local: on one machine"],
+                    [(v.status.nodes ?? []).length > 1 ? "Machines" : "Machine", (v.status.nodes ?? []).join(", ") || "Not placed yet"],
                   ] as Array<[string, React.ReactNode]>)
                 : []),
-              ["Size", sizeText(v)],
-              ...(forApp
-                ? ([
-                    ["Space used", usageText(v, now)],
-                    ["Storage", v.spec.storage === "replicated" ? "Replicated: copies on different nodes" : "Local: on one node"],
-                    [(v.status.nodes ?? []).length > 1 ? "Nodes" : "Node", (v.status.nodes ?? []).join(", ") || "Not placed yet"],
-                    ["Protection from node loss", protectionText(v)],
-                    ["Backup", <StatusText kind={backup.kind}>{backup.word}</StatusText>],
-                  ] as Array<[string, React.ReactNode]>)
-                : []),
-              ...(restore && v.status.restore
-                ? ([
-                    [
-                      "Last restore",
-                      <>
-                        <StatusText kind={restore.kind}>{restore.word}</StatusText> <Link to={backupPath(v.status.restore.recoveryPoint)}>The backup</Link>, asked for <When at={v.status.restore.requestedAt} now={now} />
-                        {v.status.restore.approval && (
-                          <>
-                            , <Link to={`/approvals/${enc(v.status.restore.approval)}`}>approval</Link>
-                          </>
-                        )}
-                      </>,
-                    ],
-                  ] as Array<[string, React.ReactNode]>)
-                : []),
+              ["ID", <span className="mono">{id}</span>],
             ]}
           />
-        </section>
-        <section className="section" aria-labelledby="vol-conditions">
-          <h2 id="vol-conditions" className="section-title">
-            Conditions
-          </h2>
           <ConditionsTable conditions={v.status.conditions} now={now} />
-        </section>
+        </Expand>
+        <ApiEquivalent request={{ method: "GET", path: `/v1/volumes/${id}` }} />
       </div>
-
-      {forApp && (
-        <>
-          <section className="section" aria-labelledby="vol-policy">
-            <h2 id="vol-policy" className="section-title">
-              Backup policy
-            </h2>
-            {policies.error ? (
-              <RequestError error={policies.error} what="backup policies" />
-            ) : !policies.data ? (
-              <LoadingState what="the backup policy" />
-            ) : open === "policy" ? (
-              <PolicyForm
-                v={v}
-                policy={policy}
-                vaults={vaults.data}
-                scheduled={scheduledCount(points.data ?? [], id)}
-                onDone={() => {
-                  close();
-                  policies.refresh();
-                }}
-                onCancel={close}
-              />
-            ) : (
-              <>
-                {policy ? <PolicyFacts p={policy} vaults={vaults.data} now={now} /> : <p className="state-body">None: this volume is backed up only when someone asks.</p>}
-                {open === "deletePolicy" && policy && (
-                  <DeleteConfirm
-                    target={{ kind: "BackupPolicy", id: policy.metadata.id, name: policy.metadata.name }}
-                    cascade={false}
-                    noun="backup policy"
-                    note="Scheduled backups stop. The ones it made stay, and none expires any more."
-                    onDeleted={(a) => toApproval(a, volumePath(id))}
-                    onCancel={close}
-                  />
-                )}
-                {open !== "deletePolicy" && (
-                  <div className="form-actions">
-                    <Guarded allowed={access.can(action("BackupPolicy", "write"))} label={policy ? "Change policy" : "Add backup policy"} reason={no("changing its backup policy")}>
-                      <button type="button" className="button" onClick={() => setOpen("policy")} disabled={open !== undefined}>
-                        {policy ? "Change policy" : "Add backup policy"}
-                      </button>
-                    </Guarded>
-                    {policy && (
-                      <Guarded allowed={access.can(action("BackupPolicy", "delete"))} label="Delete policy" reason={no("deleting its backup policy")}>
-                        <button type="button" className="button" onClick={() => setOpen("deletePolicy")} disabled={open !== undefined}>
-                          Delete policy
-                        </button>
-                      </Guarded>
-                    )}
-                  </div>
-                )}
-              </>
-            )}
-            <p className="field-hint">
-              To be told when a backup fails or is overdue, add a "Failed or overdue backups" rule under <Link to="/alerts">Alerts</Link>.
-            </p>
-          </section>
-
-          <section className="section" aria-labelledby="vol-backups">
-            <h2 id="vol-backups" className="section-title">
-              Backups
-            </h2>
-            {points.error ? (
-              <RequestError error={points.error} what="backups" />
-            ) : !points.data ? (
-              <LoadingState what="backups" />
-            ) : points.data.length === 0 ? (
-              <p className="state-body">None yet. If the node's disk dies, these files are lost.</p>
-            ) : (
-              <BackupTable points={points.data} now={now} />
-            )}
-          </section>
-        </>
-      )}
-      <ApiEquivalent request={{ method: "GET", path: `/v1/volumes/${id}` }} />
     </>
   );
 }
@@ -513,7 +500,7 @@ export function VaultSelect({ id, vaults, value, onChange }: { id: string; vault
       ))}
       {vaults.length === 0 && (
         <p className="field-hint">
-          There's no backup vault you can see. An Owner of the platform adds one under <Link to="/volumes?tab=vaults">Backup vaults</Link>.
+          There's no backup vault yet. An Owner of the platform adds one under <Link to="/volumes?tab=vaults">Backup vaults</Link>.
         </p>
       )}
     </>
@@ -527,11 +514,11 @@ function ConsistencyChoice({ name, value, onChange }: { name: string; value: Bac
       <legend>While the files are copied</legend>
       <label className="checkbox">
         <input type="radio" name={name} checked={value === "stop"} onChange={() => onChange("stop")} />
-        Stop the app: the files agree with each other, but the app is down until the copy ends, for at most 30 minutes
+        Stop the app: a clean copy. The app is down until it ends, 30 minutes at most
       </label>
       <label className="checkbox">
         <input type="radio" name={name} checked={value === "live"} onChange={() => onChange("live")} />
-        Keep the app running: no outage, but the backup may be inconsistent, with files caught half-written
+        Keep the app running: no outage, but files may be caught half-written
       </label>
     </fieldset>
   );
@@ -557,7 +544,7 @@ function BackUpNow({ v, vaults, onDone, onCancel }: { v: Volume; vaults: BackupV
       onDone={onDone}
       onCancel={onCancel}
     >
-      <p>Copy {v.metadata.name}'s files to a backup vault? A backup asked for here stays until someone deletes it.</p>
+      <p>It stays until someone deletes it.</p>
       <VaultSelect id="backup-vault" vaults={vaults} value={vault} onChange={setVault} />
       <ConsistencyChoice name="backup-consistency" value={consistency} onChange={setConsistency} />
     </ActionConfirm>
@@ -586,8 +573,7 @@ function RestoreOver({ v, names, onCancel }: { v: Volume; names: Names; onCancel
       onCancel={onCancel}
     >
       <p>
-        Replace all of {v.metadata.name}'s files with a backup's? The backup is copied into new storage first, while {v.status.attachedTo ? "the app keeps running" : "this volume stays as it is"}; only a complete copy takes its
-        place{v.status.attachedTo ? ", and the app restarts once" : ""}. It's recorded as an approval, which your roles may approve at once.
+        All of {v.metadata.name}'s files are replaced with the backup's, once it's copied whole.{v.status.attachedTo ? " The app keeps running until then, and restarts once." : ""}
       </p>
       {all.error ? (
         <Notice tone="danger">The backups couldn't be read: {all.error.message}</Notice>
@@ -620,32 +606,41 @@ function RestoreOver({ v, names, onCancel }: { v: Volume; names: Names; onCancel
   );
 }
 
-function PolicyFacts({ p, vaults, now }: { p: BackupPolicy; vaults: BackupVault[] | undefined; now: Date }) {
+/** The schedule in a sentence, what's wrong with it, and the rest on request. */
+function Schedule({ p, vaults, now }: { p: BackupPolicy; vaults: BackupVault[] | undefined; now: Date }) {
   const on = p.spec.enabled !== false;
   const ready = p.status.conditions?.find((c) => c.type === "Ready");
   return (
-    <KeyValueList
-      items={[
-        ["Schedule", on ? scheduleText(p.spec.schedule) : `Off. It was: ${scheduleText(p.spec.schedule)}`],
-        [
-          "Next run",
-          on && p.status.nextRun ? (
-            <>
-              <time dateTime={p.status.nextRun}>{new Date(p.status.nextRun).toLocaleString()}</time> ({formatAge(p.status.nextRun, now)})
-            </>
-          ) : on ? (
-            "Not worked out yet"
-          ) : (
-            "None while it's off"
-          ),
-        ],
-        ...(on && ready && ready.status !== "True" ? [["State", <StatusText kind={ready.status === "False" ? "error" : "progress"}>{ready.message || ready.reason || "Not ready"}</StatusText>] as [string, React.ReactNode]] : []),
-        ...(p.status.missedAt ? [["Left out", <>The backup due <When at={p.status.missedAt} now={now} />: Serendip wasn't running, and it was too late to stop the app for it</>] as [string, React.ReactNode]] : []),
-        ["Keeps", `The newest ${p.spec.keep} scheduled backup${p.spec.keep === 1 ? "" : "s"}. Ones asked for by hand stay`],
-        ["During the copy", p.spec.consistency === "stop" ? "The app is stopped" : "The app keeps running, so backups may be inconsistent"],
-        ["Backup vault", <Link to={vaultPath(p.spec.vault)}>{vaults?.find((v) => v.metadata.id === p.spec.vault)?.metadata.name ?? p.spec.vault}</Link>],
-      ]}
-    />
+    <div>
+      <p>{on ? scheduleText(p.spec.schedule) : <StatusText kind="warn">{`Off. It was: ${scheduleText(p.spec.schedule)}`}</StatusText>}</p>
+      {on && ready && ready.status !== "True" && <StatusText kind={ready.status === "False" ? "error" : "progress"}>{ready.message || ready.reason || "Not ready"}</StatusText>}
+      {p.status.missedAt && (
+        <p>
+          The backup due <When at={p.status.missedAt} now={now} /> was left out: Serendip wasn't running, and it was too late to stop the app for it.
+        </p>
+      )}
+      <Expand title="About this schedule">
+        <KeyValueList
+          items={[
+            [
+              "Next",
+              on && p.status.nextRun ? (
+                <>
+                  <time dateTime={p.status.nextRun}>{new Date(p.status.nextRun).toLocaleString()}</time> ({formatAge(p.status.nextRun, now)})
+                </>
+              ) : on ? (
+                "Not worked out yet"
+              ) : (
+                "None while it's off"
+              ),
+            ],
+            ["Keeps", `The newest ${p.spec.keep}. Ones asked for by hand stay`],
+            ["During the copy", p.spec.consistency === "stop" ? "The app is stopped" : "The app keeps running, so files may be caught half-written"],
+            ["Goes to", <Link to={vaultPath(p.spec.vault)}>{vaults?.find((v) => v.metadata.id === p.spec.vault)?.metadata.name ?? p.spec.vault}</Link>],
+          ]}
+        />
+      </Expand>
+    </div>
   );
 }
 
@@ -683,9 +678,9 @@ function PolicyForm({ v, policy, vaults, scheduled, onDone, onCancel }: { v: Vol
 
   return (
     <ActionConfirm<BackupPolicy>
-      label={opened ? "Change the backup policy" : "Add a backup policy"}
+      label={opened ? "Change the backup schedule" : "Back up on a schedule"}
       request={{ method: opened ? "PUT" : "POST", path, body }}
-      confirm="Save policy"
+      confirm="Save schedule"
       busyLabel="Saving…"
       refusals
       disabled={!vault || !consistency || Boolean(keepError || zoneError || atError)}
@@ -693,11 +688,7 @@ function PolicyForm({ v, policy, vaults, scheduled, onDone, onCancel }: { v: Vol
       onDone={onDone}
       onCancel={onCancel}
     >
-      {!opened && (
-        <p>
-          Recommended: every day at {recommended.at}, keeping {recommended.keep}. It's filled in below; nothing is scheduled until you save.
-        </p>
-      )}
+      {!opened && <p>Every day at {recommended.at}, keeping {recommended.keep}, is recommended. Nothing is scheduled until you save.</p>}
       <VaultSelect id="policy-vault" vaults={vaults} value={vault} onChange={setVault} />
       <div className="row">
         <SelectField
@@ -706,7 +697,7 @@ function PolicyForm({ v, policy, vaults, scheduled, onDone, onCancel }: { v: Vol
           value={frequency}
           onChange={(e) => setFrequency(e.target.value as "daily" | "weekly")}
           options={[
-            { value: "daily", label: opened ? "Every day" : "Every day (recommended)" },
+            { value: "daily", label: "Every day" },
             { value: "weekly", label: "Every week" },
           ]}
         />
@@ -717,7 +708,7 @@ function PolicyForm({ v, policy, vaults, scheduled, onDone, onCancel }: { v: Vol
       <TextField
         id="policy-keep"
         label="Backups to keep"
-        hint="Once a new backup is good, older scheduled ones beyond this number are deleted. Ones asked for by hand don't count."
+        hint="Older scheduled ones are deleted. Ones asked for by hand don't count."
         inputMode="numeric"
         value={keep}
         onChange={(e) => setKeep(e.target.value)}
@@ -733,7 +724,7 @@ function PolicyForm({ v, policy, vaults, scheduled, onDone, onCancel }: { v: Vol
       <ConsistencyChoice name="policy-consistency" value={consistency} onChange={setConsistency} />
       <label className="checkbox">
         <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
-        The policy is on. While it's off, no backup is made or deleted
+        On. While it's off, no backup is made or deleted
       </label>
     </ActionConfirm>
   );
@@ -741,7 +732,7 @@ function PolicyForm({ v, policy, vaults, scheduled, onDone, onCancel }: { v: Vol
 
 // ---- One backup ----
 
-export function BackupDetail({ id }: { id: string }) {
+export function BackupDetail({ id, project }: { id: string; project?: string }) {
   const now = useNow();
   const names = useNames();
   const point = usePoll((s) => apiFetch<RecoveryPoint>("GET", `/v1/recoverypoints/${enc(id)}`, undefined, s), 5_000, `backup-${id}`);
@@ -749,19 +740,21 @@ export function BackupDetail({ id }: { id: string }) {
   const vaults = usePoll((s) => apiList<BackupVault>("/v1/backupvaults", s), 60_000, "backup-vaults");
   const access = usePermissions(permissionScope({ kind: "RecoveryPoint", id }, point.data?.metadata.ownerRefs));
   const [open, setOpen] = useState<"restore" | "delete">();
-  if (point.error) return <RequestError error={point.error} what="backup" action={<Link to="/volumes?tab=backups">Back to backups</Link>} />;
+  const base = project ? projectPath(project, "volumes") : "/volumes";
+  if (point.error) return <RequestError error={point.error} what="backup" action={<Link to={`${base}?tab=backups`}>Back to backups</Link>} />;
   if (!point.data) return <LoadingState what="the backup" />;
   const p = point.data;
   const w = pointWords(p);
   const good = p.status.phase === "Succeeded";
   const done = good || p.status.phase === "Failed";
+  const canDelete = access.can(action("RecoveryPoint", "delete"));
   const source = volumes.data?.find((v) => v.metadata.id === p.spec.volume);
   return (
     <>
       <PageHeader
         crumbs={[
-          { label: "Volumes", to: "/volumes" },
-          { label: "Backups", to: "/volumes?tab=backups" },
+          { label: "Volumes", to: base },
+          { label: "Backups", to: `${base}?tab=backups` },
         ]}
         title={p.metadata.name}
         status={
@@ -769,88 +762,79 @@ export function BackupDetail({ id }: { id: string }) {
             <StatusText kind={w.kind}>{w.word}</StatusText>
           </span>
         }
-        actions={
+        meta={
           <>
-            <Guarded
-              allowed={done ? access.can(action("RecoveryPoint", "delete")) : false}
-              label="Delete backup"
-              reason={done ? "Your roles here don't allow deleting this backup." : "It's still being made."}
-            >
-              <button type="button" className="button" onClick={() => setOpen("delete")} disabled={open !== undefined}>
-                Delete backup
-              </button>
-            </Guarded>
-            <Guarded
-              allowed={good ? access.can(backupActions.restore) : false}
-              label="Restore to a new volume"
-              reason={good ? "Your roles here don't allow restoring this backup." : "Only a good backup can be restored."}
-            >
-              <button type="button" className="button button--primary" onClick={() => setOpen("restore")} disabled={open !== undefined}>
-                Restore to a new volume
-              </button>
-            </Guarded>
+            Taken <When at={pointTime(p)} now={now} />, {p.spec.policy ? "on schedule" : `by ${p.status.requestedBy?.actor.replace(/^person:/, "") ?? "a person"}`}
           </>
         }
-        meta={<UpdatedLine at={point.updatedAt} now={now} />}
+        actions={
+          <Actions
+            main={
+              <Guarded allowed={good ? access.can(backupActions.restore) : false} label="Restore to a new volume" reason={good ? "Your roles here don't allow restoring this backup." : "Only a good backup can be restored."}>
+                <button type="button" className="button button--primary" onClick={() => setOpen("restore")}>
+                  Restore to a new volume
+                </button>
+              </Guarded>
+            }
+            more={[
+              ...(source && good ? [{ label: "Restore over its volume", to: volumePath(source.metadata.id, project) }] : []),
+              { label: "Delete backup", danger: true, onSelect: () => setOpen("delete"), reason: !done ? "It's still being made." : canDelete ? undefined : canDelete === undefined ? "Checking your access…" : "Your roles here don't allow deleting this backup." },
+            ]}
+          />
+        }
       />
       {open === "delete" && (
         <DeleteConfirm
           target={{ kind: "RecoveryPoint", id, name: p.metadata.name }}
           cascade={false}
           noun="backup"
-          note="It's deleted from its backup vault too, shortly after. The approval shows when that's done."
-          onDeleted={(a) => toApproval(a, "/volumes?tab=backups")}
+          note="It's deleted from its backup vault too, shortly after."
+          onDeleted={(a) => toApproval(a, `${base}?tab=backups`)}
           onCancel={() => setOpen(undefined)}
         />
       )}
-      {open === "restore" && <RestoreNew p={p} names={names} volumes={volumes.data} onCancel={() => setOpen(undefined)} />}
+      {open === "restore" && <RestoreNew p={p} names={names} volumes={volumes.data} project={project} onCancel={() => setOpen(undefined)} />}
 
-      <div className="section-row">
-        <section className="section" aria-labelledby="backup-facts">
-          <h2 id="backup-facts" className="section-title">
-            Backup
-          </h2>
+      <KeyValueList
+        items={[
+          ["Volume", source ? <Link to={volumePath(source.metadata.id, project)}>{source.metadata.name}</Link> : `${p.spec.volumeName ?? p.spec.volume}${volumes.data ? ". It's gone, or you can't see it" : ""}`],
+          p.status.foundAt
+            ? ["Came from", sourceText(p.status.source)]
+            : [
+                "App",
+                <>
+                  {names.compLink(p.spec.component)} in {names.envName(p.spec.environment)}
+                </>,
+              ],
+          ...(good
+            ? ([
+                ["Size", `${bytesText(p.status.sizeBytes ?? 0)} in ${(p.status.files ?? 0).toLocaleString()} file${p.status.files === 1 ? "" : "s"}`],
+                ["Files", p.status.consistent ? "Nothing could write during the copy" : p.status.consistent === undefined ? "It isn't known whether the app was stopped" : "The app ran during the copy, so some may be caught half-written"],
+              ] as Array<[string, React.ReactNode]>)
+            : []),
+          ["App stopped for", p.status.foundAt ? "Not recorded in the vault" : (outageText(p) ?? "Not stopped")],
+          ["Kept in", <Link to={vaultPath(p.spec.vault)}>{vaults.data?.find((v) => v.metadata.id === p.spec.vault)?.metadata.name ?? p.spec.vault}</Link>],
+        ]}
+      />
+      <div>
+        <Expand title="Technical details">
           <KeyValueList
             items={[
-              ["Volume", source ? <Link to={volumePath(source.metadata.id)}>{source.metadata.name}</Link> : `${p.spec.volumeName ?? p.spec.volume}${volumes.data ? ". It's gone, or you can't see it" : ""}`],
-              ...(p.status.foundAt
-                ? ([["Came from", sourceText(p.status.source)]] as Array<[string, React.ReactNode]>)
-                : ([
-                    ["Component", names.compLink(p.spec.component)],
-                    ["Environment", names.envName(p.spec.environment)],
-                  ] as Array<[string, React.ReactNode]>)),
-              ["Backup vault", <Link to={vaultPath(p.spec.vault)}>{vaults.data?.find((v) => v.metadata.id === p.spec.vault)?.metadata.name ?? p.spec.vault}</Link>],
               ["Copy began", p.status.startedAt ? <time dateTime={p.status.startedAt}>{new Date(p.status.startedAt).toLocaleString()}</time> : "Not yet"],
-              ...(good
-                ? ([
-                    ["Size", `${bytesText(p.status.sizeBytes ?? 0)} in ${(p.status.files ?? 0).toLocaleString()} file${p.status.files === 1 ? "" : "s"}${p.status.foundAt ? "" : `; the vault grew by ${bytesText(p.status.addedBytes ?? 0)}`}`],
-                    ["Consistency", p.status.consistent ? "Nothing could write during the copy" : p.status.consistent === undefined ? "Not known: the vault doesn't record whether the app stayed stopped" : "The app ran during the copy, so files may have been caught half-written"],
-                  ] as Array<[string, React.ReactNode]>)
-                : []),
-              ["App stopped for", p.status.foundAt ? "Not recorded in the vault" : (outageText(p) ?? "Not stopped")],
-              [p.status.foundAt ? "Found by" : "Made by", p.spec.policy ? "The volume's backup policy" : (p.status.requestedBy?.actor.replace(/^person:/, "") ?? "A person")],
+              ...(good && !p.status.foundAt ? ([["The vault grew by", bytesText(p.status.addedBytes ?? 0)]] as Array<[string, React.ReactNode]>) : []),
+              ["ID", <span className="mono">{id}</span>],
             ]}
           />
-          {source && good && (
-            <p className="field-hint">
-              To put these files back over the volume they came from, use "Restore a backup" on <Link to={volumePath(source.metadata.id)}>the volume's page</Link>.
-            </p>
-          )}
-        </section>
-        <section className="section" aria-labelledby="backup-conditions">
-          <h2 id="backup-conditions" className="section-title">
-            Conditions
-          </h2>
           <ConditionsTable conditions={p.status.conditions} now={now} />
-        </section>
+        </Expand>
+        <ApiEquivalent request={{ method: "GET", path: `/v1/recoverypoints/${id}` }} />
       </div>
-      <ApiEquivalent request={{ method: "GET", path: `/v1/recoverypoints/${id}` }} />
     </>
   );
 }
 
 /** RestoreNew puts a backup's files into a volume that an app declares and doesn't have yet in an Environment. */
-function RestoreNew({ p, names, volumes, onCancel }: { p: RecoveryPoint; names: Names; volumes: Volume[] | undefined; onCancel: () => void }) {
+function RestoreNew({ p, names, volumes, project: here, onCancel }: { p: RecoveryPoint; names: Names; volumes: Volume[] | undefined; project: string | undefined; onCancel: () => void }) {
   const project = ownerOf(p.metadata, "Project");
   const apps = usePoll((s) => apiList<Application>("/v1/applications", s), 60_000, "restore-apps");
   const deployments = usePoll((s) => apiList<Deployment>("/v1/deployments", s), 15_000, "restore-deployments");
@@ -876,31 +860,31 @@ function RestoreNew({ p, names, volumes, onCancel }: { p: RecoveryPoint; names: 
       busyLabel="Asking…"
       refusals
       disabled={!comp || !env || !declared || taken !== undefined}
-      onDone={(v) => navigate(volumePath(v.metadata.id))}
+      onDone={(v) => navigate(volumePath(v.metadata.id, here))}
       onCancel={onCancel}
     >
-      <p>Put this backup's files into a new volume? Choose a volume that a component in the same Project declares, in an Environment where it doesn't have one yet.</p>
+      <p>Its files go into a volume an app in this project declares, in an environment where it doesn't have one yet.</p>
       {!ready ? (
         <p className="field-hint">Loading where it can go…</p>
       ) : (
         <>
-          <SelectField id="restore-comp" label="Component" value={comp ? compId : ""} onChange={(e) => setComp(e.target.value)} options={[{ value: "", label: "Choose a component with a volume" }, ...comps.map((c) => ({ value: c.metadata.id, label: c.metadata.name }))]} />
+          <SelectField id="restore-comp" label="App" value={comp ? compId : ""} onChange={(e) => setComp(e.target.value)} options={[{ value: "", label: "Choose an app with a volume" }, ...comps.map((c) => ({ value: c.metadata.id, label: c.metadata.name }))]} />
           <SelectField id="restore-env" label="Environment" value={env ? envId : ""} onChange={(e) => setEnv(e.target.value)} options={[{ value: "", label: "Choose an environment" }, ...envs.map((e) => ({ value: e.metadata.id, label: e.metadata.name }))]} />
           <SelectField id="restore-name" label="Volume" value={declared} onChange={(e) => setName(e.target.value)} options={[{ value: "", label: "Choose a volume" }, ...(comp?.spec.volumes ?? []).map((v) => ({ value: v.name, label: `${v.name}, at ${v.mountPath}` }))]} />
-          {comps.length === 0 && <p className="field-hint">No component you can see in the Project declares a volume. Declare one first.</p>}
+          {comps.length === 0 && <p className="field-hint">No app you can see in this project declares a volume. Add one to its configuration first.</p>}
         </>
       )}
       {taken && (
         <Notice>
           <p>
-            {names.compName(compId)} has this volume in {names.envName(envId)} already. To replace its files, use "Restore a backup" on <Link to={volumePath(taken.metadata.id)}>its page</Link>.
+            {names.compName(compId)} has this volume in {names.envName(envId)} already. To replace its files, restore over it from <Link to={volumePath(taken.metadata.id, here)}>its page</Link>.
           </p>
         </Notice>
       )}
       {comp && env && declared && !taken && deployed === false && (
         <Notice>
           <p>
-            {names.compName(compId)} isn't deployed to {names.envName(envId)}, so the restore waits until it is. Deploy it after this: the app starts once its files are there.
+            {names.compName(compId)} isn't deployed to {names.envName(envId)}, so the restore waits until it is.
           </p>
         </Notice>
       )}

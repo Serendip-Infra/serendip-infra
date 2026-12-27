@@ -1425,6 +1425,36 @@ legend {
   letter-spacing: 0;
 }
 
+/* Someone in a table: initials, their name, and what they are under it. */
+.who {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+/* On a phone a table scrolls inside its box, so what a row is about keeps room for its words. */
+@media (max-width: 640px) {
+  .table td:first-child {
+    min-width: 7.5rem;
+  }
+}
+
+/* A role and what it allows, one after the other. */
+.role-list {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.role-list dt {
+  font-weight: 600;
+}
+
+.role-list dd {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
 /* A few figures of equal weight; the pressed one is the chart below. */
 .measures {
   display: grid;
@@ -1657,6 +1687,11 @@ legend {
 .dialog-title {
   font-size: var(--text-lg);
   font-weight: 600;
+}
+
+.dialog .field,
+.dialog .input {
+  max-width: none;
 }
 
 .dialog .form-actions {

@@ -117,6 +117,7 @@ const routes: Record<string, unknown> = {
   "/v1/applications/app1": app,
   "/v1/applications": [app],
   "/v1/projects": [project],
+  "/v1/components": [comp],
   "/v1/components/c1": comp,
   "/v1/components/c1/schemas": { environment: {}, traits: {} },
   "/v1/deployments": [devDeploy, stgDeploy],
@@ -274,18 +275,18 @@ describe("the Workload principal on the Access screen", () => {
       (url, init) => (init.method === "POST" && url === "/v1/authorization/roleAssignments" ? json(201, assignment) : undefined),
     );
     render(<App />);
-    // Shown by its component and environment, typed as a workload.
+    // Shown by its app and environment, as an app.
     const row = (await screen.findByText("web in development")).closest("tr")!;
-    expect(within(row).getByText("Workload")).toBeTruthy();
+    expect(within(row).getByText(/^App/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "shop" }).getAttribute("href")).toBe("/projects/p1");
 
-    const form = screen.getByRole("form", { name: "Add a role assignment" });
-    expect((within(form).getByLabelText("Principal type") as HTMLSelectElement).value).toBe("workload");
-    expect((within(form).getByLabelText("Deployment") as HTMLInputElement).value).toBe("wp1");
+    const form = await screen.findByRole("form", { name: "Give access" });
+    expect((within(form).getByLabelText("To") as HTMLSelectElement).value).toBe("workload");
+    expect((within(form).getByLabelText("App") as HTMLInputElement).value).toBe("wp1");
     const options = within(within(form).getByLabelText("Role")).getAllByRole("option").map((o) => o.textContent);
-    expect(options).toEqual(["Secrets Officer", "Secrets User"]);
+    expect(options).toEqual(["Choose a role", "Secrets Officer", "Secrets User"]);
     fireEvent.change(within(form).getByLabelText("Role"), { target: { value: "r-user" } });
-    fireEvent.click(within(form).getByRole("button", { name: "Assign role" }));
+    fireEvent.click(within(form).getByRole("button", { name: "Give access" }));
     await waitFor(() => expect(sent("POST", "/v1/authorization/roleAssignments")).toBeDefined());
     expect(sent("POST", "/v1/authorization/roleAssignments").spec).toEqual({ principal: { type: "workload", id: "wp1" }, roleDefinitionId: "r-user", scope: { kind: "Project", id: "p1" } });
   });
@@ -302,35 +303,53 @@ const accessPage = {
 };
 
 describe("the Secret page", () => {
-  it("shows where the value is kept, who wrote it, and its access log, never a value", async () => {
+  it("opens in its Project with a menu of its own, says who wrote it and what uses it, never a value", async () => {
     goTo("/secrets/s1");
     mockFetch(routes, (url) => (url.startsWith("/v1/secrets/s1/accesslog?") ? json(200, accessPage) : undefined));
     render(<App />);
     expect(await screen.findByText("secret/data/s1/db")).toBeTruthy();
+    expect(window.location.pathname).toBe("/projects/p1/secrets/s1");
+    const menu = screen.getByRole("navigation", { name: "Menu" });
+    expect(within(menu).getAllByRole("link").map((a) => a.textContent?.trim())).toEqual(["Serendip", "All secrets", "Overview", "Access control", "Used by", "Reads"]);
     expect((await screen.findByRole("link", { name: "Project shop" })).getAttribute("href")).toBe("/projects/p1");
-    expect(screen.getByText(/A workload \(inferred/)).toBeTruthy();
-    const log = await screen.findByRole("table", { name: "Access log" });
+    expect(screen.getByText(/by an app \(inferred/)).toBeTruthy();
+    fireEvent.click(within(menu).getByRole("link", { name: "Used by" }));
+    const uses = await screen.findByRole("table", { name: "What uses it" });
+    const rows = within(uses).getAllByRole("row").slice(1).map((x) => within(x).getAllByRole("cell").map((c) => c.textContent));
+    expect(rows).toEqual([
+      ["web", "the file tls.key", "Every environment, unless one has its own"],
+      ["web", "the file extra", "Only development"],
+    ]);
+    noValueReads();
+  });
+
+  it("lists who read or wrote its value", async () => {
+    goTo("/secrets/s1/reads");
+    mockFetch(routes, (url) => (url.startsWith("/v1/secrets/s1/accesslog?") ? json(200, accessPage) : undefined));
+    render(<App />);
+    const log = await screen.findByRole("table", { name: "Reads" });
+    expect(window.location.pathname).toBe("/projects/p1/secrets/s1/reads");
     expect(await within(log).findByText(/web in development/)).toBeTruthy();
     expect(within(log).getByText("wp9")).toBeTruthy();
     expect(within(log).getByText("Denied")).toBeTruthy();
     expect(within(log).getByText("Serendip")).toBeTruthy();
-    expect(screen.getByText("Audit on")).toBeTruthy();
+    expect(screen.getByText("Being recorded")).toBeTruthy();
     const read = calls.find((c) => c.url.startsWith("/v1/secrets/s1/accesslog?"))!;
     expect(read.url).toMatch(/from=.*&to=/);
     noValueReads();
   });
 
   it("says when the audit is off, so an empty log isn't read as nobody", async () => {
-    goTo("/secrets/s1");
+    goTo("/secrets/s1/reads");
     mockFetch(routes, (url) => (url.startsWith("/v1/secrets/s1/accesslog?") ? json(200, { entries: [], audit: { state: "off" } }) : undefined));
     render(<App />);
-    expect(await screen.findByText(/The workload audit is off/)).toBeTruthy();
-    expect(screen.getByText("No recorded access in this range.")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Settings › Secrets" }).getAttribute("href")).toBe("/settings/secrets");
+    expect(await screen.findByText(/Reads aren't being recorded/)).toBeTruthy();
+    expect(screen.getByText("No recorded reads in this time.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Secrets settings" }).getAttribute("href")).toBe("/settings/secrets");
   });
 
   it("explains a missing logs package, and doesn't read without Log Reader", async () => {
-    goTo("/secrets/s1");
+    goTo("/secrets/s1/reads");
     mockFetch(routes, (url) => (url.startsWith("/v1/secrets/s1/accesslog?") ? json(503, { title: "service unavailable", detail: "the observability package isn't installed" }) : undefined));
     const { unmount } = render(<App />);
     expect(await screen.findByText("the observability package isn't installed")).toBeTruthy();
@@ -344,7 +363,7 @@ describe("the Secret page", () => {
   });
 
   it("shows an unexpected answer as an error, not a crash", async () => {
-    goTo("/secrets/s1");
+    goTo("/secrets/s1/reads");
     mockFetch(routes);
     render(<App />);
     expect(await screen.findByText(/didn't answer an access log/)).toBeTruthy();

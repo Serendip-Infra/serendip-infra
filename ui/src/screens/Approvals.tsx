@@ -313,6 +313,7 @@ function ApprovalBody({ a, onChanged }: { a: Approval; onChanged: () => void }) 
   const mayDecide = actor === undefined || allowed === undefined ? undefined : !mine && allowed;
   const reason = mine ? "You asked for this, so someone else decides it." : "Only someone whose own roles allow this can decide it.";
   const executed = findCondition(st.conditions, "Executed");
+  const unfinished = ["CleanedUp", "Verified"].map((t) => findCondition(st.conditions, t)).find((c) => c?.status === "False");
   const others = (st.blastRadius ?? []).filter((r) => r.kind !== target.kind || r.id !== target.id);
   const d = st.decision;
   const done = () => (setDeciding(undefined), onChanged());
@@ -323,6 +324,11 @@ function ApprovalBody({ a, onChanged }: { a: Approval; onChanged: () => void }) 
       {st.phase === "Failed" && (
         <Notice tone="danger">
           <p className="text-block">{executed?.message ? sentence(executed.message) : "It wasn't carried out."}</p>
+        </Notice>
+      )}
+      {st.phase === "Executed" && unfinished?.message && (
+        <Notice>
+          <p>It's deleted, but not everything it left behind is cleaned up yet: {unfinished.message}. Serendip keeps trying.</p>
         </Notice>
       )}
       {late && <p>Nobody decided in time, so nothing was done. It can be asked for again.</p>}

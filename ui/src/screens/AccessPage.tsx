@@ -1,71 +1,36 @@
-import { apiFetch } from "../api/client";
-import type { Application, Component, Environment, Project, Scope, Secret } from "../api/types";
+import { apiList } from "../api/client";
+import type { Environment, Scope } from "../api/types";
 import { usePoll } from "../hooks/usePoll";
-import { AccessControl, type InitialPrincipal } from "./Access";
+import { AccessControl, useScopeName, type InitialPrincipal } from "./Access";
 
-const paths: Record<string, string> = { Application: "applications", Component: "components", Project: "projects", Secret: "secrets", Environment: "environments" };
+/** What's reached from a list outside any Project, so the path back names it. */
+const lists: Record<string, [string, string, string]> = { Secret: ["Secrets", "/secrets", "/secrets/"], BackupVault: ["Volumes", "/volumes", "/volumes/vaults/"], Volume: ["Volumes", "/volumes", "/volumes/"] };
 
 /**
- * AccessPage is /access?scope=…: the Access control page for "/" (from
- * Overview), a Project, an Application, a Component or a Secret, with the
- * resource's name and a way back to it. initial fills in the add form
- * (a deployment's "Assign it a role" link, spec 036).
+ * AccessPage is Access control for the platform, a Project, one of its
+ * environments, an Application, an app, a Secret or a backup vault. initial
+ * fills in the form (an app's "Give it a role" link, spec 036).
  */
 export function AccessPage({ scope, initial }: { scope: Scope; initial?: InitialPrincipal | undefined }) {
-  const kind = scope.kind ?? "";
-  const id = scope.id ?? "";
-  const path = paths[kind] ?? "";
-  const target = usePoll(
-    (s) => (path ? apiFetch<Application | Component | Environment | Project | Secret>("GET", `/v1/${path}/${encodeURIComponent(id)}`, undefined, s) : Promise.resolve(undefined)),
-    60_000,
-    `access-target-${kind}-${id}`,
+  const name = useScopeName(scope);
+  const project = scope.kind === "Project" ? scope.id! : undefined;
+  const envs = usePoll((s) => (project ? apiList<Environment>(`/v1/environments?ownerId=${encodeURIComponent(project)}`, s) : Promise.resolve(undefined)), 60_000, `access-envs-${project ?? ""}`);
+  const list = lists[scope.kind ?? ""];
+  return (
+    <AccessControl
+      key={`${scope.kind ?? ""}/${scope.id ?? ""}`}
+      scope={scope}
+      name={name}
+      envs={envs.data}
+      initial={initial}
+      {...(list
+        ? {
+            crumbs: [
+              { label: list[0], to: list[1] },
+              { label: name ?? scope.kind!, to: list[2] + encodeURIComponent(scope.id!) },
+            ],
+          }
+        : {})}
+    />
   );
-  const name = target.data?.metadata.name;
-  const common = { scope, initial, ...(name ? { name } : {}) };
-
-  if (!kind) return <AccessControl scope={scope} initial={initial} crumbs={[{ label: "Overview", to: "/" }]} />;
-  if (kind === "Application") {
-    return (
-      <AccessControl
-        {...common}
-        crumbs={[
-          { label: "Applications", to: "/applications" },
-          { label: name ?? "Application", to: `/applications/${encodeURIComponent(id)}` },
-        ]}
-      />
-    );
-  }
-  if (kind === "Component") {
-    const appId = target.data?.metadata.ownerRefs?.find((o) => o.kind === "Application")?.id;
-    const crumbs = [{ label: "Applications", to: "/applications" }];
-    if (appId) crumbs.push({ label: name ?? "Component", to: `/applications/${encodeURIComponent(appId)}/components/${encodeURIComponent(id)}` });
-    return <AccessControl {...common} crumbs={crumbs} />;
-  }
-  if (kind === "Project") {
-    return (
-      <AccessControl
-        {...common}
-        crumbs={[
-          { label: "Projects", to: "/projects" },
-          { label: name ?? "Project", to: `/projects/${encodeURIComponent(id)}` },
-        ]}
-      />
-    );
-  }
-  if (kind === "Secret") {
-    return (
-      <AccessControl
-        {...common}
-        crumbs={[
-          { label: "Secrets", to: "/secrets" },
-          { label: name ?? "Secret", to: `/secrets/${encodeURIComponent(id)}` },
-        ]}
-      />
-    );
-  }
-  if (kind === "Environment") {
-    const project = target.data?.metadata.ownerRefs?.find((o) => o.kind === "Project")?.id;
-    return <AccessControl {...common} crumbs={project ? [{ label: "Project", to: `/projects/${encodeURIComponent(project)}` }] : []} />;
-  }
-  return <AccessControl scope={scope} initial={initial} name={`${kind} ${id}`} />;
 }

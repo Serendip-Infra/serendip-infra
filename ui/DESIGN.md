@@ -95,8 +95,8 @@ Two other vocabularies map onto the same five (`src/lib/health.ts`):
 **Volumes and backups** (spec 032, `src/lib/volumes.ts`) have their own
 words on the same five. Two facts are never merged or worded as each other:
 a volume's **protection from node loss** (how many nodes hold its data) and
-its **backups**. One node reads "None: the data is on one node", never
-"degraded". A backup made while the app ran reads "Good, but may be
+its **backups**. One machine reads "Its files are lost: they're on one
+machine" under "If its machine is lost", never "degraded". A backup made while the app ran reads "Good, but may be
 inconsistent" (`warn`), never plain "Good".
 
 **Serendip's own backup** (spec 038, `src/lib/platformbackup.ts`): the
@@ -139,7 +139,7 @@ review; "Start empty" is never preselected there.
 | `BudgetMeter` | A month's spend as one bar on a sunken track, against the budget amount as a solid neutral reference line and the forecast as a dashed one, each named at its line (spec 030). The same facts are written beneath it, "at least" when the data is partial. |
 | Trace waterfall | A trace's spans as table rows (spec 025): name indented by depth (classes `waterfall-depth-N`, never inline style), component, duration, and an SVG bar placed by start time in `--chart-series`, a failed span's in `--danger` with an "Error" status word. Choosing a span lists its attributes. |
 | `AvailabilityGate` | A feature that needs an optional package: the feature once ready, otherwise the section greyed out (sunken surface, muted text) with the package's state, why, and the package's name. Nothing is mocked in its place. |
-| `DeleteConfirm` | A `Dialog` that asks before a delete (spec 019): what goes with it, counted by kind and named, with every ID one click away; a note when secrets' values or files are erased; and the DELETE request. When other things or data go too, the name must be typed. The server records the delete as an Approval; the screen then opens it. |
+| `DeleteConfirm` | A `Dialog` that asks before a delete (spec 019): what goes with it, counted by kind and named, with every ID one click away; a note when secrets' values or files are erased, the volumes that were never backed up by name, what calls or uses it; and the DELETE request. When other things or data go too, the name must be typed. The server records the delete as an Approval; the screen then opens it. |
 | `Dialog` | The browser's own modal dialog: focus stays inside, Escape closes it, and focus returns to what opened it. |
 | `Actions`, `More` | A page's action bar and its drop-down. Arrow keys, Home, End and Escape work; an action that can't be used stays listed with its reason; deleting is last and red. |
 | `WithPanel`, `SidePanel` | A quick look at one row beside its list, with previous, next, its full page and close (Escape). On a small screen it takes the list's place. The item is in the address (`?item=`). |
@@ -170,6 +170,14 @@ goes in its muted second line), `WithPanel` and `SidePanel` show the chosen one.
   taken back with the reason if it's refused. A deploy, a delete or a decision
   waits for the server.
 - A list that's cut says so, with the number it stops at.
+
+### Who has access, and where
+
+- The page's first line says where its roles apply ("the whole project shop",
+  "development", "secret db-password"), and the sentence above the button says
+  who gets what, where, before it's given. No role is chosen for the person.
+- A role from higher up links to where it was given: it's changed there.
+- An identifier is shown only when a name doesn't tell two people apart.
 
 ### A page about one number
 
@@ -225,7 +233,7 @@ little behind it says so ("None yet", "2 deploys"), never 0% or an average.
   A delete is offered only through `DeleteConfirm`: it shows what will be
   removed and the request, and the server records the delete as an
   Approval, which the console then opens. Removing a role assignment on
-  the Access control (IAM) page keeps its own confirmation (spec 017); the
+  the Access control page keeps its own confirmation (spec 017); the
   server records an Approval for it too. As in Azure, an inherited
   assignment is removed where it was made.
 - **Approving and rejecting** are offered only to someone who may decide:

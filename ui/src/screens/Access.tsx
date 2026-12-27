@@ -1,18 +1,26 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { apiFetch, apiList, ApiError, isShown, NetworkError } from "../api/client";
 import { share } from "../api/shared";
-import type { DirectoryItem, DirectoryView, GroupsView, KnownPrincipal, PrincipalRef, PrincipalType, RoleAssignment, RoleDefinition, Scope } from "../api/types";
+import type { DirectoryItem, DirectoryView, Environment, GroupsView, KnownPrincipal, PrincipalRef, PrincipalType, RoleAssignment, RoleDefinition, Scope } from "../api/types";
 import { ApiEquivalent } from "../components/ApiEquivalent";
+import { Dialog } from "../components/Dialog";
 import { SelectField, TextField } from "../components/Field";
-import { RequestError } from "../components/RequestError";
+import { Guarded } from "../components/Guarded";
+import { FormFailure, RequestError } from "../components/RequestError";
 import { PageHeader } from "../components/Shell";
+import { Expand, Initials, say } from "../components/Small";
 import { EmptyState, LoadingState, Notice } from "../components/States";
 import { usePermissions } from "../hooks/usePermissions";
 import { usePoll, useNow } from "../hooks/usePoll";
-import { assignRoles, removeRoles, scopeParam } from "../lib/permissions";
+import { useSession } from "../hooks/useSession";
+import { accessPath, action, assignRoles, removeRoles, scopeParam } from "../lib/permissions";
+import { capital } from "../lib/rollout";
+import { Link } from "../lib/router";
 import { formatAge } from "../lib/time";
-import { FormFailure } from "../components/RequestError";
-import { UpdatedLine } from "./common";
+
+// Access control (spec 017, laid out anew in spec 035 T015). The page always
+// says where its roles apply; one given higher up says where, and links there,
+// because that's where it's removed.
 
 // The types a role can be assigned to here. A node's one role comes with
 // its join (spec 031), so it isn't offered.
@@ -20,11 +28,11 @@ const principalTypes: Array<{ value: PrincipalType; label: string }> = [
   { value: "person", label: "Person" },
   { value: "group", label: "Group" },
   { value: "apiKey", label: "API key" },
-  { value: "agent", label: "Agent" },
-  { value: "workload", label: "Workload (a deployment's identity)" },
+  { value: "agent", label: "AI agent" },
+  { value: "workload", label: "App (its own identity)" },
 ];
 
-const typeLabels: Record<string, string> = { person: "Person", group: "Group", apiKey: "API key", agent: "Agent", workload: "Workload", node: "Node" };
+const typeLabels: Record<string, string> = { person: "Person", group: "Group", apiKey: "API key", agent: "AI agent", workload: "App", node: "Machine" };
 
 /** A principal to fill the add form with, from a link (a deployment's "Assign it a role"). */
 export interface InitialPrincipal {
@@ -76,123 +84,169 @@ function candidates(type: PrincipalType, known: KnownPrincipal[], dir: Directory
 function DirectoryNote({ dir }: { dir: DirectoryView | undefined }) {
   if (!dir) return null;
   if (dir.source === "signedIn") {
-    return <p className="field-hint">The identity provider can't be reached right now, so suggestions are only people and groups that have signed in.</p>;
+    return <p className="field-hint">The identity provider can't be reached, so only people and groups who have signed in are suggested.</p>;
   }
-  return dir.truncated ? <p className="field-hint">More match than are shown: type more of the name.</p> : null;
+  return dir.truncated ? <p className="field-hint">More match: type more of the name.</p> : null;
 }
 
 const typeLabel = (t: string) => typeLabels[t] ?? t;
 
-/** "the whole platform" or "Project 01a1…": where an assignment applies. */
-export function describeScope(s: Scope): string {
-  return s.kind && s.id ? `${s.kind} ${s.id}` : "the whole platform";
+const nouns: Record<string, string> = { Application: "application", Component: "app", Secret: "secret", BackupVault: "backup vault", Volume: "volume", Node: "machine" };
+
+/** Where a role applies, in words: "the whole project shop", "development", "secret db-password". */
+export function placeWords(s: Scope, name: string | undefined): string {
+  if (!s.kind) return "the whole platform";
+  const n = name ?? "";
+  if (s.kind === "Project") return `the whole project ${n}`.trim();
+  if (s.kind === "Environment") return n || "one environment";
+  return `${nouns[s.kind] ?? s.kind.toLowerCase()} ${n}`.trim();
 }
 
-/**
- * AccessControl is Azure's IAM blade for one scope (spec 017 plan.md
- * decision 11): who has which role here, including what's inherited from
- * above and where from; adding an assignment when the caller may; and
- * checking what a principal can do here.
- */
-export function AccessControl({
-  scope,
-  name,
-  crumbs,
-  initial,
-}: {
-  scope: Scope;
-  name?: string;
-  crumbs?: Array<{ label: string; to: string }>;
-  initial?: InitialPrincipal | undefined;
-}) {
-  const now = useNow();
-  const param = scopeParam(scope);
-  const assignments = usePoll(
-    (s) => apiList<RoleAssignment>(`/v1/authorization/roleAssignments?scope=${encodeURIComponent(param)}`, s),
-    15_000,
-    `assignments-${param}`,
+/** The name of what a scope names, once read; undefined while it isn't, or if it may not be. */
+export function useScopeName(s: Scope): string | undefined {
+  const path = s.kind && s.id ? `/v1/${action(s.kind, "read").split("/")[1]}/${encodeURIComponent(s.id)}` : undefined;
+  return usePoll((sig) => (path ? apiFetch<{ metadata: { name: string } }>("GET", path, undefined, sig) : Promise.resolve(undefined)), 60_000, `scope-name-${path ?? ""}`).data?.metadata?.name;
+}
+
+/** Where an inherited role was given, as a link to it: it's changed there. */
+function GivenAt({ scope }: { scope: Scope }) {
+  const name = useScopeName(scope);
+  return <Link to={accessPath(scope)}>{capital(placeWords(scope, name))}</Link>;
+}
+
+/** Someone's name, with their kind under it, and their identifier when the name alone doesn't tell them apart. */
+function Who({ type, id, name, shared, note }: { type: string; id: string; name: string | undefined; shared: boolean; note?: ReactNode }) {
+  return (
+    <span className="who">
+      <Initials name={name ?? id} kind={type === "person" ? "person" : type === "agent" ? "agent" : "other"} />
+      <span>
+        {name ?? <span className="mono">{id}</span>}
+        <span className="cell-detail">
+          {typeLabel(type)}
+          {name && shared && (
+            <>
+              , <span className="mono">{id}</span>
+            </>
+          )}
+          {note}
+        </span>
+      </span>
+    </span>
   );
+}
+
+/** The signed-in person's name, as the server records it. */
+const useMyName = () => useSession().data?.actor?.replace(/^person:/, "");
+
+/**
+ * AccessControl is Azure's IAM page for one scope: who has which role here
+ * and where it was given, giving access, and checking what someone can do.
+ * envs are a Project's environments, so access can be given in only one.
+ */
+export function AccessControl({ scope, name, envs, crumbs, initial }: { scope: Scope; name?: string | undefined; envs?: Environment[] | undefined; crumbs?: Array<{ label: string; to: string }>; initial?: InitialPrincipal | undefined }) {
+  const param = scopeParam(scope);
+  const assignments = usePoll((s) => apiList<RoleAssignment>(`/v1/authorization/roleAssignments?scope=${encodeURIComponent(param)}`, s), 15_000, `assignments-${param}`);
   const roles = usePoll((s) => apiList<RoleDefinition>("/v1/authorization/roleDefinitions", s), 60_000, "role-definitions");
   const access = usePermissions(scope);
   const canAssign = access.can(assignRoles);
-  // The directory is only for callers who can assign somewhere; others get
-  // 403 and see subjects instead of names.
+  const canRemove = access.can(removeRoles);
+  // Only for callers who can assign somewhere; others get 403 and see
+  // subjects instead of names.
   const principals = usePoll((s) => apiList<KnownPrincipal>("/v1/authorization/principals", s), 60_000, "principals");
-
   const roleName = (id: string) => roles.data?.find((r) => r.metadata.id === id)?.spec.roleName ?? id;
   const who = (type: string, id: string) => principals.data?.find((p) => p.type === type && p.id === id)?.displayName;
-
-  const canRemove = access.can(removeRoles);
   const [removing, setRemoving] = useState<RoleAssignment>();
+  const [open, setOpen] = useState<"give" | "check" | undefined>(initial ? "give" : undefined);
+  const place = placeWords(scope, name);
+  // What can be changed here first, then what comes from above.
+  const list = [...(assignments.data ?? [])].sort((a, b) => Number(a.inherited ?? false) - Number(b.inherited ?? false));
+  const here = list.some((a) => !a.inherited);
+  const shared = (p: PrincipalRef) => principals.data?.some((x) => x.type === p.type && x.id !== p.id && x.displayName === who(p.type, p.id)) ?? false;
 
   return (
     <>
-      <PageHeader {...(crumbs ? { crumbs } : {})} title={`Access control (IAM)${name ? `: ${name}` : ""}`} meta={<UpdatedLine at={assignments.updatedAt} now={now} />} />
-      <p>
-        Roles assigned here apply to {name && scope.kind ? `${scope.kind} ${name}` : describeScope(scope)} and everything it owns. Roles assigned higher up apply here too, and a role
-        assigned lower down never takes access away.
-      </p>
+      <PageHeader
+        {...(crumbs ? { crumbs } : {})}
+        title="Access control"
+        meta={`Roles here apply to ${place}${scope.kind === "Secret" ? "" : " and everything in it"}.`}
+        actions={
+          <>
+            <Guarded allowed={canAssign} label="Give access" reason="Your roles here don't allow giving access.">
+              <button type="button" className="button button--primary" onClick={() => setOpen("give")}>
+                Give access
+              </button>
+            </Guarded>
+            <button type="button" className="button" onClick={() => setOpen("check")}>
+              Check access
+            </button>
+          </>
+        }
+      />
 
-      <section className="section" aria-labelledby="ac-check">
-        <h2 id="ac-check" className="section-title">
-          Check access
-        </h2>
-        <CheckAccess assignments={assignments.data ?? []} roles={roles.data ?? []} principals={principals.data ?? []} />
-      </section>
+      {open === "give" && canAssign && <GiveAccess scope={scope} name={name} envs={envs} roles={roles.data ?? []} principals={principals.data ?? []} initial={initial} onClose={() => setOpen(undefined)} onAdded={assignments.refresh} />}
+      {open === "check" && <CheckAccess place={place} assignments={assignments.data ?? []} roles={roles.data ?? []} principals={principals.data ?? []} onClose={() => setOpen(undefined)} />}
+      {removing && (
+        <RemoveAssignment
+          assignment={removing}
+          role={roleName(removing.spec.roleDefinitionId)}
+          who={who(removing.spec.principal.type, removing.spec.principal.id) ?? removing.spec.principal.id}
+          place={place}
+          onDone={() => {
+            setRemoving(undefined);
+            assignments.refresh();
+          }}
+          onClose={() => setRemoving(undefined)}
+        />
+      )}
 
-      <section className="section" aria-labelledby="ac-assignments">
-        <h2 id="ac-assignments" className="section-title">
-          Role assignments
-        </h2>
+      <section className="section" aria-label="Who has access">
         {assignments.error ? (
-          <RequestError error={assignments.error} what="role assignments" />
+          <RequestError error={assignments.error} what="who has access" />
         ) : !assignments.data ? (
-          <LoadingState what="role assignments" />
+          <LoadingState what="who has access" />
         ) : assignments.data.length === 0 ? (
-          <EmptyState title="No role assignments apply here">Only Owners at the whole platform can act here until someone is assigned a role.</EmptyState>
+          <EmptyState title="Nobody has a role here yet">Owners of the whole platform can still act here.</EmptyState>
         ) : (
           <div className="table-wrap">
             <table className="table">
               <thead>
                 <tr>
-                  <th scope="col">Principal</th>
-                  <th scope="col">Type</th>
+                  <th scope="col">Who</th>
                   <th scope="col">Role</th>
-                  <th scope="col">Assigned at</th>
-                  <th scope="col">Description</th>
-                  <th scope="col">
-                    <span className="visually-hidden">Actions</span>
-                  </th>
+                  <th scope="col">Given at</th>
+                  {canRemove && here && (
+                    <th scope="col">
+                      <span className="visually-hidden">Remove</span>
+                    </th>
+                  )}
                 </tr>
               </thead>
               <tbody>
-                {assignments.data.map((a) => {
+                {list.map((a) => {
                   const p = a.spec.principal;
                   const display = who(p.type, p.id);
                   return (
                     <tr key={a.metadata.id}>
                       <td>
-                        {display ?? <span className="mono">{p.id}</span>}
-                        {display && (
-                          <>
-                            {" "}
-                            <span className="mono field-hint">{p.id}</span>
-                          </>
-                        )}
-                        {p.sponsor && <span className="field-hint"> Sponsor: {who(p.sponsor.type, p.sponsor.id) ?? p.sponsor.id}</span>}
+                        <Who type={p.type} id={p.id} name={display} shared={shared(p)} note={p.sponsor && `. ${who(p.sponsor.type, p.sponsor.id) ?? p.sponsor.id} answers for it`} />
                       </td>
-                      <td>{typeLabel(p.type)}</td>
-                      <td>{roleName(a.spec.roleDefinitionId)}</td>
-                      <td>{a.inherited ? `Inherited from ${describeScope(a.spec.scope)}` : "This scope"}</td>
-                      <td>{a.spec.description ?? ""}</td>
                       <td>
-                        {/* As in Azure, an inherited assignment is removed where it was made, not here. */}
-                        {!a.inherited && canRemove && (
-                          <button type="button" className="button" onClick={() => setRemoving(a)} aria-label={`Remove ${roleName(a.spec.roleDefinitionId)} from ${display ?? p.id}`}>
-                            Remove
-                          </button>
-                        )}
+                        {roleName(a.spec.roleDefinitionId)}
+                        {a.spec.description && <span className="cell-detail">{a.spec.description}</span>}
                       </td>
+                      <td>
+                        {a.inherited ? <GivenAt scope={a.spec.scope} /> : "Here"}
+                      </td>
+                      {canRemove && here && (
+                        <td>
+                          {/* As in Azure, an inherited one is removed where it was made. */}
+                          {!a.inherited && (
+                            <button type="button" className="link-button" onClick={() => setRemoving(a)} aria-label={`Remove ${roleName(a.spec.roleDefinitionId)} from ${display ?? p.id}`}>
+                              Remove
+                            </button>
+                          )}
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
@@ -200,51 +254,37 @@ export function AccessControl({
             </table>
           </div>
         )}
-        {removing && (
-          <RemoveAssignment
-            assignment={removing}
-            label={`${roleName(removing.spec.roleDefinitionId)} for ${who(removing.spec.principal.type, removing.spec.principal.id) ?? removing.spec.principal.id}`}
-            onDone={() => {
-              setRemoving(undefined);
-              assignments.refresh();
-            }}
-            onCancel={() => setRemoving(undefined)}
-          />
-        )}
-
-        <h3 className="section-title">Add a role assignment</h3>
-        {canAssign ? (
-          <AddAssignment scope={scope} roles={roles.data ?? []} principals={principals.data ?? []} onAdded={assignments.refresh} initial={initial} />
-        ) : (
-          <p>{canAssign === undefined ? "Checking whether you can assign roles here…" : "Your roles here don't include assigning roles."}</p>
-        )}
+        {list.some((a) => a.inherited) && <p className="field-hint">A role given higher up is changed or removed there.</p>}
+        {scope.kind === "Project" && envs && envs.length > 0 && <p className="field-hint">Access given in one environment shows when you choose it in the menu.</p>}
       </section>
 
-      <section className="section" aria-labelledby="ac-roles">
-        <h2 id="ac-roles" className="section-title">
-          Roles
-        </h2>
-        <RoleList roles={roles} />
-      </section>
+      <div>
+        <Expand title="What each role allows">
+          <RoleList roles={roles} />
+        </Expand>
+        <ApiEquivalent request={{ method: "GET", path: `/v1/authorization/roleAssignments?scope=${encodeURIComponent(param)}` }} />
+      </div>
     </>
   );
 }
 
 /**
- * RemoveAssignment confirms before revoking access, and shows the request.
- * The server refuses removing the last Owner of the whole platform (409),
- * and says why.
+ * RemoveAssignment asks before taking a role away, and shows the request.
+ * The server refuses to remove the last Owner of the whole platform (409).
  */
-function RemoveAssignment({ assignment, label, onDone, onCancel }: { assignment: RoleAssignment; label: string; onDone: () => void; onCancel: () => void }) {
+function RemoveAssignment({ assignment, role, who, place, onDone, onClose }: { assignment: RoleAssignment; role: string; who: string; place: string; onDone: () => void; onClose: () => void }) {
+  const me = useMyName();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<ApiError | NetworkError>();
   const path = `/v1/authorization/roleAssignments/${encodeURIComponent(assignment.metadata.id)}`;
+  const last = failure instanceof ApiError && failure.status === 409;
 
   async function remove() {
     setBusy(true);
     setFailure(undefined);
     try {
       await apiFetch<void>("DELETE", path);
+      say(`${who} is no longer ${role} in ${place}`);
       onDone();
     } catch (err) {
       if (isShown(err)) setFailure(err);
@@ -253,59 +293,46 @@ function RemoveAssignment({ assignment, label, onDone, onCancel }: { assignment:
   }
 
   return (
-    <div className="panel" role="group" aria-label="Confirm removing a role assignment">
+    <Dialog title={`Remove ${role} from ${who}?`} onClose={onClose} busy={busy}>
       <p>
-        Remove {label} at this scope? They lose what this role gives here and below, unless another role grants it. You can assign it again
-        later.
+        They lose it in {place}
+        {assignment.spec.scope.kind === "Secret" ? "" : " and everything in it"}, unless another role gives it.
       </p>
+      {assignment.spec.principal.type === "person" && who === me && <Notice>This is your own access. Someone else has to give it back.</Notice>}
       {failure &&
-        (failure instanceof ApiError && failure.status === 409 ? (
+        (last ? (
           <Notice tone="danger">
-            <p>{failure.detail ?? failure.title}</p>
+            <p>{/last Owner/.test(failure.detail ?? "") ? "This is the last Owner of the whole platform. Make someone else Owner first." : (failure.detail ?? failure.title)}</p>
           </Notice>
         ) : (
           <FormFailure error={failure} />
         ))}
+      <ApiEquivalent request={{ method: "DELETE", path }} />
       <div className="form-actions">
-        <button type="button" className="button button--primary" onClick={remove} disabled={busy}>
-          {busy ? "Removing…" : "Remove assignment"}
-        </button>
-        <button type="button" className="button" onClick={onCancel} disabled={busy}>
+        <button type="button" className="button" onClick={onClose} disabled={busy}>
           Cancel
         </button>
+        <button type="button" className="button button--danger" onClick={remove} disabled={busy}>
+          {busy ? "Removing…" : "Remove access"}
+        </button>
       </div>
-      <ApiEquivalent request={{ method: "DELETE", path }} />
-    </div>
+    </Dialog>
   );
 }
 
-/** RoleList is Azure's Roles view: what each role allows. */
+/** What each role allows, as Azure's Roles view. */
 function RoleList({ roles }: { roles: { data: RoleDefinition[] | undefined; error: ApiError | NetworkError | undefined } }) {
   if (roles.error) return <RequestError error={roles.error} what="roles" />;
   if (!roles.data) return <LoadingState what="roles" />;
-  return (
-    <div className="table-wrap">
-      <table className="table">
-        <thead>
-          <tr>
-            <th scope="col">Role</th>
-            <th scope="col">Type</th>
-            <th scope="col">Description</th>
-          </tr>
-        </thead>
-        <tbody>
-          {roles.data.map((r) => (
-            <tr key={r.metadata.id}>
-              <td>{r.spec.roleName}</td>
-              {/* A non-breaking hyphen: "Built-in" must not wrap at the hyphen. */}
-              <td>{r.builtIn ? "Built‑in" : "Custom"}</td>
-              <td>{r.spec.description ?? ""}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+  return <dl className="role-list">{roles.data.map((r) => (
+    <div key={r.metadata.id}>
+      <dt>
+        {r.spec.roleName}
+        {!r.builtIn && <span className="field-hint"> Custom</span>}
+      </dt>
+      <dd>{r.spec.description ?? ""}</dd>
     </div>
-  );
+  ))}</dl>;
 }
 
 /**
@@ -349,33 +376,31 @@ function ResolvedSubject({ text, resolved }: { text: string; resolved: { id: str
   if (!resolved.name || resolved.id === text.trim()) return null;
   return (
     <p className="field-hint">
-      Subject <span className="mono">{resolved.id}</span>
+      Identifier <span className="mono">{resolved.id}</span>
     </p>
   );
 }
 
-function AddAssignment({
-  scope,
-  roles,
-  principals,
-  onAdded,
-  initial,
-}: {
-  scope: Scope;
-  roles: RoleDefinition[];
-  principals: KnownPrincipal[];
-  onAdded: () => void;
-  initial?: InitialPrincipal | undefined;
-}) {
+const idLabels: Record<string, [string, string]> = {
+  person: ["Person", "Their name, or their identifier at the identity provider."],
+  group: ["Group", "Its name at the identity provider."],
+  agent: ["Agent", "As alias/subject. One that has called Serendip is suggested."],
+  workload: ["App", "As app in environment. Turn on its own identity in its configuration first."],
+  apiKey: ["API key", "Its name in SERENDIP_API_KEYS."],
+};
+
+/** Gives one role to someone. What it will do, and where, is said in a sentence above the button. */
+function GiveAccess({ scope, name, envs, roles, principals, onAdded, onClose, initial }: { scope: Scope; name: string | undefined; envs: Environment[] | undefined; roles: RoleDefinition[]; principals: KnownPrincipal[]; onAdded: () => void; onClose: () => void; initial?: InitialPrincipal | undefined }) {
+  const me = useMyName();
   const [type, setType] = useState<PrincipalType>(initial?.type ?? "person");
   const [id, setId] = useState(initial?.id ?? "");
   const [sponsorText, setSponsorText] = useState("");
   const [roleId, setRoleId] = useState("");
+  const [envId, setEnvId] = useState("");
   const [description, setDescription] = useState("");
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<ApiError | NetworkError>();
-  const [added, setAdded] = useState<string>();
 
   const isAgent = type === "agent";
   const isWorkload = type === "workload";
@@ -383,114 +408,94 @@ function AddAssignment({
   // never one that can change who has access. A workload holds only the
   // data roles the server lists for it (spec 036).
   const offered = isAgent ? roles.filter((r) => r.assignableToAgents) : isWorkload ? roles.filter((r) => r.assignableToWorkloads) : roles;
-  const role = offered.some((r) => r.metadata.id === roleId) ? roleId : (offered[0]?.metadata.id ?? "");
+  // Chosen, never defaulted: the first in the list can be Owner.
+  const role = offered.find((r) => r.metadata.id === roleId);
   const dir = useDirectory(type, id);
   const options = candidates(type, principals, dir);
   const sponsorDir = useDirectory(isAgent ? "person" : undefined, sponsorText);
   const sponsorOptions = candidates("person", principals, sponsorDir);
   const idError = touched && id.trim() === "" ? "Enter who gets the role." : undefined;
-  const sponsorError = isAgent && touched && sponsorText.trim() === "" ? "An agent needs a sponsor: the person accountable for it." : undefined;
+  const sponsorError = isAgent && touched && sponsorText.trim() === "" ? "An agent needs a person who answers for it." : undefined;
+  const roleError = touched && !role ? "Choose a role." : undefined;
   const resolved = resolvePrincipal(options, type, id);
   const sponsor = resolvePrincipal(sponsorOptions, "person", sponsorText);
   const principal: PrincipalRef = isAgent ? { type, id: resolved.id, sponsor: { type: "person", id: sponsor.id } } : { type, id: resolved.id };
-  const body = {
-    metadata: {},
-    spec: { principal, roleDefinitionId: role, scope, ...(description ? { description } : {}) },
-  };
+  // In a Project, all of it or one of its environments.
+  const choices = scope.kind === "Project" ? (envs ?? []) : [];
+  const env = choices.find((e) => e.metadata.id === envId);
+  const at: Scope = env ? { kind: "Environment", id: env.metadata.id } : scope;
+  const place = placeWords(at, env ? env.metadata.name : name);
+  const body = { metadata: {}, spec: { principal, roleDefinitionId: role?.metadata.id ?? "", scope: at, ...(description ? { description } : {}) } };
+  const who = resolved.name ?? resolved.id;
+  const mine = type === "person" && who !== "" && who === me;
+  const [label, hint] = idLabels[type] ?? ["Who", ""];
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setTouched(true);
-    if (id.trim() === "" || role === "" || (isAgent && sponsorText.trim() === "")) return;
+    if (id.trim() === "" || !role || (isAgent && sponsorText.trim() === "")) return;
     setBusy(true);
     setFailure(undefined);
-    setAdded(undefined);
     try {
       await apiFetch<RoleAssignment>("POST", "/v1/authorization/roleAssignments", body);
-      setAdded(`${roles.find((r) => r.metadata.id === role)?.spec.roleName ?? "The role"} assigned to ${resolved.name ?? resolved.id}.`);
-      setId("");
-      setSponsorText("");
-      setDescription("");
-      setTouched(false);
+      say(`${who} is now ${role.spec.roleName} in ${place}`);
       onAdded();
+      onClose();
     } catch (err) {
       if (isShown(err)) setFailure(err);
+      setBusy(false);
     }
-    setBusy(false);
   }
 
   return (
-    <form className="form" onSubmit={submit} noValidate aria-label="Add a role assignment">
-      <SelectField id="ra-type" label="Principal type" value={type} onChange={(e) => setType(e.target.value as PrincipalType)} options={principalTypes} />
-      <TextField
-        id="ra-principal"
-        label={type === "person" ? "Person" : type === "group" ? "Group name" : type === "agent" ? "Agent" : isWorkload ? "Deployment" : "API key name"}
-        hint={
-          type === "person"
-            ? "A name or subject from the identity provider."
-            : type === "group"
-              ? "The group's name at the identity provider."
-              : type === "agent"
-                ? "The agent's issuer alias and subject, as alias/subject. An agent that has called Serendip is suggested."
-                : isWorkload
-                  ? "A deployment with its own identity, as its component in its environment, or its principal ID. Turn the identity on in the deployment's settings first."
-                  : "The key's name in SERENDIP_API_KEYS."
-        }
-        list="ra-suggestions"
-        value={id}
-        onChange={(e) => setId(e.target.value)}
-        onBlur={() => setTouched(true)}
-        {...(idError ? { error: idError } : {})}
-        required
-      />
-      <ResolvedSubject text={id} resolved={resolved} />
-      <DirectoryNote dir={dir} />
-      <PrincipalSuggestions id="ra-suggestions" principals={options} type={type} />
-      {isAgent && (
-        <>
-          <TextField
-            id="ra-sponsor"
-            label="Sponsor"
-            hint="The person accountable for this agent. Every role assignment for one agent names the same sponsor."
-            list="ra-sponsor-suggestions"
-            value={sponsorText}
-            onChange={(e) => setSponsorText(e.target.value)}
-            onBlur={() => setTouched(true)}
-            {...(sponsorError ? { error: sponsorError } : {})}
-            required
-          />
-          <ResolvedSubject text={sponsorText} resolved={sponsor} />
-          <PrincipalSuggestions id="ra-sponsor-suggestions" principals={sponsorOptions} type="person" />
-        </>
-      )}
-      <SelectField
-        id="ra-role"
-        label="Role"
-        value={role}
-        onChange={(e) => setRoleId(e.target.value)}
-        options={offered.map((r) => ({ value: r.metadata.id, label: r.builtIn ? r.spec.roleName : `${r.spec.roleName} (custom)` }))}
-      />
-      {isAgent && <p className="field-hint">Agents can't hold roles that change who has access, and their deletes need an approval.</p>}
-      {isWorkload && (
-        <p className="field-hint">
-          A workload holds only Secrets roles, here or on a Secret, in its own Project or above it. Its pods then read (or, with Secrets Officer, write) those
-          Secrets' values through the secrets store with their own credentials. It never deletes one.
-        </p>
-      )}
-      <TextField id="ra-description" label="Description" hint="Why they need it. Recorded with the assignment." value={description} onChange={(e) => setDescription(e.target.value)} />
-      {failure && <FormFailure error={failure} />}
-      {added && (
-        <p role="status" className="field-hint">
-          {added}
-        </p>
-      )}
-      <div className="form-actions">
-        <button className="button button--primary" type="submit" disabled={busy || offered.length === 0}>
-          {busy ? "Assigning…" : "Assign role"}
-        </button>
-      </div>
-      <ApiEquivalent request={{ method: "POST", path: "/v1/authorization/roleAssignments", body }} />
-    </form>
+    <Dialog title="Give access" onClose={onClose} busy={busy}>
+      <form className="form" onSubmit={submit} noValidate aria-label="Give access">
+        <SelectField id="ra-type" label="To" value={type} onChange={(e) => setType(e.target.value as PrincipalType)} options={principalTypes} />
+        <TextField id="ra-principal" label={label} hint={hint} list="ra-suggestions" value={id} onChange={(e) => setId(e.target.value)} {...(idError ? { error: idError } : {})} required />
+        <ResolvedSubject text={id} resolved={resolved} />
+        <DirectoryNote dir={dir} />
+        <PrincipalSuggestions id="ra-suggestions" principals={options} type={type} />
+        {isAgent && (
+          <>
+            <TextField id="ra-sponsor" label="Who answers for it" hint="The same person in each of this agent's roles." list="ra-sponsor-suggestions" value={sponsorText} onChange={(e) => setSponsorText(e.target.value)} {...(sponsorError ? { error: sponsorError } : {})} required />
+            <ResolvedSubject text={sponsorText} resolved={sponsor} />
+            <PrincipalSuggestions id="ra-sponsor-suggestions" principals={sponsorOptions} type="person" />
+          </>
+        )}
+        <SelectField
+          id="ra-role"
+          label="Role"
+          value={role?.metadata.id ?? ""}
+          onChange={(e) => setRoleId(e.target.value)}
+          options={[{ value: "", label: "Choose a role" }, ...offered.map((r) => ({ value: r.metadata.id, label: r.builtIn ? r.spec.roleName : `${r.spec.roleName} (custom)` }))]}
+          {...(role?.spec.description ? { hint: role.spec.description } : {})}
+          {...(roleError ? { error: roleError } : {})}
+        />
+        {isAgent && <p className="field-hint">An agent can't change who has access, and its deletes need an approval.</p>}
+        {isWorkload && <p className="field-hint">An app reads, or with Secrets Officer writes, the values of the secrets here. It never deletes one.</p>}
+        {choices.length > 0 && (
+          <SelectField id="ra-where" label="Where" value={envId} onChange={(e) => setEnvId(e.target.value)} options={[{ value: "", label: "The whole project" }, ...choices.map((x) => ({ value: x.metadata.id, label: `Only ${x.metadata.name}` }))]} />
+        )}
+        <TextField id="ra-description" label="Why (optional)" value={description} onChange={(e) => setDescription(e.target.value)} />
+        {who && role && (
+          <p role="status">
+            <strong>{who}</strong> will be <strong>{role.spec.roleName}</strong> in <strong>{place}</strong>
+            {!env && choices.length > 1 ? `, every environment included: ${choices.map((x) => x.metadata.name).join(", ")}` : ""}.
+          </p>
+        )}
+        {mine && <Notice>This is you. The change is recorded under your name.</Notice>}
+        {failure && <FormFailure error={failure} />}
+        <ApiEquivalent request={{ method: "POST", path: "/v1/authorization/roleAssignments", body }} />
+        <div className="form-actions">
+          <button type="button" className="button" onClick={onClose} disabled={busy}>
+            Cancel
+          </button>
+          <button className="button button--primary" type="submit" disabled={busy || offered.length === 0}>
+            {busy ? "Giving access…" : "Give access"}
+          </button>
+        </div>
+      </form>
+    </Dialog>
   );
 }
 
@@ -523,7 +528,7 @@ function usePersonGroups(subject: string | undefined): { view?: GroupsView; notF
  * now when it can be asked, otherwise taken from their last sign-in, and
  * the page says which (spec 018).
  */
-function CheckAccess({ assignments, roles, principals }: { assignments: RoleAssignment[]; roles: RoleDefinition[]; principals: KnownPrincipal[] }) {
+function CheckAccess({ place, assignments, roles, principals, onClose }: { place: string; assignments: RoleAssignment[]; roles: RoleDefinition[]; principals: KnownPrincipal[]; onClose: () => void }) {
   const [type, setType] = useState<PrincipalType>("person");
   const [id, setId] = useState("");
   const [checked, setChecked] = useState<{ type: PrincipalType; id: string; name?: string }>();
@@ -543,8 +548,14 @@ function CheckAccess({ assignments, roles, principals }: { assignments: RoleAssi
       })
     : [];
 
-  return (
+  const from = known ? (
     <>
+      {" "}
+      from {who}'s last sign-in (<time dateTime={known.lastSeen}>{formatAge(known.lastSeen, now)}</time>)
+    </>
+  ) : null;
+  return (
+    <Dialog title="Check access" onClose={onClose}>
       <form
         className="form"
         aria-label="Check access"
@@ -553,94 +564,78 @@ function CheckAccess({ assignments, roles, principals }: { assignments: RoleAssi
           if (id.trim()) setChecked({ type, ...resolved });
         }}
       >
-        <SelectField id="ca-type" label="Principal type" value={type} onChange={(e) => setType(e.target.value as PrincipalType)} options={principalTypes} />
-        <TextField id="ca-principal" label="Principal" hint="A name or a subject." list="ca-suggestions" value={id} onChange={(e) => setId(e.target.value)} />
+        <SelectField id="ca-type" label="Of" value={type} onChange={(e) => setType(e.target.value as PrincipalType)} options={principalTypes} />
+        <TextField id="ca-principal" label="Name" list="ca-suggestions" value={id} onChange={(e) => setId(e.target.value)} />
         <ResolvedSubject text={id} resolved={resolved} />
         <PrincipalSuggestions id="ca-suggestions" principals={options} type={type} />
         <div className="form-actions">
-          <button className="button" type="submit">
-            Check access
+          <button type="button" className="button" onClick={onClose}>
+            Close
+          </button>
+          <button className="button button--primary" type="submit">
+            Check
           </button>
         </div>
       </form>
-      {checked?.type === "person" && (
-        <p className="field-hint" role="status">
-          {live.loading ? (
-            <>Reading {who}'s groups…</>
-          ) : live.view?.source === "live" ? (
-            <>Live from the identity provider: {who} is in {groups.length ? groups.join(", ") : "no groups"}.</>
-          ) : live.notFound ? (
-            <>The identity provider has no such person, so only roles assigned to this subject directly are shown.</>
-          ) : known || live.view ? (
-            <>
-              The identity provider can't be asked right now, so groups come from {who}'s sign-ins.
-              {known && (
-                <>
-                  {" "}
-                  At their last sign-in (<time dateTime={known.lastSeen}>{formatAge(known.lastSeen, now)}</time>) they were in {groups.length ? groups.join(", ") : "no groups"}.
-                </>
-              )}
-            </>
-          ) : (
-            <>{who} hasn't signed in to Serendip yet and their groups can't be read, so only roles assigned to them directly are shown.</>
-          )}
-        </p>
-      )}
-      {checked?.type === "workload" && (
-        <p className="field-hint" role="status">
-          Workloads have no groups: only roles assigned to the workload itself apply, and it uses them only to read or write Secrets' values.
-        </p>
-      )}
-      {checked?.type === "agent" && (
-        <p className="field-hint" role="status">
-          Agents have no groups: only roles assigned to the agent itself apply. Its deletes need an approval, and it can never change who has access.
-        </p>
-      )}
       {checked &&
-        (applying.length === 0 ? (
-          <EmptyState title="No access here">
-            No role assignment applies to {who} at this scope{checked.type === "person" ? ", directly or through a group they're known to be in" : ""}.
-          </EmptyState>
+        (live.loading ? (
+          <LoadingState what={`${who}'s groups`} />
         ) : (
-          <>
-            <p>They can do anything any of these roles allows here.</p>
-            <div className="table-wrap">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th scope="col">Role</th>
-                    <th scope="col">Through</th>
-                    <th scope="col">Assigned at</th>
-                    <th scope="col">Actions</th>
-                    <th scope="col">Data actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {applying.map((a) => {
-                    const role = roles.find((r) => r.metadata.id === a.spec.roleDefinitionId);
-                    const perms = role?.spec.permissions ?? [];
-                    const list = (pick: (p: (typeof perms)[number]) => [string[] | undefined, string[] | undefined]) =>
-                      perms
-                        .flatMap((p) => {
-                          const [yes, no] = pick(p);
-                          return [...(yes ?? []), ...(no ?? []).map((n) => `not ${n}`)];
-                        })
-                        .join(", ") || "None";
-                    return (
-                      <tr key={a.metadata.id}>
-                        <td>{role?.spec.roleName ?? a.spec.roleDefinitionId}</td>
-                        <td>{a.spec.principal.type === "group" && checked.type !== "group" ? `Group ${a.spec.principal.id}` : "Direct"}</td>
-                        <td>{a.inherited ? `Inherited from ${describeScope(a.spec.scope)}` : "This scope"}</td>
-                        <td className="mono">{list((p) => [p.actions, p.notActions])}</td>
-                        <td className="mono">{list((p) => [p.dataActions, p.notDataActions])}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </>
+          <div role="status" className="section">
+            {applying.length === 0 ? (
+              <p>
+                <strong>{who}</strong> has no role in {place}.
+              </p>
+            ) : (
+              <>
+                <p>
+                  In {place}, <strong>{who}</strong> can do what any of these allow:
+                </p>
+                <ul className="plain-list">
+                  {applying.map((a) => (
+                    <li key={a.metadata.id}>
+                      <strong>{roles.find((r) => r.metadata.id === a.spec.roleDefinitionId)?.spec.roleName ?? a.spec.roleDefinitionId}</strong>, {a.spec.principal.type === "group" && checked.type !== "group" ? `through the group ${a.spec.principal.id}` : "given directly"}, {a.inherited ? <>at <GivenAt scope={a.spec.scope} /></> : "here"}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            {checked.type === "person" && (
+              <p className="field-hint">
+                {live.view?.source === "live" ? (
+                  <>Groups, read just now: {groups.length ? groups.join(", ") : "none"}.</>
+                ) : live.notFound ? (
+                  <>The identity provider has no such person, so only roles given to them directly are shown.</>
+                ) : known || live.view ? (
+                  <>
+                    The identity provider can't be asked, so their groups come{from ?? " from their sign-ins"}: {groups.length ? groups.join(", ") : "none"}.
+                  </>
+                ) : (
+                  <>{who} hasn't signed in and their groups can't be read, so only roles given to them directly are shown.</>
+                )}
+              </p>
+            )}
+            {checked.type === "agent" && <p className="field-hint">An agent has no groups. Its deletes need an approval, and it can never change who has access.</p>}
+            {checked.type === "workload" && <p className="field-hint">An app has no groups. Its roles only reach the values of secrets.</p>}
+          </div>
         ))}
-    </>
+      {checked && applying.length > 0 && !live.loading && (
+        <Expand title="The exact actions">
+          <dl className="role-list">
+            {applying.map((a) => {
+              const role = roles.find((r) => r.metadata.id === a.spec.roleDefinitionId);
+              const list = (yes: string[] | undefined, no: string[] | undefined) => [...(yes ?? []), ...(no ?? []).map((n) => `not ${n}`)];
+              const acts = (role?.spec.permissions ?? []).flatMap((p) => [...list(p.actions, p.notActions), ...list(p.dataActions, p.notDataActions).map((x) => `${x} (data)`)]);
+              return (
+                <div key={a.metadata.id}>
+                  <dt>{role?.spec.roleName ?? a.spec.roleDefinitionId}</dt>
+                  <dd className="mono">{acts.join(", ") || "None"}</dd>
+                </div>
+              );
+            })}
+          </dl>
+        </Expand>
+      )}
+    </Dialog>
   );
 }

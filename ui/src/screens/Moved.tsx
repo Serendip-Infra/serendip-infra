@@ -1,13 +1,14 @@
 import { useEffect, type ReactNode } from "react";
 import { ApiError, apiFetch } from "../api/client";
-import type { Application, Component, Environment, Project } from "../api/types";
+import type { Application, Component, Environment, Project, RecoveryPoint, Secret, Volume } from "../api/types";
 import { RequestError } from "../components/RequestError";
 import { LoadingState } from "../components/States";
 import { usePoll } from "../hooks/usePoll";
-import { applicationPath, componentPath, projectPath } from "../lib/addresses";
+import { applicationPath, componentPath, projectPath, secretPath } from "../lib/addresses";
 import { inProject, rememberProject, withQuery } from "../lib/oldAddresses";
 import { ownerOf } from "../lib/pipeline";
 import { navigate } from "../lib/router";
+import { backupPath, volumePath } from "../lib/volumes";
 
 type Find = (signal: AbortSignal) => Promise<string | undefined>;
 
@@ -29,12 +30,13 @@ export const findApplication =
     return project && inProject(project, path, query);
   };
 
-/** An old /access?scope= of a Component, an Application or an Environment. */
+/** An old /access?scope= of a Component, an Application, an Environment or a Secret. */
 export const findAccess =
   (kind: string, id: string, query: URLSearchParams): Find =>
   async (signal) => {
     const q = new URLSearchParams(query);
     q.delete("scope");
+    if (kind === "Secret") return withQuery(secretPath(id, undefined, "access"), q);
     if (kind === "Environment") {
       const project = ownerOf((await get<Environment>(`/v1/environments/${enc(id)}`, signal)).metadata, "Project");
       q.set("env", id);
@@ -57,6 +59,34 @@ export const findOwner =
       await get<Project>(`/v1/projects/${enc(id)}`, signal);
       return projectPath(id, "secrets");
     }
+  };
+
+/** A Secret's page, in the Project it belongs to. One of the platform's own stays where it is. */
+export const findSecret =
+  (id: string, section: string, query: URLSearchParams): Find =>
+  async (signal) => {
+    const { metadata } = await get<Secret>(`/v1/secrets/${enc(id)}`, signal);
+    const app = ownerOf(metadata, "Application");
+    const project = ownerOf(metadata, "Project") ?? (app && (await projectOf(app, signal)));
+    return project && withQuery(secretPath(id, project, section), query);
+  };
+
+/** A volume's page, in the Project of its environment. */
+export const findVolume =
+  (id: string): Find =>
+  async (signal) => {
+    const v = await get<Volume>(`/v1/volumes/${enc(id)}`, signal);
+    const env = v.spec.environment ?? ownerOf(v.metadata, "Environment");
+    const project = env && ownerOf((await get<Environment>(`/v1/environments/${enc(env)}`, signal)).metadata, "Project");
+    return project && volumePath(id, project);
+  };
+
+/** A backup's page, in the Project it belongs to. */
+export const findBackup =
+  (id: string): Find =>
+  async (signal) => {
+    const project = ownerOf((await get<RecoveryPoint>(`/v1/recoverypoints/${enc(id)}`, signal)).metadata, "Project");
+    return project && backupPath(id, project);
   };
 
 /**

@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { apiFetch, apiList } from "../api/client";
 import type { AlertSummary, Application, Component, Environment, Project } from "../api/types";
 import { usePoll } from "../hooks/usePoll";
-import { applicationPath, componentPath, placeOf, projectPath, type Place } from "../lib/addresses";
+import { applicationPath, componentPath, placeOf, projectPath, thingOf, type Place, type Thing } from "../lib/addresses";
 import { bellCounts, bellLabel } from "../lib/alerts";
 import { entryPath, isCurrent, kindOf, menus, type Entry } from "../lib/menus";
 import { Link, useLocation } from "../lib/router";
@@ -17,14 +17,16 @@ const QuickMenu = lazy(() => import("./QuickMenu").then((m) => ({ default: m.Qui
 const Frame = createContext<{ slot: HTMLElement | null; note: string }>({ slot: null, note: "" });
 
 const enc = encodeURIComponent;
+/** Each kind's list, as the way back from one of them. */
+const thingLists: Record<Thing["kind"], string> = { secret: "All secrets" };
 /** Pages in no menu still say what they are in the top bar. */
 const others: Record<string, string> = { applications: "Applications", secrets: "Secrets", volumes: "Volumes", platform: "Platform", access: "Access control", setup: "Setup" };
 const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent);
 
 /**
  * Shell is the frame of every signed-in page (spec 035 items 29 to 32): one
- * menu, which is the platform's, or that of the Project, Application or
- * Component that's open, with the way back at its top. waiting is how many
+ * menu, which is the platform's, or that of the Project, Application,
+ * Component or Secret that's open, with the way back at its top. waiting is how many
  * approvals wait for a decision. opens says whether an address has a page.
  */
 export function Shell({
@@ -51,11 +53,12 @@ export function Shell({
   children: ReactNode;
 }) {
   const place = placeOf(path);
+  const thing = thingOf(path);
   const here = path + "?" + query;
   const [open, setOpen] = useState(false); // the menu, on a small screen
   const [quick, setQuick] = useState(false);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
-  const names = useNames(place);
+  const names = useNames(place, thing);
   const side = useRef<HTMLElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
   useEffect(() => setOpen(false), [here]);
@@ -77,11 +80,11 @@ export function Shell({
     return () => document.removeEventListener("keydown", keys);
   }, []);
 
-  const groups = menus[place ? kindOf(place) : "platform"].map((g) => g.filter((e) => opens(entryPath(e, place)))).filter((g) => g.length > 0);
-  const current = groups.flat().find((e) => isCurrent(e, path, place));
+  const groups = menus[thing?.kind ?? (place ? kindOf(place) : "platform")].map((g) => g.filter((e) => opens(entryPath(e, place, thing)))).filter((g) => g.length > 0);
+  const current = groups.flat().find((e) => isCurrent(e, path, place, thing));
   const person = actor?.replace(/^person:/, "") ?? "";
   const firing = bellCounts(alerts).reduce((n, c) => n + c.count, 0);
-  const note = place && query.get("env") && current && !current.follows && names.envs.length > 1 ? "This page covers all environments." : "";
+  const note = place && !thing && query.get("env") && current && !current.follows && names.envs.length > 1 ? "This page covers all environments." : "";
   const frame = useMemo(() => ({ slot, note }), [slot, note]);
 
   return (
@@ -94,7 +97,14 @@ export function Shell({
           <Icon name="layers" size={18} />
           Serendip
         </Link>
-        {place && (
+        {thing && (
+          <div className="side-scope">
+            <Link className="side-back" to={thing.list}>
+              <Icon name="previous" /> {thingLists[thing.kind]}
+            </Link>
+          </div>
+        )}
+        {place && !thing && (
           <div className="side-scope">
             {kindOf(place) === "project" ? (
               <>
@@ -115,7 +125,7 @@ export function Shell({
           <ul key={g[0]!.label} className="side-group">
             {g.map((e) => (
               <li key={e.label}>
-                <MenuEntry entry={e} to={entryPath(e, place)} current={e === current} {...(place ? {} : countOf(e, firing, waiting))} />
+                <MenuEntry entry={e} to={entryPath(e, place, thing)} current={e === current} {...(place || thing ? {} : countOf(e, firing, waiting))} />
               </li>
             ))}
           </ul>
@@ -139,7 +149,7 @@ export function Shell({
             <Icon name="menu" size={20} />
           </button>
           {place ? (
-            <Path place={place} names={names} />
+            <Path place={place} names={names} thing={thing} />
           ) : (
             <>
               <div className="path-slot" ref={setSlot} />
@@ -196,16 +206,21 @@ interface Names {
   project: string;
   application: string;
   component: string;
+  thing: string;
 }
 
 /** The names behind an address, and what its switches offer: only what the caller can read. */
-function useNames(p: Place | undefined): Names {
+function useNames(p: Place | undefined, thing: Thing | undefined): Names {
   const inside = p !== undefined;
   const projects = usePoll((s) => (inside ? apiList<Project>("/v1/projects", s) : Promise.resolve([])), 60_000, `frame-projects-${inside}`);
   const envs = usePoll((s) => (p ? apiList<Environment>(`/v1/environments?ownerId=${enc(p.project)}`, s) : Promise.resolve([])), 60_000, `frame-envs-${p?.project ?? ""}`);
   const app = usePoll((s) => (p?.application ? apiFetch<Application>("GET", `/v1/applications/${enc(p.application)}`, undefined, s) : Promise.resolve(undefined)), 60_000, `frame-app-${p?.application ?? ""}`);
   const comp = usePoll((s) => (p?.component ? apiFetch<Component>("GET", `/v1/components/${enc(p.component)}`, undefined, s) : Promise.resolve(undefined)), 60_000, `frame-comp-${p?.component ?? ""}`);
+  // Outside a Project the page shows its own path.
+  const open = p && thing ? `/v1/${thing.kind}s/${enc(thing.id)}` : "";
+  const named = usePoll((s) => (open ? apiFetch<{ metadata: { name: string } }>("GET", open, undefined, s) : Promise.resolve(undefined)), 60_000, `frame-thing-${open}`);
   return {
+    thing: named.data?.metadata?.name ?? "",
     projects: projects.data ?? [],
     envs: envs.data ?? [],
     project: projects.data?.find((x) => x.metadata.id === p?.project)?.metadata.name ?? "",
@@ -215,14 +230,15 @@ function useNames(p: Place | undefined): Names {
 }
 
 /** Projects / shop / storefront / web: always the whole way, each a link (item 31). */
-function Path({ place: p, names }: { place: Place; names: Names }) {
+function Path({ place: p, names, thing }: { place: Place; names: Names; thing: Thing | undefined }) {
   const crumbs = [
     { label: "Projects", to: "/projects" },
     { label: names.project || "Project", to: projectPath(p.project) },
   ];
   if (p.application) crumbs.push({ label: names.application || "Application", to: applicationPath(p.project, p.application) });
   if (p.component) crumbs.push({ label: names.component || "Component", to: componentPath(p.project, p.application!, p.component) });
-  return <Crumbs crumbs={crumbs} atLast={p.section === ""} />;
+  if (thing) crumbs.push({ label: names.thing || "Secret", to: thing.base });
+  return <Crumbs crumbs={crumbs} atLast={(thing ?? p).section === ""} />;
 }
 
 function Crumbs({ crumbs, atLast = false }: { crumbs: Array<{ label: string; to: string }>; atLast?: boolean }) {

@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { apiDelete, apiFetch, ApiError, isShown, type NetworkError } from "../api/client";
-import type { ApprovalRef, GraphRef, Metadata } from "../api/types";
+import { apiDelete, apiFetch, apiList, ApiError, isShown, type NetworkError } from "../api/client";
+import { usePoll } from "../hooks/usePoll";
+import type { ApprovalRef, GraphRef, Metadata, Volume } from "../api/types";
 import { ApiEquivalent } from "./ApiEquivalent";
 import { Dialog } from "./Dialog";
 import { TextField } from "./Field";
@@ -159,6 +160,7 @@ export function DeleteConfirm({
   cascade,
   noun = target.kind.toLowerCase(),
   note,
+  warning,
   path: fixedPath,
   onDeleted,
   onCancel,
@@ -168,6 +170,8 @@ export function DeleteConfirm({
   noun?: string;
   /** What else the delete takes with it, such as stored data. */
   note?: ReactNode;
+  /** What the delete breaks elsewhere, such as an app that calls it. */
+  warning?: ReactNode;
   onDeleted: (approvalId: string | undefined) => void;
   onCancel: () => void;
 }) {
@@ -220,6 +224,8 @@ export function DeleteConfirm({
           </p>
         </Notice>
       )}
+      {volumes > 0 && <NeverBackedUp refs={removed.refs ?? []} />}
+      {warning && <Notice>{warning}</Notice>}
       {note && <p className="field-hint">{note}</p>}
       {failure && <DeleteFailure error={failure} />}
       {removed.refs && mustType && <TextField id="confirm-name" label={`Type ${name} to confirm`} value={typed} onChange={(e) => setTyped(e.target.value)} disabled={busy} />}
@@ -233,6 +239,21 @@ export function DeleteConfirm({
         </button>
       </div>
     </Dialog>
+  );
+}
+
+/** Names the volumes going whose files have no backup: those can't come back. */
+function NeverBackedUp({ refs }: { refs: ApprovalRef[] }) {
+  const all = usePoll((s) => apiList<Volume>("/v1/volumes", s), 30_000, "delete-volumes");
+  if (all.error) return <Notice tone="danger">Whether these files are backed up couldn't be read.</Notice>;
+  const names = refs.filter((r) => r.kind === "Volume" && all.data?.some((v) => v.metadata.id === r.id && !v.status.lastBackup)).map((r) => r.name ?? r.id);
+  if (names.length === 0) return null;
+  return (
+    <Notice tone="danger">
+      <p>
+        <strong>Never backed up: {names.join(", ")}.</strong> {names.length === 1 ? "Its files" : "Their files"} can't be brought back.
+      </p>
+    </Notice>
   );
 }
 

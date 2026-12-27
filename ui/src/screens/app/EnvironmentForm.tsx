@@ -303,7 +303,7 @@ export function EnvironmentForm({ project, appId, compId, id }: { project: strin
                     projectId && principal ? (
                       <Link to={workloadAccessPath(projectId, principal)}>Assign it a role in the Project</Link>
                     ) : (
-                      "Assign roles on a Secret's page, as a workload."
+                      "Give it a role on a secret's Access control page."
                     ),
                   ],
                 ]}

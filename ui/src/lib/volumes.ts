@@ -4,12 +4,15 @@
 // Protection from losing a machine and backups are always two separate facts
 // (constitution 6).
 import type { BackupSource, BackupPolicy, BackupSchedule, BackupVault, ComponentVolume, Condition, RecoveryPoint, StorageSpace, Volume, VolumeOverride, VolumeStorage } from "../api/types";
+import { projectPath } from "./addresses";
 import { defaultSecretFilesPath, mountPathError } from "./secretFiles";
 import type { StatusKind } from "../components/Status";
 import { formatAge } from "./time";
 
-export const volumePath = (id: string) => `/volumes/${encodeURIComponent(id)}`;
-export const backupPath = (id: string) => `/volumes/backups/${encodeURIComponent(id)}`;
+/** In a Project, or without one the address that finds it. */
+const volumesOf = (project: string | undefined) => (project ? projectPath(project, "volumes") : "/volumes");
+export const volumePath = (id: string, project?: string) => `${volumesOf(project)}/${encodeURIComponent(id)}`;
+export const backupPath = (id: string, project?: string) => `${volumesOf(project)}/backups/${encodeURIComponent(id)}`;
 export const vaultPath = (id: string) => `/volumes/vaults/${encodeURIComponent(id)}`;
 
 const MiB = 1024 ** 2;
@@ -49,8 +52,8 @@ export function sizeError(f: SizeFields): string | undefined {
 }
 
 export const storageOptions: Array<{ value: VolumeStorage; label: string }> = [
-  { value: "local", label: "Local: on one node" },
-  { value: "replicated", label: "Replicated: 2 copies on different nodes" },
+  { value: "local", label: "Local: on one machine" },
+  { value: "replicated", label: "Replicated: 2 copies on different machines" },
 ];
 
 /** What a storage package can hold, after replication and never raw. */
@@ -133,10 +136,19 @@ export function storageWords(v: Volume): Words {
 export function protectionText(v: Volume): string {
   const n = v.status.protection?.copies;
   if (n === undefined) return "Not known yet";
-  if (n === 0) return "None: the data is gone";
+  if (n === 0) return "The files are gone already";
   const wanted = v.status.protection?.wanted ?? n;
-  if (n < wanted) return `Reduced: ${n} of ${wanted} copies now${n === 1 ? ", so losing that node loses the data" : ""}`;
-  return n === 1 ? "None: the data is on one node" : `${n} copies, each on another node`;
+  if (n < wanted) return `Reduced: ${n} of ${wanted} copies now${n === 1 ? ", so losing that machine loses the files" : ""}`;
+  return n === 1 ? "Its files are lost: they're on one machine" : `${n} copies, each on another machine`;
+}
+
+/** protectionText in a word or two, for a list. */
+export function lossText(v: Volume): string {
+  const n = v.status.protection?.copies;
+  if (n === undefined) return "Not known yet";
+  const wanted = v.status.protection?.wanted ?? n;
+  if (n === 0) return "The files are gone already";
+  return n === 1 ? "Its files are lost" : n < wanted ? `Safe for now: ${n} of ${wanted} copies` : `Safe: ${n} copies`;
 }
 
 /** The last good backup, or what's wrong with them. Never about copies. */
@@ -145,16 +157,6 @@ export function backupWords(v: Volume, now: Date): Words {
   const c = cond(v.status.conditions, "BackedUp");
   if (c?.status === "False") return { kind: "error", word: `${c.reason === "BackupOverdue" ? "Backup overdue" : "Last backup failed"}, ${last}` };
   return { kind: v.status.lastBackup ? "ok" : "warn", word: last.charAt(0).toUpperCase() + last.slice(1) };
-}
-
-export function sizeText(v: Volume): string {
-  const size = bytesText(v.spec.sizeBytes);
-  return v.status.sizeEnforced === false ? `${size} asked for. It isn't a limit: files can grow past it and fill the node's disk` : size;
-}
-
-export function usageText(v: Volume, now: Date): string {
-  const u = v.status.usage;
-  return u ? `${bytesText(u.bytes)}, measured ${formatAge(u.measuredAt, now)}` : "Not measured: a backup or restore measures it";
 }
 
 /** A volume made by a restore that has no files yet. */
