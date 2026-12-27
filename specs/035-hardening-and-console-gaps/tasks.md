@@ -926,6 +926,9 @@ Added 2026-12-27, before T019 (spec item 58; plan decision 30).
   "Technical details", as the API gives it.
 - **"Only this"** in an entry asks for that resource's own page (`?about=`), which is where Serendip's
   status updates are, a Deployment's too; with the switch on, the page says so.
+- **From the user's try:** a changed promotion order is said as one ("development → staging →
+  production"), and a port, file or volume once, not once for each of its fields. When only some steps
+  differ, the API doesn't give the rest, so each says what it leads to now.
 - **Short pages** (`hooks/useActivity.ts`): it goes on by itself, 40 in a row at most, then asks. New
   entries come on top every 15 s; when there could be a gap, the list starts again.
 - **An app's overview** says "Last change: …, by …" with a link to the entry, for all its environments.

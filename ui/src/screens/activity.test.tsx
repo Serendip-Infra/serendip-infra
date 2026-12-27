@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import type { ActivityEntry, ActivityList } from "../api/types";
 import { withNewest } from "../hooks/useActivity";
-import { actorDetail, actorName, changedText, changeText, decisionWords, fieldText, interfaceText, knownFrom, rangeBounds, titleOf, valueText } from "../lib/activity";
+import { actorDetail, actorName, changedText, changeRows, changeText, decisionWords, fieldText, interfaceText, knownFrom, rangeBounds, titleOf, valueText } from "../lib/activity";
 
 // Spec 035 T023, J4 "Who changed this?": a deleted resource, a person who can
 // read only one environment, a refused action, an agent's change for a person,
@@ -291,14 +291,39 @@ describe("words", () => {
     expect(valueText("owners", `Environment/${id(10)}`, k)).toBe("environment staging");
     expect(changeText({ field: "spec.release", from: "web-0", to: "web-1a" }, "update", k)).toBe("web-0 → version 3");
     expect(changeText({ field: "spec.env.TOKEN", hidden: true }, "update", k)).toBe("Changed, not shown");
-    expect([fieldText("spec.env.TOKEN"), fieldText("spec.ports[http].port"), fieldText("spec.source.homePage"), fieldText("spec.thresholds[1].percent")]).toEqual(["Variable TOKEN", "Port http, port", "Home page", "Threshold 1, percent"]);
+    expect([fieldText("spec.env.TOKEN"), fieldText("spec.ports[http].port"), fieldText("spec.source.homePage"), fieldText("spec.thresholds[1].percent")]).toEqual(["Variable TOKEN", "Port http: number", "Home page", "Threshold 1: percent"]);
   });
 
   it("say in a line what an update changed", () => {
-    const c = (...fields: string[]) => changedText(entry(1, { changes: fields.map((field) => ({ field, hidden: true })) }));
+    const c = (...fields: string[]) => changedText(entry(1, { changes: fields.map((field) => ({ field, hidden: true })) }), none);
     expect(c("spec.image", "status.conditions")).toBe("Image");
-    expect(c("spec.image", "spec.env.A", "spec.env.B")).toBe("Image; Variable A and 1 more");
-    expect([changedText(entry(1, { statusOnly: true })), changedText(entry(1, { verb: "create" }))]).toEqual(["Status only", ""]);
+    expect(c("spec.image", "spec.env.A", "spec.env.B")).toBe("Image, Variable A and 1 more");
+    expect(c("spec.secretFiles.files[db].name", "spec.secretFiles.files[db].key", "spec.secretFiles.files[db].secret")).toBe("Secret file db");
+    expect([changedText(entry(1, { statusOnly: true }), none), changedText(entry(1, { verb: "create" }), none)]).toEqual(["Status only", ""]);
+  });
+
+  it("say a promotion order as an order", () => {
+    const k = { ...none, names: new Map([["d", "development"], ["s", "staging"], ["p", "production"]]) };
+    const at = (n: number, end: "from" | "to", c: { from?: string; to?: string }) => ({ field: `spec.pipeline.paths[${n}].${end}`, ...c });
+    const of = (...changes: ActivityEntry["changes"] & object) => entry(1, { resource: { kind: "Project", id: "p1", name: "shop" }, changes });
+    const row = of(at(1, "from", { to: "d" }), at(1, "to", { to: "s" }), at(2, "from", { to: "s" }), at(2, "to", { to: "p" }));
+    expect([titleOf(row, k), changedText(row, k)]).toEqual(["Changed the promotion order of project shop", "development → staging → production"]);
+    // One leads to two.
+    expect(changedText(of(at(1, "from", { to: "d" }), at(1, "to", { to: "s" }), at(1, "to", { to: "p" })), k)).toBe("development → staging, development → production");
+    const gone = of(at(1, "from", { from: "d" }), at(1, "to", { from: "s" }));
+    expect([titleOf(gone, k), changeRows(gone.changes!, "update", k)]).toEqual(["Removed the promotion order of project shop", [["The order before", "development → staging"]]]);
+    // Only what differs is known, so nothing is made up about the rest.
+    const part = of(at(1, "to", { from: "p" }), at(1, "to", { to: "s" }), at(2, "to", { from: "x" }));
+    expect(changedText(part, k)).toBe("");
+    expect(changeRows(part.changes!, "update", k)).toEqual([["Step 1 leads to", "now staging, no longer production"], ["Step 2 leads to", "no longer another environment"]]);
+    expect(changeRows([{ field: "spec.pipeline.paths[1].to", hidden: true }], "update", k)).toEqual([["Promotion order", "Changed, not shown"]]);
+  });
+
+  it("say what was set, removed or switched, and a name once", () => {
+    const port = (part: string, to: unknown) => ({ field: `spec.ports[http].${part}`, to });
+    expect(changeRows([port("name", "http"), port("port", 80), port("expose", true)], "update", none)).toEqual([["Port http: number", "Set to 80"], ["Port http: open to your network", "no → yes"]]);
+    expect(changeRows([port("name", "http")], "update", none)).toEqual([["Port http: name", "Set to http"]]);
+    expect(changeRows([{ field: "spec.source.branch", from: "main" }], "update", none)).toEqual([["Branch", "Removed, was main"]]);
   });
 
   it("explain the decision, or leave it to the details", () => {

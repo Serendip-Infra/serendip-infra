@@ -17,7 +17,7 @@ import { StatusText } from "../components/Status";
 import { useActivity } from "../hooks/useActivity";
 import { useNow, usePoll } from "../hooks/usePoll";
 import { useSession } from "../hooks/useSession";
-import { actorDetail, actorName, changedText, changeText, decisionWords, fieldText, interfaceOptions, interfaceText, kindWord, knownFrom, placeText, rangeBounds, resourceAddress, titleOf, type Known, type Range } from "../lib/activity";
+import { actorDetail, actorName, changedText, changeRows, decisionWords, interfaceOptions, interfaceText, kindWord, knownFrom, placeText, rangeBounds, resourceAddress, titleOf, type Known, type Range } from "../lib/activity";
 import { withQuery } from "../lib/oldAddresses";
 import { currentLocation, Link, navigate, useLocation } from "../lib/router";
 import { formatAge } from "../lib/time";
@@ -185,7 +185,7 @@ export function ActivityPage({ scope, project }: { scope?: { kind: string; id: s
             rows={entries.map((e) => ({
               id: e.id,
               title: titleOf(e, known),
-              detail: [placeText(e, known), changedText(e)].filter(Boolean).join(". "),
+              detail: [placeText(e, known), changedText(e, known)].filter(Boolean).join(". "),
               cells: [<Who e={e} me={me} />, <When at={e.at} now={now} e={e} />],
             }))}
           />
@@ -316,7 +316,7 @@ function EntryLook({ id, listed, known, project, me, around = none, titled = tru
       ) : shown.length + hidden.length > 0 ? (
         <>
           <h3 className="subsection-title">{e.verb === "create" ? "Made with" : e.verb === "delete" ? "What it was" : "What changed"}</h3>
-          <KeyValueList items={[...shown, ...hidden].map((c) => [fieldText(c.field), <span className="text-block">{changeText(c, e.verb, known)}</span>])} />
+          <KeyValueList items={changeRows([...shown, ...hidden], e.verb, known).map(([what, value]) => [what, <span className="text-block">{value}</span>])} />
         </>
       ) : (
         e.result === "done" && <p>{inside.length > 0 || e.statusOnly ? "Only its status changed." : "No details were recorded."}</p>

@@ -90,6 +90,7 @@ export function titleOf(e: ActivityEntry, k: Known): string {
     if (e.verb === "delete") return `Removed app ${name} from where it ran`;
     if (change(e, "spec.release")) return `Changed the version of app ${name}`;
   }
+  if (onlyOrder(e)) return `${orderText(e.changes!, k)[0]?.[0] === "The order before" ? "Removed" : "Changed"} the promotion order of ${what}`;
   if (kind === "RoleAssignment" && e.verb === "create") return "Gave access";
   if (kind === "RoleAssignment" && e.verb === "delete") return "Took access away";
   if (kind === "Secret" && e.verb === "read") return `Read the value of ${what}`;
@@ -193,34 +194,113 @@ const fieldWords: Record<string, string> = {
   "spec.reason": "Reason",
   "status.decision.byPolicy": "Allowed by own roles",
   "spec.sizeBytes": "Size",
+  "spec.schedule.at": "Schedule: time",
+  "spec.workloadAudit": "Recording apps' secret reads",
+  "spec.mask.emails": "Hide email addresses from AI",
+  "spec.mask.publicIPs": "Hide public IP addresses from AI",
+  "spec.mask.tokens": "Hide tokens from AI",
+  "spec.keep": "Backups kept",
+  "spec.enabled": "On",
+  "spec.identity.type": "Identity",
 };
 
-/** A field's path as words: "spec.ports[http].port" is "Port http, port". */
-export function fieldText(field: string): string {
+/** One of a list, by what it is: "spec.secretFiles.files[db]" is "Secret file db". */
+const oneOf: Record<string, string> = {
+  ports: "Port",
+  volumes: "Volume",
+  "secretFiles.files": "Secret file",
+  secretEnv: "Variable",
+  dependencies: "Connection",
+  thresholds: "Threshold",
+  nodeLinks: "Machine",
+};
+const plain = (s: string) => s.replace(/(Secret)?Ids?$/, "").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
+
+/** What a field belongs to and which part of it: "Port http" and "number", or "Image" and nothing. */
+function fieldParts(field: string): [string, string | undefined] {
   const known = fieldWords[field];
-  if (known) return known;
-  const variable = /^spec\.(?:overrides\.)?env\.(.+)$/.exec(field);
-  if (variable) return `Variable ${variable[1]}`;
-  const label = /^labels\.(.+)$/.exec(field);
-  if (label) return `Label ${label[1]}`;
-  const words = field
-    .replace(/^(spec|status)\./, "")
-    .split(".")
-    .map((part) => {
-      const m = /^(.+?)\[(.+)\]$/.exec(part);
-      const plain = (m ? m[1]! : part).replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
-      return m ? `${plain.replace(/s$/, "")} ${m[2]}` : plain;
-    });
-  return capital(words.join(", "));
+  if (known) return [known, undefined];
+  const f = field.replace(/^(spec|status)\./, "").replace(/^overrides\./, "");
+  const named = /^(env|labels|config|settings|traits)\.(.+)$/.exec(f);
+  if (named) return [`${{ env: "Variable", labels: "Label", config: "Setting", settings: "Setting", traits: "Feature" }[named[1]!]} ${named[2]}`, undefined];
+  const one = /^([\w.]+)\[([^\]]+)\](?:\.(.+))?$/.exec(f);
+  if (one) return [`${oneOf[one[1]!] ?? capital(plain(one[1]!).replace(/\./g, " "))} ${one[2]}`, one[3] && (partWords[one[3]] ?? plain(one[3]).replace(/\./g, " "))];
+  const [first, ...rest] = f.split(".");
+  return [capital(plain(first!)), rest.length > 0 ? plain(rest.join(" ")) : undefined];
+}
+const partWords: Record<string, string> = { port: "number", expose: "open to your network", sizeBytes: "size", mountPath: "folder", nodeName: "name" };
+
+/** A field's path as words: "spec.ports[http].port" is "Port http: number". */
+export function fieldText(field: string): string {
+  const [what, part] = fieldParts(field);
+  return part ? `${what}: ${part}` : what;
 }
 
-/** What an update changed, in a line: "Image; Port http, port and 2 more". Its title says the rest. */
-export function changedText(e: ActivityEntry): string {
+const isOrder = (c: ActivityChange) => c.field.startsWith("spec.pipeline");
+/** Whether all an entry did was change a Project's promotion order. */
+const onlyOrder = (e: ActivityEntry) => e.resource?.kind === "Project" && e.verb === "update" && e.result === "done" && (e.changes ?? []).some(isOrder) && e.changes!.every((c) => isOrder(c) || c.field.startsWith("status."));
+
+/**
+ * The promotion order's changes as one thing. An order that's new, or gone,
+ * is said whole: "development → staging → production". Otherwise the API
+ * gives only what differs, so each step says what it leads to now.
+ */
+export function orderText(changes: ActivityChange[], k: Known): Array<[string, string]> {
+  const steps = new Map<string, ActivityChange[]>();
+  for (const c of changes.filter(isOrder)) {
+    const at = /\.paths\[(\w+)\]\.(?:from|to)$/.exec(c.field)?.[1];
+    if (!at || c.hidden) return [["Promotion order", "Changed, not shown"]];
+    steps.set(at, [...(steps.get(at) ?? []), c]);
+  }
+  const env = (v: unknown) => (typeof v === "string" && k.names.get(v)) || "another environment";
+  const parts = [...steps.values()].map((list) => ({ from: list.filter((c) => c.field.endsWith(".from")), to: list.filter((c) => c.field.endsWith(".to")) }));
+  for (const side of ["to", "from"] as const) {
+    const other = side === "to" ? "from" : "to";
+    if (!parts.every((p) => p.from.length === 1 && p.to.length > 0 && [...p.from, ...p.to].every((c) => c[side] !== undefined && c[other] === undefined))) continue;
+    const chains: unknown[][] = [];
+    for (const p of parts) {
+      const start = p.from[0]![side];
+      const goesOn = p.to.length === 1 && chains.find((c) => c.at(-1) === start);
+      if (goesOn) goesOn.push(p.to[0]![side]);
+      else chains.push(...p.to.map((c) => [start, c[side]]));
+    }
+    return [[side === "to" ? "Promotion order" : "The order before", chains.map((c) => c.map(env).join(" → ")).join(", ")]];
+  }
+  const now = (list: ActivityChange[]) => {
+    const [added, gone] = [list.filter((c) => c.to !== undefined).map((c) => env(c.to)), list.filter((c) => c.from !== undefined).map((c) => env(c.from))];
+    return [added.length > 0 && `now ${added.join(" and ")}`, gone.length > 0 && `no longer ${gone.join(" or ")}`].filter(Boolean).join(", ");
+  };
+  return [...steps.keys()].flatMap((at, i): Array<[string, string]> => {
+    const p = parts[i]!;
+    return [...(p.from.length > 0 ? [[`Step ${at} starts from`, now(p.from)] as [string, string]] : []), ...(p.to.length > 0 ? [[`Step ${at} leads to`, now(p.to)] as [string, string]] : [])];
+  });
+}
+
+/** A port's or file's name, where the rows beside it already begin with it. */
+function saysItsName(c: ActivityChange, all: ActivityChange[]): boolean {
+  const m = /^(.+\[(.+)\]\.)(?:name|env)$/.exec(c.field);
+  return m !== null && [c.from, c.to].every((v) => v === undefined || v === m[2]) && all.some((o) => o !== c && o.field.startsWith(m[1]!));
+}
+
+/** An entry's changes to list, each with its words. */
+export function changeRows(changes: ActivityChange[], verb: ActivityEntry["verb"], k: Known): Array<[string, string]> {
+  return [...(changes.some(isOrder) ? orderText(changes, k) : []), ...changes.filter((c) => !isOrder(c) && !saysItsName(c, changes)).map((c): [string, string] => [fieldText(c.field), changeText(c, verb, k)])];
+}
+
+/** What an update changed, in a line, each thing once: "Image, Port http and 2 more". Its title says the rest. */
+export function changedText(e: ActivityEntry, k: Known): string {
   if (e.verb !== "update" || e.result !== "done") return "";
   if (e.statusOnly) return "Status only";
-  const fields = (e.changes ?? []).filter((c) => (c.field.startsWith("spec.") && c.field !== "spec.release") || c.field === "name").map((c) => fieldText(c.field));
-  const more = fields.length - 2 + (e.moreChanges ?? 0);
-  return fields.slice(0, 2).join("; ") + (more > 0 ? ` and ${more} more` : "");
+  if (onlyOrder(e)) {
+    // A whole order fits; single steps are for the entry itself.
+    const [[label, text] = ["", ""]] = orderText(e.changes!, k);
+    return label === "Promotion order" && !/another environment|not shown/.test(text) ? text : "";
+  }
+  const fields = (e.changes ?? []).filter((c) => (!c.field.startsWith("status.") && c.field !== "spec.release")).map((c) => (isOrder(c) ? "Promotion order" : fieldParts(c.field)[0]));
+  const once = [...new Set(fields)];
+  const more = once.length - 2;
+  // How many more things the changes left out are about isn't known.
+  return once.slice(0, 2).join(", ") + (e.moreChanges ? " and more" : more > 0 ? ` and ${more} more` : "");
 }
 
 /** A value as text. An ID is its name where that's known. */
@@ -229,6 +309,7 @@ export function valueText(field: string, v: unknown, k: Known): string {
   if (typeof v === "boolean") return v ? "yes" : "no";
   if (typeof v === "number") return /Bytes$/.test(field) ? bytesText(v) : String(v);
   if (typeof v !== "string") return JSON.stringify(v);
+  if (field === "spec.identity.type") return v === "None" ? "none" : v === "SystemAssigned" ? "its own" : v;
   const version = /release$/i.test(field) ? k.versions.get(v) : undefined;
   if (version) return `version ${version}`;
   const ref = /^([A-Z]\w+)\/([^/]+)$/.exec(v);
@@ -241,6 +322,11 @@ export function changeText(c: ActivityChange, verb: ActivityEntry["verb"], k: Kn
   if (c.hidden) return verb === "update" ? "Changed, not shown" : "Not shown";
   if (verb === "create") return valueText(c.field, c.to, k);
   if (verb === "delete") return valueText(c.field, c.from, k);
+  // A switch that isn't there is off.
+  if (typeof (c.from ?? c.to) === "boolean") return `${c.from ? "yes" : "no"} → ${c.to ? "yes" : "no"}`;
+  const none = (v: unknown) => v === undefined || v === null || v === "";
+  if (none(c.from)) return `Set to ${valueText(c.field, c.to, k)}`;
+  if (none(c.to)) return `Removed, was ${valueText(c.field, c.from, k)}`;
   return `${valueText(c.field, c.from, k)} → ${valueText(c.field, c.to, k)}`;
 }
 
