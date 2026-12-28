@@ -1,0 +1,25 @@
+Spec 035 T039: t018-journeys.mjs again, 2026-12-28, by clicks on the dev server (serendip-t018), with T050 to T052 but
+without T039's own fixes. Its project was deleted by J10. J3 was walked in T018 (t018-journeys.txt).
+
+PASS J8: Home says at once whether anything needs me: All good
+PASS J1: a first app, from Home to running: 3 clicks, 17 s
+PASS J2: the confirmation says from, to and version
+PASS J2: version 2 runs in production: 72 s
+PASS J4: who changed it, and what, from Home: 3 clicks, made with is shown
+SKIP J3: this store has no alert about an app that's still here
+PASS J5: a project's secrets, from Home: 2 clicks
+PASS J7: it names the scope before it's given: t018-testers will be Reader in development.
+PASS J7: the group is on the list
+PASS J9: a project's costs, from Home: 2 clicks
+PASS criterion 23: an app's logs: 3 clicks from Home
+PASS criterion 23: its last deployment: 2 clicks from Home
+PASS criterion 23: a project's secrets: 2 clicks from Home
+PASS criterion 23: a project's costs: 2 clicks from Home
+PASS criterion 23: who has access to an app, by Go to: 2 clicks from Home
+PASS J10: it lists what goes, and asks for the name
+PASS J10: the project is gone: /approvals/…
+PASS J10: so is the access given in it
+PASS J6: the approvals name what was deleted
+PASS no page threw an error
+all passed
+exit 0

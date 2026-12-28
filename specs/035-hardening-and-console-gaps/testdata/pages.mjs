@@ -5,6 +5,7 @@
 //   node pages.mjs <outDir> [baseUrl] [--width=1366] [--dark] [--only=/a,/b] [--shots]
 //     [--dist=<built console>] [--part=1/3] [--open=<button>] [--api=<url> --routes=<regexp>]
 //     [--answers=<file.json>] [--keys]
+//     [--axe=<axe.min.js>]
 // --dist shows a build that no server embeds yet: the browser gets its files
 // under the real address, with the server's own security policy, and every API
 // call still goes to the server. --part opens every third page, so three runs
@@ -18,6 +19,8 @@
 // --keys uses each page by keyboard alone: what Tab never reaches, what shows no
 // focus, and whether a More menu and a dialog open with Enter, close with Escape
 // and give the focus back.
+// --axe checks each page, its More menu and its --open dialog with axe-core (WCAG 2.2
+// A and AA, and its best practices); the file isn't a dependency, give it a copy.
 // CDP: the driver file (default ~/.serendip-t018/cdp.mjs), which also knows how
 // to sign in to the dev cluster. It never prints the password.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -60,7 +63,7 @@ if (opt.dist) {
         .catch(() => b.send("Fetch.failRequest", { requestId, errorReason: "Failed" }));
     const file = join(opt.dist, u.pathname);
     const asset = extname(u.pathname) !== "";
-    if (u.origin !== base || /^\/(v1|auth)(\/|$)/.test(u.pathname) || (asset && !existsSync(file))) return void b.send("Fetch.continueRequest", { requestId });
+    if (u.origin !== base || /^\/(v1|auth)(\/|$)/.test(u.pathname) || (asset && !existsSync(file))) return void b.send("Fetch.continueRequest", { requestId }).catch(() => {}); // it may be cancelled already
     const from = asset ? file : join(opt.dist, "index.html");
     b.send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: types[extname(from)] ?? "application/octet-stream" }, { name: "Content-Security-Policy", value: csp }], body: readFileSync(from).toString("base64") });
   });
@@ -105,6 +108,12 @@ async function byKeyboard() {
     else if (!(await b.eval(`document.activeElement === window.__opener`))) wrong.push(`${what}: the focus isn't given back`);
   }
   return { stops, wrong: [...new Set(wrong)] };
+}
+/** What axe-core finds on the page as it is now, one line for each rule and element. */
+async function byAxe(where) {
+  if (!(await b.eval("!!window.axe"))) await b.eval(readFileSync(opt.axe, "utf8") + ";true");
+  const found = await b.eval(`axe.run(document, { resultTypes: ["violations"] }).then((r) => r.violations.flatMap((v) => v.nodes.map((n) => v.impact + " " + v.id + (v.tags.includes("best-practice") ? " (best practice)" : "") + ": " + n.target.join(" ") + " | " + n.html.slice(0, 140) + " | " + (n.any[0]?.message ?? n.all[0]?.message ?? n.none[0]?.message ?? "").slice(0, 160))))`);
+  return found.map((f) => where + f);
 }
 try {
   await b.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: opt.dark === undefined ? "light" : "dark" }] });
@@ -151,9 +160,22 @@ try {
       console.log(`${raw}: ${k.stops} stops${k.wrong.length ? "\n  " + k.wrong.join("\n  ") : ", nothing wrong"}`);
       continue;
     }
-    if (opt.open) {
+    if (opt.open && !opt.axe) {
       await b.eval(`[...document.querySelectorAll("main button, .top button")].find((x) => (x.innerText.trim().replace(/\\s+/g, " ") || x.getAttribute("aria-label")) === ${JSON.stringify(opt.open)} && !x.disabled)?.click()`);
       await sleep(900);
+    }
+    if (opt.axe) {
+      const found = await byAxe("");
+      for (const what of ["More", ...(opt.open ? [opt.open] : [])]) {
+        const has = await b.eval(`(() => { const e = [...document.querySelectorAll("main button")].find((x) => (${named})(x).startsWith(${JSON.stringify(what)}) && !x.disabled); e?.click(); return !!e; })()`);
+        if (!has) continue;
+        await sleep(500);
+        found.push(...(await byAxe(`[${what}] `)).filter((f) => !found.includes(f.replace(/^\[.*?\] /, ""))));
+        await press("Escape", 27);
+        await sleep(300);
+      }
+      console.log(`${raw}: ${found.length ? "\n  " + found.join("\n  ") : "nothing"}`);
+      continue;
     }
     if (opt.shots !== undefined) await b.shot(join(outDir, (raw.replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "") || "home") + ".png"));
   }

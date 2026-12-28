@@ -1,0 +1,85 @@
+Spec 035 T039: the accessibility pass (2026-12-28), on the dev server's data with the finished console
+(pages.mjs --dist). axe-core 4.11.1: WCAG 2.2 A and AA, and its best practices, on each page and its open More menu.
+
+== axe at 390 px, light, final build: 65 pages clean, 0 with findings; not on this store: /alerts/{alert}, /backup/{platformBackup}, /incidents/{incident}, /nodes/{node}, /nodes/{node}/activity, /volumes/vaults/{vault}, /volumes/{volume}
+== by keyboard at 390 px, final build: 65 pages clean, 0 with findings; not on this store: /alerts/{alert}, /backup/{platformBackup}, /incidents/{incident}, /nodes/{node}, /nodes/{node}/activity, /volumes/vaults/{vault}, /volumes/{volume}
+== axe at 390 px, light and dark halves, the build before the table fix: 62 pages clean, 3 with findings; not on this store: /alerts/{alert}, /backup/{platformBackup}, /incidents/{incident}, /nodes/{node}, /nodes/{node}/activity, /volumes/vaults/{vault}, /volumes/{volume}
+== by keyboard at 1366 px: 65 pages clean, 0 with findings; not on this store: /alerts/{alert}, /backup/{platformBackup}, /incidents/{incident}, /nodes/{node}, /nodes/{node}/activity, /volumes/vaults/{vault}, /volumes/{volume}
+== axe on Give access, an address with no page, and the restore review: 4 pages clean, 0 with findings; not on this store: none
+== axe at 1366 px, light: 64 pages clean, 3 with findings; not on this store: /alerts/{alert}, /backup/{platformBackup}, /incidents/{incident}, /nodes/{node}, /nodes/{node}/activity, /volumes/vaults/{vault}, /volumes/{volume}
+== axe at 1366 px, dark: 64 pages clean, 3 with findings; not on this store: /alerts/{alert}, /backup/{platformBackup}, /incidents/{incident}, /nodes/{node}, /nodes/{node}/activity, /volumes/vaults/{vault}, /volumes/{volume}
+== added after: an app group's topology, logs, alerts, incidents, delivery and costs, and a secret's access, activity,
+   uses, reads and settings: 11 pages clean by axe (390 px light, 1366 px dark) and by keyboard
+
+Found and fixed: the page's name outside any landmark; a heading level skipped (deployments, an approval);
+no main heading on 'Page not found' and on a restore review that can't be read; three tables that scroll sideways
+on a phone and that Tab never reached (all 63 tables now stop Tab while they scroll with nothing else to focus in them).
+What's left in the lines above with findings: at 390 px those three tables, fixed after; at 1366 px addresses that
+don't exist (config, delivery and edit under an app), whose 'Page not found' had no main heading then.
+
+Pages:
+/
+/projects/new
+/projects/{project}?env={env}
+/projects/{project}/activity
+/projects/{project}/volumes
+/projects/{project}/applications
+/projects/{project}/alerts
+/projects/{project}/costs
+/projects/{project}/applications/{app}
+/projects/{project}/applications/{app}/activity
+/projects/{project}/applications/{app}/settings
+/projects/{project}/applications/{app}/components/{comp}/logs?env={env}
+/projects/{project}/applications/{app}/components/{comp}/traces?env={env}
+/projects/{project}/applications/{app}/components/{comp}/network?env={env}
+/projects/{project}/applications/{app}/components/{comp}/builds?env={env}
+/projects/{project}/applications/{app}/components/{comp}/secrets?env={env}
+/projects/{project}/applications/{app}/components/{comp}/access?env={env}
+/projects/{project}/applications/{app}/components/{comp}/alerts?env={env}
+/projects/{project}/applications/{app}/components/{comp}/settings?env={env}
+/applications/new
+/templates/{template}
+/access
+/secrets/{secret}
+/volumes/vaults/new
+/setup/finish
+/packages
+/backup/restore
+/nodes
+/approvals
+/alerts
+/settings/ai
+/settings/domain
+/projects
+/projects/{project}
+/projects/{project}/access
+/projects/{project}/secrets
+/projects/{project}/settings
+/projects/{project}/applications/new
+/projects/{project}/incidents
+/projects/{project}/delivery
+/projects/{project}/applications/{app}/access
+/projects/{project}/applications/{app}/secrets
+/projects/{project}/applications/{app}/components/{comp}?env={env}
+/projects/{project}/applications/{app}/components/{comp}/metrics?env={env}
+/projects/{project}/applications/{app}/components/{comp}/deployments?env={env}
+/projects/{project}/applications/{app}/components/{comp}/terminal?env={env}
+/projects/{project}/applications/{app}/components/{comp}/volumes?env={env}
+/projects/{project}/applications/{app}/components/{comp}/configuration?env={env}
+/projects/{project}/applications/{app}/components/{comp}/activity?env={env}
+/projects/{project}/applications/{app}/components/{comp}/costs?env={env}
+/applications
+/templates
+/templates/{template}/create
+/secrets
+/volumes
+/costs
+/settings/platform
+/backup
+/activity
+/approvals/{approval}
+/alerts/rules
+/incidents
+/settings/notifications
+/settings/secrets
+/settings/protection

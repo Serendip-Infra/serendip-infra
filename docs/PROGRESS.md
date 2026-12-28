@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-28 (spec 034 merged, PR #645; cleaned up; spec 035 done up to T038)
+Last updated: 2026-12-28 (spec 034 merged, PR #645; cleaned up; spec 035: T039 built, the user's journeys left)
 
 ## Current phase
 
@@ -122,8 +122,11 @@ T041 (#687) are done too, with T038's checks on the L480.
   privacy and terms links, S12), tried on a private staging cluster in Google Cloud with a real domain.
 - **Roadmap additions (the user, 2026-12-28)** are in `docs/roadmap-after-ga.md`: platform updates before GA, "Make permanent" with the
   Terraform provider, items 8 to 13 (edge, networks, VMs, SKS, other clouds, SRE; order agreed), and what opening serendipinfra.com needs.
-- **NEXT:** T039: `go-reviewer`, `contract-guardian`, `/security-review` and an accessibility pass over the whole change;
-  the user walks the Must journeys; `verification.md`; the PR.
+- **T039 is built** (#685, open): the reviews (no blocker, about a dozen small fixes), the accessibility pass on 76 pages, the
+  journeys by clicks, `verification.md` (38 of 39 criteria PASS), RP-363 to RP-365.
+- **NEXT:** the user runs `scripts/dev-up.ps1 -Restart -BuildUI` and walks the Must journeys (criterion 31: `user-journeys.md`,
+  J1 to J10); what stops them is fixed; CI passes on the PR; then close #685, rewrite epic #76's body, ask, and merge.
+  After the merge, delete `~/.serendip-t018/before-035/`, `before-activity/`, `before-address-form.db` and `before-names.db`.
 - **Done from the second try:** the address form above (one label: the `*.<domain>`
   certificate covers one level only), and adding an environment from Promote or a
   Project's *More* menu, since the user had one environment and couldn't promote.

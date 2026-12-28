@@ -383,6 +383,9 @@ purpose), **Closed** (fixed).
 | RP-360 | Two secrets in one place could have the same name | Behaviour (naming) | Closed | Spec 035 T034 |
 | RP-361 | Changing a default provider replaces nothing that runs | Behaviour (providers) | Accepted | Spec 035 T035 |
 | RP-362 | A person's own AI tool can drive the CLI's terminal as that person | Security | Accepted | Spec 035 plan, T037 |
+| RP-363 | Serendip's words on the sign-in page show for every application of ThunderID's | Behaviour | Accepted | Spec 035 T039 review |
+| RP-364 | Several sign-ins of one person in the same second can fail | Behaviour | Accepted | Spec 035 T039 |
+| RP-365 | The protection's rules don't go by which application platform is chosen | Limit | Accepted | Spec 035 T039 review |
 
 ---
 
@@ -8603,6 +8606,9 @@ The text below is the T013 record.
   every writer of a new version in a few minutes; break-glass gets past it.
 - **Also:** whoever can run a pod as one of the listed service accounts passes as it. That's an
   administrator's right in those Namespaces, like impersonation.
+- **Also:** an app's Namespace is known by its label, and changing labels isn't refused. A cluster administrator
+  who first removes the label can then delete it: anyone who may change and delete Namespaces, not only who may remove the protection.
+  No role of Serendip's gives that.
 - **Revisit when:** any platform chart's version changes: run the check again before the pin moves.
 
 ## RP-355 — Serendip's own certificate can't be revoked, and has every right in the cluster
@@ -8707,3 +8713,30 @@ The text below is the T013 record.
 - **What to do:** leave terminals off where the Secrets matter (production), and give Terminal User only to
   those who need it.
 - **Revisit when:** sign-in can ask for a fresh proof that a person is there, such as a passkey, before a terminal.
+
+## RP-363 — Serendip's words on the sign-in page show for every application of ThunderID's
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-28 (spec 035 T039's review).
+- **What:** ThunderID keeps texts for the whole install, not for one application. "Sign in to Serendip" is also what an
+  application that an operator registers there shows, and it replaces their own wording of those two texts. The
+  colours and layout are per application, and an operator's own are left alone.
+- **Why accepted:** Serendip's ThunderID is for Serendip's own sign-in, and its console isn't open to browsers.
+- **Revisit when:** the "People and sign-in" spec opens that console or lets other applications sign in there.
+
+## RP-364 — Several sign-ins of one person in the same second can fail
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-28 (seen in spec 035 T039).
+- **What:** four browsers signed in as the same person at the same moment, and ThunderID refused the code of two
+  (`invalid_grant`). The console said the sign-in couldn't be verified and offered to try again. The cause isn't
+  confirmed. Sign-ins five seconds apart all worked.
+- **Why accepted:** it took a script to see it, and it fails closed.
+- **Revisit when:** a person reports it, or many people sign in at once.
+
+## RP-365 — The protection's rules don't go by which application platform is chosen
+
+- **Kind:** limit (architecture). **Status:** Accepted, 2026-12-28 (spec 035 T039's `contract-guardian` review).
+- **What:** the protection's rules are the built application platform's, made whenever there is a cluster, without
+  asking the Provider Registry which platform is chosen.
+- **Why accepted:** there is one application platform. The rules have to hold before it's installed, so
+  nothing is chosen yet when they're made.
+- **Revisit when:** a second or an `external` application platform is built: ask the registry then.

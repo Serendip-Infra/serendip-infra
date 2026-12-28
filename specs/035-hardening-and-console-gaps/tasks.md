@@ -1420,3 +1420,10 @@ Contract-guardian's finding (an operator's own design was written over at each s
 - **Files:** `verification.md`, `docs/PROGRESS.md`.
 - **Verify:** all 39 criteria have a result; the user has accepted the journeys; CI
   passes.
+
+**Built** (2026-12-28; open until the user has walked the Must journeys and CI passes):
+- **Reviews of the whole branch:** no blocker, and nothing from the security review. What was fixed, and what wasn't
+  with its reason, is in `verification.md`, "T039's reviews"; RP-363 to RP-365 are new.
+- **Accessibility:** axe-core and the keyboard on 76 pages (`testdata/t039-a11y.txt`), no finding left.
+- **The journeys** by clicks again on the dev server, J4 with them, J3 not: no alert to start from (`testdata/t039-journeys.txt`). The script goes
+  through Settings now for Configuration and Access control, where T046 put them.

@@ -40,21 +40,21 @@ covers it closes: a test's name, or a recorded check (criterion 31).
 
 | Check | Case | Where |
 |---|---|---|
-| J4-1 | A deleted resource | |
-| J4-2 | A person who can read only one environment | |
-| J4-3 | A refused action | |
-| J4-4 | A change made by an agent for a person | |
-| J4-5 | A very long history | |
+| J4-1 | A deleted resource | `activity.test.tsx`: an entry of a deleted thing says what it was, with no link to it and no hidden value; `api/activity_test.go`: still readable at its Project |
+| J4-2 | A person who can read only one environment | `activity.test.tsx`: an empty page without a hint of more; what they may read: `api/activity_test.go` |
+| J4-3 | A refused action | `activity.test.tsx`: an entry says why it was refused |
+| J4-4 | A change made by an agent for a person | `activity.test.tsx`: says what was done, by whom, and an agent for whom |
+| J4-5 | A very long history | `activity.test.tsx`: goes on through short and empty pages, stops at a full one until asked, repeats none; a million entries on the L480: `t021-l480.txt` |
 
 ## J5. A password the app needs (Must)
 
 | Check | Case | Where |
 |---|---|---|
-| J5-1 | The person may write the app but not Secrets | |
-| J5-2 | The value has several lines | |
-| J5-3 | The save fails halfway (nothing half-made is used) | |
-| J5-4 | The same name twice | |
-| J5-5 | The browser offering to remember the value | |
+| J5-1 | The person may write the app but not Secrets | `newsecret.test.tsx`: isn't offered to a reader, with the reason; an Owner is told which role sets a value |
+| J5-2 | The value has several lines | `newsecret.test.tsx`: made with a value of several lines, which shows nowhere; sent exactly as typed |
+| J5-3 | The save fails halfway (nothing half-made is used) | `newsecret.test.tsx`: says when only its value failed, then sends only that; isn't used when its value wasn't stored |
+| J5-4 | The same name twice | `newsecret.test.tsx`: says at the name when the server has it already; the refusal itself: the store's unique names (RP-360) |
+| J5-5 | The browser offering to remember the value | `t034-log.txt`: the field isn't a password field, so browsers don't offer |
 
 ## J6. Decide on a request (Must)
 
