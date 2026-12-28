@@ -325,11 +325,19 @@ func TestActivity_EveryWriter_AndTheFillAgrees(t *testing.T) {
 	total := openCount(t, db)
 	for left := total; left > 0; {
 		ctx, stop := context.WithCancel(context.Background())
-		// Rests long enough that the stop lands in the first one.
-		time.AfterFunc(20*time.Millisecond, stop)
-		_, _ = sqlite.FillActivityIn(ctx, db, 2+total/4, time.Second)
-		stop()
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			// Rests so long that the stop always lands in the first rest.
+			_, _ = sqlite.FillActivityIn(ctx, db, 2+total/4, time.Hour)
+		}()
+		// Stopped once a batch is in, however slow the machine is.
 		now := openCount(t, db)
+		for end := time.Now().Add(30 * time.Second); now >= left && time.Now().Before(end); now = openCount(t, db) {
+			time.Sleep(time.Millisecond)
+		}
+		stop()
+		<-done
 		if now >= left {
 			t.Fatalf("a round filled nothing: %d left of %d", now, total)
 		}
