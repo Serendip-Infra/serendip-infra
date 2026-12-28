@@ -60,7 +60,7 @@ export function useReleaseActions({ project, comp, overview, refresh }: { projec
         </p>
       </ActionConfirm>
     );
-  else if (open?.kind === "promote" && overview) dialog = <Promote project={project} name={name} from={open.from} fromEnv={open.fromEnv} to={open.to} overview={overview} onDone={done("Requested")} onCancel={close} />;
+  else if (open?.kind === "promote" && overview) dialog = <Promote project={project} name={name} from={open.from} fromEnv={open.fromEnv} to={open.to} overview={overview} onDone={(what) => done(what)()} onCancel={close} />;
   else if (open?.kind === "rollback") dialog = <RollBack d={open.d} env={open.env} onDone={done("Requested")} onCancel={close} />;
   else if (open?.kind === "latest") dialog = <FollowLatest d={open.d} env={open.env} name={name} onDone={done("Requested")} onCancel={close} />;
   else if (open?.kind === "undeploy")
@@ -82,9 +82,10 @@ const runs = (d: OverviewDeployment | undefined) => [d?.release, d?.rollingOut?.
 /**
  * Promoting says from, to and version. The API moves whatever the source
  * runs, so both ends are read again just before: if either changed since
- * this opened, nothing is sent and the new state is shown instead.
+ * this opened, nothing is sent and the new state is shown instead. When the
+ * target has this very version by now (promoted from another tab), it's done.
  */
-function Promote({ project, name, from, fromEnv, to, overview, onDone, onCancel }: { project: string; name: string; from: OverviewDeployment; fromEnv: Named; to: Named; overview: ProjectOverview; onDone: () => void; onCancel: () => void }) {
+function Promote({ project, name, from, fromEnv, to, overview, onDone, onCancel }: { project: string; name: string; from: OverviewDeployment; fromEnv: Named; to: Named; overview: ProjectOverview; onDone: (what: string) => void; onCancel: () => void }) {
   const ends = (o: ProjectOverview) => {
     const at = (env: string) => o.deployments.find((d) => d.component === from.component && d.environment === env);
     return { source: at(fromEnv.id), target: at(to.id) };
@@ -98,6 +99,7 @@ function Promote({ project, name, from, fromEnv, to, overview, onDone, onCancel 
   async function send() {
     const fresh = ends(await apiFetch<ProjectOverview>("GET", `/v1/projects/${enc(project)}/overview`));
     const changed = runs(fresh.source) !== runs(seen.source) ? fromEnv : runs(fresh.target) !== runs(seen.target) ? to : undefined;
+    if (changed === to && moving && (fresh.target?.rollingOut ?? runningRef(fresh.target))?.release === moving.release) return undefined;
     if (changed) {
       setSeen(fresh);
       const what = changed === to ? fresh.target : fresh.source;
@@ -106,7 +108,7 @@ function Promote({ project, name, from, fromEnv, to, overview, onDone, onCancel 
     return apiFetch<Deployment>("POST", path, body);
   }
   return (
-    <ActionConfirm<Deployment>
+    <ActionConfirm<Deployment | undefined>
       label={`Promote to ${to.name}`}
       request={{ method: "POST", path, body }}
       confirm={`Promote to ${to.name}`}
@@ -114,7 +116,7 @@ function Promote({ project, name, from, fromEnv, to, overview, onDone, onCancel 
       send={send}
       refusals
       disabled={!moving}
-      onDone={onDone}
+      onDone={(sent) => onDone(sent ? "Requested" : `${to.name} already has ${versionWords(moving)}`)}
       onCancel={onCancel}
     >
       <p>

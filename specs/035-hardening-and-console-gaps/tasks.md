@@ -1432,3 +1432,4 @@ Contract-guardian's finding (an operator's own design was written over at each s
   from A, as Azure's alerts API orders them. Activity and Approvals don't: they come a page at a time, newest first.
 - **Also from the walk:** J3's app went down after 20 minutes. A version that crashes as it starts had passed for ready
   and replaced the working one. A new version must now stay up for 10 seconds first (RP-366).
+  Promoting from an older view asked to run "version 2, instead of version 2"; now it says production already has it.

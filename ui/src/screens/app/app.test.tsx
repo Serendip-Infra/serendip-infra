@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { forgetShared } from "../../api/shared";
 import { App } from "../../App";
 import type { Condition, RuntimeObject } from "../../api/types";
 import { cellState, projectNeeds } from "../../lib/attention";
@@ -310,6 +311,23 @@ describe("moving a version on", () => {
     fireEvent.click(await enabled("Promote to staging", dialog));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toEqual({ method: "POST", url: "/v1/deployments/d-dev/promote", body: { to: "stg" } });
+  });
+
+  it("is done when the target has this very version by now, on its way or running", async () => {
+    for (const now of [deployment("stg", { release: "r31" }, { release: "r31" }), deployment("stg", { release: "r30" }, { release: "r31" })]) {
+      const before = deployments[1]!;
+      open(`${base}?env=dev`);
+      fireEvent.click(await enabled("Promote to staging"));
+      const dialog = await screen.findByRole("dialog", { name: "Promote to staging" });
+      deployments[1] = now;
+      fireEvent.click(await enabled("Promote to staging", dialog));
+      expect(await screen.findByText("staging already has version 31")).toBeTruthy();
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(sent).toHaveLength(0);
+      deployments[1] = before;
+      cleanup();
+      forgetShared();
+    }
   });
 
   it("sends nothing when what's promoted changed either", async () => {
