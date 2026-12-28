@@ -1347,7 +1347,7 @@ systemd container with `install.sh`'s own K3s, deleted after.
   a risk entry if over 10 MiB or 1%.
 
 **Done as** (2026-12-28; `t038-live.py` on the L480 itself, `t038-root.sh` for the user's root steps; `t038-log.txt`,
-`t038-root.txt`, `t038-refused.txt`, `t038-pages.txt`):
+`t038-root.txt`, `t038-refused.txt`, `t038-pages.txt`, `t038-idle.txt`):
 - **Upgrade** by `operations.md`'s steps, from spec 034's build: 9 s. An app from before wasn't touched, has a new
   address and answers at the old one. The protection started by warning; then an Owner turned enforcing on.
 - **Criterion 7:** 11 kinds of direct change refused, reading works. **8:** the app's life, a build, a package removed
@@ -1362,8 +1362,9 @@ systemd container with `install.sh`'s own K3s, deleted after.
   addresses, a deleted app's address is gone; a wrong port is said after 49 s and cleared 8 s after it's put right.
 - **Criterion 28:** 131 page loads over HTTPS, p95 888 ms to the data (a few single ones up to 1.6 s); a click reacts in
   9 ms at p95. **6** was measured on the L480 in T021, and not again.
-- **Criterion 32:** idle 35.7 to 38.0 MiB, and 0.52% to 0.60% of one core: no risk entry needed. Before, it had run for two
-  days; after, for half an hour, on the restored store.
+- **Criterion 32:** idle 46.6 MiB against T001's 46.1 (memory of its own about 20.5 against 16; the rest is the binary's
+  file pages, which the kernel can take back), and 0.65% of one core against 0.5%: no risk entry needed. The old build read 35.7 MiB
+  just before the upgrade, after two days up; that sample has no split, so how much of the 10.9 MiB is file pages isn't known (`t038-idle.txt`).
 - **Found and fixed:** "Nothing answers on port N" never showed on K3s, whose tunnel words a refusal its own way (RP-344);
   *Protection*'s list took 3 to 4 s, now 70 ms (RP-357); `install.sh` started on a machine still booting and stopped halfway.
   After a restore a package was taken for installed, from the old cluster's record, and repaired a release at a time with
