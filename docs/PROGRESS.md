@@ -113,7 +113,8 @@ T041 (#687) are done too, with T038's checks on the L480.
 - **T037, notes and risks,** is done (#683): internet exposure waits for spec 039 in every note, RP-257 accepted for
   good, RP-362 new, the architecture docs name the console's pages as they are now.
 - **T038, the live check on the L480,** is done (#684; T040 #686 and T041 #687 with it): upgrade, protection, break-glass, a restart,
-  the terminal over HTTPS, and a wipe with a restore. Its "Done as" has the numbers and three fixes. `preview-20261228-b167eaa` runs there.
+  the terminal over HTTPS, and a wipe with a restore. Its "Done as" has the numbers and four fixes. `preview-20261228-b167eaa` runs there, without the last two (`install.sh` on a booting
+  machine, packages after a restore).
 - **NEXT:** T039: `go-reviewer`, `contract-guardian`, `/security-review` and an accessibility pass over the whole change;
   the user walks the Must journeys; `verification.md`; the PR.
 - **Done from the second try:** the address form above (one label: the `*.<domain>`

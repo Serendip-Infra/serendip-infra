@@ -121,6 +121,16 @@ func newOldCluster(t *testing.T) oldCluster {
 		d, err := deployments.Create(ctx, resource.Deployment{Metadata: resource.Metadata{Name: "dep-" + name}, Status: st})
 		keep("dep/"+name, d.Metadata.ID, err)
 	}
+	packages := sqlite.NewStore[resource.ProviderInstanceSpec, resource.ProviderInstanceStatus](db, resource.KindProviderInstance)
+	for _, name := range []string{"installed", "new"} {
+		st := resource.ProviderInstanceStatus{}
+		if name == "installed" {
+			st.Applied = "sha256:old"
+			st.Conditions = []resource.Condition{{Type: "Ready", Status: resource.ConditionTrue, Reason: "Ready"}}
+		}
+		i, err := packages.Create(ctx, resource.ProviderInstance{Metadata: resource.Metadata{Name: "pkg-" + name}, Status: st})
+		keep("pkg/"+name, i.Metadata.ID, err)
+	}
 	// HTTPS on, and Ready on the old cluster.
 	https := sqlite.NewHTTPS(db)
 	set, err := https.PutHTTPS(ctx, resource.HTTPSSpec{Domain: "t034.test", DomainSource: resource.DomainOwn, CertificateSource: resource.CertificateInternalCA}, 0, nil)
@@ -201,7 +211,7 @@ func TestPrepareRestoredStore_DropsTheOldCluster(t *testing.T) {
 		t.Fatalf("prep = %+v, want a new install, not %s", got, c.install)
 	}
 	wantCounts := map[string]int{"nodes": 6, "nodeCredentials": 6, "invitations": 1, "nodeOperations": 2,
-		"topologyPlans": 3, "backups": 3, "platformBackups": 3, "volumeRestores": 3, "deployments": 2, "https": 1, "protection": 1}
+		"topologyPlans": 3, "backups": 3, "platformBackups": 3, "volumeRestores": 3, "deployments": 2, "packages": 1, "https": 1, "protection": 1}
 	for k, v := range wantCounts {
 		if got.Changed[k] != v {
 			t.Errorf("changed %s = %d, want %d (all %v)", k, got.Changed[k], v, got.Changed)
@@ -362,6 +372,17 @@ func TestPrepareRestoredStore_DropsTheOldCluster(t *testing.T) {
 			if d.Status.Release != "rel-"+name || d.Status.RollingOut != "" {
 				t.Errorf("%s: release %q, rolling out %q; want its release and nothing on its way", name, d.Status.Release, d.Status.RollingOut)
 			}
+		}
+	})
+	// Nothing of a package is on this cluster, so it's installed whole, not repaired.
+	t.Run("packages", func(t *testing.T) {
+		packages := sqlite.NewStore[resource.ProviderInstanceSpec, resource.ProviderInstanceStatus](db, resource.KindProviderInstance)
+		i, err := packages.Get(ctx, c.ids["pkg/installed"])
+		if ready := cond(i.Status.Conditions, "Ready"); err != nil || i.Status.Applied != "" || ready.Status != resource.ConditionUnknown || ready.Reason != resource.ReasonRestoredFrom {
+			t.Errorf("installed: %+v, %v; want nothing applied and Ready Unknown", i.Status, err)
+		}
+		if i, err = packages.Get(ctx, c.ids["pkg/new"]); err != nil || i.Metadata.ResourceVersion != 1 {
+			t.Errorf("new: v%d, %v; want it unchanged", i.Metadata.ResourceVersion, err)
 		}
 	})
 	t.Run("protection", func(t *testing.T) {

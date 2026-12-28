@@ -532,6 +532,21 @@ func (p restorePrep) dropOldCluster() error {
 	}); err != nil {
 		return err
 	}
+	// What a package's last full install applied went to the old cluster.
+	// Kept, its installer would take this one's for installed and broken,
+	// and repair it a piece at a time with growing waits (spec 035 T038).
+	packages := NewStore[resource.ProviderInstanceSpec, resource.ProviderInstanceStatus](p.db, resource.KindProviderInstance)
+	if err := prepEach(p, packages, "packages", func(i *resource.ProviderInstance) bool {
+		if i.Status.Applied == "" && len(i.Status.Conditions) == 0 {
+			return false
+		}
+		i.Status.Applied = ""
+		i.Status.Conditions = setPrepCondition(i.Status.Conditions, "Ready", resource.ConditionUnknown, resource.ReasonRestoredFrom,
+			"restored from a platform backup, and not installed on this cluster yet: it's installed after the resume", p.now)
+		return true
+	}); err != nil {
+		return err
+	}
 	if err := p.protectionNotApplied(); err != nil {
 		return err
 	}

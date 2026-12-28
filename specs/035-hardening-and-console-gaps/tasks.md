@@ -1354,6 +1354,7 @@ systemd container with `install.sh`'s own K3s, deleted after.
   and installed, the domain changed and back (the same authority), a platform backup. Then **the machine was wiped,
   installed again and restored** through the setup API: 7 min 37 s to the resume, the apps back at the same addresses,
   the authority, domain, password and protection as they were. The app built from source took 6 min more to be built again.
+  The observability package took 79 minutes to come back, some of it during a power cut that took the network down.
 - **Criterion 9:** with Serendip stopped, refused, and the apps answered; after a restart of the machine the apps
   answered in 74 s and everything installed was ready in about 2.5 minutes. **11:** break-glass (b) and the way back.
 - **Criterion 14:** the CLI's terminal over HTTPS, signed in as a person; nothing typed is in the store or the log.
@@ -1365,7 +1366,8 @@ systemd container with `install.sh`'s own K3s, deleted after.
   days; after, for half an hour, on the restored store.
 - **Found and fixed:** "Nothing answers on port N" never showed on K3s, whose tunnel words a refusal its own way (RP-344);
   *Protection*'s list took 3 to 4 s, now 70 ms (RP-357); `install.sh` started on a machine still booting and stopped halfway.
-  The last fix has unit tests only.
+  After a restore a package was taken for installed, from the old cluster's record, and repaired a release at a time with
+  growing waits: the restore now forgets what was applied, so it's installed whole. The last two fixes have unit tests only.
 - **Not walked:** the wizard's pages for the restore (its API was used), and the terminal's page in a browser on the L480 (T033 did
   it over HTTPS on kind).
 
