@@ -805,6 +805,7 @@ or a User Access Administrator.)
 | Route | Action |
 |---|---|
 | `GET /v1/platform/protection` | `serendip/platform/protection/read` (Reader at `/`) |
+| `GET /v1/platform/protection/changes` | `serendip/platform/protection/read`. It names objects and resources of every Project, which a Reader at `/` may read |
 | `PUT /v1/platform/protection` | `serendip/platform/protection/write`: Owner at `/`, a person only. 202; the protection reconciler applies it |
 
 ## The console

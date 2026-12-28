@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-28 (spec 034 merged, PR #645; cleaned up; spec 035 done up to T027)
+Last updated: 2026-12-28 (spec 034 merged, PR #645; cleaned up; spec 035 done up to T028)
 
 ## Current phase
 
@@ -85,8 +85,10 @@ T041 (#687) are built and stay open until T038's checks on the L480.
   ways. The dev server gets its own name at the next `dev-up.ps1 -Restart` (the user's); `t018.kubeconfig` stays the administrator's.
 - **T027, the protection setting,** is done (#673, RP-356): `GET`/`PUT /v1/platform/protection`, two admission policies the
   reconciler keeps as set, `enforce` on a new install and `report` on an upgraded one. `docs/architecture/application-platform.md` has the rules.
-- **NEXT:** T028 (direct changes, and the closed API). It reads `serendip-t018` only; for the rest make `serendip-t035` again with
-  `testdata/t025-cluster.sh`, and `t027-live.py` runs its life.
+- **T028, direct changes and the closed API,** is done (#674, RP-357): `GET /v1/platform/protection/changes` names exactly the ten
+  old `kubectl` changes on `serendip-t018`; the `PlatformAPIClosed` condition finds the API's pods by what they run.
+- **NEXT:** T029 (protection in the console, break-glass, ADR 0035). Its live part needs `serendip-t035` again:
+  `testdata/t025-cluster.sh WORKDIR`, then `t028-live.py` (it has T027's stages too).
 - **Done from the second try:** the address form above (one label: the `*.<domain>`
   certificate covers one level only), and adding an environment from Promote or a
   Project's *More* menu, since the user had one environment and couldn't promote.

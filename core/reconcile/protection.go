@@ -24,6 +24,17 @@ type PlatformProtector interface {
 	// Protect makes the cluster hold mode. user must be who the cluster
 	// takes Serendip to be, or Serendip locks itself out.
 	Protect(ctx context.Context, mode resource.ProtectionMode, user string) error
+	// PlatformAPI answers whether other pods can reach the platform's own
+	// API. It changes nothing.
+	PlatformAPI(ctx context.Context) (resource.PlatformAPI, error)
+}
+
+// DirectChangeReader reports the changes to the platform's objects that went
+// around Serendip, newest first (spec 035 plan decision 13). It's as complete
+// as the cluster's own record: a deletion, of an object or a field, leaves
+// nothing there, nor does a change that was written over since.
+type DirectChangeReader interface {
+	DirectChanges(ctx context.Context) ([]resource.DirectChange, error)
 }
 
 // ErrProtectionNotAllowed is wrapped when the cluster has such rules and
@@ -45,6 +56,11 @@ const (
 	ReasonProtectionUnreachable  = "ClusterUnreachable"
 	ReasonIdentityOwn            = "OwnName"
 	ReasonIdentityForeign        = "NotItsOwn"
+	ReasonPlatformAPIClosed      = "Closed"
+	ReasonPlatformAPIOpen        = "Open"
+	ReasonPlatformAPINoPods      = "MatchesNothing"
+	ReasonPlatformAPINone        = "NotInstalled"
+	ReasonPlatformAPIUnread      = "NotRead"
 )
 
 // ProtectionReconciler keeps the cluster at the protection setting. It reads
@@ -75,28 +91,29 @@ func (r *ProtectionReconciler) Reconcile(ctx context.Context, _ graph.ResourceRe
 	if r.protector == nil {
 		const none = "Serendip runs without a cluster"
 		return r.write(ctx, s, resource.InClusterNotAvailable,
-			stepFalse(ReasonProtectionNotAvailable, none), stepFalse(ReasonProtectionNotAvailable, none))
+			stepFalse(ReasonProtectionNotAvailable, none), stepFalse(ReasonProtectionNotAvailable, none), stepFalse(ReasonProtectionNotAvailable, none))
 	}
 
 	who, whoErr := r.whoAmI(ctx)
 	identity := r.identity(who, whoErr)
+	closed := r.platformAPI(ctx)
 	found, err := r.protector.Protection(ctx, r.self)
 	if err != nil {
-		return r.retry(r.write(ctx, s, s.Status.InCluster, protectionUnknown(err), identity))
+		return r.retry(r.write(ctx, s, s.Status.InCluster, protectionUnknown(err), identity, closed))
 	}
 	want := resource.ProtectionInCluster(s.Mode)
 	// Under another name only refusing is lifted: Serendip may be what the
 	// cluster refuses then, and an Owner's change to report is the way out.
 	lifts := whoErr == nil && s.Mode == resource.ProtectionReport && (found == resource.InClusterEnforce || found == resource.InClusterChanged)
 	if found == want || found == resource.InClusterNotAvailable || !identity.ready() && !lifts {
-		return r.write(ctx, s, found, r.seen(found, want, identity.ready()), identity)
+		return r.write(ctx, s, found, r.seen(found, want, identity.ready()), identity, closed)
 	}
 
 	// It was as set, and isn't any more: that's written before it's put
 	// back, so the gap has an entry even when putting it back fails.
 	if s.Status.ObservedGeneration == s.Generation && s.Status.InCluster == want {
 		log.Printf("serendipd: protection: the cluster's rules are %s, and were %s; putting them back", found, want)
-		if err := r.write(ctx, s, found, protectionSeen(found, identity.ready()), identity); err != nil {
+		if err := r.write(ctx, s, found, protectionSeen(found, identity.ready()), identity, closed); err != nil {
 			return err
 		}
 		if s, err = r.store.GetProtection(ctx); err != nil {
@@ -117,7 +134,7 @@ func (r *ProtectionReconciler) Reconcile(ctx context.Context, _ graph.ResourceRe
 			log.Printf("serendipd: protection: %v", applyErr)
 		}
 	}
-	err = r.write(ctx, s, found, protected, identity)
+	err = r.write(ctx, s, found, protected, identity, closed)
 	if applyErr != nil || found != want {
 		return r.retry(err)
 	}
@@ -141,6 +158,25 @@ func (r *ProtectionReconciler) identity(who string, err error) stepResult {
 			"make Serendip's own with `serendipd cluster-identity ensure`, then restart it", who))
 	}
 	return stepTrue(ReasonIdentityOwn, "the cluster knows Serendip as "+who)
+}
+
+// platformAPI is the PlatformAPIClosed condition.
+func (r *ProtectionReconciler) platformAPI(ctx context.Context) stepResult {
+	api, err := r.protector.PlatformAPI(ctx)
+	if err != nil {
+		return stepResult{status: resource.ConditionUnknown, reason: ReasonPlatformAPIUnread, message: "can't tell whether pods reach the platform's own API: " + err.Error()}
+	}
+	switch api.State {
+	case resource.PlatformAPIClosed:
+		return stepTrue(ReasonPlatformAPIClosed, "the cluster's network policies let no other pod reach the platform's own API. Whether its network enforces them isn't checked")
+	case resource.PlatformAPIOpen:
+		return stepFalse(ReasonPlatformAPIOpen, "other pods may reach the platform's own API, which asks for no sign-in. "+api.Detail)
+	case resource.PlatformAPINoPods:
+		return stepFalse(ReasonPlatformAPINoPods, "the network rule that closes the platform's own API matches nothing: no pod of that API was found")
+	case resource.PlatformAPINotInstalled:
+		return stepResult{status: resource.ConditionUnknown, reason: ReasonPlatformAPINone, message: "neither a pod of the platform's own API nor the rule that closes it was found: the platform isn't installed, or not completely"}
+	}
+	return stepResult{status: resource.ConditionUnknown, reason: ReasonProtectionFailed, message: fmt.Sprintf("unknown answer %q", api.State)}
 }
 
 // seen is protectionSeen, which also says when the setting waits for
@@ -194,19 +230,21 @@ func protectionFailed(err error) stepResult {
 // text can differ at every try (a port number), and that isn't news.
 func sameFailure(was []resource.Condition, typ string, c stepResult) stepResult {
 	if old := findCondition(was, typ); old != nil && old.Status == c.status && old.Reason == c.reason &&
-		(c.reason == ReasonProtectionUnreachable || c.reason == ReasonProtectionFailed) {
+		(c.reason == ReasonProtectionUnreachable || c.reason == ReasonProtectionFailed || c.reason == ReasonPlatformAPIUnread) {
 		c.message = old.Message
 	}
 	return c
 }
 
-func (r *ProtectionReconciler) write(ctx context.Context, s resource.ProtectionSetting, in resource.ProtectionInCluster, protected, identity stepResult) error {
+func (r *ProtectionReconciler) write(ctx context.Context, s resource.ProtectionSetting, in resource.ProtectionInCluster, protected, identity, closed stepResult) error {
 	st := resource.ProtectionStatus{ObservedGeneration: s.Generation, InCluster: in, Conditions: slices.Clone(s.Status.Conditions)}
 	protected = sameFailure(s.Status.Conditions, resource.ProtectionProtected, protected)
 	identity = sameFailure(s.Status.Conditions, resource.ProtectionIdentity, identity)
+	closed = sameFailure(s.Status.Conditions, resource.ProtectionPlatformAPI, closed)
 	now := r.now()
 	st.Conditions = setCondition(st.Conditions, resource.ProtectionProtected, protected.status, protected.reason, protected.message, now)
 	st.Conditions = setCondition(st.Conditions, resource.ProtectionIdentity, identity.status, identity.reason, identity.message, now)
+	st.Conditions = setCondition(st.Conditions, resource.ProtectionPlatformAPI, closed.status, closed.reason, closed.message, now)
 	if err := r.store.SetProtectionStatus(ctx, st); err != nil {
 		return fmt.Errorf("protection: write status: %w", err)
 	}

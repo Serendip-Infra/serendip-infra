@@ -1064,6 +1064,22 @@ systemd container with `install.sh`'s own K3s, deleted after.
   on 2026-12-26 (criterion 12); relabelling the API's pod on `serendip-t035` turns
   the condition false.
 
+**Done as** (2026-12-28; `testdata/t028-t018.txt`, and `t028-log.txt` by `t028-live.py`):
+- **`GET /v1/platform/protection/changes`**, `serendip protection changes`, and `protection_changes` for an
+  assistant; a Reader's at `/`. One entry for an object and a tool: when, which fields (20 at most, then a count),
+  and Serendip's resource, with `exists: false` when that was deleted.
+- **On `serendip-t018`** it names exactly the ten objects of 2026-12-26 (nine bindings' state, one workload's
+  image), read in about 0.2 s. `providers/application/openchoreo/protection_live_test.go` reads it again.
+- **On `serendip-t035`** the platform's life (install, deploy, promote, roll back, a package, a build, deletes) leaves
+  nothing to report. `kubectl label`, `create` and `patch` are reported until undone or written over.
+- **`PlatformAPIClosed`** finds the API's pods by what they run. "Matches at least one pod" wasn't enough:
+  a relabelled pod gets a replacement that matches, and stays open itself. Another policy that lets traffic in
+  counts too. It names the pod.
+- **Limits, said in the docs:** the record names a tool, not a person (RP-357), and the condition can't
+  tell whether the cluster's network enforces its policies.
+- **Review:** `contract-guardian`, five findings, all fixed.
+- **For T029:** link an entry's resource only when it `exists`; an empty report isn't proof that nothing was changed.
+
 ### T029: Protection in the console, break-glass, ADR 0035
 
 - **Do:** the page under Settings; the break-glass steps and the way back; the ADR.

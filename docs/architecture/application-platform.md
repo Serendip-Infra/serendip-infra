@@ -1083,6 +1083,14 @@ Serendip is stopped.
 - **Status:** `inCluster` is what the cluster holds; `Protected` is True only while it
   refuses; `Identity` says whose name Serendip goes by. A change of `inCluster` is an
   Activity entry, so protection that was removed and put back leaves two.
+- **Its own API** (`apiclosed.go`): `PlatformAPIClosed` is True while NetworkPolicies let no other
+  pod reach it. The API's pods are found by what they run, not by the label the policy goes by, so
+  a relabelled pod, a missing policy, or another one that lets traffic in all turn it False. Whether the
+  network plugin enforces policies, and a plugin's own kinds of policy, it can't see.
+- **Direct changes** (`directchanges.go`, `GET /v1/platform/protection/changes`): the objects' `managedFields`,
+  read when asked, less Serendip's own tools and the platform's (`platformTools`). They
+  name a tool, by the name it gave itself, and not a person (RP-357). A platform version with a new
+  tool needs a line there: `testdata/t028-live.py`'s `none` finds it.
 - **After a restore** the setting is kept and its status is unknown until the resume.
 - **Not covered:** the Kubernetes objects the platform makes for apps, which it puts back
   itself; and a cluster administrator, who can remove the bindings or act as Serendip.

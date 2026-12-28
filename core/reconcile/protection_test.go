@@ -24,6 +24,12 @@ type protectionWorld struct {
 	// whoErr, readErr and writeErr make the cluster fail.
 	whoErr, readErr, writeErr error
 	protects                  int
+	api                       resource.PlatformAPI
+	apiErr                    error
+}
+
+func (w *protectionWorld) PlatformAPI(context.Context) (resource.PlatformAPI, error) {
+	return w.api, w.apiErr
 }
 
 func (w *protectionWorld) GetProtection(context.Context) (resource.ProtectionSetting, error) {
@@ -156,6 +162,33 @@ func TestProtectionReconciler_PutsBackAndSaysSo(t *testing.T) {
 	c := w.setting.Status.Conditions[0]
 	if w.setting.Status.InCluster != "report" || !strings.HasSuffix(c.Message, ":50001") {
 		t.Errorf("status = %+v", w.setting.Status)
+	}
+}
+
+// The platform's own API is looked at on every pass, whatever the rest is.
+func TestProtectionReconciler_PlatformAPI(t *testing.T) {
+	w := newProtectionWorld(resource.ProtectionEnforce)
+	for _, tt := range []struct {
+		api  resource.PlatformAPI
+		err  error
+		want string
+	}{
+		{resource.PlatformAPI{State: resource.PlatformAPINotInstalled}, nil, "Unknown NotInstalled"},
+		{resource.PlatformAPI{State: resource.PlatformAPIClosed}, nil, "True Closed"},
+		{resource.PlatformAPI{State: resource.PlatformAPIOpen, Detail: "pod x: no policy"}, nil, "False Open"},
+		{resource.PlatformAPI{State: resource.PlatformAPINoPods}, nil, "False MatchesNothing"},
+		{resource.PlatformAPI{}, errors.New("connection refused"), "Unknown NotRead"},
+	} {
+		w.api, w.apiErr = tt.api, tt.err
+		if err := w.pass(t); err != nil {
+			t.Fatal(err)
+		}
+		if got := w.condition(resource.ProtectionPlatformAPI); got != tt.want {
+			t.Errorf("%+v, %v: %q, want %q", tt.api, tt.err, got, tt.want)
+		}
+		if got := w.condition(resource.ProtectionProtected); got != "True Enforced" {
+			t.Errorf("Protected = %q", got)
+		}
 	}
 }
 

@@ -43,7 +43,7 @@ def reaches(what, in_cluster, protected, identity="True OwnName", limit=90):
 
     def look():
         p = protection()
-        return p if p["status"].get("inCluster") == in_cluster and conds(p) == want and p["status"].get("observedGeneration") == p["generation"] else None
+        return p if p["status"].get("inCluster") == in_cluster and want.items() <= conds(p).items() and p["status"].get("observedGeneration") == p["generation"] else None
     try:
         p = until(what, look, limit, 1)
     except TimeoutError:

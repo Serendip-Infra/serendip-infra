@@ -423,8 +423,7 @@ func run() error {
 		https.options.ClusterRanges = kube.clusterRanges
 	}
 	serverOpts = append(serverOpts, api.WithHTTPS(https.options))
-	registerProtection(engine, db, kube)
-	serverOpts = append(serverOpts, api.WithProtectionChanged(func() { engine.Enqueue(reconcile.ProtectionRef) }))
+	serverOpts = append(serverOpts, registerProtection(engine, db, kube)...)
 	// The wizard's restore (spec 033 T012): wizardRestored is closed once its
 	// store is in place, and serendipd then stops to start on it.
 	var wizardRestored <-chan struct{}

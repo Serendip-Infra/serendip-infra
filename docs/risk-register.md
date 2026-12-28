@@ -377,6 +377,7 @@ purpose), **Closed** (fixed).
 | RP-354 | A new version of the platform can bring a writer the protection doesn't know | Correctness | Accepted | Spec 035 T024 |
 | RP-355 | Serendip's own certificate can't be revoked, and has every right in the cluster | Security | Accepted | Spec 035 T025 |
 | RP-356 | A release whose protection rules differ shows in Activity as a gap | Operational | Accepted | Spec 035 T027 |
+| RP-357 | The report of direct changes goes by the name a tool gives itself | Honesty | Accepted | Spec 035 T028 |
 
 ---
 
@@ -662,9 +663,10 @@ purpose), **Closed** (fixed).
   - **Still to verify live:** K3s enforcement, on the first K3s run.
 - **Residual risk:** the policy matches only by the pods' label
   (`app.kubernetes.io/component=api-server`). A future chart that
-  relabels them would silently re-open the API. `VERSIONS.md` requires a
-  re-check on every OpenChoreo upgrade. A foundations-time check that the
-  selector matches a pod would be stronger, later.
+  relabels them would re-open the API. `VERSIONS.md` requires a
+  re-check on every OpenChoreo upgrade. Since spec 035 T028 it isn't silent:
+  the protection's `PlatformAPIClosed` condition finds the API's pods by what
+  they run, and is False when one isn't covered.
 
 ## RP-019 — A local AI assistant can read its person's CLI sign-in
 
@@ -8613,3 +8615,16 @@ The text below is the T013 record.
   (the rules weren't this release's), but don't say why.
 - **Kept small by:** both entries are within a minute of `serendipd`'s start, by Serendip itself.
 - **Revisit when:** a release changes the rules; a rule version on the policies would tell the two apart.
+
+## RP-357 — The report of direct changes goes by the name a tool gives itself
+
+- **Kind:** limit. **Status:** Accepted, 2026-12-28 (spec 035 T028).
+- **What:** the cluster records which tool wrote a field, by the name the tool gave, and not who used
+  it. So these aren't reported: a tool that calls itself `serendip`, `helm` or `manager`;
+  a person's own `helm` on the platform's charts; a program in Go that names nothing (`Go-http-client`, which
+  Serendip was before T025); and a `kubectl apply` to the platform's own roles, which its
+  install job writes the same way. A deletion (of an object or a field), or a
+  change written over since, leaves nothing at all: an empty report doesn't prove that nothing was changed.
+- **Kept small by:** the route, the CLI and the docs say it's the cluster's own record. While the protection
+  enforces, the cluster goes by the user, which a tool can't choose, and refuses all of them.
+- **Revisit when:** somebody needs to know who, which takes the cluster's audit log.

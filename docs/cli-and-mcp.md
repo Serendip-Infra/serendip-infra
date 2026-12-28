@@ -518,8 +518,13 @@ setup code. The console's wizard and `serendip setup …` do the same calls;
   the platform's objects that don't come from Serendip, and what the cluster
   holds now.
 - **`serendip protection set --mode enforce`** (or `report`, which only warns)
-  changes it: an Owner at `/`, a person only. An AI assistant has
-  `protection_show`.
+  changes it: an Owner at `/`, a person only.
+- **`serendip protection changes`** lists the platform's objects that were
+  changed around Serendip: which object, for which resource, with which tool,
+  when and which fields. It's as complete as the cluster's own record. That names
+  the tool and not the person, and a deletion (of an object or a field), or a change that was written over
+  since, leaves nothing there.
+- **An AI assistant** has `protection_show` and `protection_changes`.
 
 ## Packages and builds
 
@@ -992,8 +997,9 @@ tools.
 | `serendip projects list` | — | `GET /v1/projects` | List projects the caller may read |
 | `serendip projects overview <id>` | `projects_overview` | `GET /v1/projects/{id}/overview` | What runs where in a Project, in one answer: each Component in each Environment with its version, readiness and address, plus the firing Alerts and open Incidents. Only what the caller may read |
 | `serendip projects update <id>` | — | `PUT /v1/projects/{id}` | Replace a Project's spec (send the version read, for a conflict check) |
+| `serendip protection changes` | `protection_changes` | `GET /v1/platform/protection/changes` | The platform's objects in the cluster that were changed around Serendip: which object and resource, with which tool, when, and which fields. As complete as the cluster's own record: it names the tool, not the person, and a deletion (of an object or a field) or a change written over since leaves nothing |
 | `serendip protection set` | — | `PUT /v1/platform/protection` | Choose whether the cluster refuses changes to the platform's objects that don't come from Serendip, or only warns. It's applied in the background: follow it with protection show |
-| `serendip protection show` | `protection_show` | `GET /v1/platform/protection` | Whether the cluster refuses changes to the platform's objects that don't come from Serendip (enforce) or only warns (report), what the cluster holds now, and whether it knows Serendip by its own name |
+| `serendip protection show` | `protection_show` | `GET /v1/platform/protection` | Whether the cluster refuses changes to the platform's objects that don't come from Serendip (enforce) or only warns (report), what the cluster holds now, whether it knows Serendip by its own name, and whether other pods are kept from the platform's own API |
 | `serendip provider-instances create` | — | `POST /v1/provider-instances` | Create a ProviderInstance |
 | `serendip provider-instances delete <id>` | — | `DELETE /v1/provider-instances/{id}` | Delete a ProviderInstance. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request |
 | `serendip provider-instances get <id>` | — | `GET /v1/provider-instances/{id}` | Get one ProviderInstance |
