@@ -1302,6 +1302,19 @@ systemd container with `install.sh`'s own K3s, deleted after.
 - **Files:** `api/console_coverage_test.go`, `ui/console-omissions.json`.
 - **Verify:** it fails on a planted operation and passes on the rest (criterion 21).
 
+**Done as** (2026-12-28):
+- **It checks the API's own route table,** not only the operations catalogue, so a route that no command or tool has is
+  checked too. The list is by route, grouped by reason.
+- **It reads the console's source** and follows how a request is written (method and path, consts, path functions, the
+  delete and rename dialogs). A request only shown in "Same request through the API" doesn't count as sent. Its limit:
+  it sees that a request is in the code, not that a person can reach it.
+- **It also fails** for an entry the console now calls, one whose route is gone, and one without a reason.
+- **What's left out:** what agents and AI runners call, a secret's value, organizations, teams, sites and clusters, and
+  single reads the lists already answer. Three are marked "not offered yet", each in the CLI: changing an expense,
+  renaming a secret, changing a template's name and description.
+- **Checked:** `TestConsoleCoverageCatches` plants a new route, a new method on a known path, a new word beside an ID and
+  a new action on a machine; each fails with that one error.
+
 ## Part E: closing
 
 ### T037: Notes and risks [A]

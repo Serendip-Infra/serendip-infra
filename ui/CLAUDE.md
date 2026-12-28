@@ -56,6 +56,10 @@ rules: `ui/DESIGN.md`. Dependency decisions: ADR 0012.
 - What's typed and shown in a terminal (`src/lib/shell.ts`) goes nowhere
   else: not in state, storage, an address, an error or "Same request". Its
   requests use `apiSend`, which doesn't make the page's polls ask again.
+- Every API operation is called here or listed in `console-omissions.json`
+  with a reason (spec 035 T036). `go test ./api -run TestConsole` reads the
+  source for it: a new way to send a request (a hook or component that takes
+  a path) gets a line in `api/console_coverage_test.go`.
 - Only polls share answers (`api/shared.ts`). Read what a form will edit
   with a plain `apiFetch`, which always asks the server.
 

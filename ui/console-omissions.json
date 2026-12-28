@@ -1,0 +1,120 @@
+[
+  {
+    "reason": "Not a person's action: the catch-all answers 404 to every address the API doesn't have.",
+    "operations": ["/"]
+  },
+  {
+    "reason": "A machine's agent calls these with its own credential; the API refuses a person.",
+    "operations": [
+      "GET /v1/agent/nodes/{id}/ca",
+      "GET /v1/agent/nodes/{id}/operations",
+      "POST /v1/agent/nodes/{id}/heartbeat",
+      "POST /v1/agent/nodes/{id}/operations/{opId}/claim",
+      "POST /v1/agent/nodes/{id}/operations/{opId}/progress",
+      "POST /v1/agent/nodes/{id}/operations/{opId}/result",
+      "POST /v1/agent/nodes/{id}/report"
+    ]
+  },
+  {
+    "reason": "An AI runner calls these while it works; the console starts the run and shows what comes of it.",
+    "operations": [
+      "GET /v1/ai/work",
+      "POST /v1/incidents/{id}/conversations/{cid}/messages/{mid}/claim",
+      "POST /v1/incidents/{id}/conversations/{cid}/messages/{mid}/deltas",
+      "POST /v1/incidents/{id}/conversations/{cid}/messages/{mid}/release",
+      "POST /v1/incidents/{id}/conversations/{cid}/messages/{mid}/renew",
+      "POST /v1/incidents/{id}/conversations/{cid}/messages/{mid}/submit",
+      "POST /v1/incidents/{id}/investigations/{iid}/claim",
+      "POST /v1/incidents/{id}/investigations/{iid}/release",
+      "POST /v1/incidents/{id}/investigations/{iid}/renew",
+      "POST /v1/incidents/{id}/investigations/{iid}/submit"
+    ]
+  },
+  {
+    "reason": "The console sets secret values and never reads one (spec 035 item 25). The CLI does, for those with the role.",
+    "operations": ["GET /v1/secrets/{id}/value"]
+  },
+  {
+    "reason": "Organizations, teams, sites and clusters: nothing in the console uses them yet (spec 035's non-goals).",
+    "operations": [
+      "DELETE /v1/clusters/{id}",
+      "DELETE /v1/organizations/{id}",
+      "DELETE /v1/sites/{id}",
+      "DELETE /v1/teams/{id}",
+      "GET /v1/clusters",
+      "GET /v1/clusters/{id}",
+      "GET /v1/organizations",
+      "GET /v1/organizations/{id}",
+      "GET /v1/sites",
+      "GET /v1/sites/{id}",
+      "GET /v1/teams",
+      "GET /v1/teams/{id}",
+      "POST /v1/clusters",
+      "POST /v1/organizations",
+      "POST /v1/sites",
+      "POST /v1/teams",
+      "PUT /v1/clusters/{id}",
+      "PUT /v1/organizations/{id}",
+      "PUT /v1/sites/{id}",
+      "PUT /v1/teams/{id}"
+    ]
+  },
+  {
+    "reason": "Serendip registers its own services and providers. The console shows them, and changes a service's default.",
+    "operations": [
+      "DELETE /v1/capabilities/{id}",
+      "DELETE /v1/providers/{id}",
+      "POST /v1/capabilities",
+      "POST /v1/providers",
+      "PUT /v1/capabilities/{id}",
+      "PUT /v1/providers/{id}"
+    ]
+  },
+  {
+    "reason": "A machine is added with an invitation, and removed, drained or paused with its own actions; its record isn't edited by hand.",
+    "operations": ["DELETE /v1/nodes/{id}", "POST /v1/nodes", "PUT /v1/nodes/{id}"]
+  },
+  {
+    "reason": "An app's volumes are declared in the app's form, and Serendip makes them.",
+    "operations": ["POST /v1/volumes", "PUT /v1/volumes/{id}"]
+  },
+  {
+    "reason": "A package's settings are changed through the package (PUT /v1/packages/{name}).",
+    "operations": ["PUT /v1/provider-instances/{id}"]
+  },
+  {
+    "reason": "The console has it from the list, which carries the same facts.",
+    "operations": [
+      "GET /v1/authorization/roleAssignments/{id}",
+      "GET /v1/builds/{id}",
+      "GET /v1/capabilities/{id}",
+      "GET /v1/capabilities/{name}/default",
+      "GET /v1/expenses/{id}",
+      "GET /v1/incidents/{id}/conversations/{cid}",
+      "GET /v1/incidents/{id}/investigations/{iid}",
+      "GET /v1/joininvitations/{id}",
+      "GET /v1/notificationchannels/{id}",
+      "GET /v1/packages/{name}",
+      "GET /v1/provider-instances/{id}",
+      "GET /v1/providers/{id}",
+      "GET /v1/smtpservers/{id}",
+      "GET /v1/templates/{id}/versions/{version}"
+    ]
+  },
+  {
+    "reason": "A delete's dialog works out what goes with it from the graph's children and dependents, which also gives the names.",
+    "operations": ["GET /v1/graph/{kind}/{id}/blast-radius"]
+  },
+  {
+    "reason": "Not offered yet: an expense entered wrong is deleted and entered again. The CLI can change one.",
+    "operations": ["PUT /v1/expenses/{id}"]
+  },
+  {
+    "reason": "Not offered yet: renaming a secret. Only its name could change. The CLI can.",
+    "operations": ["PUT /v1/secrets/{id}"]
+  },
+  {
+    "reason": "Not offered yet: changing a template's name and description. Its versions are published and deleted in the console.",
+    "operations": ["PUT /v1/templates/{id}"]
+  }
+]
