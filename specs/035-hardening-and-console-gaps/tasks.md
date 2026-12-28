@@ -1430,3 +1430,5 @@ Contract-guardian's finding (an operator's own design was written over at each s
 - **From the user's walk:** an alert didn't say which project it's in. Its page, the platform's lists of alerts and
   incidents, an incident's page and Home do now. Both lists sort by their headings, a time newest first and the rest
   from A, as Azure's alerts API orders them. Activity and Approvals don't: they come a page at a time, newest first.
+- **Also from the walk:** J3's app went down after 20 minutes. A version that crashes as it starts had passed for ready
+  and replaced the working one. A new version must now stay up for 10 seconds first (RP-366).

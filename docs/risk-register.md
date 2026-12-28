@@ -386,6 +386,7 @@ purpose), **Closed** (fixed).
 | RP-363 | Serendip's words on the sign-in page show for every application of ThunderID's | Behaviour | Accepted | Spec 035 T039 review |
 | RP-364 | Several sign-ins of one person in the same second can fail | Behaviour | Accepted | Spec 035 T039 |
 | RP-365 | The protection's rules don't go by which application platform is chosen | Limit | Accepted | Spec 035 T039 review |
+| RP-366 | A new version that fails after its first 10 seconds still replaces the working one | Availability | Accepted | Spec 035 T039, 2026-12-28 |
 
 ---
 
@@ -8740,3 +8741,14 @@ The text below is the T013 record.
 - **Why accepted:** there is one application platform. The rules have to hold before it's installed, so
   nothing is chosen yet when they're made.
 - **Revisit when:** a second or an `external` application platform is built: ask the registry then.
+
+## RP-366 — A new version that fails after its first 10 seconds still replaces the working one
+
+- **Kind:** availability. **Status:** Accepted, 2026-12-28 (found in the user's walk of spec 035's journeys).
+- **What:** a new version replaces the old one once its pod has stayed up for 10 seconds. Nothing asks whether it answers
+  requests, so one that runs without answering, or that stops later, takes the working version's place. An app
+  with a volume stops its old version first, so the 10 seconds don't help it. Neither do they help a Deployment pinned
+  or rolled back to a release from before the setting. Each rollout takes 10 seconds longer.
+- **Why accepted:** the usual crash, at the start, is caught, and *Roll back* is one click. Asking the app needs a check that
+  fits every app: a wrong one would keep good versions from starting.
+- **Revisit when:** apps get health checks of their own (Azure Container Apps checks the port by default).

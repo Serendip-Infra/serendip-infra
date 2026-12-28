@@ -262,7 +262,16 @@ github.com; air-gapped installs need the manifest embedded or mirrored later.
 
 ### Observed rollout semantics
 
-During an image update the old Pod keeps serving. Since spec 020 the update
+During an image update the old Pod keeps serving until the new one has stayed up
+for 10 seconds (`minReadySeconds`). Without that, a version that crashes as it
+starts counted as ready in the instant it ran, and one of its restarts stopped the
+working version (spec 035 T039, seen after 20 minutes). An app with a volume is the
+exception: its old Pod stops first (`Recreate`), so nothing serves meanwhile.
+**Upgrade:** the type is part of a release, so on the first pass each Deployment that
+follows the latest gets a new release, with a new version number and the same code.
+The setting is outside the pod's template, so that restarts no pod by itself (one released
+before tracing does restart, for its trace variables). A pinned Deployment stays without it until it's
+moved to a newer release. What still gets through is RP-366. Since spec 020 the update
 makes a new release (the Component is `Released` within a second), and each
 Deployment that runs the latest moves onto it: it reads `Progressing` until its
 binding is `Ready` on the new release, then `Deployed`. A Deployment pinned to
