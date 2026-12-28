@@ -11,7 +11,8 @@ class Screen:
     def __init__(self, *extra, cols=100, rows=30):
         self.out, self.pid, self.fd = b"", *pty.fork()
         if self.pid == 0:
-            os.execv("/bed/serendip-linux", ["serendip", "--insecure", "deployments", "terminal", sys.argv[1], *extra])
+            plain = [] if os.environ["SERENDIP_SERVER"].startswith("https:") else ["--insecure"]
+            os.execv(os.environ.get("SERENDIP_CLI", "/bed/serendip-linux"), ["serendip", *plain, "deployments", "terminal", sys.argv[1], *extra])
         self.size(cols, rows)
 
     def size(self, cols, rows):
