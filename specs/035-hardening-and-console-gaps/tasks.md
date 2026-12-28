@@ -1435,5 +1435,6 @@ Contract-guardian's finding (an operator's own design was written over at each s
   Promoting from an older view asked to run "version 2, instead of version 2"; now it says production already has it.
 - **J5 and J7, from the walk:** adding a secret variable is one dialog now, a name and a value, and the secret is made
   behind it; before, a value could be typed as the key's name. A listed one has *Edit* and *Replace value*, and an eye in
-  the field shows what's typed. Secret files work the same way. A row's boxes stay in line when one has an error.
+  the field shows what's typed. Secret files work the same way. When a secret of that name is saved already, the
+  dialog says so and offers it; a separate one gets the next free name, and nobody is asked for a second name. A row's boxes stay in line when one has an error.
   A Project's Access control lists and checks roles given in only one environment, which had looked like no access.

@@ -8,7 +8,7 @@ import { DialogForm } from "./DialogForm";
 import { SelectField, TextAreaField, TextField } from "./Field";
 import { Icon } from "./Icon";
 import { NeedsOfficer, SetValue, createSecretRequest, useMakeSecret, useMaySecret } from "./NewSecret";
-import { LoadingState } from "./States";
+import { LoadingState, Notice } from "./States";
 import { strayHint } from "./SecretValue";
 
 // One secret an app gets, as a variable or a file (journey J5, as the
@@ -53,18 +53,22 @@ export function SecretItemDialog({
   const [name, setName] = useState(item?.name ?? "");
   const [from, setFrom] = useState<"new" | "existing">();
   const [value, setValue] = useState(() => valueRow(usualKey));
-  const [other, setOther] = useState<string>(); // the Secret's name, once the variable's own is taken
   const [secret, setSecret] = useState(item?.secret ?? "");
   const [key, setKey] = useState(item?.key ?? usualKey);
   const [tried, setTried] = useState(false);
+  const [crowded, setCrowded] = useState(false);
   const store = useMakeSecret(projectId ? { kind: "Project", id: projectId } : undefined, name.trim());
 
   const refused = !projectId || may.create === false || may.setValue === false;
   const fresh = !item && !refused && (from ?? "new") === "new";
-  const secretName = (other ?? name).trim();
+  // The Secret behind it has its name, or the next free one: the person is never asked for a second name.
+  const same = fresh && !store.made ? choices.find((s) => s.metadata.name === name.trim()) : undefined;
+  const freeName = (tries = 0) => {
+    const names = [name.trim(), ...Array.from({ length: choices.length + 10 }, (_, i) => `${name.trim()}-${i + 2}`)];
+    return names.filter((n) => !choices.some((s) => s.metadata.name === n))[tries]!;
+  };
   const errors = check(fresh ? { name: name.trim(), secret: "new", key: usualKey } : { name: name.trim(), secret, key });
   const valueError = fresh ? valueErrors([value])[value.rowKey]?.value : undefined;
-  const nameError = fresh ? store.nameError(secretName) : undefined;
   const shown = tried ? errors : {};
   const waiting = fresh && (may.create === undefined || may.setValue === undefined);
 
@@ -77,9 +81,11 @@ export function SecretItemDialog({
     setTried(true);
     if (store.busy || waiting || Object.keys(errors).length > 0) return;
     if (!fresh) return onDone({ name: name.trim(), secret, key });
-    if (valueError || nameError) return;
-    const made = await store.make(secretName, [value]);
-    if (made === "taken") setOther(secretName);
+    if (valueError) return;
+    // One this person can't see may have the name: then the next.
+    let made = await store.make(freeName(), [value]);
+    for (let i = 1; made === "taken" && i < 5; i++) made = await store.make(freeName(i), [value]);
+    if (made === "taken") setCrowded(true);
     else if (made) onDone({ name: name.trim(), secret: made.metadata.id, key: usualKey }, made);
   }
 
@@ -90,12 +96,15 @@ export function SecretItemDialog({
       submit={store.made ? "Store the value" : item ? "Done" : "Add"}
       busyLabel="Storing…"
       busy={store.busy}
-      failure={fresh ? store.failure : undefined}
-      request={fresh ? [...(store.made ? [] : [createSecretRequest(store.owner, secretName)]), shownValueRequest(store.made?.metadata.id, [value])] : []}
+      failure={!fresh ? undefined : crowded ? <Notice tone="danger">Other secrets have this name. Choose another.</Notice> : store.failure}
+      request={fresh ? [...(store.made ? [] : [createSecretRequest(store.owner, freeName())]), shownValueRequest(store.made?.metadata.id, [value])] : []}
       onSubmit={() => void submit()}
       onCancel={onCancel}
     >
-      <TextField id="secret-item-name" label={nameLabel} mono value={name} onChange={(e) => setName(e.target.value)} {...(shown.name ? { error: shown.name } : {})} disabled={store.busy} required />
+      <TextField id="secret-item-name" label={nameLabel} mono value={name} onChange={(e) => {
+          setName(e.target.value);
+          setCrowded(false);
+        }} {...(shown.name ? { error: shown.name } : {})} disabled={store.busy} required />
       {!item && !refused && (
         <div role="radiogroup" className="rows" aria-label="Its value">
           <label className="checkbox">
@@ -104,11 +113,26 @@ export function SecretItemDialog({
           </label>
           <label className="checkbox">
             <input type="radio" name="secret-item-from" checked={!fresh} onChange={() => choose("existing")} disabled={store.busy || store.made !== undefined} />
-            From a secret you have
+            One already saved{choices.length > 0 && ` (${choices.length})`}
           </label>
         </div>
       )}
       {!item && may.create === false ? <p className="field-hint">Your roles here don't allow creating a secret.</p> : !item && may.create && may.setValue === false && <NeedsOfficer scope={scope} />}
+      {same && !store.busy && (
+        <Notice>
+          <p>{same.metadata.name} is already saved. Use it, or enter a value to keep a separate one.</p>
+          <button
+            type="button"
+            className="button"
+            onClick={() => {
+              setSecret(same.metadata.id);
+              choose("existing");
+            }}
+          >
+            Use the saved one
+          </button>
+        </Notice>
+      )}
       {fresh ? (
         <>
           <TextAreaField
@@ -124,9 +148,6 @@ export function SecretItemDialog({
             {...(tried && valueError ? { error: valueError } : {})}
             disabled={store.busy}
           />
-          {other !== undefined && (
-            <TextField id="secret-item-secret-name" label="Secret's name" value={other} onChange={(e) => setOther(e.target.value)} {...(nameError ? { error: nameError } : {})} disabled={store.busy || store.made !== undefined} required />
-          )}
           <p className="field-hint">You can replace it later, but not see it again.</p>
         </>
       ) : (

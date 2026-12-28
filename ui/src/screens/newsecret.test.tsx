@@ -199,21 +199,39 @@ describe("a secret variable from an app's form", () => {
     valueStaysPut();
   });
 
-  it("asks for the secret's own name only when the variable's is taken", async () => {
+  it("takes the next free name when one it can't see has the variable's, and never asks for a second", async () => {
     let first = true;
     serve({ write: (url) => (url === "/v1/secrets" && first ? ((first = false), json(409, { title: "already exists", detail: "taken" })) : undefined) });
     const box = await openForm();
     await newValue(box);
     type(box, "Variable", "API_TOKEN");
     type(box, "Value", typed);
-    expect(within(box).queryByLabelText("Secret's name")).toBeNull();
-    press(box, "Add");
-    expect(await within(box).findByText("There's already a secret of this name here.")).toBeTruthy();
-    type(box, "Secret's name", "api-token-2");
     press(box, "Add");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(JSON.parse(calls.filter((c) => c.url === "/v1/secrets" && c.method === "POST")[1]!.body!).metadata.name).toBe("api-token-2");
+    expect(JSON.parse(calls.filter((c) => c.url === "/v1/secrets" && c.method === "POST")[1]!.body!).metadata.name).toBe("API_TOKEN-2");
     expect(await screen.findByRole("button", { name: "Edit secret variable API_TOKEN" })).toBeTruthy();
+  });
+
+  it("says when one of that name is saved, and uses it or keeps a separate one", async () => {
+    serve();
+    let box = await openForm();
+    await newValue(box);
+    expect(await within(box).findByText("One already saved (1)")).toBeTruthy();
+    type(box, "Variable", "db");
+    expect(within(box).getByText(/db is already saved/)).toBeTruthy();
+    press(box, "Use the saved one");
+    expect(within(box).getByLabelText<HTMLSelectElement>("Secret").value).toBe("s1");
+    press(box, "Add");
+    expect(await screen.findByRole("button", { name: "Edit secret variable db" })).toBeTruthy();
+    expect(writes()).toEqual([]);
+    press(document.body, "Remove secret variable db from this form");
+    press(document.body, "Add secret variable");
+    box = await dialog();
+    type(box, "Variable", "db");
+    type(box, "Value", typed);
+    press(box, "Add");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(JSON.parse(calls.find((c) => c.method === "POST")!.body!).metadata.name).toBe("db-2");
   });
 
   it("isn't added when its value wasn't stored", async () => {
