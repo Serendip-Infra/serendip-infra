@@ -58,7 +58,8 @@ wasn't tried live is said under its criterion.
 
 19. **PASS.** Each piece of work done as someone who may, and unavailable with its reason to someone who
     may not (T034, T035: `t034-log.txt`, `t035-log.txt`).
-20. **PASS.** 243 requests recorded: none reads a value, and a typed one is only in the two that store it.
+20. **PASS**, as changed on 2026-12-28 (T054). 462 requests recorded: only the eye reads a value, refused first and
+    given after the password; a typed one is only in the three that store it. A recovery kit is refused the same way (`api/confirm_test.go`).
 21. **PASS.** `api/console_coverage_test.go`: four planted operations each fail it, and the finished spec passes.
 
 ## Console overhaul

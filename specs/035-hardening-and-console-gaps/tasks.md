@@ -1436,6 +1436,10 @@ Added 2026-12-28, before T039 (spec item 63, criterion 20 changed; plan decision
   `cmd/serendipd/confirm.go`, `ui/src/components/SecretPeek.tsx`.
 - **Verify:** Go and console tests; `contract-guardian` and a security review; the password asked for each time on the real
   ThunderID; `testdata/t034-secrets.mjs` on the dev cluster.
+- **Built** (2026-12-28): as planned. The two reviews' findings, fixed: the recovery kit takes the password too; the
+  flow is looked at each hour and put back if changed; another app's page can't start it; a failed try says why; an AI connection's key needs
+  its value's read before it goes to another endpoint. The live run found one more: at startup two administrator sign-ins in one second made
+  ThunderID refuse one, and the next try took five minutes. It now retries after 5 seconds, then less often. The retry has a unit test only.
 
 ### T055: Variables alone is enough, and Home's backup warning
 
@@ -1444,6 +1448,7 @@ Added 2026-12-28, before T039 (spec items 64 and 65; plan decision 36).
 - **Do:** hide which saved secret a variable uses when it's its own; offer to delete it with the variable; say on Home that Serendip was never backed up.
 - **Files:** `ui/src/screens/app/Variables.tsx`, `ui/src/components/UnusedSecret.tsx`, `ui/src/lib/attention.ts`.
 - **Verify:** console tests; `testdata/t034-secrets.mjs` on the dev cluster.
+- **Built** (2026-12-28): as planned; both pass.
 
 ### T039: Reviews, the journeys, and closing
 
