@@ -22,6 +22,7 @@ export function inProject(project: string, path: string, query = new URLSearchPa
   const [, comp, ...after] = rest;
   let section = after.map(encodeURIComponent).join("/");
   if (section === "edit") section = "configuration";
+  if (section === "secrets") section = "variables";
   if (section === "") {
     section = componentTabs[q.get("tab") ?? ""] ?? "";
     q.delete("tab");
@@ -43,6 +44,8 @@ export function modern(to: string, herePath = ""): string {
     const project = here?.application === s[1] ? here.project : projects.get(s[1]);
     return project ? inProject(project, path, q) : to;
   }
+  // An app's Secrets page is part of its Variables since spec 035 T053.
+  if (s[0] === "projects" && s[2] === "applications" && s[4] === "components" && s[6] === "secrets" && s.length === 7) return withQuery(componentPath(s[1]!, s[3]!, s[5]!, "variables"), q);
   if (s[0] === "projects" && s.length === 2 && projectTabs[q.get("tab") ?? ""]) {
     const section = projectTabs[q.get("tab")!]!;
     q.delete("tab");

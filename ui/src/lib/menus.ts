@@ -76,7 +76,7 @@ export const menus: Record<MenuKind, Entry[][]> = {
 export const settingsTabs: Partial<Record<MenuKind, Entry[]>> = {
   project: [general, { ...start[2]!, follows: true }],
   application: [general, start[2]!],
-  component: [general, { label: "Configuration", icon: "list", to: "configuration" }, secrets, volumes, start[2]!],
+  component: [general, { label: "Configuration", icon: "list", to: "configuration" }, { label: "Variables", icon: "secret", to: "variables", follows: true }, volumes, start[2]!],
 };
 
 export const kindOf = (p: Place): "project" | "application" | "component" => (p.component ? "component" : p.application ? "application" : "project");

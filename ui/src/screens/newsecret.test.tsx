@@ -14,7 +14,7 @@ const project = { metadata: meta("p1", "shop", "Project"), spec: {}, status: {} 
 const app = { metadata: meta("app1", "storefront", "Application", inShop), spec: {}, status: {} };
 const web = {
   metadata: meta("c1", "web", "Component", [{ kind: "Application", id: "app1" }]),
-  spec: { image: "nginx:1.27", secretEnv: [{ env: "DB_USER", secret: "s1", key: "user" }, { env: "DB_PASSWORD", secret: "s1", key: "password" }] },
+  spec: { image: "nginx:1.27", secretEnv: [{ env: "DB_USER", secret: "s1", key: "user" }, { env: "DB_PASSWORD", secret: "s1", key: "password" }], secretFiles: { files: [{ name: "ca.pem", secret: "s1", key: "password" }] } },
   status: {},
 };
 const db = { metadata: meta("s1", "db", "Secret", inShop), spec: { path: "db" }, status: { conditions: [{ type: "Reachable", status: "True", reason: "ValueExists", lastTransitionTime: at }] } };
@@ -167,10 +167,10 @@ describe("a new secret", () => {
   });
 });
 
-describe("a secret variable from an app's form", () => {
+describe("a secret file from an app's form", () => {
   const openForm = async () => {
     open("/applications/app1/components/c1/edit");
-    fireEvent.click(await screen.findByRole("button", { name: "Add secret variable" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add secret file" }));
     return dialog();
   };
   const newValue = (box: HTMLElement) => within(box).findByLabelText("Value");
@@ -180,7 +180,7 @@ describe("a secret variable from an app's form", () => {
     const box = await openForm();
     expect(box.closest("form")).toBeNull();
     const field = await newValue(box);
-    type(box, "Variable", "API_TOKEN");
+    type(box, "File name", "API_TOKEN");
     type(box, "Value", typed);
     // Dots until its eye is pressed.
     expect(field.className).toContain("input--concealed");
@@ -195,21 +195,21 @@ describe("a secret variable from an app's form", () => {
     expect(valueSent()).toEqual({ data: { value: typed } });
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(writes()).toContain("PUT /v1/components/c1"));
-    expect(JSON.parse(calls.find((c) => c.method === "PUT")!.body!).spec.secretEnv).toContainEqual({ env: "API_TOKEN", secret: "s9", key: "value" });
+    expect(JSON.parse(calls.find((c) => c.method === "PUT")!.body!).spec.secretFiles.files).toContainEqual({ name: "API_TOKEN", secret: "s9", key: "value" });
     valueStaysPut();
   });
 
-  it("takes the next free name when one it can't see has the variable's, and never asks for a second", async () => {
+  it("takes the next free name when one it can't see has the file's, and never asks for a second", async () => {
     let first = true;
     serve({ write: (url) => (url === "/v1/secrets" && first ? ((first = false), json(409, { title: "already exists", detail: "taken" })) : undefined) });
     const box = await openForm();
     await newValue(box);
-    type(box, "Variable", "API_TOKEN");
+    type(box, "File name", "API_TOKEN");
     type(box, "Value", typed);
     press(box, "Add");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(JSON.parse(calls.filter((c) => c.url === "/v1/secrets" && c.method === "POST")[1]!.body!).metadata.name).toBe("API_TOKEN-2");
-    expect(await screen.findByRole("button", { name: "Edit secret variable API_TOKEN" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Edit secret file API_TOKEN" })).toBeTruthy();
   });
 
   it("says when one of that name is saved, and uses it or keeps a separate one", async () => {
@@ -217,17 +217,17 @@ describe("a secret variable from an app's form", () => {
     let box = await openForm();
     await newValue(box);
     expect(await within(box).findByText("One already saved (1)")).toBeTruthy();
-    type(box, "Variable", "db");
+    type(box, "File name", "db");
     expect(within(box).getByText(/db is already saved/)).toBeTruthy();
     press(box, "Use the saved one");
     expect(within(box).getByLabelText<HTMLSelectElement>("Secret").value).toBe("s1");
     press(box, "Add");
-    expect(await screen.findByRole("button", { name: "Edit secret variable db" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Edit secret file db" })).toBeTruthy();
     expect(writes()).toEqual([]);
-    press(document.body, "Remove secret variable db from this form");
-    press(document.body, "Add secret variable");
+    press(document.body, "Remove secret file db from this form");
+    press(document.body, "Add secret file");
     box = await dialog();
-    type(box, "Variable", "db");
+    type(box, "File name", "db");
     type(box, "Value", typed);
     press(box, "Add");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -238,7 +238,7 @@ describe("a secret variable from an app's form", () => {
     serve({ write: (url) => (url.endsWith("/value") ? json(403, { title: "forbidden", detail: "no" }) : undefined) });
     const box = await openForm();
     await newValue(box);
-    type(box, "Variable", "API_TOKEN");
+    type(box, "File name", "API_TOKEN");
     press(box, "Add");
     expect(within(box).getByText("Enter the value.")).toBeTruthy();
     expect(writes()).toEqual([]);
@@ -246,13 +246,13 @@ describe("a secret variable from an app's form", () => {
     press(box, "Add");
     await within(box).findByText("api was created, but its value wasn't stored.");
     press(box, "Cancel");
-    expect(screen.queryByRole("button", { name: "Edit secret variable API_TOKEN" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit secret file API_TOKEN" })).toBeNull();
   });
 
   it("has its value replaced without leaving the form, with every key the secret's apps ask for", async () => {
     serve();
     open("/applications/app1/components/c1/edit");
-    fireEvent.click(await screen.findByRole("button", { name: "Replace the value of secret variable DB_PASSWORD" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Replace the value of secret file ca.pem" }));
     await screen.findByLabelText("Key 2"); // it reads what uses the secret first
     const box = screen.getByRole("dialog", { name: "Replace the value of db" });
     expect([1, 2].map((n) => within(box).getByLabelText<HTMLInputElement>(`Key ${n}`).value)).toEqual(["user", "password"]);

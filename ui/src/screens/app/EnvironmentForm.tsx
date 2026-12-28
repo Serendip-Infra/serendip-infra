@@ -3,8 +3,6 @@ import { apiFetch, isShown, type ApiError, type NetworkError } from "../../api/c
 import type { Application, Component, ConfigSchemas, Deployment, DeploymentOverrides, Environment } from "../../api/types";
 import { ApiEquivalent, type ApiRequest } from "../../components/ApiEquivalent";
 import { KeyValueList } from "../../components/Data";
-import { TextField } from "../../components/Field";
-import { Icon } from "../../components/Icon";
 import { FormFailure, RequestError } from "../../components/RequestError";
 import { SchemaForm } from "../../components/SchemaForm";
 import { Expand, say } from "../../components/Small";
@@ -12,26 +10,14 @@ import { LoadingState, Notice } from "../../components/States";
 import { ownerOf } from "../../lib/pipeline";
 import { Link, navigate } from "../../lib/router";
 import { fromFormState, schemaFields, toFormState, type SchemaFormState } from "../../lib/schemaForm";
-import { fromRows, listErrors, toRows, type SecretEnvRow } from "../../lib/secretEnv";
 import { defaultSecretFilesPath, fromFileRows, identityOn, mountPathError, toFileRows, type SecretFileRow } from "../../lib/secretFiles";
 import { putSpec } from "../../lib/specWrite";
 import { fromSizeOverrides, sizeOverrideErrors, toSizeOverrides, type SizeOverrides } from "../../lib/volumes";
-import { SecretEnvEditor } from "../SecretEnv";
 import { IdentityState, SecretFilesEditor } from "../SecretFiles";
 import { VolumeSizesEditor } from "../VolumeFields";
 import { appPath, workloadAccessPath } from "./data";
 
 const enc = encodeURIComponent;
-
-let rowKey = 5000;
-const nextKey = () => rowKey++;
-const envNameRE = /^[A-Za-z_][A-Za-z0-9_]*$/;
-
-interface EnvRow {
-  key: number;
-  name: string;
-  value: string;
-}
 
 /** Stored keys a schema form doesn't describe are kept, not dropped on save. */
 function keepUndescribed(stored: Record<string, unknown> | undefined, schema: ConfigSchemas["environment"], values: Record<string, unknown>) {
@@ -43,7 +29,7 @@ function keepUndescribed(stored: Record<string, unknown> | undefined, schema: Co
 
 /**
  * EnvironmentForm edits what's different in one environment (spec 020):
- * variables and the platform's settings, and the rest under "Advanced", as
+ * the platform's settings, and the rest under "Advanced", as
  * forms generated from the platform's schemas. The server checks every
  * value against the same schemas.
  */
@@ -53,8 +39,6 @@ export function EnvironmentForm({ project, appId, compId, id }: { project: strin
   const [schemas, setSchemas] = useState<ConfigSchemas>();
   const [schemaError, setSchemaError] = useState<ApiError | NetworkError>();
   const [loadError, setLoadError] = useState<ApiError | NetworkError>();
-  const [env, setEnv] = useState<EnvRow[]>([]);
-  const [secretEnv, setSecretEnv] = useState<SecretEnvRow[]>([]);
   const [identity, setIdentity] = useState(false);
   const [files, setFiles] = useState<SecretFileRow[]>([]);
   const [filesPath, setFilesPath] = useState("");
@@ -87,8 +71,6 @@ export function EnvironmentForm({ project, appId, compId, id }: { project: strin
       setD(dep);
       setEnvName(e?.metadata.name);
       setSchemas(s);
-      setEnv(Object.entries(o.env ?? {}).map(([name, value]) => ({ key: nextKey(), name, value })));
-      setSecretEnv(toRows(o.secretEnv));
       setIdentity(identityOn(dep.spec));
       setFiles(toFileRows(o.secretFiles));
       setFilesPath(o.secretFiles?.mountPath ?? "");
@@ -108,33 +90,12 @@ export function EnvironmentForm({ project, appId, compId, id }: { project: strin
   const o = d.spec.overrides ?? {};
   const cfg = fromFormState(schemas?.environment, config);
   const traitResults = Object.fromEntries(Object.entries(schemas?.traits ?? {}).map(([t, schema]) => [t, fromFormState(schema, traits[t] ?? {})]));
-  // core/resource ValidateDeploymentSecretEnv: an override's secret
-  // variable may replace the Component's secret variable, but no plain or
-  // dependency variable in either layer; a plain override may not shadow
-  // the Component's secret variable. Without the Component, the server
-  // checks alone.
-  const compSecret = new Set((compSpec?.secretEnv ?? []).map((e) => e.env));
-  const taken = new Map<string, string>();
-  for (const k of Object.keys(compSpec?.env ?? {})) taken.set(k, "a plain variable of the component");
-  for (const dep of compSpec?.dependencies ?? []) taken.set(dep.env, "a dependency's address variable");
-  for (const r of env) if (r.name !== "") taken.set(r.name, "a plain variable for this environment");
-  const envErrors: Record<string, string> = {};
-  const seen = new Set<string>();
-  env.forEach((r, i) => {
-    if (!envNameRE.test(r.name)) envErrors[`env-${i}`] = "Letters, digits and underscores, not starting with a digit.";
-    else if (seen.has(r.name)) envErrors[`env-${i}`] = "Already set above.";
-    else if (compSecret.has(r.name)) envErrors[`env-${i}`] = "This is a secret variable of the component: override it under secret variables instead.";
-    seen.add(r.name);
-  });
-  const secretErrors = listErrors(secretEnv, taken);
   const pathError = mountPathError(filesPath.trim());
   const sizeErrors = sizeOverrideErrors(sizes);
   const errors: Record<string, string> = {};
   if (submitted) {
     for (const [k, v] of Object.entries(sizeErrors)) errors[`volume-${k}`] = v;
-    Object.assign(errors, envErrors);
     if (pathError) errors["secretFiles-path"] = pathError;
-    for (const [k, v] of Object.entries(secretErrors)) errors[`secretEnv-${k}`] = v;
     for (const [p, e] of Object.entries(cfg.errors)) errors[`config.${p}`] = e;
     for (const [t, r] of Object.entries(traitResults)) for (const [p, e] of Object.entries(r.errors)) errors[`trait.${t}.${p}`] = e;
   }
@@ -142,8 +103,9 @@ export function EnvironmentForm({ project, appId, compId, id }: { project: strin
   // Without the schemas, what's stored is sent back unchanged: the server
   // re-checks only configuration that changed.
   const overrides: DeploymentOverrides = {};
-  if (env.length > 0) overrides.env = Object.fromEntries(env.map((r) => [r.name, r.value]));
-  if (secretEnv.length > 0) overrides.secretEnv = fromRows(secretEnv);
+  // Its variables have a page of their own: here they're kept as stored.
+  if (o.env) overrides.env = o.env;
+  if (o.secretEnv) overrides.secretEnv = o.secretEnv;
   const secretFiles = fromFileRows(files, filesPath);
   if (secretFiles) overrides.secretFiles = secretFiles;
   const volumes = fromSizeOverrides(sizes);
@@ -171,9 +133,7 @@ export function EnvironmentForm({ project, appId, compId, id }: { project: strin
     e.preventDefault();
     setSubmitted(true);
     const invalid =
-      Object.keys(envErrors).length > 0 ||
       pathError !== undefined ||
-      Object.keys(secretErrors).length > 0 ||
       Object.keys(sizeErrors).length > 0 ||
       Object.keys(cfg.errors).length > 0 ||
       Object.values(traitResults).some((r) => Object.keys(r.errors).length > 0);
@@ -207,49 +167,6 @@ export function EnvironmentForm({ project, appId, compId, id }: { project: strin
             </Notice>
           </div>
         )}
-
-        <fieldset>
-          <legend>Environment variables</legend>
-          <p className="field-hint">Added to the app's own, or replacing them. Shown in plain text.</p>
-          <div className="rows">
-            {env.map((r, i) => (
-              <div className="row" key={r.key}>
-                <TextField
-                  id={`ovr-${r.key}-name`}
-                  label="Name"
-                  mono
-                  value={r.name}
-                  onChange={(e) => setEnv(env.map((x) => (x.key === r.key ? { ...x, name: e.target.value } : x)))}
-                  {...(errors[`env-${i}`] ? { error: errors[`env-${i}`] } : {})}
-                />
-                <TextField id={`ovr-${r.key}-value`} label="Value" mono value={r.value} onChange={(e) => setEnv(env.map((x) => (x.key === r.key ? { ...x, value: e.target.value } : x)))} />
-                <button type="button" className="button" aria-label={`Remove variable ${r.name || i + 1} from this form`} onClick={() => setEnv(env.filter((x) => x.key !== r.key))}>
-                  Remove
-                </button>
-              </div>
-            ))}
-            <div>
-              <button type="button" className="button" onClick={() => setEnv([...env, { key: nextKey(), name: "", value: "" }])}>
-                <Icon name="plus" /> Add variable
-              </button>
-            </div>
-          </div>
-        </fieldset>
-
-        <SecretEnvEditor
-          idPrefix="ovr-senv"
-          legend={`Secret variables for ${where}`}
-          hint={
-            compSecret.size > 0
-              ? `Everywhere it has ${[...compSecret].join(", ")}. Use the same name to replace one here.`
-              : "For passwords and tokens. A saved value is never shown."
-          }
-          rows={secretEnv}
-          onChange={setSecretEnv}
-          taken={taken}
-          projectId={projectId}
-          listErrors={submitted ? secretErrors : {}}
-        />
 
         {schemaError ? (
           <Notice>

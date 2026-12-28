@@ -535,6 +535,17 @@ Names may change in the tasks; what they may do doesn't.
 - **It follows the computer's setting,** not the console's choice: it's on another address, which can't read it.
 - **Rejected:** our own form over `/flow/execute`: we'd own every later step (Google, a second factor).
 
+**34. Variables** (T053, item 62).
+- **A tab of an app's Settings,** in place of its Secrets page, whose address still leads there. Azure's analogue is an
+  App Service's *Environment variables*; the list is laid out as Vercel's. The app's form and an environment's form no longer
+  edit variables, and send them back as stored. A new app's form still has them.
+- **No API change.** Everywhere is the Component's `env` and `secretEnv`, one environment its Deployment's overrides. A
+  save reads the resource, changes the one variable and writes it back, and stops if that variable isn't what was shown.
+- **When a change arrives is said beside *Where*:** one for everywhere makes a new version, which restarts the environments
+  that follow the newest and reaches the others by promotion. One environment's own value restarts only that one.
+- **One kind per name:** what's plain everywhere can't be secret in one environment, nor the other way, as the server rules.
+- **Not here:** showing a saved secret after a fresh sign-in. It changes criterion 20, so it needs its own decision.
+
 ## What is not done
 
 Everything under the spec's "Out", and: least-privilege rights for Serendip in the

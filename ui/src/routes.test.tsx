@@ -150,6 +150,9 @@ describe("links", () => {
     expect(modern("/applications/a9?tab=x")).toBe("/applications/a9?tab=x");
     rememberProject("a9", "p1");
     expect(modern("/applications/a9/components/c 1?tab=deploy")).toBe("/projects/p1/applications/a9/components/c%201/deployments");
+    // An app's Secrets page is its Variables now.
+    expect(modern("/applications/a9/components/c1/secrets")).toBe("/projects/p1/applications/a9/components/c1/variables");
+    expect(modern(`${comp}/secrets?env=e1`)).toBe(`${comp}/variables?env=e1`);
     window.history.replaceState(null, "", comp);
     expect(href("/applications/a1/topology")).toBe("/projects/p1/applications/a1/topology");
   });

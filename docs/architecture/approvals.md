@@ -364,7 +364,7 @@ Approvals only grow, so no read scans them all (RP-003).
   blast radius from the graph API, says a Secret's value is erased, shows
   the API request it sends, and afterwards links to the approval. It uses
   the ordinary `DELETE`.
-- **Secrets** (a Project's, an Application's and an app's Secrets pages): the
+- **Secrets** (a Project's and an Application's Secrets pages): the
   Secrets the caller may read, with their status. A value can be set or
   replaced there since spec 035, with the data permission for values, and is
   never shown.

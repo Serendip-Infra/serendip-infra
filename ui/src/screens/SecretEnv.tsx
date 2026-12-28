@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { apiList } from "../api/client";
-import type { Application, ComponentSecretEnv, Condition, Secret } from "../api/types";
+import type { Application, Condition, Secret } from "../api/types";
 import { AddSecretItem, SecretItemActions, SecretItemDialog } from "../components/SecretItem";
 import { StatusText, findCondition, type StatusKind } from "../components/Status";
 import { usePoll } from "../hooks/usePoll";
@@ -33,40 +33,6 @@ export function useSecretChoices() {
   const secrets = usePoll((s) => apiList<Secret>("/v1/secrets", s), 60_000, "secretenv-secrets");
   const apps = usePoll((s) => apiList<Application>("/v1/applications", s), 60_000, "secretenv-apps");
   return { secrets, apps };
-}
-
-/** A read-only table of secret variables (variable, Secret, key). */
-export function SecretEnvTable({ list, caption }: { list: ComponentSecretEnv[]; caption: string }) {
-  const { secrets } = useSecretChoices();
-  return (
-    <div className="table-wrap" ref={scrollable}>
-      <table className="table">
-        <caption className="visually-hidden">{caption}</caption>
-        <thead>
-          <tr>
-            <th scope="col">Variable</th>
-            <th scope="col">Secret</th>
-            <th scope="col">Key</th>
-          </tr>
-        </thead>
-        <tbody>
-          {list.map((e) => (
-            <tr key={e.env}>
-              <td className="mono" translate="no">
-                {e.env}
-              </td>
-              <td>
-                <SecretName id={e.secret} known={secrets.data} />
-              </td>
-              <td className="mono" translate="no">
-                {e.key}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
 }
 
 /** Where a listed one comes from: the Secret, and the key when it isn't the usual one. */

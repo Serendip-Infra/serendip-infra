@@ -8,7 +8,6 @@ import { usePermissions } from "../../hooks/usePermissions";
 import { useNow } from "../../hooks/usePoll";
 import { action } from "../../lib/permissions";
 import { defaultSecretFilesPath } from "../../lib/secretFiles";
-import { SecretEnvTable } from "../SecretEnv";
 import { SecretFilesTable } from "../SecretFiles";
 import { ComponentVolumes } from "../VolumeFields";
 import { appPath, useOverview } from "./data";
@@ -81,51 +80,27 @@ function Settings({ comp: c }: { comp: Component }) {
               ] as Array<[string, ReactNode]>)
             : [["Image", <Mono>{c.spec.image}</Mono>] as [string, ReactNode]]),
           ...(c.spec.ports ?? []).map((p): [string, ReactNode] => [`Port ${p.name}`, `${p.port || `${c.status.imagePort ?? 8080}, from its image`}, ${p.expose ? "open to the outside" : "inside the cluster only"}`]),
-          ...Object.entries(c.spec.env ?? {}).map(([k, v]): [string, ReactNode] => [k, <Mono>{v}</Mono>]),
         ]}
       />
-      <AppSecretsTables comp={c} />
+      <SecretFilesSection comp={c} />
     </>
   );
 }
 
-/** Which Secrets an app names, never their values. */
-function AppSecretsTables({ comp }: { comp: Component }) {
-  const vars = comp.spec.secretEnv ?? [];
+/** The secrets it reads as files, never their values. */
+function SecretFilesSection({ comp }: { comp: Component }) {
   const files = comp.spec.secretFiles?.files ?? [];
+  if (files.length === 0) return null;
   return (
-    <>
-      {vars.length > 0 && (
-        <section className="section" aria-labelledby="app-secretenv">
-          <h2 id="app-secretenv" className="section-title">
-            Secret variables
-          </h2>
-          <SecretEnvTable list={vars} caption="Secret variables" />
-        </section>
-      )}
-      {files.length > 0 && (
-        <section className="section" aria-labelledby="app-secretfiles">
-          <h2 id="app-secretfiles" className="section-title">
-            Secret files
-          </h2>
-          <p className="field-hint">
-            In <Mono>{comp.spec.secretFiles?.mountPath || defaultSecretFilesPath}</Mono>
-          </p>
-          <SecretFilesTable files={files} caption="Secret files" />
-        </section>
-      )}
-    </>
-  );
-}
-
-/** An app's Secrets: what it takes from which. Values are never shown. */
-export function AppSecrets({ comp }: { comp: Component }) {
-  const none = !comp.spec.secretEnv?.length && !comp.spec.secretFiles?.files?.length;
-  return (
-    <>
-      <PageHeader title="Secrets" meta="In every environment, unless one has its own. Values are never shown." />
-      {none ? <p className="state-body">This app uses no Secrets.</p> : <AppSecretsTables comp={comp} />}
-    </>
+    <section className="section" aria-labelledby="app-secretfiles">
+      <h2 id="app-secretfiles" className="section-title">
+        Secret files
+      </h2>
+      <p className="field-hint">
+        In <Mono>{comp.spec.secretFiles?.mountPath || defaultSecretFilesPath}</Mono>
+      </p>
+      <SecretFilesTable files={files} caption="Secret files" />
+    </section>
   );
 }
 

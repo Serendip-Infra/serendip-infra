@@ -432,6 +432,9 @@ React app opened as a blank page: RP-342)
       ThunderID's advertising (`signin-mockup.html`; the user's word on it comes before T052).
     - **Not here:** Google and GitHub, people and groups pages, a way into ThunderID's console, and privacy and terms
       links. They're a spec of their own, "People and sign-in", after this one.
+62. **An app's variables are one list on a page of their own** (added 2026-12-28, from the user's walk of J5; the
+    user accepted `variables-mockup.html`). Plain and secret ones together, each with its value or dots, and where it's
+    for: everywhere, or one environment. One *Add variable*, one dialog, saved at once. A saved secret still isn't shown.
 
 ## A constitution question to settle
 

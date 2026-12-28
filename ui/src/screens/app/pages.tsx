@@ -9,7 +9,7 @@ import { Link } from "../../lib/router";
 import { ComponentAlerts } from "../Alerts";
 import { CostReport } from "../costs/Report";
 import { AppBuilds } from "./Builds";
-import { AppConfiguration, AppSecrets, AppVolumes } from "./Configuration";
+import { AppConfiguration, AppVolumes } from "./Configuration";
 import { appPath } from "./data";
 import { AppDeployments } from "./Deployments";
 import { LogsPage } from "./Logs";
@@ -17,10 +17,11 @@ import { MetricsPage, NeedsPackage, NetworkPage, TracesPage } from "./Observed";
 import { AppOverview } from "./Overview";
 import { AppSettings } from "./Settings";
 import { TerminalPage } from "./Terminal";
+import { AppVariables } from "./Variables";
 
 const enc = encodeURIComponent;
 
-export type Section = "" | "deployments" | "builds" | "configuration" | "secrets" | "volumes" | "logs" | "metrics" | "traces" | "network" | "alerts" | "costs" | "terminal" | "settings";
+export type Section = "" | "deployments" | "builds" | "configuration" | "variables" | "volumes" | "logs" | "metrics" | "traces" | "network" | "alerts" | "costs" | "terminal" | "settings";
 
 /** An app's pages: they share the app itself, and each shows one thing. */
 export function AppPage({ appId, id, section = "", env, item, page, deployment }: { appId: string; id: string; section?: Section; env?: string | undefined; item?: string | undefined; page?: string; deployment?: string }) {
@@ -40,11 +41,12 @@ export function AppPage({ appId, id, section = "", env, item, page, deployment }
     <Tabs
       label="App sections"
       base={appPath(undefined, appId, id)}
-      current={section === "" || section === "builds" || section === "configuration" ? section || "overview" : "overview"}
+      current={section === "" || section === "builds" || section === "configuration" || section === "variables" ? section || "overview" : "overview"}
       tabs={[
         { id: "overview", label: "Overview" },
         { id: "builds", label: "Builds" },
         { id: "configuration", label: "Configuration", to: appPath(undefined, appId, id, "edit") },
+        { id: "variables", label: "Variables" },
       ]}
     />
   );
@@ -52,7 +54,7 @@ export function AppPage({ appId, id, section = "", env, item, page, deployment }
     if (section === "builds") return <AppBuilds {...common} item={item} page={page} />;
     if (section === "configuration") return <AppConfiguration {...common} deployment={deployment} />;
     if (project && section === "deployments") return <AppDeployments project={project} app={a} comp={c} />;
-    if (project && section === "secrets") return <AppSecrets comp={c} />;
+    if (section === "variables") return <AppVariables {...common} env={env} />;
     if (project && section === "volumes") return <AppVolumes comp={c} />;
     if (project && section === "settings") return <AppSettings project={project} app={a} comp={c} onSaved={comp.refresh} />;
     if (project) {

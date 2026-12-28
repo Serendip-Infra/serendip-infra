@@ -231,14 +231,15 @@ describe("the stage view", () => {
 });
 
 describe("secret files on a Component", () => {
-  it("lists them on its page and adds one on its form", async () => {
-    goTo("/projects/p1/applications/app1/components/c1/secrets");
-    mockFetch(routes);
+  it("lists them for someone who may only read, and adds one on its form", async () => {
+    goTo("/projects/p1/applications/app1/components/c1/configuration");
+    mockFetch(routes, (url) => (url.startsWith("/v1/authorization/permissions?") ? json(200, { scope: "/", permissions: [{ actions: ["*/read"] }] }) : undefined));
     const { unmount } = render(<App />);
     const table = await screen.findByRole("table", { name: "Secret files" });
     expect(within(table).getByText("tls.key")).toBeTruthy();
     expect((await within(table).findByRole("link", { name: "db" })).getAttribute("href")).toBe("/secrets/s1");
     unmount();
+    forgetShared(); // what this reader may do isn't what the next may
 
     goTo("/applications/app1/components/c1/edit");
     mockFetch(routes, (_u, init) => (init.method === "PUT" ? json(200, comp) : undefined));

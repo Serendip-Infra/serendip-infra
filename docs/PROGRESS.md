@@ -124,6 +124,9 @@ T041 (#687) are done too, with T038's checks on the L480.
   Terraform provider, items 8 to 13 (edge, networks, VMs, SKS, other clouds, SRE; order agreed), and what opening serendipinfra.com needs.
 - **T039 is built** (#685, open): the reviews (no blocker, about a dozen small fixes), the accessibility pass on 76 pages, the
   journeys by clicks, `verification.md` (38 of 39 criteria PASS), RP-363 to RP-365.
+- **T053, an app's Variables page,** is built: plain and secret variables in one list, from the user's walk of J5. All ten journeys
+  are marked *Works* in the user's guide, but not accepted yet. Two questions are open: showing a saved secret after a
+  fresh sign-in (changes criterion 20), and a warning on Home while Serendip was never backed up.
 - **NEXT:** the user runs `scripts/dev-up.ps1 -Restart -BuildUI` and walks the Must journeys (criterion 31: `user-journeys.md`,
   J1 to J10); what stops them is fixed; CI passes on the PR; then close #685, rewrite epic #76's body, ask, and merge.
   After the merge, delete `~/.serendip-t018/before-035/`, `before-activity/`, `before-address-form.db` and `before-names.db`.

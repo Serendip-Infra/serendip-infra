@@ -64,7 +64,7 @@ describe("the menus", () => {
     // What's rarely changed is under Settings.
     const tabs = (k: MenuKind) => settingsTabs[k]?.map((e) => e.label).join(", ");
     expect(tabs("project")).toBe("General, Access control");
-    expect(tabs("component")).toBe("General, Configuration, Secrets, Volumes, Access control");
+    expect(tabs("component")).toBe("General, Configuration, Variables, Volumes, Access control");
     for (const kind of Object.keys(menus) as MenuKind[]) expect(menus[kind].at(-1)!.at(-1)!.label).toBe("Settings");
   });
 

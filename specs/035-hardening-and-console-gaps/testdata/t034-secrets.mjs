@@ -1,6 +1,7 @@
 // Spec 035 T034, journey J5 by clicks on a running server: an Owner is told
-// which role sets a value; with it, a variable is given a value of several lines
-// in an app's form, then replaced from the secret's page and from the form. Every request the
+// which role sets a value; with it, a secret variable is given a value of several
+// lines on the app's Variables page, then replaced from the secret's page and from
+// there. A plain one gets another value in one environment (T053). Every request the
 // browser sends is recorded: none reads a value, and the typed one is only in
 // the three that store it (criterion 20). The Project it made is deleted again.
 //   node t034-secrets.mjs <shotsDir> [--base=http://localhost:8088] [--dist=<built console>]
@@ -91,23 +92,35 @@ try {
     await api("POST", "/v1/authorization/roleAssignments", { metadata: { name: "t034" }, spec: { principal: { type: "person", id: actor.replace(/^person:/, "") }, roleDefinitionId: role, scope: { kind: "Project", id: project } } });
   }
 
-  await b.goto(`${base}/applications/${app}/components/${comp}/edit`);
-  await enabled("Add secret variable");
-  await b.clickText("Add secret variable");
+  const env = (await api("GET", `/v1/environments?ownerId=${project}`))[0].metadata.id;
+  const dep = (await api("POST", "/v1/deployments", owned("web", "Environment", env, { component: comp }))).metadata.id;
+  const page = `${base}/projects/${project}/applications/${app}/components/${comp}/variables`;
+  const closed = () => b.waitFor(`!document.querySelector("dialog[open]")`, 15000);
+  const more = async (of, item) => {
+    await b.waitFor(`!!document.querySelector('[aria-label="More for ${of}"]')`, 15000);
+    await b.eval(`document.querySelector('[aria-label="More for ${of}"]').click()`);
+    await b.waitFor(`[...document.querySelectorAll("[role=menuitem]")].some((x) => x.innerText.trim() === ${JSON.stringify(item)})`, 15000);
+    await b.clickText(item, "[role=menuitem]");
+    await b.waitFor(`!!document.querySelector("dialog[open] ${item === "Remove" ? "button" : "textarea"}")`, 15000);
+  };
+  await b.goto(page);
+  await enabled("Add variable");
+  await b.clickText("Add variable");
   await b.waitFor(`!!${field("Value")}`, 15000);
-  await fill("Variable", "DB_PASSWORD");
+  await fill("Name", "DB_PASSWORD");
+  await b.waitFor(`!document.querySelector("dialog[open] input[type=checkbox]").disabled`, 15000);
+  await b.eval(`document.querySelector("dialog[open] input[type=checkbox]").click()`);
   await fill("Value", first);
   check((await b.eval(`getComputedStyle(document.querySelector("dialog[open] textarea")).webkitTextSecurity`)) === "disc", "what's typed shows as dots");
   await stays("while typing", true);
   await shots("form");
-  await inDialog("Add");
-  await b.waitFor(`!document.querySelector("dialog[open]")`, 15000);
+  await inDialog("Save");
+  await closed();
   const secret = (await api("GET", "/v1/secrets")).find((s) => s.metadata.ownerRefs?.some((o) => o.id === project))?.metadata.id;
-  check(await b.eval(`document.querySelector("main table").innerText.includes("DB_PASSWORD")`), "the variable is listed, with the secret made behind it");
+  await b.waitFor(`document.querySelector("main ul.variables")?.innerText.includes("DB_PASSWORD")`, 15000);
+  check(true, "the variable is listed, with the secret made behind it");
   await stays("after adding");
   await shots("listed");
-  await b.clickText("Save changes");
-  await sleep(1500);
   check(JSON.stringify((await api("GET", `/v1/components/${comp}`)).spec.secretEnv) === JSON.stringify([{ env: "DB_PASSWORD", secret, key: "value" }]), "the app names it");
   check(JSON.stringify((await api("GET", `/v1/secrets/${secret}/value`)).data) === JSON.stringify({ value: first }), "the store has it exactly as typed, line breaks and spaces too");
 
@@ -123,15 +136,35 @@ try {
   await stays("after replacing");
   check(JSON.stringify((await api("GET", `/v1/secrets/${secret}/value`)).data) === JSON.stringify({ value: second }), "the store has the new value");
 
-  await b.goto(`${base}/applications/${app}/components/${comp}/edit`);
-  await b.waitFor(`[...document.querySelectorAll("main button")].some((x) => x.innerText.trim() === "Replace value")`, 15000);
-  await b.clickText("Replace value");
+  await b.goto(page);
+  await more("DB_PASSWORD", "Replace value");
   await b.waitFor(`!!${field("Value")}`, 15000);
   await fill("Value", third);
   await inDialog("Replace value");
   await b.waitFor(`!document.querySelector("dialog[open]")`, 15000);
-  await stays("after replacing in the app's form");
-  check(JSON.stringify((await api("GET", `/v1/secrets/${secret}/value`)).data) === JSON.stringify({ value: third }), "and the one set from the app's form");
+  await stays("after replacing on the Variables page");
+  check(JSON.stringify((await api("GET", `/v1/secrets/${secret}/value`)).data) === JSON.stringify({ value: third }), "and the one set from the Variables page");
+
+  await b.clickText("Add variable");
+  await b.waitFor(`!!${field("Value")}`, 15000);
+  await fill("Name", "LOG_LEVEL");
+  await fill("Value", "info");
+  await inDialog("Save");
+  await closed();
+  await more("LOG_LEVEL", "Different value in one environment");
+  await fill("Value", "debug");
+  await inDialog("Save");
+  await closed();
+  await sleep(500);
+  const spec = (await api("GET", `/v1/components/${comp}`)).spec;
+  check(spec.env.LOG_LEVEL === "info" && spec.secretEnv.length === 1 && spec.ports.length === 1, "a plain one is saved, and the rest of the app stays");
+  check((await api("GET", `/v1/deployments/${dep}`)).spec.overrides.env.LOG_LEVEL === "debug", "development has its own value");
+  check(await b.eval(`document.querySelector("main ul.variables").innerText.includes("Everywhere else")`), "the list says both");
+  await shots("both");
+  await more("LOG_LEVEL in development", "Remove");
+  await inDialog("Remove");
+  await closed();
+  check(!(await api("GET", `/v1/deployments/${dep}`)).spec.overrides?.env, "and it's removed again");
 
   const holds = sent.filter((r) => r.url.includes(mark) || r.body.includes(mark)).map((r) => `${r.method} ${new URL(r.url).pathname}`);
   check(sent.length > 20, `${sent.length} requests of the console recorded`);

@@ -126,6 +126,7 @@ const applicationRoutes = (app: string): Route[] => [
   { at: `${app}/components/:c`, area: comps, show: (p, q) => <AppPage appId={p.a!} id={p.c!} env={q.get("env") ?? undefined} section={q.get("tab") === "builds" ? "builds" : ""} item={q.get("item") ?? undefined} /> },
   { at: `${app}/components/:c/deployments/:id/configure`, area: comps, show: (p) => <AppPage appId={p.a!} id={p.c!} section="configuration" deployment={p.id!} /> },
   { at: `${app}/components/:c/builds`, area: comps, show: (p, q) => <AppPage appId={p.a!} id={p.c!} section="builds" item={q.get("item") ?? undefined} /> },
+  { at: `${app}/components/:c/variables`, area: comps, show: (p, q) => <AppPage appId={p.a!} id={p.c!} section="variables" env={q.get("env") ?? undefined} /> },
   { at: `${app}/components/:c/builds/:b`, area: comps, show: (p) => <AppPage appId={p.a!} id={p.c!} section="builds" page={p.b!} /> },
 ];
 
@@ -188,7 +189,7 @@ export const routes: Route[] = [
   { at: `${app}/access`, area: access, show: (p, q) => <AccessPage scope={{ kind: "Application", id: p.a! }} initial={principalIn(q)} /> },
   { at: `${app}/secrets`, area: secrets, show: (p) => <SecretList project={p.p!} application={p.a!} /> },
   { at: `${comp}/access`, area: access, show: (p, q) => <AccessPage scope={{ kind: "Component", id: p.c! }} initial={principalIn(q)} /> },
-  ...(["deployments", "configuration", "secrets", "volumes", "logs", "metrics", "traces", "network", "alerts", "costs", "terminal", "settings"] as const).map(
+  ...(["deployments", "configuration", "volumes", "logs", "metrics", "traces", "network", "alerts", "costs", "terminal", "settings"] as const).map(
     (section): Route => ({ at: `${comp}/${section}`, area: comps, show: (p, q) => <AppPage appId={p.a!} id={p.c!} section={section} env={q.get("env") ?? undefined} item={q.get("item") ?? undefined} /> }),
   ),
 

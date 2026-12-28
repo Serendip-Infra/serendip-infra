@@ -31,8 +31,9 @@ export type Change = (patch: Partial<ComponentFormState>) => void;
 
 /**
  * AppForm changes an app's configuration for every environment: its image
- * or source, ports and variables, and the rest under "Advanced". Its fields
- * are the ones a new app is made with (screens/NewApp.tsx).
+ * or source and ports, and the rest under "Advanced". Its fields are the
+ * ones a new app is made with (screens/NewApp.tsx). Its variables have a
+ * page of their own and are saved here as they're stored.
  */
 export function AppForm({ project, appId, id }: { project: string | undefined; appId: string; id: string }) {
   const [state, setState] = useState<ComponentFormState>(emptyApp);
@@ -124,7 +125,6 @@ export function AppForm({ project, appId, id }: { project: string | undefined; a
       </fieldset>
 
       <Ports state={state} errors={errors} update={update} />
-      <Variables state={state} errors={errors} update={update} dependencyEnvs={dependencyEnvs} projectId={projectId} />
 
       <Expand title="Advanced" open={advanced}>
         {state.from !== "image" && <SourcePathFields state={state} errors={errors} update={update} />}
@@ -211,8 +211,8 @@ export function Ports({ state, errors, update }: Fields) {
   );
 }
 
-/** Plain and secret variables. */
-export function Variables({ state, errors, update, dependencyEnvs = [], projectId }: Fields & { dependencyEnvs?: string[]; projectId: string | undefined }) {
+/** Plain and secret variables of an app that's being made. One there is has a page for them (Variables.tsx). */
+export function Variables({ state, errors, update, projectId }: Fields & { projectId: string | undefined }) {
   return (
     <>
       <fieldset>
@@ -249,7 +249,7 @@ export function Variables({ state, errors, update, dependencyEnvs = [], projectI
         hint="For passwords and tokens. A saved value is never shown."
         rows={state.secretEnv}
         onChange={(secretEnv) => update({ secretEnv })}
-        taken={takenBySpec(state, dependencyEnvs)}
+        taken={takenBySpec(state, [])}
         projectId={projectId}
         listErrors={Object.fromEntries(Object.entries(errors).flatMap(([k, v]) => (k.startsWith("secretEnv-") && v ? [[k.slice(10), v]] : [])))}
       />

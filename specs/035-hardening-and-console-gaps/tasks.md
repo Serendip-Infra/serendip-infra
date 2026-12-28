@@ -1412,6 +1412,19 @@ server; the CLI signs in. The design was written by the live test through `seren
 `serendipd` itself comes with the next `dev-up.ps1 -Restart -BuildUI`. An ended session is covered by the console's test.
 Contract-guardian's finding (an operator's own design was written over at each start) is fixed and tested.
 
+### T053: An app's Variables page
+
+Added 2026-12-28, before T039 (spec item 62; plan decision 34).
+
+- **Do:** the page as in `variables-mockup.html`; variables leave the app's and the environment's forms; the old Secrets
+  address leads to it; the menu's environment says whose variables are shown.
+- **Files:** `ui/src/screens/app/Variables.tsx`, `ui/src/lib/variables.ts`, the app's other forms, routes and menus.
+- **Verify:** console tests; `testdata/t034-secrets.mjs` on the dev cluster (a secret and a plain variable, one
+  environment's own value, no value read); axe, light and dark, 390 px.
+
+**Built** (2026-12-28): `testdata/t034-secrets.mjs` all good on the dev cluster with the new console in front of the
+running server. An open dialog took its own variable for a duplicate once the page read the list again; the tests found it.
+
 ### T039: Reviews, the journeys, and closing
 
 - **Do:** `go-reviewer`, `contract-guardian`, `/security-review` and an

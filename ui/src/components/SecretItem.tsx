@@ -2,7 +2,7 @@ import { useState } from "react";
 import { createPortal } from "react-dom";
 import type { Scope, Secret } from "../api/types";
 import { useSecretUses } from "../hooks/useSecretUses";
-import { shownValueRequest, usualKey, valueErrors, valueRow } from "../lib/secretValue";
+import { shownValueRequest, usualKey, valueErrors, valueRow, type ValueRow } from "../lib/secretValue";
 import { Dialog } from "./Dialog";
 import { DialogForm } from "./DialogForm";
 import { SelectField, TextAreaField, TextField } from "./Field";
@@ -22,6 +22,31 @@ export interface SecretItem {
   key: string;
 }
 export type SecretItemErrors = Partial<Record<keyof SecretItem, string>>;
+
+/** name, or the first of name-2, name-3 and so on that no Secret has. tries passes over that many. */
+export function freeSecretName(name: string, known: Secret[], tries = 0): string {
+  const names = [name, ...Array.from({ length: known.length + 10 }, (_, i) => `${name}-${i + 2}`)];
+  return names.filter((n) => !known.some((s) => s.metadata.name === n))[tries]!;
+}
+
+/** Makes the Secret behind an item, with its value. One this person can't see may have the name: then the next. */
+export async function makeNamed(store: Pick<ReturnType<typeof useMakeSecret>, "make">, name: string, known: Secret[], value: ValueRow) {
+  let made = await store.make(freeSecretName(name, known), [value]);
+  for (let i = 1; made === "taken" && i < 5; i++) made = await store.make(freeSecretName(name, known, i), [value]);
+  return made;
+}
+
+/** The value typed for a name that has a saved Secret already: it may be the one meant. */
+export function SavedAlready({ secret, onUse }: { secret: Secret; onUse: () => void }) {
+  return (
+    <Notice>
+      <p>{secret.metadata.name} is already saved. Use it, or enter a value to keep a separate one.</p>
+      <button type="button" className="button" onClick={onUse}>
+        Use the saved one
+      </button>
+    </Notice>
+  );
+}
 
 /** Adds an item, or edits one: then only where it comes from, since its value is replaced by ReplaceValue. */
 export function SecretItemDialog({
@@ -63,10 +88,7 @@ export function SecretItemDialog({
   const fresh = !item && !refused && (from ?? "new") === "new";
   // The Secret behind it has its name, or the next free one: the person is never asked for a second name.
   const same = fresh && !store.made ? choices.find((s) => s.metadata.name === name.trim()) : undefined;
-  const freeName = (tries = 0) => {
-    const names = [name.trim(), ...Array.from({ length: choices.length + 10 }, (_, i) => `${name.trim()}-${i + 2}`)];
-    return names.filter((n) => !choices.some((s) => s.metadata.name === n))[tries]!;
-  };
+  const freeName = () => freeSecretName(name.trim(), choices);
   const errors = check(fresh ? { name: name.trim(), secret: "new", key: usualKey } : { name: name.trim(), secret, key });
   const valueError = fresh ? valueErrors([value])[value.rowKey]?.value : undefined;
   const shown = tried ? errors : {};
@@ -82,9 +104,7 @@ export function SecretItemDialog({
     if (store.busy || waiting || Object.keys(errors).length > 0) return;
     if (!fresh) return onDone({ name: name.trim(), secret, key });
     if (valueError) return;
-    // One this person can't see may have the name: then the next.
-    let made = await store.make(freeName(), [value]);
-    for (let i = 1; made === "taken" && i < 5; i++) made = await store.make(freeName(i), [value]);
+    const made = await makeNamed(store, name.trim(), choices, value);
     if (made === "taken") setCrowded(true);
     else if (made) onDone({ name: name.trim(), secret: made.metadata.id, key: usualKey }, made);
   }
@@ -119,19 +139,13 @@ export function SecretItemDialog({
       )}
       {!item && may.create === false ? <p className="field-hint">Your roles here don't allow creating a secret.</p> : !item && may.create && may.setValue === false && <NeedsOfficer scope={scope} />}
       {same && !store.busy && (
-        <Notice>
-          <p>{same.metadata.name} is already saved. Use it, or enter a value to keep a separate one.</p>
-          <button
-            type="button"
-            className="button"
-            onClick={() => {
-              setSecret(same.metadata.id);
-              choose("existing");
-            }}
-          >
-            Use the saved one
-          </button>
-        </Notice>
+        <SavedAlready
+          secret={same}
+          onUse={() => {
+            setSecret(same.metadata.id);
+            choose("existing");
+          }}
+        />
       )}
       {fresh ? (
         <>
@@ -170,7 +184,7 @@ export function SecretItemDialog({
 }
 
 /** Replaces the value behind an item, without leaving the app's form. */
-function ReplaceValue({ secret, itemKey, onClose }: { secret: Secret; itemKey: string; onClose: () => void }) {
+export function ReplaceValue({ secret, itemKey, onClose }: { secret: Secret; itemKey: string; onClose: () => void }) {
   const uses = useSecretUses(secret.metadata.id);
   const title = `Replace the value of ${secret.metadata.name}`;
   if (!uses.asked && !uses.error)

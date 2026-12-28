@@ -17,7 +17,7 @@ rules: `ui/DESIGN.md`. Dependency decisions: ADR 0012.
 - Secrets: the console sets values and never reads one: no `GET` of
   `/v1/secrets/{id}/value`, ever (spec 035 T034). A typed value lives only
   in the state of `components/NewSecret`'s and `components/SecretItem`'s
-  dialogs until it's sent. It's in
+  dialogs, and `screens/app/Variables`'s, until it's sent. It's in
   no address, storage, poll's cache or error, and "Same request through the
   API" shows `(hidden)`. Its field is `SecretValueFields`: not a password
   field, which browsers offer to remember.
