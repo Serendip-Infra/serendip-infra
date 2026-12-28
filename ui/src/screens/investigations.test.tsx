@@ -128,6 +128,7 @@ const page = (inc: unknown, invs: Investigation[], extra: Record<string, unknown
   "/v1/projects": [project],
   "/v1/applications": [app],
   "/v1/components": [web],
+  "/v1/projects/p1": project,
   "/v1/incidents/i1": inc,
   "/v1/incidents/i1/timeline": { incidentId: "i1", from: at, to: at, entries: [] },
   "/v1/incidents/i1/investigations": invs,

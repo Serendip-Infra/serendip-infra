@@ -1427,3 +1427,6 @@ Contract-guardian's finding (an operator's own design was written over at each s
 - **Accessibility:** axe-core and the keyboard on 76 pages (`testdata/t039-a11y.txt`), no finding left.
 - **The journeys** by clicks again on the dev server, J4 with them, J3 not: no alert to start from (`testdata/t039-journeys.txt`). The script goes
   through Settings now for Configuration and Access control, where T046 put them.
+- **From the user's walk:** an alert didn't say which project it's in. Its page, the platform's lists of alerts and
+  incidents, an incident's page and Home do now. Both lists sort by their headings, a time newest first and the rest
+  from A, as Azure's alerts API orders them. Activity and Approvals don't: they come a page at a time, newest first.

@@ -53,6 +53,11 @@ export function needs(l: Lists): Need[] {
   const envs = byId(l.envs);
   const apps = byId(l.apps);
   const comps = byId(l.comps);
+  /** "Alert in shop": which Project's it is, when its name is known. */
+  const inProject = (what: string, of: Pick<Environment, "metadata"> | "" | undefined) => {
+    const name = of && projects.get(ownerOf(of.metadata, "Project") ?? "")?.metadata.name;
+    return name ? `${what} in ${name}` : what;
+  };
 
   for (const n of l.nodes ?? []) {
     const name = n.metadata.name;
@@ -81,7 +86,7 @@ export function needs(l: Lists): Need[] {
     out.push({ key: "incidents", kind: high ? "error" : "warn", title: `${open.length}${open.length >= listPage ? "+" : ""} open incidents`, detail: `Newest: ${open[0]!.spec.title}`, at: open[0]!.status.openedAt, to: "/incidents", rank: high ? 0 : 2 });
   else
     for (const i of open)
-      out.push({ key: `inc-${i.metadata.id}`, kind: i.spec.severity === "high" ? "error" : "warn", title: i.spec.title, detail: incidentName(i), at: i.status.openedAt, to: `/incidents/${encodeURIComponent(i.metadata.id)}`, rank: i.spec.severity === "high" ? 0 : 2 });
+      out.push({ key: `inc-${i.metadata.id}`, kind: i.spec.severity === "high" ? "error" : "warn", title: i.spec.title, detail: inProject(incidentName(i), i), at: i.status.openedAt, to: `/incidents/${encodeURIComponent(i.metadata.id)}`, rank: i.spec.severity === "high" ? 0 : 2 });
 
   // An alert in an incident above is that incident's.
   const listed = new Set(open.map((i) => i.metadata.id));
@@ -91,7 +96,7 @@ export function needs(l: Lists): Need[] {
     out.push({ key: "alerts", kind: critical ? "error" : "warn", title: `${alone.length}${alone.length >= listPage ? "+" : ""} firing alerts`, detail: `Newest: ${alone[0]!.spec.summary}`, at: alone[0]!.status.startedAt, to: "/alerts?state=firing", rank: critical ? 0 : 2 });
   else
     for (const a of alone)
-      out.push({ key: `alert-${a.metadata.id}`, kind: a.spec.severity === "critical" ? "error" : "warn", title: a.spec.summary, detail: "Alert", at: a.status.startedAt, to: `/alerts/${encodeURIComponent(a.metadata.id)}`, rank: a.spec.severity === "critical" ? 0 : 2 });
+      out.push({ key: `alert-${a.metadata.id}`, kind: a.spec.severity === "critical" ? "error" : "warn", title: a.spec.summary, detail: inProject("Alert", a.spec.environmentId && envs.get(a.spec.environmentId)), at: a.status.startedAt, to: `/alerts/${encodeURIComponent(a.metadata.id)}`, rank: a.spec.severity === "critical" ? 0 : 2 });
 
   for (const d of l.deployments ?? []) {
     const ready = findCondition(d.status.conditions, "Ready");

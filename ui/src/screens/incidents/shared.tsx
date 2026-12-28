@@ -13,6 +13,7 @@ import { StatusText, type StatusKind } from "../../components/Status";
 import { usePermissions, type Access } from "../../hooks/usePermissions";
 import { usePoll } from "../../hooks/usePoll";
 import { incidentActions, incidentName, incidentSeverities, incidentSeverityWord, incidentStateWord, maxPostmortemText } from "../../lib/incidents";
+import { projectPath } from "../../lib/addresses";
 import { ownerOf } from "../../lib/pipeline";
 import { Link, navigate } from "../../lib/router";
 import { formatAge } from "../../lib/time";
@@ -50,6 +51,13 @@ export function usePlaces() {
   );
 }
 export type Places = NonNullable<ReturnType<typeof usePlaces>["data"]>;
+
+/** A Project by its name, leading to it; its ID for someone who may not read it. */
+export function ProjectName({ id }: { id: string }) {
+  const project = usePoll((s) => apiFetch<Project>("GET", `/v1/projects/${enc(id)}`, undefined, s), 60_000, `project-${id}`);
+  if (project.data) return <Link to={projectPath(id)}>{project.data.metadata.name}</Link>;
+  return <>{project.error ? "One you can't open" : "…"}</>;
+}
 
 /** A resource as a link where the console has a page for it, else its kind and name or ID. */
 export function ResourceLink({ scope, places }: { scope: Scope; places: Places | undefined }) {

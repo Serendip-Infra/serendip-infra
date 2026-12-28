@@ -242,11 +242,36 @@ describe("an alert", () => {
     const { unmount } = render(<App />);
     expect(await screen.findByText("web-memory")).toBeTruthy();
     expect(await screen.findByText("web in development")).toBeTruthy();
+    // Which Project's, for someone who came from a message.
+    expect((await within(screen.getByRole("main")).findByRole("link", { name: "shop" })).getAttribute("href")).toBe("/projects/p1");
     unmount();
     goTo("/alerts");
     mockFetch({ ...base, [listAll]: [firing], "/v1/components": [web], "/v1/environments": [env] });
     render(<App />);
-    expect(await screen.findByText("Critical, web in development")).toBeTruthy();
+    expect(await screen.findByText("Critical, web in development, shop")).toBeTruthy();
+  });
+
+  it("sorts by a heading: newest first, then turned round, and the address keeps it", async () => {
+    goTo("/alerts");
+    const other = { ...firing, metadata: meta("a2", "older", "Alert"), spec: { ...firing.spec, summary: "an older one" }, status: { ...firing.status, startedAt: "2026-11-14T10:00:00Z" } };
+    mockFetch({ ...base, [listAll]: [other, firing] });
+    const { unmount } = render(<App />);
+    const titles = () => [...document.querySelectorAll("main tbody tr button")].map((b) => b.textContent);
+    await waitFor(() => expect(titles()).toEqual(["web is out of memory", "an older one"]));
+    const heading = (name: string) => screen.getByRole("columnheader", { name });
+    expect(heading("Started").getAttribute("aria-sort")).toBe("descending");
+    fireEvent.click(within(heading("Started")).getByRole("button"));
+    await waitFor(() => expect(titles()).toEqual(["an older one", "web is out of memory"]));
+    expect(heading("Started").getAttribute("aria-sort")).toBe("ascending");
+    fireEvent.click(within(heading("Alert")).getByRole("button"));
+    await waitFor(() => expect(heading("Alert").getAttribute("aria-sort")).toBe("ascending"));
+    expect(heading("Started").getAttribute("aria-sort")).toBeNull();
+    fireEvent.click(within(heading("Alert")).getByRole("button"));
+    await waitFor(() => expect(window.location.search).toBe("?sort=-alert"));
+    unmount();
+    mockFetch({ ...base, [listAll]: [other, firing] });
+    render(<App />);
+    await waitFor(() => expect(titles()).toEqual(["web is out of memory", "an older one"]));
   });
 
   it("decides being on it at the Alert's rule, a scope the permissions route takes", async () => {

@@ -89,6 +89,7 @@ const answer = msg(
 
 const page = (extra: Record<string, Route> = {}) => ({
   "/v1/session": { actor: "person:pat", method: "session" },
+  "/v1/projects/p1": { metadata: { id: "p1", name: "shop" }, spec: {}, status: {} },
   "/v1/incidents/i1": incident,
   "/v1/incidents/i1/timeline": { incidentId: "i1", from: at, to: at, entries: [] },
   "/v1/incidents/i1/history": { incidentId: "i1", causes: [] },

@@ -806,6 +806,25 @@ a.board-cell:hover {
   }
 }
 
+/* A heading that sorts by its column. The mark keeps its place, so nothing moves. */
+.sort-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.sort-button:hover,
+[aria-sort] > .sort-button {
+  color: var(--text);
+}
+
 /* The second line of a row, under what it's called. */
 .cell-detail {
   display: block;

@@ -1,7 +1,7 @@
 // Words for spec 024's alerting: conditions, severities, states and
 // deliveries, as the console says them. Pure functions, tested in
 // lib.test.ts; the server decides everything they describe.
-import type { Alert, AlertCondition, AlertDelivery, AlertRule, AlertSummary, ChannelListItem, NotificationChannel, PlatformChannel, Severity } from "../api/types";
+import type { AlertCondition, AlertDelivery, AlertRule, AlertSummary, ChannelListItem, NotificationChannel, PlatformChannel, Severity } from "../api/types";
 
 export const severities: Severity[] = ["critical", "warning", "info"];
 export const severityWord: Record<Severity, string> = { critical: "Critical", warning: "Warning", info: "Info" };
@@ -76,7 +76,7 @@ export function conditionText(c: AlertCondition, nodeNames?: Map<string, string>
       return `${metricWord[m.metric] ?? m.metric} above ${formatValue(m.above, c)}${of} for ${minutes(m.forMinutes)}`;
     }
     case "restarts":
-      return c.restarts ? `More than ${c.restarts.above} restarts in ${minutes(c.restarts.windowMinutes)}` : "Restarts";
+      return c.restarts ? `More than ${c.restarts.above} ${c.restarts.above === 1 ? "restart" : "restarts"} in ${minutes(c.restarts.windowMinutes)}` : "Restarts";
     case "logMatch":
       return c.logMatch ? `More than ${c.logMatch.above} log lines containing “${c.logMatch.text}” in ${minutes(c.logMatch.windowMinutes)}` : "Log lines";
     case "packageDisk":
@@ -198,9 +198,4 @@ export const silencePresets = [
 export function silenceUntil(hours: number, now: Date): string {
   const ms = hours * 3_600_000 - (hours >= 720 ? 60_000 : 0);
   return new Date(now.getTime() + ms).toISOString();
-}
-
-/** Alerts newest first, firing ahead of resolved. */
-export function sortAlerts(alerts: Alert[]): Alert[] {
-  return [...alerts].sort((a, b) => (a.status.state === b.status.state ? Date.parse(b.status.startedAt) - Date.parse(a.status.startedAt) : a.status.state === "firing" ? -1 : 1));
 }

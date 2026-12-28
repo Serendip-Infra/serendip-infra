@@ -156,7 +156,7 @@ describe("the incidents page", () => {
     render(<App />);
     expect(await screen.findByRole("button", { name: "web is out of memory" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "api is slow" })).toBeTruthy();
-    expect(screen.getByText("INC-7, high severity")).toBeTruthy();
+    expect(screen.getByText("INC-7, high severity, shop")).toBeTruthy();
     expect(screen.queryByText(/disk noise/)).toBeNull();
     const status = screen.getByLabelText("Status") as HTMLSelectElement;
     expect([...status.options].map((o) => o.text)).toEqual(["Open (2)", "New (1)", "Active (1)", "Resolved (0)", "Closed (1)", "Any (3)"]);

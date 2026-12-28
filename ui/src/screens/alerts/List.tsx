@@ -2,21 +2,23 @@
 // Project's, and the ones firing on an Application's and an app's own page.
 import { type ReactNode } from "react";
 import { apiFetch, apiList } from "../../api/client";
-import type { Alert, Component, Environment, NodeResource, ProjectOverview } from "../../api/types";
+import type { Alert, Component, Environment, NodeResource, Project, ProjectOverview } from "../../api/types";
 import { ApiEquivalent } from "../../components/ApiEquivalent";
 import { AvailabilityGate } from "../../components/Availability";
 import { SelectField } from "../../components/Field";
 import { RequestError } from "../../components/RequestError";
 import { PageHeader } from "../../components/Shell";
-import { ItemTable, narrow, openItem, SidePanel, WithPanel } from "../../components/SidePanel";
+import { ItemTable, narrow, openItem, SidePanel, useSorted, WithPanel } from "../../components/SidePanel";
 import { EmptyState, LoadingState } from "../../components/States";
 import { useOptional } from "../../hooks/useOptional";
 import { useNow, usePoll } from "../../hooks/usePoll";
 import { useSession } from "../../hooks/useSession";
-import { severities, severityWord, sortAlerts } from "../../lib/alerts";
+import { severities, severityWord } from "../../lib/alerts";
 import { availability } from "../../lib/health";
 import { who } from "../../lib/incidents";
+import { ownerOf } from "../../lib/pipeline";
 import { Link, useLocation } from "../../lib/router";
+import type { SortColumns } from "../../lib/sort";
 import { formatAge } from "../../lib/time";
 import { alertPath, AlertLook, AlertStateText } from "./Alert";
 
@@ -33,18 +35,26 @@ function placeWords(a: Alert, names: Map<string, string>): string {
   return [comp || "an app", env && `in ${env}`].filter(Boolean).join(" ");
 }
 
+const alertColumns: SortColumns<Alert> = {
+  Alert: { by: (a) => a.spec.summary },
+  // Firing is what's waited on.
+  State: { by: (a) => (a.status.state === "firing" ? 0 : 1) },
+  Started: { by: (a) => Date.parse(a.status.startedAt), time: true },
+};
+
 /** AlertsBeside lists Alerts, and shows the chosen one beside them. children are what else is on the page. */
 export function AlertsBeside({ alerts, names, caption, onChanged, children }: { alerts: Alert[]; names: Map<string, string>; caption: string; onChanged: () => void; children?: (table: ReactNode) => ReactNode }) {
   const now = useNow();
   const item = useLocation().query.get("item") ?? undefined;
   const actor = useSession().data?.actor;
-  const list = sortAlerts(alerts);
+  const { list, sort } = useSorted(alerts, alertColumns, { heading: "Started", desc: true });
   const at = list.findIndex((a) => a.metadata.id === item);
   const table = list.length > 0 && (
     <ItemTable
       caption={caption}
       headings={["Alert", "State", "Started"]}
       current={item}
+      sort={sort}
       rows={list.map((a) => ({
         id: a.metadata.id,
         title: a.spec.summary,
@@ -129,8 +139,19 @@ export function AlertsPage() {
   // Names for the Components and Environments the caller can read.
   const names = usePoll(
     async (s) => {
-      const [comps, envs, machines] = await Promise.all([apiList<Component>("/v1/components", s), apiList<Environment>("/v1/environments", s), apiList<NodeResource>("/v1/nodes", s).catch(() => [])]);
-      return new Map<string, string>([...comps, ...envs, ...machines].map((r) => [r.metadata.id, r.metadata.name] as [string, string]));
+      const [comps, envs, projects, machines] = await Promise.all([
+        apiList<Component>("/v1/components", s),
+        apiList<Environment>("/v1/environments", s),
+        apiList<Project>("/v1/projects", s),
+        apiList<NodeResource>("/v1/nodes", s).catch(() => []),
+      ]);
+      const names = new Map<string, string>([...comps, ...envs, ...projects, ...machines].map((r) => [r.metadata.id, r.metadata.name] as [string, string]));
+      // Across Projects, an environment's name says little without its Project's.
+      for (const e of envs) {
+        const project = names.get(ownerOf(e.metadata, "Project") ?? "");
+        if (project) names.set(e.metadata.id, `${e.metadata.name}, ${project}`);
+      }
+      return names;
     },
     60_000,
     "alerts-places",

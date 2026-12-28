@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { withQuery } from "../lib/oldAddresses";
-import { currentLocation, Link, navigate } from "../lib/router";
+import { currentLocation, Link, navigate, useLocation } from "../lib/router";
+import { nextSort, sorted, sortingOf, type SortColumns, type Sorting } from "../lib/sort";
 import { Icon } from "./Icon";
 import { scrollable } from "../lib/scrollable";
 
@@ -30,8 +31,26 @@ export interface ItemRow {
   cells: ReactNode[];
 }
 
+/** useSorted puts items in the order chosen by a heading. It's in the address (?sort=), so a link shows the same. Only for a list that's all here: half of one, sorted, misleads. */
+export function useSorted<T>(items: T[], columns: SortColumns<T>, usual: Sorting): { list: T[]; sort: ItemSort } {
+  const now = sortingOf(useLocation().query.get("sort"), columns, usual);
+  const choose = (heading: string) => {
+    const { path, query: q } = currentLocation();
+    q.set("sort", nextSort(heading, now, columns));
+    navigate(withQuery(path, q), { replace: true });
+  };
+  return { list: sorted(items, now, columns), sort: { now, headings: Object.keys(columns), choose } };
+}
+
+export interface ItemSort {
+  now: Sorting;
+  /** Those that can be sorted by. */
+  headings: string[];
+  choose: (heading: string) => void;
+}
+
 /** ItemTable lists what a side panel shows: the whole row opens it, and the title in it is the button. */
-export function ItemTable({ caption, headings, rows, current }: { caption: string; headings: string[]; rows: ItemRow[]; current: string | undefined }) {
+export function ItemTable({ caption, headings, rows, current, sort }: { caption: string; headings: string[]; rows: ItemRow[]; current: string | undefined; sort?: ItemSort }) {
   return (
     <div className="table-wrap" ref={scrollable}>
       <table className="table">
@@ -39,8 +58,17 @@ export function ItemTable({ caption, headings, rows, current }: { caption: strin
         <thead>
           <tr>
             {headings.map((h) => (
-              <th key={h} scope="col">
-                {h}
+              <th key={h} scope="col" aria-sort={sort?.now.heading === h ? (sort.now.desc ? "descending" : "ascending") : undefined}>
+                {sort?.headings.includes(h) ? (
+                  <button type="button" className="sort-button" onClick={() => sort.choose(h)}>
+                    {h}
+                    <span aria-hidden="true" className="sort-mark">
+                      {sort.now.heading === h ? (sort.now.desc ? "↓" : "↑") : "↕"}
+                    </span>
+                  </button>
+                ) : (
+                  h
+                )}
               </th>
             ))}
           </tr>

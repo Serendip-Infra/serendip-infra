@@ -21,7 +21,7 @@ import { Link } from "../../lib/router";
 import { formatAge } from "../../lib/time";
 import { appPath, inEnv } from "../app/data";
 import { Failure } from "../common";
-import { AlertIncident } from "../incidents/shared";
+import { AlertIncident, ProjectName } from "../incidents/shared";
 
 const enc = encodeURIComponent;
 export const alertPath = (id: string) => `/alerts/${enc(id)}`;
@@ -130,6 +130,7 @@ function useAlertView(a: Alert, onChanged: () => void) {
   const where = place?.gone ? `An app since deleted${place.environment ? `, in ${place.environment}` : ""}` : [place?.component, place?.environment && `in ${place.environment}`].filter(Boolean).join(" ") || (place?.project === "" ? "The platform" : a.spec.componentId ? "An app you can't open" : "");
   const facts: Array<[string, ReactNode]> = [
     ["Severity", <SeverityText severity={a.spec.severity} />],
+    ...(place?.project ? ([["Project", <ProjectName id={place.project} />]] as Array<[string, ReactNode]>) : []),
     ["Where", where],
     ...(condition ? ([["Rule", conditionText(condition)]] as Array<[string, ReactNode]>) : []),
     ...(measured(condition) ? ([["Measured", `${formatValue(a.status.value, condition)}, limit ${formatValue(a.status.threshold, condition)}`]] as Array<[string, ReactNode]>) : []),

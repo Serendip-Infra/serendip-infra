@@ -2,20 +2,21 @@
 // platform's, a Project's, and the ones that affect an Application.
 import { useState } from "react";
 import { apiFetch, apiList } from "../../api/client";
-import type { Incident, IncidentState } from "../../api/types";
+import type { Incident, IncidentState, Project } from "../../api/types";
 import { ApiEquivalent } from "../../components/ApiEquivalent";
 import { KeyValueList } from "../../components/Data";
 import { SelectField } from "../../components/Field";
 import { Guarded } from "../../components/Guarded";
 import { RequestError } from "../../components/RequestError";
 import { PageHeader } from "../../components/Shell";
-import { ItemTable, narrow, openItem, SidePanel, WithPanel } from "../../components/SidePanel";
+import { ItemTable, narrow, openItem, SidePanel, useSorted, WithPanel } from "../../components/SidePanel";
 import { EmptyState, LoadingState } from "../../components/States";
 import { StatusText } from "../../components/Status";
 import { usePermissions } from "../../hooks/usePermissions";
 import { useNow, usePoll } from "../../hooks/usePoll";
 import { useSession } from "../../hooks/useSession";
 import { countByStatus, firingAlerts, incidentActions, incidentName, incidentSeverities, incidentSeverityWord, incidentsOf, incidentStates, incidentStateWord, matchesStatus, nextSteps, who } from "../../lib/incidents";
+import { ownerOf } from "../../lib/pipeline";
 import { Link, useLocation } from "../../lib/router";
 import { alertPath } from "../alerts/Alert";
 import { Failure, useWrite } from "../common";
@@ -49,11 +50,27 @@ function IncidentsIn({ project, application }: { project?: string; application?:
   const known = !mine || actor !== undefined;
   const list = usePoll((s) => (known ? apiList<Incident>(path, s) : Promise.resolve(undefined)), 15_000, `incidents-${path}-${known}`);
   const access = usePermissions(project ? { kind: "Project", id: project } : {});
+  // Across Projects, each says which one it's in.
+  const projects = usePoll((s) => (project ? Promise.resolve([]) : apiList<Project>("/v1/projects", s)), 60_000, `incidents-projects-${project ? "one" : "all"}`).data;
+  const inProject = (i: Incident) => {
+    const name = projects?.find((p) => p.metadata.id === ownerOf(i.metadata, "Project"))?.metadata.name;
+    return name ? `, ${name}` : "";
+  };
   const [creating, setCreating] = useState(false);
   const now = useNow();
   const all = list.data && (application ? incidentsOf(list.data, "Application", application) : list.data);
   const counts = all && countByStatus(all);
-  const shown = all?.filter((i) => matchesStatus(i, status === "any" ? "" : status));
+  const { list: found, sort } = useSorted(
+    all?.filter((i) => matchesStatus(i, status === "any" ? "" : status)) ?? [],
+    {
+      Incident: { by: (i) => i.spec.title },
+      Status: { by: (i) => incidentStates.indexOf(i.spec.status) },
+      "Who's on it": { by: (i) => onIt(i, actor) },
+      Opened: { by: (i) => Date.parse(i.status.openedAt), time: true },
+    },
+    { heading: "Opened", desc: true },
+  );
+  const shown = all && found;
   const at = shown?.findIndex((i) => i.metadata.id === item) ?? -1;
   const count = (n: number | undefined) => (n === undefined ? "" : ` (${n})`);
   const openOne = (
@@ -120,10 +137,11 @@ function IncidentsIn({ project, application }: { project?: string; application?:
             caption="Incidents"
             headings={["Incident", "Status", "Who's on it", "Opened"]}
             current={item}
+            sort={sort}
             rows={shown.map((i) => ({
               id: i.metadata.id,
               title: i.spec.title,
-              detail: `${incidentName(i)}, ${incidentSeverityWord[i.spec.severity].toLowerCase()} severity`,
+              detail: `${incidentName(i)}, ${incidentSeverityWord[i.spec.severity].toLowerCase()} severity${inProject(i)}`,
               cells: [<IncidentStateText state={i.spec.status} />, onIt(i, actor), <When at={i.status.openedAt} now={now} />],
             }))}
           />

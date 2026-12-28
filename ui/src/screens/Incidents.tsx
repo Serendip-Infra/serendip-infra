@@ -61,7 +61,7 @@ import { formatAge } from "../lib/time";
 import { alertPath, Notifications } from "./alerts/Alert";
 import { compPath, inEnv } from "./app/data";
 import { Failure, useWrite } from "./common";
-import { IncidentSeverityText, IncidentStateText, ResourceLink, usePlaces, When, type Places } from "./incidents/shared";
+import { IncidentSeverityText, IncidentStateText, ProjectName, ResourceLink, usePlaces, When, type Places } from "./incidents/shared";
 import { IncidentChat } from "./IncidentChat";
 import { InvestigationPanel, useInvestigations } from "./Investigations";
 import { latestDraft, withDraft } from "../lib/investigations";
@@ -208,7 +208,8 @@ function facts(i: Incident, now: Date): Array<[string, ReactNode]> {
   if (i.spec.resolution?.overrideReason) out.push(["Resolved while firing, because", <span className="text-block">{i.spec.resolution.overrideReason}</span>]);
   if (i.status.closedAt) out.push(["Closed", at(i.status.closedAt)]);
   if (i.spec.classification) out.push(["Classification", `${classificationWord[i.spec.classification]}${i.spec.classificationComment ? `: ${i.spec.classificationComment}` : ""}`]);
-  out.push(["Where", ownerOf(i.metadata, "Project") ? "A Project's incident" : "A platform incident"]);
+  const project = ownerOf(i.metadata, "Project");
+  out.push(project ? ["Project", <ProjectName id={project} />] : ["Where", "The platform"]);
   return out;
 }
 
