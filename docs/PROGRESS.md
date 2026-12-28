@@ -284,8 +284,8 @@ open a PR (`gh auth switch -u Yasindu007`), then back.
   `openchoreo-workflow-plane`, `secretfiles`; HTTPS on `192-168-1-22.sslip.io` with the same internal CA (root SHA-256
   `80746411…3772e9ff`, trusted in the desktop's user store); protection enforcing; administrator `admin`, same password (the
   Secret `serendip-identity/serendip-identity-admin`, `D:\t034\t019\work-install\admin-password.txt`). No Projects, no
-  backup, no agent channel. Stores from before: `/var/lib/serendip.removed-20261228-073519` and `/var/lib/serendip.before-*`
-  (root's, with old OpenBao keys), older ones in `~/old-serendip-*`. `~/.kube/config` is K3s's own administrator, not Serendip.
+  backup, no agent channel. The stores from before the wipe are deleted (2026-12-28);
+  older ones are in `~/old-serendip-*`. `~/.kube/config` is K3s's own administrator, not Serendip.
 - **Kind state:** the currency is EUR, with no expenses or budgets.
 - **Drive D: is 93% full** (3.7 GB free on 2026-12-25; a full `go test`
   filled it and failed). `D:\t033\gocache` holds 8.2 GB of build cache.
