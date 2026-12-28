@@ -313,6 +313,7 @@ func TestSession_Ends(t *testing.T) {
 				if swept := len(sweeps) == 1 && sweeps[0] == s.ID(); swept != (tt.want != NoShell && name != "app deleted") {
 					t.Errorf("swept %v", sweeps)
 				}
+				<-s.Gone()
 				if _, err := w.m.Session(s.ID(), "alex"); !errors.Is(err, ErrNotFound) {
 					t.Errorf("still there: %v", err)
 				}
