@@ -1097,10 +1097,10 @@ Serendip is stopped.
 - **Not covered:** the Kubernetes objects the platform makes for apps, which it puts back
   itself; and a cluster administrator, who can remove the bindings or act as Serendip.
 
-## Terminals in running apps (spec 035 T031)
+## Terminals in running apps (spec 035)
 
 `core/terminal` keeps the sessions; `providers/application/openchoreo/terminal.go` is the cluster side
-(`terminal.Opener`) and `sqlite.Terminals` the record. Routes, CLI and wiring come with T032.
+(`terminal.Opener`) and `sqlite.Terminals` the record. `api/terminal_handler.go` has the routes.
 - **May it be opened?** The person's permission, then the Environment's `terminals`, then an instance that runs.
   The same check runs again every 30 seconds. One that can't be answered twice in a row ends the session.
 - **Limits:** 2 per person, 10 for the server, 10 minutes without typing (output doesn't count), 60 minutes in all.
@@ -1112,6 +1112,22 @@ Serendip is stopped.
 - **The record** is two Activity entries on the Deployment, start and end, both the person's. `terminal_sessions`
   (migration 0026) holds only open ones: what's left there at a start is ended then, as "Serendip stopped".
 - **What's typed and shown** is in memory only, at most 1 MiB waiting; past that the container's output waits.
+- **The routes,** all under `/v1/deployments/{id}/terminals`, all needing the terminal permission:
+
+  | Route | Does |
+  |---|---|
+  | `GET` | the instances and containers one can be opened in, or why not |
+  | `POST` | opens one: `{"instance", "container", "cols", "rows"}`, all optional; answers its `id` |
+  | `GET …/{sid}/output` | NDJSON: `{"output": base64}` lines, then `{"end": reason, "message"}`. Without that last line, the connection broke |
+  | `POST …/{sid}/input` | `{"seq", "data": base64}`. `seq` counts from 1: overtaking requests are typed in order, one sent twice is typed once |
+  | `POST …/{sid}/size` | `{"seq", "cols", "rows"}`: the highest `seq` wins. It isn't typing |
+  | `POST …/{sid}/close` | ends it |
+
+- **Still signed in?** A console session is asked without renewing its idle time. A token counts until it expires, and the
+  newest one a request brought is what's asked: the CLI sends its size every 20 seconds, so a renewed token arrives in
+  time. After `serendip logout` elsewhere the CLI ends its own terminal at the next of these; a token that was only
+  revoked still counts until it expires, as everywhere in the API.
+- **A stop** ends the open ones first (20 seconds at most), since the server waits for their streams.
 
 ## Deployment foundation (spec 010)
 

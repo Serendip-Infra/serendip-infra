@@ -416,7 +416,12 @@ func TestSession_NoOutputAfterPermissionEnds(t *testing.T) {
 		c.out <- []byte("late")
 		synctest.Wait()
 		s.end(NotPermitted)
-		if r, _ := s.Stream(t.Context(), func(p []byte) error { t.Errorf("shown %q", p); return nil }); r != NotPermitted {
+		if r, _ := s.Stream(t.Context(), func(p []byte) error {
+			if p != nil {
+				t.Errorf("shown %q", p)
+			}
+			return nil
+		}); r != NotPermitted {
 			t.Errorf("reason %q", r)
 		}
 		<-s.Done()

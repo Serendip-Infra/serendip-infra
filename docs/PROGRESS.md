@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-28 (spec 034 merged, PR #645; cleaned up; spec 035 done up to T031)
+Last updated: 2026-12-28 (spec 034 merged, PR #645; cleaned up; spec 035 done up to T032)
 
 ## Current phase
 
@@ -95,7 +95,9 @@ T041 (#687) are built and stay open until T038's checks on the L480.
   running, so Serendip marks each shell and ends what carries the mark (plan decision 15).
 - **T031, terminal sessions without routes,** is done (#677, migration 0026, RP-358): `core/terminal`, the role Terminal User,
   `terminals` on an Environment. Its "Done as" lists what T032 and T033 must do.
-- **NEXT:** T032 (the terminal's routes, the CLI, and the wiring in `serendipd`).
+- **T032, the terminal's routes, CLI and wiring,** is done (#678, RP-359): `serendip deployments terminal <id>`, checked on
+  kind from Linux and a Windows console.
+- **NEXT:** T033 (the terminal's page, ADR 0036). T031's and T032's "Done as" list what it must do.
 - **Done from the second try:** the address form above (one label: the `*.<domain>`
   certificate covers one level only), and adding an environment from Promote or a
   Project's *More* menu, since the user had one environment and couldn't promote.

@@ -86,6 +86,13 @@
     (`visibleChanges`, `visibleDecision`, `visibleCause`), and `next` is sealed. Someone who can't read a scope or an
     entry gets what they'd get if it didn't exist: an empty page, or 404. Never
     add a count. The log is read on its own read-only connection.
+  - Terminals (spec 035, `terminal_handler.go`): the rules are
+    `core/terminal`'s; the handler orders input and keeps each session's
+    newest sign-in (`signin.go`). Every route finds the session by its ID,
+    its person and its Deployment, and answers 404 otherwise. Never log or
+    put in an error what's typed or shown. `signIn.still` must not count as
+    activity. Write deadlines are per write and cleared after: over HTTP/2
+    one that passes ends an idle stream.
   - Nodes, invitations and plans (spec 031, `node_handler.go`): a
     Node's spec and its non-hardware status are the server's
     (`nodeServerFields`). Joins, drains, removes and plan applies are

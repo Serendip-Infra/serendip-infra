@@ -135,6 +135,15 @@ func (s *Sessions) lookup(id string) *session {
 	return sess
 }
 
+// live says whether sess is still signed in, without counting as its person
+// doing something: a terminal left open may not keep a sign-in alive.
+func (s *Sessions) live(sess *session) bool {
+	now := s.cfg.Now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.byHash[sess.hash] == sess && !s.expiredLocked(sess, now)
+}
+
 // remove deletes the session for id and returns it (nil if there was none).
 func (s *Sessions) remove(id string) *session {
 	h := hashID(id)

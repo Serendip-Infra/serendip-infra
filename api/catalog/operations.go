@@ -409,6 +409,18 @@ var operations = func() []Operation {
 				{Name: "follow", In: InQuery, Type: Boolean, Description: "Keep printing new lines as they're written, until interrupted or the server ends the stream (idle 5 minutes, or 10 in all)",
 					CLIOnly: "an MCP tool answers once; read recent lines instead"}},
 			Hints: Hints{ReadOnly: true}},
+		Operation{Name: TerminalOperation, CLI: []string{"deployments", "terminal"},
+			Summary: "Open a terminal in a Deployment's running instance, where its Environment allows terminals. It ends after 10 minutes without typing, and after 60 in any case. That it was opened is recorded; what's typed and shown isn't",
+			Method:  "POST", Path: "/v1/deployments/{id}/terminals",
+			Params: []Param{id("Deployment"),
+				{Name: "instance", In: InField, Description: "Which running instance (deployments terminals lists them); the newest when left out"},
+				{Name: "container", In: InField, Description: "Which of its containers; the app's own when left out"},
+				{Name: "cols", In: InField, Type: Integer, Max: 1000, Description: "Columns; your screen's when left out"},
+				{Name: "rows", In: InField, Type: Integer, Max: 1000, Description: "Rows; your screen's when left out"}}},
+		Operation{Name: "deployments_terminals", CLI: []string{"deployments", "terminals"},
+			Summary: "The running instances of a Deployment and the containers in each that a terminal can be opened in, or why none can",
+			Method:  "GET", Path: "/v1/deployments/{id}/terminals",
+			Params: []Param{id("Deployment")}, Hints: Hints{ReadOnly: true}},
 		Operation{Name: "deployments_promote", CLI: []string{"deployments", "promote"}, MCP: true,
 			Summary: "Run the release a Deployment runs now in the next Environment of the Project's pipeline. The target keeps its own overrides",
 			Method:  "POST", Path: "/v1/deployments/{id}/promote",
@@ -916,6 +928,10 @@ func underscore(s string) string {
 	return string(out)
 }
 
+// TerminalOperation opens a terminal. The CLI runs it with the person's own
+// screen rather than printing its answer.
+const TerminalOperation = "deployments_terminal"
+
 // excluded lists the routes left off a surface on purpose.
 var excluded = func() map[string]Exclusion {
 	const (
@@ -998,6 +1014,17 @@ var excluded = func() map[string]Exclusion {
 		e["POST /v1/incidents/{id}/investigations/{iid}/"+verb] = Exclusion{CLI: runnerOnly, MCP: runOnly}
 	}
 	investigationExclusions(e)
+	// Terminals (spec 035 plan decision 14).
+	const (
+		terminalPerson = "only a person opens a terminal in an app, never an agent or an assistant (constitution 5; the API would refuse every call)"
+		terminalParts  = "serendip deployments terminal sends it itself while the terminal is open"
+	)
+	const terminals = "/v1/deployments/{id}/terminals"
+	e["GET "+terminals] = Exclusion{MCP: terminalPerson}
+	e["POST "+terminals] = Exclusion{MCP: terminalPerson}
+	for _, r := range []string{"GET " + terminals + "/{sid}/output", "POST " + terminals + "/{sid}/input", "POST " + terminals + "/{sid}/size", "POST " + terminals + "/{sid}/close"} {
+		e[r] = Exclusion{CLI: terminalParts, MCP: terminalPerson}
+	}
 	// A node's agent's own routes (spec 031 plan decisions 3 and 6): only
 	// the machine's agent calls them, with its node credential.
 	const nodeAgentOnly = "a node's agent calls it with its node credential; a person or an assistant never does (the API refuses them)"

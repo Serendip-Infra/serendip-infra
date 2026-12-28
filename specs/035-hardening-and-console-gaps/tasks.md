@@ -1168,6 +1168,26 @@ systemd container with `install.sh`'s own K3s, deleted after.
   (criterion 18); from the CLI on kind: `vi`, resizing, Ctrl+C, a lost connection;
   `/security-review`.
 
+**Done as** (2026-12-28):
+- **Six routes** under `/v1/deployments/{id}/terminals` (`application-platform.md` has the table): list, open, output
+  (NDJSON), input, size, close. None is an MCP tool. Input and sizes carry a number: overtaking input is put in
+  order, a piece sent twice is typed once, the newest size wins.
+- **CLI:** `serendip deployments terminal <id>`, and `terminals` to list the instances. The person's screen is
+  prepared with `golang.org/x/sys`, which was there already, on Linux, macOS and Windows.
+- **Sign-in:** a terminal never keeps a console session alive. The CLI sends its size every 20 s, so the server gets
+  its renewed token and the CLI notices a sign-out.
+- **In `serendipd`:** what an earlier run left is ended at the start; a stop ends open terminals first.
+- **On kind** (`testdata/t032-live.py`, `t032-pty.py`, `t032-log.txt`), with the real CLI in a Linux pseudo-terminal
+  and in a Windows console: sizes, Ctrl+C, `vi`, 20,000 lines, `exit`. With Serendip killed, a background process
+  stayed and the next start ended it, with its entry. Nothing typed or shown was in the store or the log.
+  With its network cut, the CLI said so after 72 s and the server ended the terminal as idle at 10 minutes.
+  macOS is only compiled.
+- **Reviews:** `/security-review` found nothing. `contract-guardian` found three weak spots with a slow server or
+  identity provider, all fixed: the CLI took a provider that didn't answer for a sign-out, gave up on input a
+  program wasn't reading yet, and could stop waiting before a terminal was open.
+- **Accepted:** RP-359.
+- **For T033:** send the size every 20 s too, and read "no last line" as a broken connection.
+
 ### T033: The terminal's page, and ADR 0036
 
 - **Do:** the page with its sentence before connecting (and that a process with a

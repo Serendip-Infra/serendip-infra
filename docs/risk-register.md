@@ -379,6 +379,7 @@ purpose), **Closed** (fixed).
 | RP-356 | A release whose protection rules differ shows in Activity as a gap | Operational | Accepted | Spec 035 T027 |
 | RP-357 | The report of direct changes goes by the name a tool gives itself | Honesty | Accepted | Spec 035 T028 |
 | RP-358 | A process can be made to outlive the terminal it was started from | Security (low) | Accepted | Spec 035 T030 |
+| RP-359 | A terminal whose network vanished can stay open on the server for up to 10 minutes | Security (low) | Accepted | Spec 035 T032 |
 
 ---
 
@@ -8646,3 +8647,15 @@ The text below is the T013 record.
   container anyway. The process gets no rights the app doesn't have. The page says it, and
   the session's entry says when the sweep couldn't run.
 - **Revisit when:** the container runtime ends an exec's processes with its connection.
+
+## RP-359 — A terminal whose network vanished can stay open on the server for up to 10 minutes
+
+- **Kind:** limit. **Status:** Accepted, 2026-12-28 (spec 035 T032).
+- **What:** when a connection closes, the server ends the terminal at once. When the network just goes away and
+  something between (a proxy, Docker Desktop's network) keeps its side of the connection open, the server can't tell
+  it from a person who reads and doesn't type. It ends at the idle limit. The CLI itself says the connection is lost
+  after about a minute.
+- **Kept small by:** nobody else can reach that terminal, the sign-in and the permission are still checked every
+  30 seconds, and it only takes one of the person's two places.
+- **Revisit when:** people run into the limit of two after losing their network. The CLI and the page send their
+  size every 20 seconds, so its absence could end one sooner.

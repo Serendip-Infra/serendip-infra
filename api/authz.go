@@ -327,6 +327,14 @@ func routeTable() map[string]rule {
 		"GET /v1/deployments/{id}/runtime": {action: policy.Action{Name: policy.ActionComponentRuntimeRead}, target: targetResource, kind: resource.KindDeployment},
 		"GET /v1/deployments/{id}/events":  {action: policy.Action{Name: policy.ActionComponentRuntimeRead}, target: targetResource, kind: resource.KindDeployment},
 		"GET /v1/deployments/{id}/logs":    {action: policy.Action{Name: policy.ActionComponentLogsRead}, target: targetResource, kind: resource.KindDeployment},
+		// Terminals (spec 035 plan decision 14). The session's own checks go
+		// further: the Environment's setting, and every 30 seconds again.
+		"GET /v1/deployments/{id}/terminals":              terminalRule,
+		"POST /v1/deployments/{id}/terminals":             terminalRule,
+		"GET /v1/deployments/{id}/terminals/{sid}/output": terminalRule,
+		"POST /v1/deployments/{id}/terminals/{sid}/input": terminalRule,
+		"POST /v1/deployments/{id}/terminals/{sid}/size":  terminalRule,
+		"POST /v1/deployments/{id}/terminals/{sid}/close": terminalRule,
 		// Promote reads the source Deployment; the handler checks writing
 		// deployments at the target Environment (spec 020).
 		"POST /v1/deployments/{id}/promote": {action: action(resource.KindDeployment, "read"), target: targetResource, kind: resource.KindDeployment},

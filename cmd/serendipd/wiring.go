@@ -83,6 +83,8 @@ type kubeWiring struct {
 	models   func(baseURL, apiKey string) ai.ChatModel
 	// runtime reads what Deployments run as, once the platform is ready.
 	runtime *lazyRuntime
+	// terminals opens terminals in them (spec 035), once it's ready too.
+	terminals *lazyTerminals
 	// schemas checks configuration, once the platform is ready.
 	schemas *lazySchemas
 	// platformView describes the platform, once it's ready.
@@ -288,6 +290,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 
 	storage, secrets, platform, authn := &lazyStorage{}, &lazySecrets{}, &lazyPlatform{}, &lazyAuthenticator{}
 	deployments, runtime, schemas, platformView := &lazyDeployments{}, &lazyRuntime{}, &lazySchemas{}, &lazyPlatformView{}
+	terminals := &lazyTerminals{}
 	directory := &lazyDirectory{}
 	gatewayHTTPS := &lazyGatewayHTTPS{}
 	login, tlsLogin := &lazyLogin{}, &lazyLogin{}
@@ -518,6 +521,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 			platform.set(p)
 			deployments.set(p)
 			runtime.set(p)
+			terminals.set(p)
 			schemas.set(p)
 			platformView.set(p)
 			network.platformReady(p)
@@ -630,7 +634,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 		capTracing:           tracingHandle(registry, tracing, obsplane.NewTracing(client).UseNames(names.Of)),
 		capReplicatedStorage: packageHandle[claimMaker](registry, capReplicatedStorage, "longhorn", &storage.replicated, replicatedClaims),
 	})
-	return &kubeWiring{client: client, clusterIdentity: kubernetes.NewClusterIdentity(client, cfg, kubeconfigPath), deployments: deployments, platform: platform, volumes: volumeReconciler, secretReconciler: secretReconciler, secrets: secrets, secretEnvChanged: enqueueComponentDeployments(workloads, engine.Enqueue), cleaners: cleaners, packages: packages, builds: builds, observability: observability, runtime: runtime, schemas: schemas, platformView: platformView, authn: authn, login: login, tlsLogin: tlsLogin, directory: directory, identityHTTPS: identityHTTPS, plan: plan, adminSubject: thunderid.AdminSubject, firstAdmin: identityDeployer, certificates: certificates, gatewayHTTPS: gatewayHTTPS, consoleBackend: findConsole, gatewayAddresses: gwAddresses, keyPairs: kubeKeyPairs(client), apps: dataPlane, issuer: issuer,
+	return &kubeWiring{client: client, clusterIdentity: kubernetes.NewClusterIdentity(client, cfg, kubeconfigPath), deployments: deployments, platform: platform, volumes: volumeReconciler, secretReconciler: secretReconciler, secrets: secrets, secretEnvChanged: enqueueComponentDeployments(workloads, engine.Enqueue), cleaners: cleaners, packages: packages, builds: builds, observability: observability, runtime: runtime, terminals: terminals, schemas: schemas, platformView: platformView, authn: authn, login: login, tlsLogin: tlsLogin, directory: directory, identityHTTPS: identityHTTPS, plan: plan, adminSubject: thunderid.AdminSubject, firstAdmin: identityDeployer, certificates: certificates, gatewayHTTPS: gatewayHTTPS, consoleBackend: findConsole, gatewayAddresses: gwAddresses, keyPairs: kubeKeyPairs(client), apps: dataPlane, issuer: issuer,
 		clusterRanges: network.clusterRanges(client.ClusterRanges), network: network, tracing: tracing,
 		hardware: hardware, models: chatModels(client), costs: wireCostCollector(db, client, names, observability, rollupAfter), compute: compute, copies: replicatedClaims}, nil
 }

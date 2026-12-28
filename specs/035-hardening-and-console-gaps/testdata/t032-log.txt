@@ -1,0 +1,114 @@
+07:45:41 serendipd started, PID 35900
+07:48:27 PASS installed in 165 s
+07:48:53 PASS create and deploy an app (26 s)
+07:48:53 PASS the app answers at http://development-web-t024-14f4.localhost:30081/
+07:48:53 failures: none
+07:51:30 serendipd stopped, PID 35900
+07:51:30 failures: none
+07:51:31 serendipd started, PID 2428
+07:51:45 PASS refused while the Environment doesn't allow it ((403, {'title': 'forbidden', 'status': 403, 'detail': "This environment doesn't allow terminals. An Owner can change that in its settings.", 'instance': '01a2ba74-2cae-7724-a3ce-e55024f9e968'}))
+07:51:50 PASS refused while the Environment doesn't allow it ((403, {'title': 'forbidden', 'status': 403, 'detail': "This environment doesn't allow terminals. An Owner can change that in its settings.", 'instance': '01a2ba74-402f-7259-8d79-9d9d182d8516'}))
+07:51:58 PASS allowed, and it lists the instance ({'instances': [{'name': 'web-9be3-development-4846-b39d5ff8-75f79d4b64-vvhs9', 'containers': ['main']}]})
+07:52:08 PASS linux: connected, and told what is recorded
+07:52:08 PASS linux: the shell has the screen's size
+07:52:08 PASS linux: a command's output
+07:52:08 PASS linux: a new size reaches it
+07:52:08 PASS linux: Ctrl+C stops the command, not the terminal
+07:52:08 PASS linux: vi draws the whole screen
+07:52:08 PASS linux: vi wrote the file
+07:52:08 PASS linux: a lot of output comes whole
+07:52:08 PASS linux: exit ends it
+07:52:08 PASS linux: a CLI that dies
+07:52:08 PASS linux: it ran to the end
+07:52:08 PASS nothing the terminals started is left
+07:52:17 PASS windows: the CLI in a console (=== RUN   TestScreen_Keys
+--- PASS: TestScreen_Keys (0.72s)
+=== RUN   TestScreen_Live
+--- PASS: TestScreen_Live (6.37s)
+PASS
+ok  	github.com/serendip-infra/serendip-infra/cmd/serendip	7.270s
+)
+07:52:17 failures: none
+07:52:35 PASS lost: a CLI has one open too (b' \x1b[6n')
+07:52:35 serendipd stopped, PID 2428
+07:52:35 PASS lost: the CLI says the connection is gone ((1, 0, ' \x1b[6nserendip: the terminal: the connection to Serendip was lost. The server ends the terminal\r\n'))
+07:52:35 FAIL a killed Serendip leaves its shell running (2)
+07:52:36 serendipd started, PID 33644
+07:53:06 PASS the next start ended what was left
+07:53:08 PASS the entry says Serendip stopped (('01a2ba74-e9dd-7983-9687-c2dde0d296a2', 'serverStopped', None))
+07:53:08 ends: [('exited', None), ('disconnected', None), ('exited', None), ('serverStopped', None), ('serverStopped', None)]
+07:53:08 PASS b'hello from vi' is in no store and no log
+07:53:08 PASS b'aGVsbG8gZnJvbSB2' is in no store and no log
+07:53:08 PASS b'mark-42' is in no store and no log
+07:53:08 PASS b'bWFyay00' is in no store and no log
+07:53:08 PASS b'planted-55' is in no store and no log
+07:53:08 PASS b'cGxhbnRlZC01' is in no store and no log
+07:53:08 PASS b'sleep 9876' is in no store and no log
+07:53:08 PASS b'c2xlZXAgOTg3' is in no store and no log
+07:53:08 PASS b'back-2' is in no store and no log
+07:53:08 PASS b'YmFj' is in no store and no log
+07:53:08 activity list: 2 serendip: unknown command "activity list --resource Deployment/01a2ba71-27dc-7e31-963e-601e96de2ad0"; see serendip help
+07:53:08 failures: ['a killed Serendip leaves its shell running']
+07:53:24 PASS lost: a CLI has one open too (b' \x1b[6n')
+07:53:24 serendipd stopped, PID 33644
+07:53:24 PASS lost: the CLI says the connection is gone ((1, 0, ' \x1b[6nserendip: the terminal: the connection to Serendip was lost. The server ends the terminal\r\n'))
+07:53:24 PASS lost: a killed Serendip leaves what the shell started (before ['sh -i', 'sleep 9876'], after ['sleep 9876'])
+07:53:25 serendipd started, PID 24980
+07:53:55 PASS the next start ended what was left
+07:53:57 PASS the entry says Serendip stopped (('01a2ba75-a97b-7c4f-9d71-0a56ecc5d4ce', 'serverStopped', None))
+07:53:57 ends: [('exited', None), ('disconnected', None), ('exited', None), ('serverStopped', None), ('serverStopped', None), ('serverStopped', None), ('serverStopped', None)]
+07:53:57 PASS b'hello from vi' is in no store and no log
+07:53:57 PASS b'aGVsbG8gZnJvbSB2' is in no store and no log
+07:53:57 PASS b'mark-42' is in no store and no log
+07:53:57 PASS b'bWFyay00' is in no store and no log
+07:53:57 PASS b'planted-55' is in no store and no log
+07:53:57 PASS b'cGxhbnRlZC01' is in no store and no log
+07:53:57 PASS b'sleep 9876' is in no store and no log
+07:53:57 PASS b'c2xlZXAgOTg3' is in no store and no log
+07:53:57 PASS b'back-2' is in no store and no log
+07:53:57 PASS b'YmFj' is in no store and no log
+07:53:57 activity list: 2 serendip: unknown command "activity list --limit 12"; see serendip help
+07:53:58 PASS cut: the terminal is open (b' \x1b[6n\r/ # \x1b[J')
+07:55:10 PASS cut: the CLI says so and stops ((1, 75, ' \x1b[6n\r/ # \x1b[Jserendip: the terminal: the connection to Serendip was lost. The server ends the terminal\r\n'))
+08:04:33 ends: [('exited', None), ('disconnected', None), ('exited', None), ('serverStopped', None), ('serverStopped', None), ('serverStopped', None), ('serverStopped', None)]
+08:04:33 PASS b'hello from vi' is in no store and no log
+08:04:33 PASS b'aGVsbG8gZnJvbSB2' is in no store and no log
+08:04:33 PASS b'mark-42' is in no store and no log
+08:04:33 PASS b'bWFyay00' is in no store and no log
+08:04:33 PASS b'planted-55' is in no store and no log
+08:04:33 PASS b'cGxhbnRlZC01' is in no store and no log
+08:04:33 PASS b'sleep 9876' is in no store and no log
+08:04:33 PASS b'c2xlZXAgOTg3' is in no store and no log
+08:04:33 PASS b'back-2' is in no store and no log
+08:04:33 PASS b'YmFj' is in no store and no log
+08:04:33 activity list: 1 serendip: Get "http://127.0.0.1:8098/v1/activity?limit=12": dial tcp 127.0.0.1:8098: connectex: No connection could be made because the target machine actively refused it.
+08:04:33 failures: none
+08:05:59 serendipd stopped, PID 24980
+08:05:59 failures: none
+08:05:59 serendipd started, PID 25528
+08:06:13 failures: none
+08:06:14 PASS refused while the Environment doesn't allow it ((403, {'title': 'forbidden', 'status': 403, 'detail': "This environment doesn't allow terminals. An Owner can change that in its settings.", 'instance': '01a2ba81-6db2-7ba7-851f-3e824cec39bb'}))
+08:06:26 PASS allowed, and it lists the instance ({'instances': [{'name': 'web-9be3-development-4846-b39d5ff8-75f79d4b64-vvhs9', 'containers': ['main']}]})
+08:06:26 ends: [('exited', None), ('disconnected', None), ('exited', None), ('serverStopped', None), ('serverStopped', None), ('serverStopped', None), ('serverStopped', None)]
+08:06:26 PASS b'hello from vi' is in no store and no log
+08:06:26 PASS b'aGVsbG8gZnJvbSB2' is in no store and no log
+08:06:26 PASS b'mark-42' is in no store and no log
+08:06:26 PASS b'bWFyay00' is in no store and no log
+08:06:26 PASS b'planted-55' is in no store and no log
+08:06:26 PASS b'cGxhbnRlZC01' is in no store and no log
+08:06:26 PASS b'sleep 9876' is in no store and no log
+08:06:26 PASS b'c2xlZXAgOTg3' is in no store and no log
+08:06:26 PASS b'back-2' is in no store and no log
+08:06:26 PASS b'YmFj' is in no store and no log
+08:06:26 activity list: 0 ID                                    WHEN                  WHO           THROUGH         WHAT     RESOURCE                 RESULT   CHANGED
+01a2ba81-6dd7-734a-921b-74dcb930e50e  2026-12-28T02:36:14Z  person:admin  http            update   Environment development  done     spec.terminals
+01a2ba81-6db3-74da-a981-f79f60e46267  2026-12-28T02:36:14Z  person:admin  http            action   Deployment web           refused  
+01a2ba81-6da0-769f-b542-e65115f1b2b6  2026-12-28T02:36:14Z  person:admin  http            update   Environment development  done     spec.terminals
+01a2ba76-3222-7714-95be-ad04ae2215e6  2026-12-28T02:23:57Z  person:admin  cli (declared)  session  Deployment web           done     
+01a2ba76-2b1b-7450-bbef-4ae0ccd14d5d  2026-12-28T02:23:56Z  person:admin  cli (declared)  session  Deployment web           done     
+01a2ba76-2ab3-762e-b27c-42bc1969e01c  2026-12-28T02:23:56Z  p
+08:06:27 PASS cut: the terminal is open (b' \x1b[6n\r/ # \x1b[J')
+08:07:39 PASS cut: the CLI says so and stops ((1, 72, ' \x1b[6n\r/ # \x1b[Jserendip: the terminal: the connection to Serendip was lost. The server ends the terminal\r\n'))
+08:16:28 PASS cut: ended on the server 600 s after the cut: ('serverStopped', None)
+08:16:28 failures: none
+(by hand: the line above printed an older session's row. The cut one's entry says "idle", 601 s; the script now looks for it)

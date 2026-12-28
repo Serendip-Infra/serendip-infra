@@ -127,7 +127,7 @@ func authMiddleware(apiKeys map[string]string, authn identity.Authenticator, con
 			return ctx, nil
 		}
 		recordSeen(ctx, principals, sqlite.KnownPrincipal{Type: resource.PrincipalPerson, ID: p.Subject, DisplayName: p.Name, Groups: p.Groups})
-		ctx = withCaller(ctx, policy.Principal{Type: resource.PrincipalPerson, ID: p.Subject, Groups: p.Groups, Via: p.Via})
+		ctx = withCaller(ctx, personPrincipal(p))
 		ctx = audit.WithSubject(audit.WithActor(ctx, identity.Actor(p)), p.Subject)
 		if p.Via != "" {
 			// A person acting through an AI assistant (spec 021): audited as
@@ -185,7 +185,7 @@ func authMiddleware(apiKeys map[string]string, authn identity.Authenticator, con
 				// Only the console holds a session cookie (spec 016): its
 				// requests are recorded as the console's, whatever a
 				// declared client header says.
-				serve(w, r, next, audit.WithInterface(ctx, ConsoleInterface), p)
+				serve(w, r, next, audit.WithInterface(withSignIn(ctx, console.signInOf(ctx)), ConsoleInterface), p)
 				return
 			}
 			if !hasBearer {
@@ -234,7 +234,7 @@ func authMiddleware(apiKeys map[string]string, authn identity.Authenticator, con
 				p, err := authn.Authenticate(r.Context(), token)
 				switch {
 				case err == nil:
-					serve(w, r, next, r.Context(), p)
+					serve(w, r, next, withSignIn(r.Context(), bearerSignIn(authn, token)), p)
 					return
 				case errors.Is(err, reconcile.ErrProviderNotReady):
 					WriteProblem(w, http.StatusServiceUnavailable, "identity provider not ready",

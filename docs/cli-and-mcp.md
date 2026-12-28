@@ -264,6 +264,22 @@ serendip activity get <id>
 - **MCP tools answer once,** so `deployments_logs` and `builds_logs` read
   recent lines and have no `follow`.
 
+## A terminal in a running app
+
+- **`serendip deployments terminal <id>`** joins your screen to a shell in a
+  running instance: colours, `vi`, resizing and Ctrl+C work as at home.
+  `exit` leaves. `--instance` and `--container` choose where, and `serendip
+  deployments terminals <id>` lists what there is.
+- **Who and where:** Owner or Terminal User, in an Environment where an Owner
+  allowed terminals (`spec.terminals: true`). Only a person who signed in
+  themselves: not an API key, an agent or an assistant, so there's no MCP tool.
+- **What's kept:** that you opened it, where, for how long and why it ended.
+  What you type and see isn't.
+- **It ends** after 10 minutes without typing, after 60 in all, and within a
+  minute of signing out, losing the role, or the instance stopping. One person
+  has at most 2 open, a server 10.
+- **It needs a real screen:** a pipe or a redirect is refused.
+
 ## Stored logs and metrics (the observability package)
 
 - **Searching stored logs:** `serendip logs search <deployment-id>`, or
@@ -892,6 +908,8 @@ tools.
 | `serendip deployments logs <id>` | `deployments_logs` | `GET /v1/deployments/{id}/logs` | Recent log lines from a Deployment's running instances, oldest first. Logs can hold sensitive data, so they need their own permission |
 | `serendip deployments promote <id>` | `deployments_promote` | `POST /v1/deployments/{id}/promote` | Run the release a Deployment runs now in the next Environment of the Project's pipeline. The target keeps its own overrides |
 | `serendip deployments runtime <id>` | `deployments_runtime` | `GET /v1/deployments/{id}/runtime` | What a Deployment runs as on the platform: its objects with their health, then each running instance |
+| `serendip deployments terminal <id>` | — | `POST /v1/deployments/{id}/terminals` | Open a terminal in a Deployment's running instance, where its Environment allows terminals. It ends after 10 minutes without typing, and after 60 in any case. That it was opened is recorded; what's typed and shown isn't |
+| `serendip deployments terminals <id>` | — | `GET /v1/deployments/{id}/terminals` | The running instances of a Deployment and the containers in each that a terminal can be opened in, or why none can |
 | `serendip deployments update <id>` | `deployments_update` | `PUT /v1/deployments/{id}` | Replace a Deployment's spec (send the version read, for a conflict check). Secret variables are spec.overrides.secretEnv: [{"env": NAME, "secret": a Secret ID, "key": a key of its value}]; naming a Secret needs reading its value. Secret files are spec.overrides.secretFiles: {"mountPath": a directory, "files": [{"name": a file name, "secret": a Secret ID, "key": a key of its value}]}, read by each Deployment's own identity, which needs Secrets User on the Secret. spec.identity {"type": "SystemAssigned" or "None"} gives the Deployment its own workload identity; status.identity.principalId names it in role assignments. spec.overrides.volumes [{"name": "data", "sizeBytes": 2147483648}] gives one of the Component's volumes another size here |
 | `serendip environments create` | — | `POST /v1/environments` | Create an Environment |
 | `serendip environments delete <id>` | — | `DELETE /v1/environments/{id}` | Delete an Environment. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request |

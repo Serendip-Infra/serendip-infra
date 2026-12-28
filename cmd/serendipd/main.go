@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -424,6 +425,21 @@ func run() error {
 	}
 	serverOpts = append(serverOpts, api.WithHTTPS(https.options))
 	serverOpts = append(serverOpts, registerProtection(engine, db, kube)...)
+	// Terminals in running apps (spec 035). They end before the server is
+	// asked to stop, which waits for their streams, and before db closes.
+	endTerminals := func() {}
+	recoverTerminals := func() {}
+	if kube != nil {
+		terminals := newTerminals(db, kube.terminals, policyEngine)
+		serverOpts = append(serverOpts, api.WithTerminals(terminals))
+		endTerminals = sync.OnceFunc(func() { stopTerminals(terminals) })
+		recoverTerminals = func() {
+			if err := terminals.Recover(ctx); err != nil && ctx.Err() == nil {
+				log.Printf("serendipd: terminals left open by the last stop: %v", err)
+			}
+		}
+	}
+	defer endTerminals()
 	// The wizard's restore (spec 033 T012): wizardRestored is closed once its
 	// store is in place, and serendipd then stops to start on it.
 	var wizardRestored <-chan struct{}
@@ -610,10 +626,13 @@ func run() error {
 	// Older activity is filled in beside everything else (spec 035). It
 	// writes the store, so shutdown waits for it as for the alert loops.
 	alertsDone = bothDone(alertsDone, held(ctx, running, func() { fillActivity(ctx, db) }))
+	// What a crash left open in apps is ended (spec 035). It writes the store.
+	alertsDone = bothDone(alertsDone, held(ctx, running, recoverTerminals))
 
 	select {
 	case <-ctx.Done():
 		log.Print("serendipd: shutdown signal received")
+		endTerminals()
 		// The agent channel stops first: no node writes while the loops
 		// drain.
 		if agentSrv != nil {

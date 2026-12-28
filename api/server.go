@@ -25,6 +25,7 @@ import (
 	"github.com/serendip-infra/serendip-infra/core/resource"
 	"github.com/serendip-infra/serendip-infra/core/store"
 	"github.com/serendip-infra/serendip-infra/core/store/sqlite"
+	"github.com/serendip-infra/serendip-infra/core/terminal"
 )
 
 // NewServer assembles the full HTTP API: one ResourceHandler per resource
@@ -383,6 +384,8 @@ type serverOptions struct {
 	// protectionChanged wakes the protection reconciler (spec 035).
 	protectionChanged func()
 	directChanges     func(context.Context) ([]resource.DirectChange, error)
+	// terminals opens terminals in running apps (spec 035, WithTerminals).
+	terminals *terminal.Manager
 }
 
 // WithInvestigations makes the API change Investigations through the
@@ -603,6 +606,7 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	templates.Register(apiMux)
 	runtime := NewRuntimeHandler(deployStore, envStore, opts.runtime)
 	runtime.Register(apiMux)
+	newTerminalHandler(opts.terminals, recordDeniedIn(db)).Register(apiMux)
 	// Builds (spec 022): triggered and cancelled through the store; logs
 	// share the Deployment logs' caps.
 	(&BuildHandler{

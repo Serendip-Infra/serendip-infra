@@ -62,6 +62,10 @@ access. The module was already in `go.mod` through the SDK; nothing new is
 downloaded. The SDK's JWT dependency
 (`golang-jwt`) is **not** linked.
 
+**Amended 2026-12-28 (spec 035 T032):** the CLI also uses `x/sys/windows` and
+`x/sys/unix` to prepare the person's screen for `serendip deployments terminal`.
+Still nothing new is downloaded.
+
 - **Correction:** spec 021's plan first said its OAuth code wouldn't be
   compiled in. It is, because the `mcp` package imports `auth` itself.
   Serendip doesn't use it: token verification stays in

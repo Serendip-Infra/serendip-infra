@@ -10,6 +10,7 @@ import (
 	"github.com/serendip-infra/serendip-infra/core/identity"
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
 	"github.com/serendip-infra/serendip-infra/core/resource"
+	"github.com/serendip-infra/serendip-infra/core/terminal"
 )
 
 // lazy holds a capability provider that background setup stores once it
@@ -727,6 +728,38 @@ func (l *lazyRuntime) Logs(ctx context.Context, d resource.Deployment, env resou
 		return nil, err
 	}
 	return p.Logs(ctx, d, env, opts)
+}
+
+// lazyTerminals is the platform's terminal.Opener (spec 035), set with
+// lazyPlatform when the platform is ready.
+type lazyTerminals struct {
+	lazy[terminal.Opener]
+}
+
+var _ terminal.Opener = (*lazyTerminals)(nil)
+
+func (l *lazyTerminals) TerminalInstances(ctx context.Context, d resource.Deployment, env resource.Environment) ([]terminal.Instance, error) {
+	p, err := l.get()
+	if err != nil {
+		return nil, err
+	}
+	return p.TerminalInstances(ctx, d, env)
+}
+
+func (l *lazyTerminals) OpenTerminal(ctx context.Context, d resource.Deployment, env resource.Environment, at terminal.Place, mark string, size terminal.Size) (terminal.Conn, error) {
+	p, err := l.get()
+	if err != nil {
+		return nil, err
+	}
+	return p.OpenTerminal(ctx, d, env, at, mark, size)
+}
+
+func (l *lazyTerminals) EndMarked(ctx context.Context, d resource.Deployment, env resource.Environment, at terminal.Place, mark string) error {
+	p, err := l.get()
+	if err != nil {
+		return err
+	}
+	return p.EndMarked(ctx, d, env, at, mark)
 }
 
 // lazySchemas is the platform's ConfigSchemaProvider (spec 020), set with

@@ -375,7 +375,7 @@ func tokenRequest(ctx context.Context, hc *http.Client, endpoint string, form ur
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	resp, err := hc.Do(req)
 	if err != nil {
-		return tokens{}, fmt.Errorf("token endpoint: %w", err)
+		return tokens{}, fmt.Errorf("token endpoint: %w: %w", errNoAnswer, err)
 	}
 	defer resp.Body.Close()
 	var body struct {
@@ -388,10 +388,17 @@ func tokenRequest(ctx context.Context, hc *http.Client, endpoint string, form ur
 		if body.Error != "" {
 			return tokens{}, fmt.Errorf("token endpoint: %s: %s", clean(body.Error), clean(body.ErrorDescription))
 		}
+		if resp.StatusCode >= http.StatusInternalServerError || resp.StatusCode == http.StatusOK {
+			return tokens{}, fmt.Errorf("token endpoint: %w: %s", errNoAnswer, resp.Status)
+		}
 		return tokens{}, fmt.Errorf("token endpoint: %s", resp.Status)
 	}
 	return body.tokens, nil
 }
+
+// errNoAnswer is a token endpoint that didn't answer, or not usefully: trying
+// again may help, where a refusal is final.
+var errNoAnswer = errors.New("no usable answer")
 
 // errSignedOut means there's no usable sign-in for the server.
 var errSignedOut = errors.New("not signed in: run serendip login")
@@ -433,7 +440,7 @@ func freshToken(ctx context.Context, hc *http.Client, dir, server string) (strin
 		"grant_type": {"refresh_token"}, "refresh_token": {c.RefreshToken}, "client_id": {c.ClientID},
 	})
 	if err != nil {
-		return "", fmt.Errorf("%w (the sign-in couldn't be renewed: %v)", errSignedOut, err)
+		return "", fmt.Errorf("%w (the sign-in couldn't be renewed: %w)", errSignedOut, err)
 	}
 	t.apply(c)
 	// Saved before use: the old refresh token is spent.

@@ -40,6 +40,9 @@ type Session struct {
 // ID names the session, for its person only.
 func (s *Session) ID() string { return s.id }
 
+// Deployment is what it's open in.
+func (s *Session) Deployment() string { return s.deployment }
+
 // Place is where it's open.
 func (s *Session) Place() Place { return s.at }
 
@@ -265,8 +268,9 @@ func (s *Session) toShell(send func() error) error {
 }
 
 // Stream gives the terminal's output to show until the session ends, and
-// answers why it did. A session has one reader: when that goes away, by ctx
-// or by an error from show, the session ends too.
+// answers why it did. show is called first with nothing, once the session is
+// the reader's. A session has one reader: when that goes away, by ctx or by
+// an error from show, the session ends too.
 func (s *Session) Stream(ctx context.Context, show func([]byte) error) (Reason, error) {
 	s.mu.Lock()
 	second := s.reading
@@ -276,6 +280,10 @@ func (s *Session) Stream(ctx context.Context, show func([]byte) error) (Reason, 
 		return "", ErrAttached
 	}
 	close(s.attached)
+	if show(nil) != nil {
+		s.end(Disconnected)
+		return s.Reason(), nil
+	}
 	for {
 		p := s.out.take(ctx, s.ending)
 		r := s.Reason()

@@ -31,7 +31,8 @@ const (
 	checkTimeout = 10 * time.Second
 	// attachWithin is how long a session waits for its reader.
 	attachWithin = 30 * time.Second
-	openTimeout  = 30 * time.Second
+	// openTimeout is within what a client waits for an answer.
+	openTimeout = 20 * time.Second
 	// endTimeout bounds ending a session's processes, and recording its end.
 	endTimeout = 20 * time.Second
 	// recoverEvery and recoverFor bound ending what a crash left open, while

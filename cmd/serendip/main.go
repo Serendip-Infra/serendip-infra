@@ -34,10 +34,12 @@ type env struct {
 	stdout io.Writer
 	stderr io.Writer
 	login  loginOptions
+	// screen is the person's terminal, nil when there's none.
+	screen screen
 }
 
 func run(ctx context.Context, args []string, getenv func(string) string, stdin io.Reader, stdout, stderr io.Writer) int {
-	return runWith(ctx, args, env{getenv: getenv, stdin: stdin, stdout: stdout, stderr: stderr, login: loginOptions{
+	return runWith(ctx, args, env{getenv: getenv, stdin: stdin, stdout: stdout, stderr: stderr, screen: openScreen(stdin, stdout), login: loginOptions{
 		listen: loopbackAddr, openBrowser: openBrowser, in: stdin, out: stderr, timeout: 5 * time.Minute,
 	}})
 }
@@ -281,6 +283,9 @@ func runWith(ctx context.Context, args []string, e env) int {
 		return exitUsage
 	}
 	c := &apiClient{server: server, hc: hc, clientName: "cli", bearer: cred, scheme: scheme}
+	if op.Name == catalog.TerminalOperation && !g.dryRun {
+		return runTerminal(ctx, c, op, parsed, e.screen, g, e.stdout, e.stderr)
+	}
 	return runOperation(ctx, c, op, parsed, g, e.stdout, e.stderr)
 }
 

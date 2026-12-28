@@ -24,6 +24,7 @@ cmd/serendipd/console/dist/*
 /serendip.db
 /serendip.db-shm
 /serendip.db-wal
+*.db.lock
 
 # Editor / OS
 .vscode/
