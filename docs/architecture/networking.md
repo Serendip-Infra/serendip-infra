@@ -41,8 +41,8 @@ first read.
 | `unavailable` | drift, agents not ready, Components skipped by request visibility | "flows: the cluster's CNI doesn't record connections", "requests: ... doesn't provide request metrics" |
 
 The pod ranges join the nodes' and ServiceCIDRs' ranges that alert
-delivery refuses (RP-076). The console shows the facts on the
-**Platform** page, "Network layer".
+delivery refuses (RP-076). The console shows the facts in
+**Settings › Platform**, "Network".
 
 ### What the `cilium` provider writes
 
@@ -147,9 +147,9 @@ Three conditions join spec 024's (`operations.md`, "Rules"):
 
 ## Surfaces
 
-- **Console:** the Component's Observability tab (HTTP requests,
-  Connections, Traces with a span waterfall), the topology diagram's
-  traffic overlay (off until turned on), "Network layer" on Platform,
+- **Console:** an app's Metrics (HTTP requests), Network (connections) and
+  Traces (with a span waterfall) pages, "Live traffic" on an app group's
+  Topology (off until turned on), "Network" in Settings › Platform,
   and the three conditions in the alert rule form.
 - **CLI and MCP** from the catalogue: `serendip networking show`,
   `flows`, `traffic`, `traces list|show` (`docs/cli-and-mcp.md`).

@@ -1327,6 +1327,17 @@ systemd container with `install.sh`'s own K3s, deleted after.
 - **Verify:** no note says internet exposure waits for spec 035; each risk in the
   plan has an entry or is closed; every command in the docs was run.
 
+**Done as** (2026-12-28; `testdata/t037-log.txt`, by `t037-docs.sh`):
+- **Internet exposure** waits for spec 039 in `operations.md`, ADR 0034 and RP-310.
+- **Risks:** RP-257 is accepted for good; RP-031's index line says that value reads are recorded; RP-018's gap was
+  closed in T028. New: RP-362, a person's own AI tool driving the CLI's terminal. The plan's other risks: locking
+  itself out and impersonation (RP-354, ADR 0035), slower writes (RP-351), what outlives a terminal (RP-358), the
+  certificate (RP-355). The two about the console's rebuild are checked by T018 and T039, not kept as entries.
+- **The architecture docs** name the console's pages as they are now: no "Observability", "Deploy" or "Builds" tab.
+- **Commands:** the CLI's ran on a throwaway `serendipd` without a cluster. Changing a role and revoking a machine's
+  credential ran only as `--help` there; T035 did both for real, through the console. Break-glass, the direct changes,
+  the move to another release and terminals ran on kind in T026, T028, T029 and T032; T038 repeats them on the L480.
+
 ### T038: Live check on the L480
 
 - **Do:** upgrade it to this build; criteria 6, 7–9, 14, 28, 32 and 33 there, and

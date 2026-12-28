@@ -313,7 +313,7 @@ in the Deployment's data-plane namespace, with the rules below, and publishes
 `DeploymentStatus.Endpoints` only while its binding is Ready and every route is
 serving. Otherwise the Deployment stays `Deployed` with an empty `endpoints`
 and a message saying why ("endpoints not reachable yet: …"). The console shows
-each Environment's endpoints on the Deploy tab.
+each Environment's endpoints on the app's Overview and Deployments pages.
 
 The `Reachable` Condition below is spec 012's, kept by the Component
 reconciler for providers that report it on Components. With the OpenChoreo

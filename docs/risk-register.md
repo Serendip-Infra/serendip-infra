@@ -51,7 +51,7 @@ purpose), **Closed** (fixed).
 | RP-028 | Migration 0008 re-parents Applications and changes what Environment-scope assignments cover, without audit rows | Audit | Decided | Spec 020 T003 |
 | RP-029 | Release listing scans every release, and a component-type change re-releases every Component | Performance | Accepted | Spec 020 T005 review |
 | RP-030 | Deployment writes scan every Deployment; platform failures wait for a resync | Performance, resilience | Accepted | Spec 020 T006 review |
-| RP-031 | Log reads aren't audited; following logs holds connections open | Security, performance | Accepted | Spec 020 T007 |
+| RP-031 | Log reads aren't audited; following logs holds connections open | Security, performance | Accepted; reads of Secret values are recorded since spec 035 | Spec 020 T007 |
 | RP-032 | A Deployment's unchanged configuration isn't checked again | Correctness | Accepted | Spec 020 T008 review |
 | RP-033 | Two simultaneous package installs could both pass the one-per-capability check | Correctness | Closed (spec 022 T003) | Spec 020 T010 |
 | RP-034 | The console couldn't state a package's measured cost (stated since spec 022); follows reconnect; the Deploy tab lists every Deployment | Honesty, performance | Accepted (cost part closed, spec 022) | Spec 020 T012 |
@@ -277,7 +277,7 @@ purpose), **Closed** (fixed).
 | RP-254 | A restore needs room for both copies | Cost | Accepted | Spec 032 T011, 2026-12-19 |
 | RP-255 | An incomplete backup can stay in the vault | Risk | Accepted | Spec 032 T014, 2026-12-20 |
 | RP-256 | Two installs on one vault prefix | Risk | Accepted | Spec 032 T014, 2026-12-20 |
-| RP-257 | What a search shows | Risk | Accepted | Spec 032 T014, 2026-12-20 |
+| RP-257 | What a search shows | Risk | Accepted for good (spec 035) | Spec 032 T014, 2026-12-20 |
 | RP-258 | A replicated volume isn't an empty directory | Behaviour | Accepted | Spec 032 T015, 2026-12-20 |
 | RP-259 | The app's group gets a replicated volume's files | Behaviour | Accepted | Spec 032 T015, 2026-12-20 |
 | RP-260 | Copies share the node's system disk | Performance | Accepted | Spec 032 T015, 2026-12-20 |
@@ -382,6 +382,7 @@ purpose), **Closed** (fixed).
 | RP-359 | A terminal whose network vanished can stay open on the server for up to 10 minutes | Security (low) | Accepted | Spec 035 T032 |
 | RP-360 | Two secrets in one place could have the same name | Behaviour (naming) | Closed | Spec 035 T034 |
 | RP-361 | Changing a default provider replaces nothing that runs | Behaviour (providers) | Accepted | Spec 035 T035 |
+| RP-362 | A person's own AI tool can drive the CLI's terminal as that person | Security | Accepted | Spec 035 plan, T037 |
 
 ---
 
@@ -6678,7 +6679,8 @@ The text below is the T013 record.
 
 ## RP-257 — What a search shows
 
-- **Kind:** risk. **Status:** Accepted, 2026-12-20 (spec 032 T014).
+- **Kind:** risk. **Status:** Accepted, 2026-12-20 (spec 032 T014); for good,
+  2026-12-28 (spec 035 plan decision 19).
 - **What:** without `--volumes`, a search records every Project's backups in
   the one chosen, and its readers see the names the others had. The names are
   also in the Job's log on the cluster, encoded but not encrypted, until the
@@ -6686,7 +6688,8 @@ The text below is the T013 record.
 - **Why accepted:** only an Owner of the platform or the vault can search, and
   the console makes them tick the volumes. Reading that log takes access to
   the cluster itself.
-- **Revisit:** with spec 035's review of what's kept in the cluster.
+- **Revisit:** only if someone below an Owner of the vault may search, or the
+  Job's log is kept after the search.
 
 ## RP-258 — A replicated volume isn't an empty directory
 
@@ -7720,7 +7723,7 @@ The text below is the T013 record.
   Let's Encrypt, and no-mail records (SPF `-all`, DMARC `reject`, a null
   MX) so the domain can't be used to send mail.
 - **Revisit:** if the platform is ever reached from the internet (spec
-  035's hardening first), or a second domain for apps is added (RP-307).
+  039's hardening first), or a second domain for apps is added (RP-307).
 
 ## RP-311 — The DNS check can't tell whether a Cloudflare token may write records
 
@@ -8682,3 +8685,17 @@ The text below is the T013 record.
 - **Why accepted:** every capability has one built provider today, or was chosen when the cluster was made, so there is
   nothing to switch to unless someone registers a provider through the API. The console says the choice is only recorded.
 - **Revisit:** when a second provider of any capability is built; switching then needs a migration of its data.
+
+## RP-362 — A person's own AI tool can drive the CLI's terminal as that person
+
+- **Kind:** security. **Status:** Accepted, 2026-12-28 (spec 035 plan's Risks; written in T037).
+- **What:** `serendip deployments terminal` works for a person who signed in themselves. An AI tool that
+  runs commands on that person's machine, with their sign-in, can start it too. The server can't tell the
+  two apart, so Activity names the person. In the terminal the tool can read every Secret given to the app.
+- **Kept small by:** the ways an assistant is known by are refused: MCP has no terminal tool, and agents,
+  delegated assistants, investigation runs and API keys are turned away. The CLI wants a real screen, which stops a
+  tool that only pipes commands, not one that makes a pseudo-terminal. Terminals are off in an Environment until an
+  Owner allows them, and opening one is always recorded.
+- **What to do:** leave terminals off where the Secrets matter (production), and give Terminal User only to
+  those who need it.
+- **Revisit when:** sign-in can ask for a fresh proof that a person is there, such as a passkey, before a terminal.

@@ -359,15 +359,15 @@ Approvals only grow, so no read scans them all (RP-003).
 
 ## The console
 
-- **Delete** on the Application, Component and Secret pages, shown when
+- **Delete** in the Settings of an Application, a Component and a Secret, shown when
   `GET /v1/authorization/permissions` allows it. The dialog lists the
   blast radius from the graph API, says a Secret's value is erased, shows
   the API request it sends, and afterwards links to the approval. It uses
   the ordinary `DELETE`.
-- **Secrets** (`/secrets`, `/secrets/:id`): the Secrets the caller may
-  read, with name, path, owner and status, filterable by owner. Values are
-  never shown or edited; that is a separate data permission and its own
-  spec.
+- **Secrets** (a Project's, an Application's and an app's Secrets pages): the
+  Secrets the caller may read, with their status. A value can be set or
+  replaced there since spec 035, with the data permission for values, and is
+  never shown.
 - **Approvals** (`/approvals`, `/approvals/:id`): pending requests first,
   then recent decided ones with "Show older". The navigation entry says
   how many are waiting. A request shows its action, target, requester,

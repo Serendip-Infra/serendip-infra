@@ -1,0 +1,213 @@
+# t037-docs.sh, 2026-12-28, at 91312a8 plus T037's docs
+$ serendip projects create --resource {"metadata":{"name":"t037"},"spec":{}}
+{
+  "metadata": {
+    "id": "01a2bb3d-420c-79e8-aa78-70784f5ff52e",
+    "name": "t037",
+    "kind": "Project",
+    "createdAt": "2026-12-28T06:01:23.7246493Z",
+    "updatedAt": "2026-12-28T06:01:23.7246493Z",
+    "resourceVersion": 1
+  },
+  "spec": {},
+  "status": {}
+}
+
+-> 0
+$ serendip projects overview 01a2bb3d-420c-79e8-aa78-70784f5ff52e
+{
+  "id": "01a2bb3d-420c-79e8-aa78-70784f5ff52e",
+  "name": "t037",
+  "environments": [],
+  "applications": [],
+  "components": [],
+  "deployments": [],
+  "attention": {
+    "firingAlerts": 0,
+    "openIncidents": 0,
+    "alerts": [],
+    "incidents": []
+  }
+}
+
+-> 0
+$ serendip projects image-ports 01a2bb3d-420c-79e8-aa78-70784f5ff52e --image nginx:1.29-alpine
+{
+  "state": "unreadable",
+  "ports": []
+}
+
+-> 0
+$ serendip activity list --scope Project/01a2bb3d-420c-79e8-aa78-70784f5ff52e
+ID                                    WHEN                  WHO     THROUGH         WHAT    RESOURCE      RESULT  CHANGED
+01a2bb3d-420d-73d7-8494-43564459a635  2026-12-28T06:01:23Z  tester  cli (declared)  create  Project t037  done    
+
+-> 0
+$ serendip activity list --scope Project/01a2bb3d-420c-79e8-aa78-70784f5ff52e --includeSerendip
+ID                                    WHEN                  WHO     THROUGH         WHAT    RESOURCE      RESULT  CHANGED
+01a2bb3d-420d-73d7-8494-43564459a635  2026-12-28T06:01:23Z  tester  cli (declared)  create  Project t037  done    
+
+-> 0
+$ serendip activity get 01a2bb3d-420d-73d7-8494-43564459a635
+{
+  "id": "01a2bb3d-420d-73d7-8494-43564459a635",
+  "at": "2026-12-28T06:01:23.7246493Z",
+  "actor": "tester",
+  "actorType": "other",
+  "interface": "cli (declared)",
+  "verb": "create",
+  "result": "done",
+  "resource": {
+    "kind": "Project",
+    "id": "01a2bb3d-420c-79e8-aa78-70784f5ff52e",
+    "name": "t037"
+  },
+  "decision": "allow: Owner (01a2bb3d-402d-78e3-ad00-51bbcd772744) at /",
+  "requestId": "01a2bb3d-4201-7ca0-ba5d-bb002842378a",
+  "changes": [
+    {
+      "field": "name",
+      "to": "t037"
+    }
+  ]
+}
+
+-> 0
+$ serendip activity list --actorType agent --result refused --from 2026-12-01
+(none)
+
+-> 0
+$ serendip access actions
+ID  NAME                                                          STATUS
+    serendip/ai/connection/read                                   
+    serendip/ai/connection/write                                  
+    serendip/ai/settings/read                                     
+    serendip/ai/settings/write                                    
+    serendip/alertrules/delete                                    
+    serendip/alertrules/read                                      
+    serendip/alertrules/silence/action                            
+    serendip/alertrules/write                                     
+    serendip/alerts/acknowledge/action                            
+    serendip/alerts/read
+-> 0
+$ serendip access roles update --help
+serendip access roles update <id>
+
+Change a custom role definition. Everyone who holds the role gets the change at once.
+
+  <id>                       Role definition ID or built-in role name
+  --definition JSON|@file|-  The whole role definition, as access roles get prints it, with the changes. An older resourceVersion is refused (required)
+
+API: PUT /v1/authorization/roleDefinitions/{id}
+
+-> 0
+$ serendip protection show
+{
+  "mode": "enforce",
+  "generation": 1,
+  "status": {
+    "observedGeneration": 1,
+    "inCluster": "notAvailable",
+    "conditions": [
+      {
+        "type": "Protected",
+        "status": "False",
+        "reason": "NotAvailable",
+        "message": "Serendip runs without a cluster",
+        "lastTransitionTime": "2026-12-28T06:01:23.2498276Z"
+      },
+      {
+        "type": "Identity",
+        "status": "False",
+        "reason": "NotAvailable",
+        "message": "Serendip runs without a cluster",
+        "lastTransitionTime": "2026-12-28T06:01:23.2498276Z"
+      },
+      {
+        "type": "PlatformAPIClosed",
+        "status": "False",
+        "reason": "NotAvailable",
+        "mess
+-> 0
+$ serendip protection changes
+serendip: service unavailable: Serendip runs without a cluster
+
+-> 7
+$ serendip protection set --mode enforce
+{
+  "mode": "enforce",
+  "generation": 1,
+  "status": {
+    "observedGeneration": 1,
+    "inCluster": "notAvailable",
+    "conditions": [
+      {
+        "type": "Protected",
+        "status": "False",
+        "reason": "NotAvailable",
+        "message": "Serendip runs without a cluster",
+        "lastTransitionTime": "2026-12-28T06:01:23.2498276Z"
+      },
+      {
+        "type": "Identity",
+        "status": "False",
+        "reason": "NotAvailable",
+        "message": "Serendip runs without a cluster",
+        "lastTransitionTime": "2026-12-28T06:01:23.2498276Z"
+      },
+      {
+        "type": "PlatformAPIClosed",
+        "status": "False",
+        "reason": "NotAvailable",
+        "mess
+-> 0
+$ serendip protection set --mode report
+{
+  "mode": "report",
+  "generation": 2,
+  "updatedBy": "tester",
+  "updatedAt": "2026-12-28T06:01:25.2508224Z",
+  "status": {
+    "observedGeneration": 1,
+    "inCluster": "notAvailable",
+    "conditions": [
+      {
+        "type": "Protected",
+        "status": "False",
+        "reason": "NotAvailable",
+        "message": "Serendip runs without a cluster",
+        "lastTransitionTime": "2026-12-28T06:01:23.2498276Z"
+      },
+      {
+        "type": "Identity",
+        "status": "False",
+        "reason": "NotAvailable",
+        "message": "Serendip runs without a cluster",
+        "lastTransitionTime": "2026-12-28T06:01:23.2498276Z"
+      },
+      {
+        "type": "PlatformAPIClosed",
+   
+-> 0
+$ serendip node revoke-credential --help
+serendip node revoke-credential <id>
+
+Revoke a Node's agent credential: its agent's next call is refused. The machine stays in the cluster. Not the primary's. Only an Owner at /.
+
+  <id>  Node ID
+
+API: POST /v1/nodes/{id}/revokeCredential
+
+-> 0
+$ serendip deployments terminals 01a2ba71-27dc-7e31-963e-601e96de2ad0
+serendip: forbidden: serendip/deployments/terminal/action at Deployment/01a2ba71-27dc-7e31-963e-601e96de2ad0: only a person who signed in themselves, not an agent, an assistant or an API key, can open a terminal
+
+-> 3
+$ serendip deployments terminal 01a2ba71-27dc-7e31-963e-601e96de2ad0
+serendip: a terminal needs a screen and a keyboard: run it in a terminal window, without a pipe or a redirect
+
+-> 2
+$ serendip networking show
+serendip: service unavailable: the cluster's network layer isn't read by this server
+
+-> 7

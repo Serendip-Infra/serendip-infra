@@ -200,7 +200,7 @@ limited to one zone, and a CAA record naming the chosen CA.
 
 ## Revisit
 
-- Exposing the platform to the internet (after spec 035's hardening): then
+- Exposing the platform to the internet (after spec 039's hardening): then
   ACME over HTTP and a public address become options.
 - More than one node answering for `D`: failover for the names.
 - Routine domain changes (several domains, one per environment): then

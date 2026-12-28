@@ -835,8 +835,9 @@ values from Contributor, and a terminal shows them, so it doesn't.)
 
 ## The console
 
-- **Access control (IAM)** is a page per scope (Overview, Application,
-  Component), laid out like Azure's blade:
+- **Access control (IAM)** is a page per scope: the platform (`/access`), a
+  Project and its Environments, an Application, a Component (each under its
+  Settings) and a Secret. It's laid out like Azure's blade:
   - **Check access** works in the browser, from the assignments and the
     person's groups as of their last sign-in.
   - **Role assignments** shows those made here and those inherited from
@@ -844,7 +845,8 @@ values from Contributor, and a terminal shows them, so it doesn't.)
     with a confirmation. Removing one revokes access and destroys nothing;
     like every delete it records an Approval, decided by policy. An
     inherited assignment is removed where it was made, not here.
-  - **Roles** lists every role.
+  - **Roles** lists every role, and makes, changes and deletes custom ones
+    (spec 035).
   - **The principal picker** has a Workload type (spec 036), listing
     Deployments as "<component> in <environment>" and offering only the
     roles marked `assignableToWorkloads`. A Deployment's configure form

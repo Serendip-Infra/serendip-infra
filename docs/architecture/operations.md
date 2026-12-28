@@ -196,7 +196,8 @@ node's own `http://127.0.0.1:8088` stays, for recovery. Design:
 **Nothing inbound.** The records point at a private or Tailscale address,
 which the internet can't connect to, and ACME through DNS needs only
 outbound calls. Forward no router port and open no tunnel: reaching the
-platform from the internet waits for spec 035's hardening.
+platform from the internet waits for spec 039 (rate limits, a check of what a
+node exposes, a threat model; `../hardening-backlog.md`).
 
 ### Choosing a domain and certificates
 
@@ -737,8 +738,8 @@ must not run on the same machine (the guide).
   Authorization: `authorization.md` "Alerts and notifications".
 - **CLI and MCP:** `docs/cli-and-mcp.md` "Alerts and notifications".
   Channel, SMTP and heartbeat writes are CLI-only.
-- **Console:** Alerts on a Component's Observability tab and on an
-  Application, the bell in the top bar and `/alerts`, and Settings ›
+- **Console:** the Alerts page of a Project, an app group and an app,
+  the bell in the top bar and `/alerts`, and Settings ›
   Notifications (channels, SMTP servers, the heartbeat).
 
 ## Incidents (spec 028)
@@ -1009,18 +1010,18 @@ Design: `networking.md`, ADR 0023. What an operator does with it:
   Envoy settings, request visibility is removed until they're back
   (RP-081). Re-check on every Cilium upgrade
   (`providers/networking/cilium/VERSIONS.md`).
-- **Flows** (`serendip flows <deployment>`, the Component's Networking
-  tab › Connections): drops first, with the policy reason. A dropped
+- **Flows** (`serendip flows <deployment>`, an app's **Network**
+  page): drops first, with the policy reason. A dropped
   connection between two Components usually means the platform's
   NetworkPolicy refuses it (a missing dependency). Records are per
   minute, not per packet, kept 3 days.
-- **Requests and traffic:** the Observability tab's HTTP requests block and
-  the topology diagram's traffic overlay. A Component without request
+- **Requests and traffic:** the HTTP requests on an app's **Metrics** page and
+  "Live traffic" on an app group's **Topology**. A Component without request
   metrics says why (TCP-only, a policy shape skipped, an `external`
   CNI).
 - **Traces:** install the `tracing` package (Packages), then
   redeploy a Component to give it the OTLP endpoint (`serendip traces
-  list|show`, the Observability tab › Traces). Removing the package deletes
+  list|show`, an app's **Traces** page). Removing the package deletes
   the stored traces, through an Approval, and rolls each traced
   Component once.
 - **Disk:** flows and traces share the logs store's 5 GiB and its 3-day
@@ -1065,7 +1066,7 @@ disable.
 Design: `application-platform.md`, "Secret variables".
 - **Check delivery** on the Deployment: `SecretEnvDelivered` and
   `status.secretEnvVersion` (`serendip deployments get <id>`, or the
-  console's Deploy tab). Messages name the variable, Secret and key.
+  app's **Deployments** page). Messages name the variable, Secret and key.
 - **Rotate** by writing the Secret's new value (`serendip secrets value
   set <id> --data -`, or `POST /v1/secrets/{id}/value`). Every Deployment using it rolls, one
   rolling restart each (RP-098). On a full node the surge pod can wait
@@ -1099,7 +1100,8 @@ Design: `application-platform.md`, "Workload identity and secret files";
 ### Giving a Deployment access to a Secret
 
 1. **Turn its identity on:** `serendip deployments update <id> --identity
-   system-assigned`, or the Identity switch on the console's Deploy tab.
+   system-assigned`, or "Give it its own identity here" in the console (the
+   app's settings for one environment, under Advanced).
    The answer's `status.identity.principalId` is the workload's principal.
    The pods roll once.
 2. **Assign it a role,** as User Access Administrator or Owner at the

@@ -521,8 +521,8 @@ outlives a 10 s reconcile (RP-045):
   that never ran, 410 too; the
   capability not ready, 503 with its readiness.
 - **Every route is a CLI command and an MCP tool** (`builds_*`; follow is
-  CLI-only). The console has a Builds tab, the source fields on the
-  Component form, and the package's cost on the Packages page.
+  CLI-only). The console has a Builds page on an app, the source fields in
+  its Settings › Configuration, and the package's cost on the Packages page.
 
 ### Verification (spec 022)
 
@@ -635,9 +635,9 @@ In `openchoreo-observability-plane`, through a background package job:
   installing, removing or not ready. Reads aren't audited.
 - **Every route is a CLI command** (`serendip logs search`,
   `logs search-application`, `metrics`) and an MCP tool. The console
-  has an Observability tab on a Component (charts and a stored-log
-  search), a log search per Environment on an Application, and the disk
-  line on the Packages page (`ui/src/screens/Platform.tsx`).
+  has Metrics and Logs pages on an app, a log search per Environment on an
+  app group, and the disk line on the Packages page
+  (`ui/src/screens/Platform.tsx`).
 
 ### Verification (spec 023)
 
