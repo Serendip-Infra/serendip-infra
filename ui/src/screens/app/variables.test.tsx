@@ -105,15 +105,21 @@ describe("the Variables page", () => {
     await waitFor(() =>
       expect(rows()).toEqual([
         "API_URLSet by Serendip: api's addressEverywhere",
-        "DB_PASSWORDSecretFrom dbKey passwordEverywhere else",
-        "DB_PASSWORDSecretFrom dbKey productionOnly production",
+        "DB_PASSWORDSaved secret dbKey passwordEverywhere else",
+        "DB_PASSWORDSaved secret dbKey productionOnly production",
         "EMPTYEmptyEverywhere",
-        "LOG_LEVELinfoEverywhere else",
-        "LOG_LEVELdebugOnly development",
-        "MAIL_KEYSecretEverywhere",
+        "LOG_LEVELEverywhere else",
+        "LOG_LEVELOnly development",
+        "MAIL_KEYSaved secret MAIL_KEYEverywhere",
       ]),
     );
     expect(screen.queryByRole("button", { name: "More for API_URL" })).toBeNull();
+    // A plain value shows once its eye is pressed.
+    fireEvent.click(screen.getAllByRole("button", { name: "Show the value of LOG_LEVEL" })[0]!);
+    expect(rows()).toContain("LOG_LEVELinfoEverywhere else");
+    fireEvent.click(screen.getByRole("button", { name: "Hide the value of LOG_LEVEL" }));
+    expect(screen.queryByText("info")).toBeNull();
+    expect(within(screen.getByRole("main")).getByRole("link", { name: "Secrets" }).getAttribute("href")).toBe("/projects/p1/secrets");
     type(document.body, "Find a variable", "log");
     expect(rows()).toHaveLength(2);
     type(document.body, "Find a variable", "zzz");
@@ -124,7 +130,7 @@ describe("the Variables page", () => {
   it("shows what an environment really gets, and says when it may run an older version", async () => {
     serve();
     await open(`${page}?env=e2`);
-    expect(rows()).toEqual(["API_URLSet by Serendip: api's addressEverywhere", "DB_PASSWORDSecretFrom dbKey productionOnly production", "EMPTYEmptyEverywhere", "LOG_LEVELinfoEverywhere", "MAIL_KEYSecretEverywhere"]);
+    expect(rows()).toEqual(["API_URLSet by Serendip: api's addressEverywhere", "DB_PASSWORDSaved secret dbKey productionOnly production", "EMPTYEmptyEverywhere", "LOG_LEVELEverywhere", "MAIL_KEYSaved secret MAIL_KEYEverywhere"]);
     expect(screen.getByText(/production may run an older version/)).toBeTruthy();
   });
 
@@ -253,7 +259,7 @@ describe("the Variables page", () => {
     await open();
     const box = await choose("DB_PASSWORD", "Remove");
     expect(within(box).getByText("production keeps its own value.")).toBeTruthy();
-    expect(within(box).getByText("The secret itself stays saved.")).toBeTruthy();
+    expect(within(box).getByText(/Its secret stays saved/)).toBeTruthy();
     press(box, "Remove");
     await closed();
     expect(sentPut().spec.secretEnv).toEqual([{ env: "MAIL_KEY", secret: "s2", key: "value" }]);

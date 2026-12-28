@@ -1578,6 +1578,12 @@ legend {
   margin-bottom: var(--space-3);
 }
 
+.plain-value {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
 .secret-dots {
   letter-spacing: 2px;
   color: var(--text-muted);

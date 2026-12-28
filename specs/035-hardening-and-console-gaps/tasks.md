@@ -1424,6 +1424,8 @@ Added 2026-12-28, before T039 (spec item 62; plan decision 34).
 
 **Built** (2026-12-28): `testdata/t034-secrets.mjs` all good on the dev cluster with the new console in front of the
 running server. An open dialog took its own variable for a duplicate once the page read the list again; the tests found it.
+From the user's try: plain values are dots until their eye is pressed, and the page says which saved secret a variable
+uses and where saved secrets are kept.
 
 ### T039: Reviews, the journeys, and closing
 

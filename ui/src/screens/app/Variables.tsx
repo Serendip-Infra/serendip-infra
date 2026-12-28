@@ -17,6 +17,7 @@ import { EnvironmentName, Expand, say } from "../../components/Small";
 import { EmptyState, LoadingState, Notice } from "../../components/States";
 import { usePermissions, usePermissionsAt } from "../../hooks/usePermissions";
 import { useAfterWrites, usePoll } from "../../hooks/usePoll";
+import { projectPath } from "../../lib/addresses";
 import { action } from "../../lib/permissions";
 import { Link } from "../../lib/router";
 import { secretKeyOK } from "../../lib/secretEnv";
@@ -116,7 +117,7 @@ export function AppVariables({ project, appId, comp, env }: { project: string | 
           <p>{reaches(v.at, places)}</p>
           {v.at && all.some((x) => !x.at && x.name === v.name) && <p>There it gets the value for everywhere again.</p>}
           {keeps.length > 0 && <p>{keeps.map((p) => p.env.name).join(", ")} {keeps.length === 1 ? "keeps its" : "keep their"} own value.</p>}
-          {v.held && "secret" in v.held && <p>The secret itself stays saved.</p>}
+          {v.held && "secret" in v.held && <p>Its secret stays saved. {project && <Link to={projectPath(project, "secrets")}>Secrets</Link>} is where to delete it.</p>}
         </ActionConfirm>
       );
     }
@@ -178,6 +179,11 @@ export function AppVariables({ project, appId, comp, env }: { project: string | 
           )}
         </>
       )}
+      {project && all.some((v) => v.held && "secret" in v.held) && (
+        <p className="field-hint">
+          Saved secrets belong to the project. Add, rename or delete them in <Link to={projectPath(project, "secrets")}>Secrets</Link>.
+        </p>
+      )}
       {files > 0 && (
         <p className="field-hint">
           It also gets {files === 1 ? "a secret file" : `${files} secret files`}. <Link to={appPath(project, appId, id, project ? "configuration" : "edit")}>Configuration</Link>
@@ -190,28 +196,39 @@ export function AppVariables({ project, appId, comp, env }: { project: string | 
 
 function Value({ v, known, address }: { v: Variable; known: Secret[]; address: string | undefined }) {
   if (!v.held) return <span className="cell-detail">Set by Serendip: {address ? `${address}'s address` : "another app's address"}</span>;
-  if ("plain" in v.held)
-    return v.held.plain === "" ? (
-      <span className="cell-detail">Empty</span>
-    ) : (
-      <span className="mono" translate="no">
-        {v.held.plain}
-      </span>
-    );
+  if ("plain" in v.held) return v.held.plain === "" ? <span className="cell-detail">Empty</span> : <PlainValue name={v.name} value={v.held.plain} />;
   const { secret, key } = v.held;
-  const same = key === usualKey && known.find((s) => s.metadata.id === secret)?.metadata.name === v.name;
   return (
     <>
       <span className="secret-dots" aria-hidden="true">
         ••••••••
       </span>
-      <span className="visually-hidden">Secret</span>
-      {!same && (
-        <span className="cell-detail">
-          From <SecretFrom id={secret} itemKey={key} known={known} />
+      <span className="cell-detail">
+        Saved secret <SecretFrom id={secret} itemKey={key} known={known} />
+      </span>
+    </>
+  );
+}
+
+/** Dots until its eye is pressed, so nobody reads it over a shoulder. Whoever may read the app may see it. */
+function PlainValue({ name, value }: { name: string; value: string }) {
+  const [open, setOpen] = useState(false);
+  const label = `${open ? "Hide" : "Show"} the value of ${name}`;
+  return (
+    <span className="plain-value">
+      {open ? (
+        <span className="mono" translate="no">
+          {value}
+        </span>
+      ) : (
+        <span className="secret-dots" aria-hidden="true">
+          ••••••••
         </span>
       )}
-    </>
+      <button type="button" className="icon-button" aria-label={label} title={label} onClick={() => setOpen(!open)}>
+        <Icon name={open ? "eyeOff" : "eye"} size={18} />
+      </button>
+    </span>
   );
 }
 
