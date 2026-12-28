@@ -8,12 +8,12 @@ import (
 )
 
 // Chart coordinates and the names everything else is derived from. The
-// chart's appVersion and the image tag are pinned together (T001: chart
-// 1.0.1 ships appVersion 1.0.1).
+// chart's appVersion and the image tag are pinned together (chart
+// 1.0.4 ships appVersion 1.0.4).
 const (
 	Chart        = "oci://ghcr.io/thunder-id/helm-charts/thunderid"
-	ChartVersion = "1.0.1"
-	ImageTag     = "1.0.1"
+	ChartVersion = "1.0.4"
+	ImageTag     = "1.0.4"
 
 	Namespace = "serendip-identity"
 	Release   = "thunderid"

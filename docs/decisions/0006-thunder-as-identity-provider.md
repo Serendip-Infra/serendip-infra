@@ -110,3 +110,11 @@ release, whichever comes first.
 - Both are simulations. This ADR's own rule still applies: no
   reference-hardware number exists yet, and Keycloak wasn't measured, so
   "lighter than Keycloak" is **not** claimed.
+
+## Update 2026-12-28: 1.0.4
+
+- **Releases resumed:** 1.0.2 (2026-10-27), 1.0.3 (11-18), 1.0.4 (12-16), and 1.1.0 to 1.1.2. The first trigger isn't fired.
+- **Pinned: 1.0.4** (spec 035 T050), for three published security fixes, one of them critical but not reachable in
+  Serendip (recovery and invites are off).
+- **To do better:** the pin stayed on 1.0.1 for 40 days after the fix. Spec 039's supply-chain part should watch the
+  advisories of everything pinned.

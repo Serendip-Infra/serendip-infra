@@ -5,11 +5,15 @@ records how it is deployed.
 
 | What | Pinned | Where |
 |---|---|---|
-| ThunderID chart | `oci://ghcr.io/thunder-id/helm-charts/thunderid` `1.0.1` (digest `sha256:f54599dc3715fe054576c4a8351b7346f153205d17f6b553f82fab11c4536218`) | `values.go` (`Chart`, `ChartVersion`) |
-| ThunderID image | `ghcr.io/thunder-id/thunderid:1.0.1` | `values.go` (`ImageTag`) |
+| ThunderID chart | `oci://ghcr.io/thunder-id/helm-charts/thunderid` `1.0.4` (digest `sha256:923715c8d7bbd9650cd3deb8c7236bb0b772832c880b2e1c4f44aa61a950b581`) | `values.go` (`Chart`, `ChartVersion`) |
+| ThunderID image | `ghcr.io/thunder-id/thunderid:1.0.4` | `values.go` (`ImageTag`) |
 | Gateway API HTTPRoute | `gateway.networking.k8s.io/v1` | `route.go` |
 
-Bump the chart and image together: chart 1.0.1's `appVersion` is 1.0.1.
+Bump the chart and image together: chart 1.0.4's `appVersion` is 1.0.4.
+
+**1.0.1 to 1.0.4** (spec 035 T050, 2026-12-28), for GHSA-h4pq-w7fg-3843, GHSA-px55-g4c7-3v6v and GHSA-xw75-h8hg-5phh:
+the charts differ in version fields only, the shipped bootstrap defaults are identical, and no database script
+changed. A live upgrade kept the keys, tokens, sessions and accounts. The facts below were found on 1.0.1.
 
 ## Facts confirmed against chart and image 1.0.1 (spec 015 T001 spike)
 

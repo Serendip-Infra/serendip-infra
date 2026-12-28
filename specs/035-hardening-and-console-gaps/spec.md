@@ -422,6 +422,17 @@ React app opened as a blank page: RP-342)
     - **A failed build without a Dockerfile offers it,** with the web pages it found.
     - **Not built:** Node, Python and others without a Dockerfile. After GA (the user agreed).
 
+59. **ThunderID has its security fixes** (added 2026-12-28, approved by the user): 1.0.4 instead of 1.0.1.
+60. **Light or dark is the person's choice** (added 2026-12-28; the user asked for a light mode). The menu under
+    the person's name has *System*, *Light* and *Dark*. It's kept in the browser. *System* stays the default.
+61. **One sign-in page, and it's Serendip's** (added 2026-12-28; the user: "better remove 2 signing page approach").
+    - Opening the console, signing out, or a session that ended goes straight to the sign-in form.
+      Serendip's own page shows only when a sign-in failed, so a failure never loops.
+    - The form has Serendip's name, logo and colours, light and dark by the computer's setting, without
+      ThunderID's advertising (`signin-mockup.html`; the user's word on it comes before T052).
+    - **Not here:** Google and GitHub, people and groups pages, a way into ThunderID's console, and privacy and terms
+      links. They're a spec of their own, "People and sign-in", after this one.
+
 ## A constitution question to settle
 
 **Rule 3** forbids "imperative side-channels that mutate infrastructure directly
@@ -551,6 +562,12 @@ will record it. If you disagree, part C comes out and the rest stands.
 36. **(Part G)** A new app's pods and namespaces in two environments carry the names of
     the app, the project and the environment; its address, logs and costs are found;
     deleting it leaves nothing. No object of an app from before the upgrade changes.
+
+**Sign-in and theme** (added 2026-12-28)
+37. After ThunderID's upgrade the sign-in keys, open sessions and accounts are the same.
+38. *Light*, *Dark* and *System* each hold after a reload, with no flash of the other.
+39. Opening the console signed out shows the sign-in form at once, in Serendip's look and without ThunderID's
+    advertising. A failed sign-in says why and doesn't loop.
 
 **Overall**
 32. Idle memory and CPU of the control plane before and after, on the L480: over

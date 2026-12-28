@@ -115,6 +115,10 @@ T041 (#687) are done too, with T038's checks on the L480.
 - **T038, the live check on the L480,** is done (#684; T040 #686 and T041 #687 with it): upgrade, protection, break-glass, a restart,
   the terminal over HTTPS, and a wipe with a restore. Its "Done as" has the numbers and four fixes. `preview-20261228-b167eaa` runs there, without the last two (`install.sh` on a booting
   machine, packages after a restore).
+- **Added by the user on 2026-12-28, before T039:** T050 ThunderID 1.0.4 (built; the dev cluster runs it), T051 a light/dark choice, T052 one
+  sign-in page (waits for the user's word on `signin-mockup.html`). Then T039. After 035 and before 039: a new spec "People and
+  sign-in" (Google and GitHub for people already added, People and Groups pages, private access to ThunderID's console,
+  privacy and terms links, S12), tried on a private staging cluster in Google Cloud with a real domain.
 - **NEXT:** T039: `go-reviewer`, `contract-guardian`, `/security-review` and an accessibility pass over the whole change;
   the user walks the Must journeys; `verification.md`; the PR.
 - **Done from the second try:** the address form above (one label: the `*.<domain>`

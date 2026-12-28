@@ -520,6 +520,21 @@ Names may change in the tasks; what they may do doesn't.
 | Impersonation passes the rule | A cluster administrator's right anyway (spec 15). Documented |
 | Old browsers or phones and the new layout | 390 px wide and keyboard checks in each console task |
 
+**31. ThunderID 1.0.4** (T050, spec item 59; approved 2026-12-28).
+- 1.0.3 closed three published holes, 1.0.4 more. We were open to one: revoked tokens kept working on some
+  endpoints. The takeover by password recovery needs recovery or invites on, and both are off here (checked).
+- 1.0.4 rather than 1.1.2: same chart, same defaults, no database change. The move to 1.1 waits for the sign-in spec.
+
+**32. The theme choice** (T051, item 60). `data-theme` on the page, which `tokens.css` already knows. It's kept in
+`localStorage` and set before the first paint, by a file of its own, not an inline script.
+
+**33. One sign-in page** (T052, item 61).
+- **The form stays ThunderID's.** It leaves its advertising out once the application has a theme (`SignInPage`
+  in 1.0.4), so Serendip gives its applications a theme and a layout with a little CSS, through the management
+  API it already uses. No page of our own handles passwords.
+- **It follows the computer's setting,** not the console's choice: it's on another address, which can't read it.
+- **Rejected:** our own form over `/flow/execute`: we'd own every later step (Google, a second factor).
+
 ## What is not done
 
 Everything under the spec's "Out", and: least-privilege rights for Serendip in the
@@ -537,7 +552,7 @@ text; exporting it.
   Steps that need root there are the user's.
 - The console: component tests, a scripted click-through of the Must journeys on a
   real `serendipd`, at 390 and 1366 px, light and dark. Then the user walks them.
-- `verification.md` records each of the 33 criteria.
+- `verification.md` records each of the 39 criteria.
 
 ## Sources for the console's rules (checked 2026-12-26)
 

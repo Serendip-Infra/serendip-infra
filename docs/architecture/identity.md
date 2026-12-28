@@ -206,7 +206,7 @@ planned `external-oidc` escape hatch, not registered yet.
 ### The default provider: ThunderID
 
 `serendipd` installs it (`providers/identity/thunderid`, chart and image
-1.0.1, `VERSIONS.md`) after the gateway, in parallel with the application
+1.0.4, `VERSIONS.md`) after the gateway, in parallel with the application
 platform, under spec 014's background setup. It reports as `identity` in
 `GET /v1/readiness`.
 

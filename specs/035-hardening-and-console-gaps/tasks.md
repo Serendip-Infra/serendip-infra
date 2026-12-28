@@ -1372,11 +1372,42 @@ systemd container with `install.sh`'s own K3s, deleted after.
 - **Not walked:** the wizard's pages for the restore (its API was used), and the terminal's page in a browser on the L480 (T033 did
   it over HTTPS on kind).
 
+### T050: ThunderID's security update
+
+Added 2026-12-28, before T039 (spec item 59; plan decision 31).
+
+- **Do:** chart and image 1.0.4.
+- **Files:** `providers/identity/thunderid/{values.go,VERSIONS.md}`.
+- **Verify:** `testdata/t050-signin.py` before and after an upgrade on the dev cluster; the provider's tests.
+
+**Built** (2026-12-28): on the dev cluster, upgraded by Helm with the release's own values: 15 s, and the sign-in keys, a token
+and a session from before all kept working. Recovery and registration are refused, and the console and
+management paths aren't served to browsers. The L480 gets it with its next build.
+
+### T051: Light, dark, or the computer's setting
+
+Added 2026-12-28, before T039 (spec item 60; plan decision 32).
+
+- **Do:** the choice in a menu under the person's name, with *Sign out*; kept in the browser, without a flash on load.
+- **Files:** `ui/src/components/Shell.tsx`, `ui/src/lib/theme.ts`, `ui/src/styles/components.css`, `ui/index.html`.
+- **Verify:** console tests; in a real browser each choice holds after a reload and over the computer's setting; the
+  terminal and the charts follow it; the contrast check.
+
+### T052: One sign-in page
+
+Added 2026-12-28, before T039 (spec item 61; plan decision 33). **Starts when the user accepts `signin-mockup.html`.**
+
+- **Do:** the theme, layout and words on ThunderID's applications, on new and existing installs; the console goes
+  straight to it; Serendip's page only for a failed sign-in.
+- **Files:** `providers/identity/thunderid/`, `api/console.go`, `ui/src/screens/SignIn.tsx`, `docs/architecture/identity.md`.
+- **Verify:** provider and console tests; in a real browser: sign in, sign out, an ended session back to its page, a
+  failed one without a loop, light and dark, 390 px, by keyboard; the CLI's sign-in still works.
+
 ### T039: Reviews, the journeys, and closing
 
 - **Do:** `go-reviewer`, `contract-guardian`, `/security-review` and an
   accessibility pass over the whole change; fix what they find; **the user walks
   the Must journeys** (criterion 31); `verification.md`; the PR.
 - **Files:** `verification.md`, `docs/PROGRESS.md`.
-- **Verify:** all 35 criteria have a result; the user has accepted the journeys; CI
+- **Verify:** all 39 criteria have a result; the user has accepted the journeys; CI
   passes.
