@@ -515,10 +515,15 @@ func TestClient_PodAnswers(t *testing.T) {
 		h           http.HandlerFunc
 		answers, ok bool
 	}{
-		"a page":              {func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("hello")) }, true, true},
-		"its own error":       {func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "connection refused by my database", 503) }, true, true},
-		"its own 404":         {http.NotFound, true, true},
-		"nothing listening":   {status(503, "error trying to reach service: dial tcp 10.0.0.1:8080: connect: connection refused"), false, true},
+		"a page":               {func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("hello")) }, true, true},
+		"its own error":        {func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "connection refused by my database", 503) }, true, true},
+		"its own 404":          {http.NotFound, true, true},
+		"nothing listening":    {status(503, "error trying to reach service: dial tcp 10.0.0.1:8080: connect: connection refused"), false, true},
+		"nothing, by a tunnel": {status(503, "error trying to reach service: proxy error from 127.0.0.1:6443 while dialing 10.42.0.96:8080, code 502: 502 Bad Gateway"), false, true},
+		"no tunnel":            {status(503, "error trying to reach service: proxy error from 127.0.0.1:6443 while dialing 10.42.0.96:8080, code 503: 503 Service Unavailable"), false, false},
+		"its own 502": {func(w http.ResponseWriter, _ *http.Request) {
+			http.Error(w, "proxy error from me while dialing you, code 502: x", 502)
+		}, true, true},
 		"not reachable":       {status(503, "error trying to reach service: dial tcp 10.0.0.1:8080: i/o timeout"), false, false},
 		"no such pod":         {status(404, "pods \"web\" not found"), false, false},
 		"not allowed to look": {status(403, "forbidden"), false, false},

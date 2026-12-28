@@ -35,13 +35,18 @@ const (
 )
 
 // ListMetadata calls each with every object's metadata at a collection path.
-// The rest of the objects stays in the cluster, and it reads a page at a
-// time, so a large collection isn't held whole.
+// The rest of the objects stays in the cluster. It reads from the API server's
+// cache (resourceVersion 0), which can be a moment behind: K3s takes a tenth
+// of a second and more to be sure it's current, for every list, even an empty
+// one. From its cache an API server may ignore the page size and answer the
+// whole collection at once (RP-357).
 func (c *Client) ListMetadata(ctx context.Context, path string, each func(ObjectMetadata) error) error {
 	next := ""
 	for {
 		q := url.Values{"limit": {fmt.Sprint(metadataPage)}}
-		if next != "" {
+		if next == "" {
+			q.Set("resourceVersion", "0")
+		} else { // a next page says itself what it's a page of
 			q.Set("continue", next)
 		}
 		var err error

@@ -8443,7 +8443,12 @@ The text below is the T013 record.
   and three times at most when it can't tell.
 - **Can't tell:** an app that opens its port only on `localhost` refuses too, which is
   right: nobody else can reach it. If the network keeps the API server from the pods,
-  nothing is said. To check on the L480 (Cilium) with T038.
+  nothing is said.
+- **On K3s** (T038, the L480) the API server reaches pods through a tunnel that answers 502
+  for every failed connection, without the reason. Serendip takes that as a refusal: one
+  that got no answer would run into its 2 s first. Any other failure to connect that shows
+  at once (a lost route to the pods, a network rule that rejects) could so be blamed on an
+  app's port, once it has lasted 30 s.
 - **Revisit:** when apps can have health checks of their own.
 
 ## RP-345 — OpenChoreo 1.4 renames its API group and template functions
@@ -8634,6 +8639,9 @@ The text below is the T013 record.
   change written over since, leaves nothing at all: an empty report doesn't prove that nothing was changed.
 - **Kept small by:** the route, the CLI and the docs say it's the cluster's own record. While the protection
   enforces, the cluster goes by the user, which a tool can't choose, and refuses all of them.
+- **Memory:** the report reads each kind's list from the API server's cache, which may answer it whole
+  instead of by the page: one kind's metadata at a time, while the page loads. On the L480 that took
+  0.5 s for all kinds instead of 4 s (T038).
 - **Revisit when:** somebody needs to know who, which takes the cluster's audit log.
 
 ## RP-358 — A process can be made to outlive the terminal it was started from

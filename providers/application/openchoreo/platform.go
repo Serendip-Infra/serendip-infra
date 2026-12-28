@@ -44,9 +44,11 @@ func (p *Provider) Platform(ctx context.Context) (reconcile.PlatformView, error)
 }
 
 // listIfServed lists path, treating a kind the platform doesn't serve
-// (404) as none.
+// (404) as none. It's for showing, never for deciding: it reads the API
+// server's cache, which can be a moment behind (see
+// kubernetes.Client.ListMetadata for what being sure costs).
 func (p *Provider) listIfServed(ctx context.Context, path string) ([]kubernetes.Object, error) {
-	objs, err := p.client.List(ctx, path)
+	objs, err := p.client.List(ctx, path+"?resourceVersion=0")
 	var status *kubernetes.StatusError
 	if errors.Is(err, kubernetes.ErrNotFound) || (errors.As(err, &status) && status.Code == 404) {
 		return nil, nil

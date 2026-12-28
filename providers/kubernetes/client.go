@@ -515,7 +515,8 @@ func (c *Client) Stream(ctx context.Context, path string) (io.ReadCloser, error)
 // PodAnswers says whether anything listens on a pod's port: it sends one
 // GET / through the API server and takes any answer from the pod, whatever
 // its status, as yes. Redirects aren't followed, so an app can't send this
-// client anywhere. An error means it couldn't be told.
+// client anywhere. An error means it couldn't be told. Give ctx a timeout of a
+// few seconds: see tunnelRefused.
 func (c *Client) PodAnswers(ctx context.Context, namespace, pod string, port int32) (bool, error) {
 	path := fmt.Sprintf("/api/v1/namespaces/%s/pods/%s:%d/proxy/", url.PathEscape(namespace), url.PathEscape(pod), port)
 	once := *c.http
@@ -537,8 +538,18 @@ func (c *Client) PodAnswers(ctx context.Context, namespace, pod string, port int
 	if json.Unmarshal(body, &st) != nil || st.Kind != "Status" {
 		return true, nil
 	}
-	if strings.Contains(st.Message, "error trying to reach service") && strings.Contains(st.Message, "connection refused") {
+	if strings.Contains(st.Message, "error trying to reach service") &&
+		(strings.Contains(st.Message, "connection refused") || tunnelRefused(st.Message)) {
 		return false, nil
 	}
 	return false, &StatusError{Code: resp.StatusCode, Body: st.Message}
+}
+
+// tunnelRefused says whether an API server that reaches pods through a
+// tunnel (K3s, always) couldn't connect. The tunnel answers 502 for every
+// failed dial and drops the reason. A dial that gets no answer lasts for
+// minutes, so with the caller's short timeout what comes back is a refusal,
+// or, rarely, another failure to connect that shows at once (RP-344).
+func tunnelRefused(msg string) bool {
+	return strings.Contains(msg, "proxy error from ") && strings.Contains(msg, " while dialing ") && strings.Contains(msg, ", code 502:")
 }

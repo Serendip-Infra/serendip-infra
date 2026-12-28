@@ -14,6 +14,10 @@ func TestListMetadata_ReadsPageByPage(t *testing.T) {
 		if !strings.Contains(r.Header.Get("Accept"), "as=PartialObjectMetadataList") || r.URL.Query().Get("limit") == "" {
 			t.Errorf("Accept %q, query %q", r.Header.Get("Accept"), r.URL.RawQuery)
 		}
+		// The API server refuses a resourceVersion other than 0 beside a page's token.
+		if q := r.URL.Query(); q.Has("resourceVersion") == q.Has("continue") {
+			t.Errorf("query %q", r.URL.RawQuery)
+		}
 		switch r.URL.Query().Get("continue") {
 		case "":
 			fmt.Fprint(w, `{"metadata":{"continue":"a b"},"items":[{"metadata":{"name":"one","managedFields":[{"manager":"kubectl-edit","operation":"Update","time":"2026-11-24T08:21:38Z","fieldsV1":{"f:spec":{}}}]}}]}`)

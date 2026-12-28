@@ -18,6 +18,9 @@ func TestPlatform(t *testing.T) {
 		namespacedPath("traits"):         `{"items":[]}`,
 	}
 	client := newTestKubeClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("resourceVersion") != "0" {
+			t.Errorf("GET %s isn't read from the API server's cache", r.URL)
+		}
 		body, ok := lists[r.URL.Path]
 		if !ok { // clusterdataplanes: a kind this platform doesn't serve
 			http.NotFound(w, r)
