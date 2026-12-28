@@ -2,6 +2,7 @@
 import { Terminal, type ITheme } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { strictDocument } from "./strictDocument";
+import { onColours } from "./theme";
 import type { ShellSize } from "./shell";
 
 export interface ShellScreen {
@@ -109,9 +110,7 @@ export async function openShellScreen(box: HTMLElement, on: ShellScreenEvents): 
   const copied = () => void setTimeout(() => term.clearSelection());
   box.addEventListener("copy", copied);
 
-  const dark = typeof window.matchMedia === "function" ? window.matchMedia("(prefers-color-scheme: dark)") : undefined;
-  const recolour = () => void (term.options.theme = theme());
-  dark?.addEventListener("change", recolour);
+  const stopColours = onColours(() => void (term.options.theme = theme()));
 
   let waiting = 0;
   let room: (() => void) | undefined;
@@ -133,7 +132,7 @@ export async function openShellScreen(box: HTMLElement, on: ShellScreenEvents): 
     },
     dispose() {
       watch?.disconnect();
-      dark?.removeEventListener("change", recolour);
+      stopColours();
       for (const e of signs) box.removeEventListener(e, did, { capture: true });
       box.removeEventListener("copy", copied);
       room?.();

@@ -54,7 +54,15 @@ documented below.
 | Charts | `--chart-series` | The one data hue (spec 023): the dataviz reference palette's slot 1, `#2a78d6` light and `#3987e5` dark, validated against `--surface-raised` in each theme. Never used for text; status colours are never used for data. |
 
 **Dark theme:** the same names, redefined under
-`prefers-color-scheme: dark` and under `[data-theme="dark"]`.
+`prefers-color-scheme: dark` and under `[data-theme="dark"]`. The menu
+under the person's name chooses System, Light or Dark; `public/theme.js`
+applies the choice before the first paint, and `lib/theme.ts` keeps it in
+the browser. What draws its own colours (the terminal) listens with
+`onColours`.
+
+**Sign-in page:** ThunderID's, in these colours
+(`providers/identity/thunderid/design.go`; its test compares them with
+`tokens.css`, so change both).
 
 **Contrast:** `node scripts/check-contrast.mjs` checks every
 text/surface pair in both themes, at 4.5:1 for text and 3:1 for UI

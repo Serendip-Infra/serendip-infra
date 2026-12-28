@@ -63,6 +63,7 @@ const pairs = [
   ["text", "surface-hover", 4.5],
   ["text-muted", "surface-hover", 4.5],
   ["text", "selection", 4.5],
+  ["accent", "selection", 4.5],
   ["text-muted", "selection", 4.5],
   ["text", "danger-bg", 4.5],
   ["text-muted", "danger-bg", 4.5],

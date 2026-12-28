@@ -9,7 +9,8 @@ import { entryPath, isCurrent, kindOf, menus, settingsTabs, tabOf, type Entry } 
 import { Link, useLocation } from "../lib/router";
 import { EnvironmentSwitch, ProjectSwitch } from "./EnvironmentSwitch";
 import { Icon } from "./Icon";
-import { Initials, Toast } from "./Small";
+import { PersonMenu } from "./PersonMenu";
+import { Toast } from "./Small";
 import { Tabs } from "./Tabs";
 
 const QuickMenu = lazy(() => import("./QuickMenu").then((m) => ({ default: m.QuickMenu })));
@@ -140,16 +141,7 @@ export function Shell({
             ))}
           </ul>
         ))}
-        <div className="side-foot">
-          {person && <Initials name={person} kind="person" />}
-          <span className="side-person" title={person}>
-            {person && <span className="visually-hidden">Signed in as </span>}
-            {person}
-          </span>
-          <button type="button" className="link-button" onClick={onSignOut}>
-            Sign out
-          </button>
-        </div>
+        <PersonMenu person={person} onSignOut={onSignOut} />
       </nav>
       {open && <div className="side-veil" onClick={() => setOpen(false)} />}
 

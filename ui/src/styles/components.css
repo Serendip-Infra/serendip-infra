@@ -107,13 +107,61 @@
   color: var(--danger);
 }
 
-.side-foot {
+/* Who is signed in, at the menu's foot; what it opens stands above it. */
+.person {
+  position: relative;
+  margin-top: auto;
+  padding-top: var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.person-button {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  margin-top: auto;
-  padding: var(--space-3) 10px 0;
-  font-size: var(--text-sm);
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--menu-text-strong);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.person-button:hover,
+.person-button[aria-expanded="true"] {
+  background: var(--menu-hover);
+}
+
+.person-menu {
+  position: absolute;
+  inset: auto 0 calc(100% - 6px);
+  z-index: 5;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  color: var(--text);
+  box-shadow: 0 8px 28px var(--shadow);
+}
+
+.person-theme {
+  display: grid;
+  gap: 6px;
+  padding: var(--space-1) 6px var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.person-theme .segmented {
+  width: 100%;
+}
+
+.person-theme .segmented button {
+  flex: 1;
+  padding: 0;
 }
 
 .side-person {
