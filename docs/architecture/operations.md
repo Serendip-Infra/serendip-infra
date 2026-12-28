@@ -391,6 +391,94 @@ agents that joined before spec 034 move to it by themselves: "Nodes",
   Domain and certificates, the certificate banner, each Node's channel on
   the Nodes screen.
 
+## Protection of the platform's objects (spec 035, ADR 0035)
+
+The cluster itself refuses a change to the application platform's objects
+that isn't Serendip's, also while Serendip is stopped. A new install does so
+from the start. An upgraded one only warns until an Owner at `/` turns it on.
+
+- **To turn it on or off:** Settings › Protection, or `serendip protection set
+  --mode enforce|report`. It's applied within seconds.
+- **To see where it stands:** the same page, or `serendip protection show`:
+  what the cluster holds now, whether it knows Serendip by its own name, and
+  whether a network rule closes the platform's own API to other pods (not whether
+  the cluster's network enforces such rules).
+- **What was changed around Serendip:** the same page, or `serendip protection
+  changes`. It names the tool, not the person. A deletion, a change written over
+  since, and one by a tool that goes by a name the platform uses itself (`helm`,
+  for example) aren't in it (RP-357).
+- **What it's for:** mistakes and side doors. It doesn't stop a cluster
+  administrator, who can do what follows.
+
+### Break-glass
+
+For an administrator of the cluster, when the platform's objects must change
+and Serendip can't do it. (An Owner who is missing is another thing:
+`serendipd break-glass grant-owner`, in `authorization.md`.) On a machine that
+`install.sh` set up, `kubectl` is `sudo k3s kubectl`.
+
+**If Serendip still answers,** none of this is needed: make the change in
+Serendip, or let changes through for a while with `serendip protection set
+--mode report`.
+
+**(a) One fix, with the protection left on.** Make it in Serendip's name, by
+adding `--as serendip:control-plane` to the command. This shows whether that
+works, and changes nothing:
+
+```sh
+kubectl --as serendip:control-plane auth can-i update releasebindings.openchoreo.dev -n openchoreo-control-plane
+```
+
+`yes` means go on. `no` means that Serendip's rights in the cluster are gone:
+use (b). For example, to edit how an app runs in an environment (`kubectl get
+releasebindings.openchoreo.dev -A` lists them):
+
+```sh
+kubectl --as serendip:control-plane edit releasebindings.openchoreo.dev NAME -n openchoreo-control-plane
+```
+
+**(b) Everything open, while Serendip is broken for longer.** Stop Serendip
+first: while it runs, it puts the protection back within 30 seconds.
+
+```sh
+sudo systemctl stop serendipd
+kubectl delete validatingadmissionpolicybinding serendip-platform-objects serendip-platform-containers
+```
+
+Changes by any administrator now go through, a few seconds later and with no
+warning. The apps go on running.
+
+**The way back** is to start Serendip:
+
+```sh
+sudo systemctl start serendipd
+kubectl get validatingadmissionpolicybinding serendip-platform-objects serendip-platform-containers
+```
+
+Within a minute both are listed again, and `serendip protection show` says
+`"inCluster": "enforce"` (or `report`, if that's the setting). Then:
+
+- **Activity** has two entries for the cluster's protection, by Serendip: it was
+  missing, and it's back. They're from when Serendip came back. When it was
+  removed, and by whom, is recorded only if the cluster has an audit log turned
+  on, which `install.sh` doesn't do.
+- **Look at what was changed:** `serendip protection changes`.
+- **Make a change that should last in Serendip too.** Serendip writes its
+  objects again as it has them, so a fix made only in the cluster can be undone
+  at any time.
+
+**To remove the platform from a cluster for good,** delete the two bindings
+first, as in (b): the protection also refuses deleting the platform's
+Namespaces.
+
+### Where to use it
+
+- **API:** `GET` and `PUT /v1/platform/protection`, `GET
+  /v1/platform/protection/changes`.
+- **CLI and MCP:** `serendip protection show|set|changes`; MCP
+  `protection_show` and `protection_changes`. Changing it is a person's only.
+- **Console:** Settings › Protection.
+
 ## Incident lifecycle
 
 ```

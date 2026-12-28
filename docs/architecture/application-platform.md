@@ -1092,6 +1092,8 @@ Serendip is stopped.
   name a tool, by the name it gave itself, and not a person (RP-357). A platform version with a new
   tool needs a line there: `testdata/t028-live.py`'s `none` finds it.
 - **After a restore** the setting is kept and its status is unknown until the resume.
+- **In the console:** Settings › Protection (`ui/src/screens/Protection.tsx`). Break-glass and the way back are in
+  `operations.md`; why it's built this way is ADR 0035.
 - **Not covered:** the Kubernetes objects the platform makes for apps, which it puts back
   itself; and a cluster administrator, who can remove the bindings or act as Serendip.
 

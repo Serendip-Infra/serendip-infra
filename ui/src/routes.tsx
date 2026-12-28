@@ -85,6 +85,8 @@ const SecretList = secrets.page((m) => m.SecretList);
 const SecretPage = secrets.page((m) => m.SecretPage);
 const secretsSettings = area(() => import("./screens/SecretsSettings"));
 const SecretsSettingsPage = secretsSettings.page((m) => m.SecretsSettingsPage);
+const protection = area(() => import("./screens/Protection"));
+const ProtectionPage = protection.page((m) => m.ProtectionPage);
 const finish = area(() => import("./screens/SetupFinish"));
 const SetupFinishPage = finish.page((m) => m.SetupFinishPage);
 const storage = area(() => import("./screens/Storage"));
@@ -277,6 +279,7 @@ export const routes: Route[] = [
   { at: "/settings/ai", area: ai, show: () => <AISettingsPage /> },
   { at: "/settings/secrets", area: secretsSettings, show: () => <SecretsSettingsPage /> },
   { at: "/settings/domain", area: https, show: () => <HTTPSSettingsPage /> },
+  { at: "/settings/protection", area: protection, show: () => <ProtectionPage /> },
 ];
 
 /** The first route that matches, written before a more general one. */

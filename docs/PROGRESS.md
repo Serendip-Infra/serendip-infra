@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-28 (spec 034 merged, PR #645; cleaned up; spec 035 done up to T028)
+Last updated: 2026-12-28 (spec 034 merged, PR #645; cleaned up; spec 035 done up to T029)
 
 ## Current phase
 
@@ -87,8 +87,10 @@ T041 (#687) are built and stay open until T038's checks on the L480.
   reconciler keeps as set, `enforce` on a new install and `report` on an upgraded one. `docs/architecture/application-platform.md` has the rules.
 - **T028, direct changes and the closed API,** is done (#674, RP-357): `GET /v1/platform/protection/changes` names exactly the ten
   old `kubectl` changes on `serendip-t018`; the `PlatformAPIClosed` condition finds the API's pods by what they run.
-- **NEXT:** T029 (protection in the console, break-glass, ADR 0035). Its live part needs `serendip-t035` again:
-  `testdata/t025-cluster.sh WORKDIR`, then `t028-live.py` (it has T027's stages too).
+- **T029, protection in the console and break-glass,** is done (#675, ADR 0035): Settings › Protection; both break-glass ways
+  and the way back in `operations.md`, run from there by `testdata/t029-live.py`. T038 follows them once on the L480.
+  Part B is done. The user's dev server doesn't have T024 to T029 until `scripts/dev-up.ps1 -Restart -BuildUI`.
+- **NEXT:** T030 (spike: xterm under the console's CSP, and what happens to a shell when its connection closes).
 - **Done from the second try:** the address form above (one label: the `*.<domain>`
   certificate covers one level only), and adding an environment from Promote or a
   Project's *More* menu, since the user had one environment and couldn't promote.

@@ -12,7 +12,7 @@ console, CLI and MCP) and integrates everything else.
 - **Accepted risks and costs** of these choices live in
   `docs/risk-register.md`.
 
-Last updated: 2026-12-24.
+Last updated: 2026-12-28.
 
 ## Built (Serendip's own code)
 
@@ -27,6 +27,7 @@ Last updated: 2026-12-24.
 | OIDC verification | Stdlib JWT and JWKS (RS256, ES256) | Spec 015 |
 | Authorization (Azure-style RBAC) | Serendip's own policy engine; the model is Azure's | Spec 017, ADR 0014 |
 | Approvals | Every destructive action's record, decided by policy or a person | Spec 019, ADR 0016 |
+| Protection of the platform's objects | Two of Kubernetes' own admission policies, kept by a reconciler. A webhook of our own, Kyverno and Gatekeeper rejected: a server more to run, which can keep others from starting | Spec 035, ADR 0035 |
 | Web console | React and Vite, our own design system, two runtime dependencies | Spec 016, ADR 0012 |
 | OpenChoreo portal features | Rebuilt in our console instead of Backstage | Spec 020 |
 | CLI | `cmd/serendip`, a client of the API | Spec 021 |

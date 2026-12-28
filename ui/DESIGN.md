@@ -184,6 +184,8 @@ goes in its muted second line), `WithPanel` and `SidePanel` show the chosen one.
 - Settings are tabs over their own addresses (`SettingsTabs`), the last being
   Platform: the services with a broken one first, which is where Home's "isn't
   ready" leads.
+- **Protection** (T029) says what the cluster does now, never what was asked for: "Refused"
+  is the only `ok`. The report beside it says what the record can't show, also when it's empty.
 - A form that isn't the page's own work opens in a `DialogForm`: fields, what
   went wrong, the request, Cancel, one action.
 - A package goes by what it does ("Logs and metrics history"); its own name is

@@ -28,6 +28,7 @@ const more: Item[] = [
   { label: "AI", hint: "Settings", to: "/settings/ai" },
   { label: "Secrets settings", hint: "Settings", to: "/settings/secrets" },
   { label: "Domain and certificates", hint: "Settings", to: "/settings/domain" },
+  { label: "Protection", hint: "Settings", to: "/settings/protection" },
   { label: "Platform services", hint: "Settings", to: "/settings/platform" },
 ];
 

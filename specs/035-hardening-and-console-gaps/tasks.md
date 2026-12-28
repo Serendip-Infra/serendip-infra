@@ -1088,6 +1088,21 @@ systemd container with `install.sh`'s own K3s, deleted after.
 - **Verify:** both break-glass ways followed word for word on `serendip-t035`, and
   back (criterion 11); the console checks.
 
+**Done as** (2026-12-28, on a new `serendip-t035`; `testdata/t029-log.txt`, by `t029-live.py`):
+- **Settings › Protection:** what the cluster does now, the setting, Serendip's name in the cluster, the platform's
+  own API, and what was changed around Serendip, each leading to its app while that exists.
+- **Break-glass** is in `operations.md`. The script reads the commands from there and runs them as written: one edit
+  in Serendip's name with the protection left on; then Serendip stopped, the bindings deleted, a change let through,
+  and the start, after which the cluster refused again (14 s with the start).
+- **The gap in the status:** nothing can show it while Serendip is stopped, and the first pass closes it, so the status
+  never said `missing` here. Activity has the gap and its end. A gap that lasts (under another name) shows, as T027 saw.
+- **ADR 0035;** no new risk entry: RP-354 to RP-357 cover it.
+- **For T038:** on kind, `systemctl` was the script's own stop and start, and `kubectl` wasn't `sudo k3s kubectl`: follow
+  the steps once on the L480.
+- **Console checks:** in Chrome, light, dark and 390 px: no error, no failed or repeated request, nothing sideways, no text
+  of 20 words; by keyboard, nothing wrong. All console tests pass.
+- **Review:** `contract-guardian`, four findings (texts that claimed more than is checked), all fixed.
+
 ## Part C: the terminal
 
 ### T030: Spike: the terminal's two unknowns

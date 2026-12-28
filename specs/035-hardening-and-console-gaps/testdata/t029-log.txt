@@ -1,0 +1,66 @@
+06:32:53 serendipd started, PID 32764
+06:35:44 PASS installed in 170 s
+06:36:11 PASS create and deploy an app (26 s)
+06:36:11 PASS the app answers at http://development-web-t024-ce21.localhost:30081/
+06:36:11 failures: none
+06:36:31 PASS enforcing (0 s): enforce, {'observedGeneration': 1, 'inCluster': 'enforce', 'conditions': [{'type': 'Protected', 'status': 'True', 'reason': 'Enforced', 'message': "the cluster refuses changes to the platform's objects that aren't Serendip's. A cluster administrator can still remove this", 'lastTransitionTime': '2026-12-28T01:02:54.0573235Z'}, {'type': 'Identity', 'status': 'True', 'reason': 'OwnName', 'message': 'the cluster knows Serendip as serendip:control-plane', 'lastTransitionTime': '2026-12-28T01:02:54.0573235Z'}, {'type': 'PlatformAPIClosed', 'status': 'True', 'reason': 'Closed', 'message': "the cluster's network policies let no other pod reach the platform's own API. Whether its network enforces them isn't checked", 'lastTransitionTime': '2026-12-28T01:05:54.1272899Z'}]}
+06:36:31 PASS the app answers
+06:36:32 $ kubectl edit releasebindings.openchoreo.dev web-3aca-development-940a -n openchoreo-control-plane -> 1 error: releasebindings.openchoreo.dev "web-3aca-development-940a" could not be patched: releasebindings.openchoreo.dev "web-3aca-development-940a" is forbidden: ValidatingAdmissionPolicy 'serendip-platform-objects' with binding 'serendip-platform-objects' denied request: Serendip manages this object. Change it in Serendip (conso
+06:36:32 PASS an administrator's own edit is refused, and says where to look
+06:36:32 $ kubectl --as serendip:control-plane auth can-i update releasebindings.openchoreo.dev -n openchoreo-control-plane -> 0 yes
+06:36:32 PASS the check says yes
+06:36:32 $ kubectl --as serendip:control-plane edit releasebindings.openchoreo.dev web-3aca-development-940a -n openchoreo-control-plane -> 0 releasebinding.openchoreo.dev/web-3aca-development-940a edited
+06:36:32 PASS in Serendip's name the same edit is made
+06:36:33 PASS the protection stayed on ({'serendip-platform-containers': ['Deny', 'Audit'], 'serendip-platform-objects': ['Deny', 'Audit']})
+06:36:33 PASS others are still refused: Error from server (Forbidden): components.openchoreo.dev "web-3aca" is forbidden: ValidatingAdmissionPolicy 'serendip-platform-objects' with binding 'serendip-platform-objects' denied request: Serendip manages this object. Change
+06:36:33 PASS the change is reported ({'object': {'kind': 'ReleaseBinding', 'namespace': 'openchoreo-control-plane', 'name': 'web-3aca-development-940a'}, 'resource': {'kind': 'Deployment', 'id': '01a2ba2e-94e9-7abf-a503-2f20ad76a0e2', 'name': 'web', 'exists': True}, 'tool': 'kubectl-edit', 'at': '2026-12-28T01:06:34Z', 'fields': ['metadata.labels.t029']})
+06:36:34 $ kubectl --as serendip:control-plane edit releasebindings.openchoreo.dev web-3aca-development-940a -n openchoreo-control-plane -> 0 releasebinding.openchoreo.dev/web-3aca-development-940a edited
+06:36:34 PASS undone the same way
+06:36:34 failures: none
+06:36:44 PASS the app answers
+06:36:44 $ sudo systemctl stop serendipd
+06:36:44 serendipd stopped, PID 32764
+06:36:45 $ kubectl --as serendip:control-plane auth can-i update releasebindings.openchoreo.dev -n openchoreo-control-plane -> 1 no
+06:36:45 PASS without Serendip's rights the check says no
+06:36:45 PASS with Serendip stopped, a change is refused: Error from server (Forbidden): components.openchoreo.dev "web-3aca" is forbidden: ValidatingAdmissionPolicy 'serendip-platform-objects' with binding 'serendip-platform-objects' denied request: Serendip manages this object. Change
+06:36:45 $ kubectl delete validatingadmissionpolicybinding serendip-platform-objects serendip-platform-containers -> 0 validatingadmissionpolicybinding.admissionregistration.k8s.io "serendip-platform-objects" deleted
+validatingadmissionpolicybinding.admissionregistration.k8s.io "serendip-platform-containers" deleted
+06:36:45 PASS no binding is left ({})
+06:36:47 PASS an administrator's change goes through, without a warning (1 s)
+06:36:47 PASS the app goes on answering
+06:36:47 $ sudo systemctl start serendipd
+06:36:47 serendipd started, PID 27004
+06:37:01 $ kubectl get validatingadmissionpolicybinding serendip-platform-objects serendip-platform-containers -> 0 NAME                           POLICYNAME                     PARAMREF   AGE
+serendip-platform-objects      serendip-platform-objects      <unset>    12s
+serendip-platform-containers   serendip-platform-containers   <unset>    12s
+06:37:01 PASS and it enforces (0 s): enforce, {'observedGeneration': 1, 'inCluster': 'enforce', 'conditions': [{'type': 'Protected', 'status': 'True', 'reason': 'Enforced', 'message': "the cluster refuses changes to the platform's objects that aren't Serendip's. A cluster administrator can still remove this", 'lastTransitionTime': '2026-12-28T01:06:47.4947245Z'}, {'type': 'Identity', 'status': 'True', 'reason': 'OwnName', 'message': 'the cluster knows Serendip as serendip:control-plane', 'lastTransitionTime': '2026-12-28T01:02:54.0573235Z'}, {'type': 'PlatformAPIClosed', 'status': 'True', 'reason': 'Closed', 'message': "the cluster's network policies let no other pod reach the platform's own API. Whether its network enforces them isn't checked", 'lastTransitionTime': '2026-12-28T01:05:54.1272899Z'}]}
+06:37:01 in force again 14 s after the start; the status said: ['enforce']
+06:37:01 PASS Activity has the gap and its end ([('enforce', 'missing'), ('missing', 'enforce')])
+06:37:02 PASS a change is refused again: Error from server (Forbidden): components.openchoreo.dev "web-3aca" is forbidden: ValidatingAdmissionPolicy 'serendip-platform-objects' with binding 'serendip-platform-objects' denied request: Serendip manages this object. Change
+06:37:02 PASS what was changed meanwhile is reported ({'object': {'kind': 'ReleaseBinding', 'namespace': 'openchoreo-control-plane', 'name': 'web-3aca-development-940a'}, 'resource': {'kind': 'Deployment', 'id': '01a2ba2e-94e9-7abf-a503-2f20ad76a0e2', 'name': 'web', 'exists': True}, 'tool': 'kubectl-label', 'at': '2026-12-28T01:06:50Z', 'fields': ['metadata.labels.t029']})
+06:37:02 PASS serendip protection show ({
+  "mode": "enforce",
+  "generation": 1,
+  "status": {
+    "observedGeneration": 1,
+    "inCluster": "enforce",
+    "conditions": [
+      {
+        "type": "Protected",
+        "status": "True",
+        "reason": "Enforced",
+        "message": "the cluster refuses changes to the platform's objects )
+06:37:02 PASS serendip protection changes ({
+  "changes": [
+    {
+      "object": {
+        "kind": "ReleaseBinding",
+        "namespace": "openchoreo-control-plane",
+        "name": "web-3aca-development-940a"
+      },
+      "resource": {
+        "kind": "Deployment",
+        "id": "01a2ba2e-94e9-7abf-a503-2f20ad76a0e2",
+        "name": "we)
+06:37:02 PASS undone
+06:37:02 failures: none
