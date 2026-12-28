@@ -241,6 +241,25 @@ func TestProjectOverview_OneApplicationOnly(t *testing.T) {
 	}
 }
 
+// A role on one Component shows that one and its Alerts, and names nothing
+// else.
+func TestProjectOverview_OneComponentOnly(t *testing.T) {
+	w := overviewWorld(t)
+	w.grant("tok-nobody", policy.ReaderRoleID, "apiweb")
+	doc, raw := getOverview(t, w, "tok-nobody")
+	if len(doc.Components) != 1 || doc.Components[0].Name != "apiweb" || len(doc.Applications) != 0 || len(doc.Environments) != 0 || len(doc.Deployments) != 0 {
+		t.Errorf("overview = %+v; want apiweb only", doc)
+	}
+	if at := doc.Attention; at.FiringAlerts != 1 || len(at.Alerts) != 1 || at.Alerts[0].Summary != "down" || at.Alerts[0].Environment != "" {
+		t.Errorf("attention = %+v; want its one firing Alert", at)
+	}
+	for _, hidden := range []string{"projA", "shopweb", "prod", "slow", w.id["shopweb"], w.id["prod"], w.id["d-api"]} {
+		if strings.Contains(raw, hidden) {
+			t.Errorf("the answer names %q: %s", hidden, raw)
+		}
+	}
+}
+
 // Who may read none of it learns nothing, not even whether it exists.
 func TestProjectOverview_Refused(t *testing.T) {
 	w := overviewWorld(t)

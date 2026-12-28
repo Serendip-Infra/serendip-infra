@@ -48,9 +48,11 @@ func runTerminal(ctx context.Context, c *apiClient, op catalog.Operation, args m
 		fmt.Fprintln(stderr, "serendip: the size of your screen:", err)
 		return exitError
 	}
+	if cols < 1 || rows < 1 { // a serial line, say, doesn't know its size
+		cols, rows = 80, 24
+	}
 	_, hasCols := args["cols"]
 	_, hasRows := args["rows"]
-	fixed := hasCols || hasRows
 	if !hasCols {
 		args["cols"] = cols
 	}
@@ -85,7 +87,7 @@ func runTerminal(ctx context.Context, c *apiClient, op catalog.Operation, args m
 	// the same.
 	fmt.Fprintf(stderr, "Connected to %s, container %s. That you opened it is recorded; what you type and see isn't.\n"+
 		"Changes to its files are lost when it restarts. Type exit to leave.\n", safe(opened.Instance), safe(opened.Container))
-	t := &remoteTerminal{c: c, path: req.Path + "/" + opened.ID, screen: sc, cols: args["cols"].(int), rows: args["rows"].(int), fixed: fixed}
+	t := &remoteTerminal{c: c, path: req.Path + "/" + opened.ID, screen: sc, cols: args["cols"].(int), rows: args["rows"].(int), fixedCols: hasCols, fixedRows: hasRows}
 	end, err := t.run(ctx)
 	if err != nil {
 		return terminalError(stderr, err)
@@ -117,8 +119,8 @@ type remoteTerminal struct {
 	path       string // the session's
 	screen     screen
 	cols, rows int
-	// fixed says the person chose the size, so the screen's is ignored.
-	fixed bool
+	// The person chose this one, so the screen's is ignored.
+	fixedCols, fixedRows bool
 }
 
 // terminalLine is a line of the output stream.
@@ -291,9 +293,12 @@ func (t *remoteTerminal) sendSize(ctx context.Context) error {
 		case <-look.C:
 		}
 		cols, rows := t.cols, t.rows
-		if !t.fixed {
-			if c, r, err := t.screen.size(); err == nil && c > 0 && r > 0 {
-				cols, rows = c, r
+		if c, r, err := t.screen.size(); err == nil && c > 0 && r > 0 {
+			if !t.fixedCols {
+				cols = c
+			}
+			if !t.fixedRows {
+				rows = r
 			}
 		}
 		if cols == t.cols && rows == t.rows && time.Since(last) < renewEvery {

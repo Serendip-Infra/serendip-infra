@@ -59,10 +59,11 @@ func (c *fakeConn) Resize(s Size) error { c.size = s; return nil }
 func (c *fakeConn) Close() error        { c.once.Do(func() { close(c.closed) }); return nil }
 
 type fakeStore struct {
-	mu    sync.Mutex
-	open  map[string]store.TerminalSession
-	ends  map[string]store.TerminalEnd
-	fails error
+	mu      sync.Mutex
+	open    map[string]store.TerminalSession
+	ends    map[string]store.TerminalEnd
+	fails   error
+	failEnd error // an end that can't be recorded
 }
 
 func (f *fakeStore) StartTerminal(_ context.Context, s store.TerminalSession) (store.TerminalSession, error) {
@@ -80,6 +81,9 @@ func (f *fakeStore) EndTerminal(_ context.Context, id string, end store.Terminal
 	defer f.mu.Unlock()
 	if _, ok := f.open[id]; !ok {
 		return store.ErrNotFound
+	}
+	if f.failEnd != nil {
+		return f.failEnd
 	}
 	delete(f.open, id)
 	f.ends[id] = end
@@ -576,6 +580,61 @@ func TestOpen_FailsAndOthers(t *testing.T) {
 		}
 		s.Close()
 		<-s.Done()
+	})
+}
+
+// A machine that slept wakes with its timers where they were: the limits go
+// by the clock.
+func TestOverdue(t *testing.T) {
+	opened := wallNow()
+	for name, tt := range map[string]struct {
+		now, typed time.Duration
+		want       Reason
+	}{
+		"in use":           {TotalLimit - time.Second, TotalLimit - time.Minute, ""},
+		"slept while idle": {IdleLimit + time.Minute, 0, Idle},
+		"slept for hours":  {8 * time.Hour, 0, TooLong},
+	} {
+		s := &Session{opened: opened, lastTyped: opened.Add(tt.typed)}
+		if got := s.overdue(opened.Add(tt.now)); got != tt.want {
+			t.Errorf("%s: %q, want %q", name, got, tt.want)
+		}
+	}
+}
+
+// The first key after a long sleep ends an idle session; the shell never
+// sees it.
+func TestType_AfterASleep(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld()
+		s, _ := w.open(t)
+		go s.Stream(context.Background(), func([]byte) error { return nil })
+		synctest.Wait()
+		s.mu.Lock()
+		s.lastTyped = s.lastTyped.Add(-IdleLimit)
+		s.mu.Unlock()
+		var ended *ErrEnded
+		if err := s.Type([]byte("rm\r")); !errors.As(err, &ended) || ended.Reason != Idle {
+			t.Errorf("typing: %v, want ended as idle", err)
+		}
+		<-s.Done()
+	})
+}
+
+// One end that can't be recorded doesn't leave the others running.
+func TestRecover_GoesOnAfterAFailure(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld()
+		for _, id := range []string{"a", "b", "c"} {
+			w.store.open[id] = store.TerminalSession{ID: id, Deployment: "d", Environment: "e", Instance: "web-1", Container: "main"}
+		}
+		w.store.failEnd = errors.New("disk full")
+		if err := w.m.Recover(t.Context()); err == nil {
+			t.Error("said nothing of an end that wasn't recorded")
+		}
+		if got := len(w.sweeps()); got != 3 {
+			t.Errorf("ended the processes of %d sessions, want all 3", got)
+		}
 	})
 }
 

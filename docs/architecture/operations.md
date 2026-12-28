@@ -477,7 +477,8 @@ Namespaces.
 - **API:** `GET` and `PUT /v1/platform/protection`, `GET
   /v1/platform/protection/changes`.
 - **CLI and MCP:** `serendip protection show|set|changes`; MCP
-  `protection_show` and `protection_changes`. Changing it is a person's only.
+  `protection_show` and `protection_changes`. Agents and assistants can't change
+  it; an Owner's API key can.
 - **Console:** Settings › Protection.
 
 ## Incident lifecycle

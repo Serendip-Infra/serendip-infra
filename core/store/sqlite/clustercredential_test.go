@@ -32,3 +32,18 @@ func TestRecordClusterCredential(t *testing.T) {
 		t.Errorf("rows = %+v", rows[:2])
 	}
 }
+
+// Each time the page is given its look is a row, the same look too.
+func TestRecordSignInPage(t *testing.T) {
+	db := openMigrated(t)
+	ctx := audit.WithActor(t.Context(), "serendipd")
+	for range 2 {
+		if err := sqlite.RecordSignInPage(ctx, db, "abc"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, err := sqlite.AuditRowsFor(ctx, db, string(audit.KindSignInPage), "platform", time.Time{}, time.Time{}, 0)
+	if err != nil || len(rows) != 2 || string(rows[1].After) != `{"design":"abc"}` || string(rows[1].Before) != string(rows[0].After) {
+		t.Errorf("rows = %+v, %v", rows, err)
+	}
+}

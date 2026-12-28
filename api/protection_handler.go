@@ -17,7 +17,7 @@ import (
 // The platform's protection setting (spec 035 plan decision 12): whether the
 // cluster refuses changes to the platform's objects that aren't Serendip's,
 // or only warns. One setting at "/", read by a Reader there and changed by an
-// Owner, a person only. A change is stored and answered 202; the protection
+// Owner, never by an agent or an assistant. A change is stored and answered 202; the protection
 // reconciler applies it.
 
 // WithProtectionChanged is called after the setting changed, so its

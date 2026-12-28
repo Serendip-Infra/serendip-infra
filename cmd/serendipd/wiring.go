@@ -377,6 +377,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 		designMu sync.Mutex
 		designAt time.Time
 		designed bool
+		unnoted  bool // written, but its audit row isn't yet
 	)
 	ensureSignInDesign := func(ctx context.Context, issuer string) {
 		designMu.Lock()
@@ -392,6 +393,15 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 		}
 		if wrote {
 			log.Print("serendipd: gave the identity provider's sign-in page Serendip's theme, layout and words")
+			unnoted = true
+		}
+		if unnoted {
+			ctx := audit.WithInterface(audit.WithActor(ctx, reconcile.ActorName), reconcile.InterfaceName)
+			if err := sqlite.RecordSignInPage(ctx, db, thunderid.Design()); err != nil {
+				log.Printf("serendipd: the sign-in page's new look isn't in Activity yet: %v", err)
+				return
+			}
+			unnoted = false
 		}
 		designed = true
 	}
@@ -868,7 +878,7 @@ func registerKubernetesReconcilers(db *sql.DB, bus event.Bus, engine *reconcile.
 		UseRestoredImages(restoredImages).UseRestoredReleases(restoredReleases).
 		NumberReleases(sqlite.NewReleaseNumbers(db)).
 		// Spec 035 T040: each app gets an address of its own.
-		UseAddresses(sqlite.NewAppAddresses(db), projects)
+		UseAddresses(sqlite.NewAppAddresses(db), projects, openchoreo.PlatformLabel)
 	if authz != nil {
 		deploymentReconciler.UseIdentity(authz, revoke)
 		// Spec 036: a value that moved without a write through Serendip,

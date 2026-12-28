@@ -185,11 +185,23 @@ func (h *overviewHandler) overview(ctx context.Context, id string) (projectOverv
 	if err != nil {
 		return projectOverview{}, err
 	}
-	apps, err := visibleIn(ctx, h.apps, inProject, resource.KindApplication, at, nil)
+	// Every Application is in here until its Components are found: a role on
+	// one Component alone reads that one, whose owner it names itself.
+	inApps := map[string]bool{}
+	apps, err := visibleIn(ctx, h.apps, inProject, resource.KindApplication, at, func(a resource.Application) bool {
+		inApps[a.Metadata.ID] = true
+		return true
+	})
 	if err != nil {
 		return projectOverview{}, err
 	}
-	if !named && len(envs) == 0 && len(apps) == 0 {
+	comps, err := visibleIn(ctx, h.comps, store.ListOptions{}, resource.KindComponent, at, func(c resource.Component) bool {
+		return inApps[owner(c.Metadata, resource.KindApplication)]
+	})
+	if err != nil {
+		return projectOverview{}, err
+	}
+	if !named && len(envs) == 0 && len(apps) == 0 && len(comps) == 0 {
 		return projectOverview{}, errNothingReadable
 	}
 	out := projectOverview{ID: id, Environments: []overviewEnvironment{}, Applications: []overviewNamed{}, Components: []overviewComponent{}, Deployments: []overviewDeployment{}}
@@ -222,12 +234,6 @@ func (h *overviewHandler) overview(ctx context.Context, id string) (projectOverv
 		out.Applications = append(out.Applications, overviewNamed{a.Metadata.ID, a.Metadata.Name})
 	}
 
-	comps, err := visibleIn(ctx, h.comps, store.ListOptions{}, resource.KindComponent, at, func(c resource.Component) bool {
-		return appSeen[owner(c.Metadata, resource.KindApplication)]
-	})
-	if err != nil {
-		return projectOverview{}, err
-	}
 	slices.SortFunc(comps, func(a, b resource.Component) int { return strings.Compare(a.Metadata.Name, b.Metadata.Name) })
 	for _, c := range comps {
 		compSeen[c.Metadata.ID] = true

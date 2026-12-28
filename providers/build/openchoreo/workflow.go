@@ -120,11 +120,12 @@ if [ -n "$HOME_PAGE" ]; then
   find "$SITE/files" -mindepth 1 \( -name '.*' ! -name .well-known -o -type l \) -prune -exec rm -rf {} +
   chmod -R a+rX "$SITE/files"
   [ -f "$SITE/files/$HOME_PAGE" ] || { echo "there's no page $HOME_PAGE in $APP_PATH" >&2; pages; }
-  case "$HOME_PAGE" in */*) OPEN="return 302 /$HOME_PAGE" ;; *) OPEN="rewrite ^ /$HOME_PAGE last" ;; esac
+  case "$HOME_PAGE" in */*) OPEN="return 302 $HOME_PAGE" ;; *) OPEN="rewrite ^ /$HOME_PAGE last" ;; esac
   cd "$SITE"
   printf '%s\n' 'server {' '  listen 8080;' '  server_tokens off;' '  absolute_redirect off;' '  charset utf-8;' '  gzip on;' \
     '  gzip_types text/css text/javascript application/javascript application/json image/svg+xml;' '  root /usr/share/nginx/html;' \
-    "  location = / { $OPEN; }" '  location / { try_files $uri $uri.html $uri/ =404; }' '}' > site.conf
+    "  location = / { $OPEN; }" '  location / { try_files $uri $uri.html @folder; }' \
+    '  location @folder { if (-d $request_filename) { rewrite ([^/]+)$ $1/ permanent; } }' '}' > site.conf
   printf '%s\n' "FROM $WEBSITE_IMAGE" 'COPY site.conf /etc/nginx/conf.d/default.conf' 'COPY files/ /usr/share/nginx/html/' 'EXPOSE 8080' > Dockerfile
   DOCKERFILE=Dockerfile
   echo "a plain website: $(find files -type f | wc -l | tr -d ' ') files, opening with $HOME_PAGE"

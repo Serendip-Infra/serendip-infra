@@ -955,7 +955,10 @@ func RecordRead(ctx context.Context, db *sql.DB, kind resource.Kind, resourceID 
 	}); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("sqlite: record a read: %w", err)
+	}
+	return nil
 }
 
 // writeAudit inserts one audit_log row as part of tx -- always called

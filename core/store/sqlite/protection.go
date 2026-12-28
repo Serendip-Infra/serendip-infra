@@ -110,7 +110,10 @@ func (p *Protection) SetProtectionStatus(ctx context.Context, st resource.Protec
 	if err := setProtectionStatusIn(ctx, tx, st, time.Now().UTC()); err != nil {
 		return fmt.Errorf("sqlite: set protection status: %w", err)
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("sqlite: set protection status: %w", err)
+	}
+	return nil
 }
 
 func setProtectionStatusIn(ctx context.Context, tx *sql.Tx, st resource.ProtectionStatus, at time.Time) error {

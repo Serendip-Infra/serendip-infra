@@ -106,11 +106,11 @@ func TestPlatformAPI(t *testing.T) {
 		detail         string
 	}{
 		"closed":              {[]kubernetes.Object{running, other}, []kubernetes.Object{deny}, resource.PlatformAPIClosed, ""},
-		"a relabelled pod":    {[]kubernetes.Object{running, relabelled}, []kubernetes.Object{deny}, resource.PlatformAPIOpen, "pod api-0: no network policy covers it"},
-		"the policy is gone":  {[]kubernetes.Object{running}, nil, resource.PlatformAPIOpen, "pod api-1: no network policy covers it"},
-		"another lets in":     {[]kubernetes.Object{running}, []kubernetes.Object{deny, policy("let-in", `{"podSelector":{},"policyTypes":["Ingress"],"ingress":[{}]}`)}, resource.PlatformAPIOpen, "pod api-1: the network policy let-in lets traffic in"},
+		"a relabelled pod":    {[]kubernetes.Object{running, relabelled}, []kubernetes.Object{deny}, resource.PlatformAPIOpen, "It asks for no sign-in: pod api-0: no network policy covers it"},
+		"the policy is gone":  {[]kubernetes.Object{running}, nil, resource.PlatformAPIOpen, "It asks for no sign-in: pod api-1: no network policy covers it"},
+		"another lets in":     {[]kubernetes.Object{running}, []kubernetes.Object{deny, policy("let-in", `{"podSelector":{},"policyTypes":["Ingress"],"ingress":[{}]}`)}, resource.PlatformAPIOpen, "It asks for no sign-in: pod api-1: the network policy let-in lets traffic in"},
 		"another, for others": {[]kubernetes.Object{running}, []kubernetes.Object{deny, policy("let-in", `{"podSelector":{"matchExpressions":[{"key":"app.kubernetes.io/component","operator":"NotIn","values":["api-server"]}]},"policyTypes":["Ingress"],"ingress":[{}]}`)}, resource.PlatformAPIClosed, ""},
-		"only for outgoing":   {[]kubernetes.Object{running}, []kubernetes.Object{policy("out", `{"podSelector":{},"policyTypes":["Egress"]}`)}, resource.PlatformAPIOpen, "pod api-1: no network policy covers it"},
+		"only for outgoing":   {[]kubernetes.Object{running}, []kubernetes.Object{policy("out", `{"podSelector":{},"policyTypes":["Egress"]}`)}, resource.PlatformAPIOpen, "It asks for no sign-in: pod api-1: no network policy covers it"},
 		"matches nothing":     {[]kubernetes.Object{other, pod("api-old", "Failed", apiLabels, "api-server", image)}, []kubernetes.Object{deny}, resource.PlatformAPINoPods, ""},
 		"not installed":       {nil, nil, resource.PlatformAPINotInstalled, ""},
 	} {

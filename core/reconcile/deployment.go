@@ -64,6 +64,7 @@ type DeploymentReconciler struct {
 	// addresses, when set, gives each open port a name of its own
 	// (UseAddresses; spec 035 T040), and projects tells two apart.
 	addresses AddressBook
+	reserved  func(label string) bool // the platform's own form, never an app's
 	projects  store.Store[resource.ProjectSpec, resource.ProjectStatus]
 }
 

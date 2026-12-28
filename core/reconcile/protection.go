@@ -170,7 +170,7 @@ func (r *ProtectionReconciler) platformAPI(ctx context.Context) stepResult {
 	case resource.PlatformAPIClosed:
 		return stepTrue(ReasonPlatformAPIClosed, "the cluster's network policies let no other pod reach the platform's own API. Whether its network enforces them isn't checked")
 	case resource.PlatformAPIOpen:
-		return stepFalse(ReasonPlatformAPIOpen, "other pods may reach the platform's own API, which asks for no sign-in. "+api.Detail)
+		return stepFalse(ReasonPlatformAPIOpen, "other pods may reach the platform's own API. "+api.Detail)
 	case resource.PlatformAPINoPods:
 		return stepFalse(ReasonPlatformAPINoPods, "the network rule that closes the platform's own API matches nothing: no pod of that API was found")
 	case resource.PlatformAPINotInstalled:

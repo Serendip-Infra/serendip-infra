@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -174,6 +175,39 @@ func TestTerminal_Ends(t *testing.T) {
 			}
 			if sc.isRaw {
 				t.Error("the screen wasn't given back")
+			}
+		})
+	}
+}
+
+// One side chosen leaves the other the screen's, and a screen that doesn't
+// know its size gets the usual one.
+func TestTerminal_Size(t *testing.T) {
+	for name, tt := range map[string]struct {
+		cols, rows int
+		args       []string
+		opened     string
+		sizes      []string
+	}{
+		"only the width chosen": {100, 30, []string{"--cols", "200"}, "200x30", []string{"1:200x40"}},
+		"both chosen":           {100, 30, []string{"--cols", "200", "--rows", "50"}, "200x50", nil},
+		"no size":               {0, 0, nil, "80x24", []string{"1:120x40"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			keys, press := io.Pipe()
+			sc := &fakeScreen{keys: keys, cols: tt.cols, rows: tt.rows}
+			f := &fakeTerminalServer{end: `{"end":"exited","message":"The shell ended."}`}
+			go func() {
+				press.Write([]byte("ls "))
+				sc.set(func() { sc.cols, sc.rows = 120, 40 })
+				time.Sleep(1200 * time.Millisecond)
+				press.Write([]byte("exit\r"))
+			}()
+			if code, _, said := runFakeTerminal(t, f, sc, tt.args...); code != exitOK {
+				t.Fatalf("exit %d: %s", code, said)
+			}
+			if got := fmt.Sprintf("%vx%v", f.opened["cols"], f.opened["rows"]); got != tt.opened || !slices.Equal(f.sizes, tt.sizes) {
+				t.Errorf("opened %s, sizes %v; want %s, %v", got, f.sizes, tt.opened, tt.sizes)
 			}
 		})
 	}

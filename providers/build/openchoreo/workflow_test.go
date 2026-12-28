@@ -184,15 +184,20 @@ func TestBuildPushScript_PlainWebsite(t *testing.T) {
 		t.Errorf("files = %q, want %q", got, want)
 	}
 	conf, _ := os.ReadFile(filepath.Join(site, "site.conf"))
-	if !strings.Contains(string(conf), "location = / { rewrite ^ /home.html last; }") || !strings.Contains(string(conf), "try_files $uri $uri.html $uri/ =404") {
+	if !strings.Contains(string(conf), "location = / { rewrite ^ /home.html last; }") || !strings.Contains(string(conf), "try_files $uri $uri.html @folder;") {
 		t.Errorf("site.conf = %s", conf)
 	}
 	if !strings.Contains(out, "a plain website: 5 files, opening with home.html") || !strings.Contains(out, "in "+site+" with Dockerfile") {
 		t.Errorf("said %s", out)
 	}
 
+	// The platform's own address of an app has a path in front that the app
+	// never sees, so a redirect names no place from the root.
 	tagOf := func(path, home string) string {
-		_, out, err := run(t, path, home)
+		src, out, err := run(t, path, home)
+		if conf, _ := os.ReadFile(filepath.Join(src, ".git/serendip-site/site.conf")); strings.Contains(string(conf), "return 302 /") {
+			t.Errorf("%s: a redirect from the root: %s", home, conf)
+		}
 		_, rest, ok := strings.Cut(out, "tag ")
 		if err != nil || !ok {
 			t.Fatalf("%s %s: %v: %s", path, home, err, out)

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
@@ -18,6 +19,15 @@ import (
 // template wouldn't reach the apps already running. Serendip adds one
 // HTTPRoute beside OpenChoreo's instead. OpenChoreo's route stays, and with
 // it every address given out before.
+
+// platformLabel is the form of OpenChoreo's own host names, one per
+// Environment (environmentObjectName), which every install from before
+// Serendip's own addresses has in use.
+var platformLabel = regexp.MustCompile(`^env-[0-9a-f]{10}-`)
+
+// PlatformLabel reports whether a host's first label has that form, so no
+// app is given one.
+func PlatformLabel(label string) bool { return platformLabel.MatchString(label) }
 
 func addressRouteName(component, port string) string { return component + "-" + port + "-address" }
 

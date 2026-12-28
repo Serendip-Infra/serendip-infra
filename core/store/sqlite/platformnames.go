@@ -18,6 +18,8 @@ import (
 type PlatformNames struct {
 	db *sql.DB
 
+	giving sync.Mutex // one name at a time; mu isn't held while it's stored
+
 	mu    sync.RWMutex
 	names map[string]string
 }
@@ -51,6 +53,12 @@ func (p *PlatformNames) Of(id string) string {
 	return p.names[id]
 }
 
+func (p *PlatformNames) know(id, name string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.names[id] = name
+}
+
 // The code at a name's end starts this long, and grows when it's taken.
 const minCode = 4
 
@@ -61,16 +69,19 @@ const minCode = 4
 // The code is what tells names apart, also inside a longer one made of two
 // ("web-4139-test-91c0"), whatever people call their apps.
 func (p *PlatformNames) Give(ctx context.Context, id, word string, longest int) error {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if _, ok := p.names[id]; ok {
+	p.giving.Lock()
+	defer p.giving.Unlock()
+	p.mu.RLock()
+	_, ok := p.names[id] // "" is a name too: the derived one, from before names
+	p.mu.RUnlock()
+	if ok {
 		return nil
 	}
 	// One stored by a write that looked failed (stopped as it committed).
 	var had string
 	switch err := p.db.QueryRowContext(ctx, `SELECT name FROM platform_name WHERE resource_id = ?`, id).Scan(&had); {
 	case err == nil:
-		p.names[id] = had
+		p.know(id, had)
 		return nil
 	case !errors.Is(err, sql.ErrNoRows):
 		return fmt.Errorf("sqlite: name %s on the platform: %w", id, err)
@@ -93,7 +104,7 @@ func (p *PlatformNames) Give(ctx context.Context, id, word string, longest int) 
 		if added, err := res.RowsAffected(); err != nil {
 			return fmt.Errorf("sqlite: name %s on the platform: %w", id, err)
 		} else if added == 1 {
-			p.names[id] = name
+			p.know(id, name)
 			return nil
 		}
 	}

@@ -494,9 +494,9 @@ subject (`actor_subject`).
   checks, without credentials, that the form has Serendip's theme, layout
   and words, and if not writes them through the management API to the
   `serendip` and `serendip-mcp` clients. A `serendip` client whose layout
-  isn't Serendip's is the operator's own, and nothing is written then; a
-  copy of Serendip's layout needs its `serendip` key removed to count as
-  one. The two texts it sets (the title and the button) are ThunderID's
+  isn't Serendip's is the operator's own, a copy of Serendip's too, and
+  nothing is written then. Each writing has an entry in Activity
+  (`SignInPage`). The two texts it sets (the title and the button) are ThunderID's
   for every application, and are written again with a new design. The form follows the computer's light or dark, not
   the console's own choice, which lives under another address.
 - **Known principals.** `serendipd` records each person and API key that

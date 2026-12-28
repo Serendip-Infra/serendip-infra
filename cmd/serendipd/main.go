@@ -654,9 +654,13 @@ func run() error {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		if err := srv.Shutdown(shutdownCtx); err != nil {
-			return fmt.Errorf("shutdown: %w", err)
+			// A client that stopped reading holds its answer open for up to
+			// its write deadline. A request still under way is cut off.
+			log.Printf("serendipd: closing the connections still open: %v", err)
+			srv.Close()
+		} else {
+			log.Print("serendipd: shut down cleanly")
 		}
-		log.Print("serendipd: shut down cleanly")
 		if restartAfterRestore.Load() {
 			return errRestartAfterRestore
 		}

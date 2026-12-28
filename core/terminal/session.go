@@ -26,6 +26,7 @@ type Session struct {
 	writeMu sync.Mutex
 
 	mu        sync.Mutex
+	opened    time.Time
 	lastTyped time.Time
 	reason    Reason // "" while open
 	ctx       context.Context
@@ -56,7 +57,7 @@ func (s *Session) started() bool {
 // start begins passing output on and watching the session.
 func (s *Session) start(conn Conn) {
 	s.mu.Lock()
-	s.conn, s.lastTyped = conn, time.Now()
+	s.conn, s.opened, s.lastTyped = conn, wallNow(), wallNow()
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 	ended := s.reason != "" // Stop came while it was opening
 	s.mu.Unlock()
@@ -167,6 +168,11 @@ func (s *Session) watch() {
 		case <-unread.C:
 			s.end(Disconnected)
 		case <-check.C:
+			// The timers stand still while the machine sleeps; the clock doesn't.
+			if r := s.overdue(wallNow()); r != "" {
+				s.end(r)
+				continue
+			}
 			ctx, cancel := context.WithTimeout(s.ctx, checkTimeout)
 			reason, err := s.stillAllowed(ctx)
 			cancel()
@@ -187,11 +193,28 @@ func (s *Session) watch() {
 	}
 }
 
+// wallNow is the time by the clock alone: a time from time.Now is compared by
+// a counter that stops while the machine sleeps.
+func wallNow() time.Time { return time.Now().Round(0) }
+
+// overdue is the limit the session has passed at now, if any.
+func (s *Session) overdue(now time.Time) Reason {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch {
+	case now.Sub(s.opened) >= TotalLimit:
+		return TooLong
+	case now.Sub(s.lastTyped) >= IdleLimit:
+		return Idle
+	}
+	return ""
+}
+
 // idleLeft is how long until the session is idle.
 func (s *Session) idleLeft() time.Duration {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return IdleLimit - time.Since(s.lastTyped)
+	return IdleLimit - wallNow().Sub(s.lastTyped)
 }
 
 // stillAllowed checks the session as its opening was checked: a reason when
@@ -263,8 +286,14 @@ func (s *Session) send(p []byte, typed bool) error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 	if typed {
+		// What's typed just after the machine slept doesn't bring back a
+		// session whose time ran out meanwhile.
+		if r := s.overdue(wallNow()); r != "" {
+			s.end(r)
+			return &ErrEnded{s.Reason()}
+		}
 		s.mu.Lock()
-		s.lastTyped = time.Now()
+		s.lastTyped = wallNow()
 		s.mu.Unlock()
 	}
 	return s.toShell(func() error { _, err := s.conn.Write(p); return err })

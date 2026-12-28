@@ -809,8 +809,9 @@ server.
 `api/protection_handler.go`; plan decisions 10 and 12. One setting at `/`:
 whether the cluster refuses changes to the application platform's objects that
 aren't Serendip's (`enforce`), or only warns (`report`). A Reader at `/` reads
-it. Changing it is an Owner's (it's in Contributor's NotActions) and a person's
-(`personOnly`), since it also holds an agent that has cluster access of its own.
+it. Changing it is an Owner's (it's in Contributor's NotActions), never
+an agent's or an assistant's (`personOnly`), since it also holds an agent that has cluster access of
+its own. An Owner's API key may, so a script can set up an install: don't give an agent one.
 (Azure: a resource lock, `Microsoft.Authorization/locks/*`, which takes an Owner
 or a User Access Administrator.)
 
@@ -818,7 +819,7 @@ or a User Access Administrator.)
 |---|---|
 | `GET /v1/platform/protection` | `serendip/platform/protection/read` (Reader at `/`) |
 | `GET /v1/platform/protection/changes` | `serendip/platform/protection/read`. It names objects and resources of every Project, which a Reader at `/` may read |
-| `PUT /v1/platform/protection` | `serendip/platform/protection/write`: Owner at `/`, a person only. 202; the protection reconciler applies it |
+| `PUT /v1/platform/protection` | `serendip/platform/protection/write`: Owner at `/`, never an agent or an assistant. 202; the protection reconciler applies it |
 
 ## Terminals (spec 035)
 

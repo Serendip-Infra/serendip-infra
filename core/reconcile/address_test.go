@@ -54,7 +54,7 @@ func addressed(t *testing.T, app, env, project string, ports []resource.Componen
 		t.Fatal(err)
 	}
 	fake := &fakeDeployments{obs: reconcile.DeploymentObservation{Release: "r1", Ready: true, Reason: reconcile.ReasonDeployed}}
-	r := reconcile.NewDeploymentReconciler(s.deployments, s.envs, s.components, s.apps, fake).UseAddresses(book, s.projects)
+	r := reconcile.NewDeploymentReconciler(s.deployments, s.envs, s.components, s.apps, fake).UseAddresses(book, s.projects, func(label string) bool { return strings.HasPrefix(label, "env-0123456789-") })
 	pass := func(change ...resource.ComponentPort) []string {
 		t.Helper()
 		if len(change) > 0 {

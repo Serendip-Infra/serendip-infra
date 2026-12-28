@@ -102,11 +102,11 @@ func TestWriteDesign(t *testing.T) {
 	}
 	// Cut short before the layout: it isn't taken for done.
 	f.failOn = "/design/layouts"
-	if err := writeDesign(t.Context(), base, http.DefaultClient, "tok"); err == nil || current() {
+	if _, err := writeDesign(t.Context(), base, http.DefaultClient, "tok"); err == nil || current() {
 		t.Fatalf("err = %v, current = %v; want a failure and not current", err, current())
 	}
 	f.failOn = ""
-	if err := writeDesign(t.Context(), base, http.DefaultClient, "tok"); err != nil {
+	if _, err := writeDesign(t.Context(), base, http.DefaultClient, "tok"); err != nil {
 		t.Fatal(err)
 	}
 	if !current() || f.app["themeId"] != "themes-1" || f.app["layoutId"] != "layouts-1" || f.app["logoUrl"] != "kept" || f.noToken {
@@ -121,7 +121,7 @@ func TestWriteDesign(t *testing.T) {
 	if current() {
 		t.Error("an older design counts as current")
 	}
-	if err := writeDesign(t.Context(), base, http.DefaultClient, "tok"); err != nil || !current() {
+	if _, err := writeDesign(t.Context(), base, http.DefaultClient, "tok"); err != nil || !current() {
 		t.Errorf("update: %v, current = %v", err, current())
 	}
 	if !slices.Contains(f.writes, "PUT /design/themes/themes-1") || slices.Contains(f.writes, "PUT /applications/"+clientAppID) {
@@ -131,14 +131,22 @@ func TestWriteDesign(t *testing.T) {
 
 func TestWriteDesign_KeepsAnOperatorsOwn(t *testing.T) {
 	f, base := newFakeDesigns(t, map[string]any{"themeId": "theirs", "layoutId": "theirs-too"})
-	if err := writeDesign(t.Context(), base, http.DefaultClient, "tok"); err != nil {
+	if _, err := writeDesign(t.Context(), base, http.DefaultClient, "tok"); err != nil {
 		t.Fatal(err)
 	}
 	if f.app["themeId"] != "theirs" || f.app["layoutId"] != "theirs-too" {
 		t.Errorf("application = %v, want the operator's design kept", f.app)
 	}
+	// A copy of Serendip's own keeps the mark, an old one after an upgrade:
+	// still theirs, texts included.
+	f.stored["layouts"]["serendip"] = map[string]any{"id": "layouts-1", "handle": "serendip", "layout": map[string]any{designMark: "old"}}
+	f.stored["layouts"]["copy"] = map[string]any{"id": "theirs-too", "handle": "copy", "layout": map[string]any{designMark: "old"}}
+	f.writes = nil
+	if wrote, err := writeDesign(t.Context(), base, http.DefaultClient, "tok"); err != nil || wrote || len(f.writes) != 0 {
+		t.Errorf("wrote %v (%v): %v; want an operator's copy left alone", wrote, err, f.writes)
+	}
 	// Seen at the next start, their layout means nothing is written at all.
-	f.stored["layouts"]["own"] = map[string]any{"id": "theirs-too", "layout": map[string]any{}}
+	f.stored["layouts"]["copy"] = map[string]any{"id": "theirs-too", "layout": map[string]any{}}
 	if ok, err := hasDesign(t.Context(), base, http.DefaultClient); err != nil || !ok {
 		t.Errorf("hasDesign = %v, %v; want the operator's own left alone", ok, err)
 	}

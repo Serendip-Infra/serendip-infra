@@ -46,9 +46,10 @@ func FreeAddresses(book AddressBook, undeploy CleanupFunc) CleanupFunc {
 }
 
 // UseAddresses gives each open port a name of its own. projects supplies
-// the Project's name in it.
-func (r *DeploymentReconciler) UseAddresses(book AddressBook, projects store.Store[resource.ProjectSpec, resource.ProjectStatus]) *DeploymentReconciler {
-	r.addresses, r.projects = book, projects
+// the Project's name in it, and reserved says which labels are the
+// platform's own form, never an app's.
+func (r *DeploymentReconciler) UseAddresses(book AddressBook, projects store.Store[resource.ProjectSpec, resource.ProjectStatus], reserved func(label string) bool) *DeploymentReconciler {
+	r.addresses, r.projects, r.reserved = book, projects, reserved
 	return r
 }
 
@@ -100,7 +101,7 @@ func (r *DeploymentReconciler) appAddresses(ctx context.Context, comp resource.C
 // doesn't say it twice.
 func (r *DeploymentReconciler) takeAddress(ctx context.Context, app string, withPort bool, env resource.Environment, deploymentID, port string) (string, error) {
 	try := func(parts ...string) (string, error) {
-		label := addressLabel(parts...)
+		label := addressLabel(r.reserved, parts...)
 		ok, err := r.addresses.Take(ctx, deploymentID, port, label)
 		if err != nil || !ok {
 			return "", err
@@ -131,23 +132,18 @@ func (r *DeploymentReconciler) takeAddress(ctx context.Context, app string, with
 
 const maxLabel = 63
 
-var (
-	notInLabel = regexp.MustCompile(`[^a-z0-9]+`)
-	// platformLabel is the form of the platform's own host names, one per
-	// Environment, which every install before spec 035 T040 has in use.
-	platformLabel = regexp.MustCompile(`^env-[0-9a-f]{10}-`)
-)
+var notInLabel = regexp.MustCompile(`[^a-z0-9]+`)
 
 // addressLabel makes one DNS label of parts: lower case, letters, digits
 // and single hyphens (so never an "xn--" name). It always has a hyphen in
 // it, which keeps it off the platform's own names under the domain
-// ("identity"). One that's too long is cut and ends in letters of its own.
-func addressLabel(parts ...string) string {
+// ("identity"), and never has a form reserved for the platform. One that's too long is cut and ends in letters of its own.
+func addressLabel(reserved func(string) bool, parts ...string) string {
 	label := strings.Trim(notInLabel.ReplaceAllString(strings.ToLower(strings.Join(parts, "-")), "-"), "-")
 	if label == "" {
 		label = "1" // nothing in the names a label may have
 	}
-	if platformLabel.MatchString(label) || !strings.Contains(label, "-") {
+	if reserved(label) || !strings.Contains(label, "-") {
 		label = "app-" + label
 	}
 	if len(label) > maxLabel {

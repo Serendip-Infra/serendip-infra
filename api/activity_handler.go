@@ -259,6 +259,7 @@ var activityReads = map[resource.Kind]string{
 	audit.KindAgentChannel:        policy.ActionPlatformRead,
 	audit.KindNetworkVisibility:   policy.ActionPlatformRead,
 	audit.KindClusterCredential:   policy.ActionPlatformRead,
+	audit.KindSignInPage:          policy.ActionPlatformRead,
 	// A platform-wide route that was refused names no kind.
 	"": policy.ActionPlatformRead,
 }

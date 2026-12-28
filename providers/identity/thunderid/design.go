@@ -89,6 +89,9 @@ func signInLayout() map[string]any {
 	return l
 }
 
+// Design names the look EnsureDesign writes; another look has another name.
+func Design() string { return signInLayout()[designMark].(string) }
+
 // EnsureDesign gives Serendip's clients' sign-in page Serendip's look.
 // It asks without credentials whether the page has it already, and signs in
 // to the management API under issuer only when it doesn't. A design an
@@ -98,10 +101,13 @@ func (h *HTTPS) EnsureDesign(ctx context.Context, issuer string) (bool, error) {
 	if err != nil || current {
 		return false, err
 	}
+	wrote := false
 	err = h.managing(ctx, []string{issuer}, func(hc *http.Client, token string) error {
-		return writeDesign(ctx, h.base, hc, token)
+		var err error
+		wrote, err = writeDesign(ctx, h.base, hc, token)
+		return err
 	})
-	return err == nil, err
+	return wrote && err == nil, err
 }
 
 func designCurrent(ctx context.Context, client *kubernetes.Client) (bool, error) {
@@ -123,12 +129,37 @@ func hasDesign(ctx context.Context, base string, hc *http.Client) (bool, error) 
 		return false, fmt.Errorf("thunderid: read the sign-in page's design: %w", err)
 	}
 	mark, ours := got.Layout[designMark]
-	return !ours || mark == signInLayout()[designMark], nil
+	return !ours || mark == Design(), nil
 }
 
 // writeDesign writes the theme, the layout and the texts, then has the
-// serendip and serendip-mcp clients use them.
-func writeDesign(ctx context.Context, base string, hc *http.Client, token string) error {
+// serendip and serendip-mcp clients use them. It answers false, and writes
+// nothing, when the page is an operator's copy of Serendip's: the copy has
+// its mark, so only its handle tells.
+func writeDesign(ctx context.Context, base string, hc *http.Client, token string) (bool, error) {
+	if theirs, err := operatorsLayout(ctx, base, hc, token); err != nil || theirs {
+		return false, err
+	}
+	return true, putAllDesign(ctx, base, hc, token)
+}
+
+// operatorsLayout reports whether the serendip client has a layout that
+// isn't the one Serendip keeps.
+func operatorsLayout(ctx context.Context, base string, hc *http.Client, token string) (bool, error) {
+	var app struct {
+		LayoutID string `json:"layoutId"`
+	}
+	if err := callJSON(ctx, hc, http.MethodGet, base+"/applications/"+clientAppID, token, nil, &app); err != nil {
+		return false, fmt.Errorf("thunderid: read an application: %w", err)
+	}
+	if app.LayoutID == "" {
+		return false, nil
+	}
+	own, err := findDesign(ctx, base, hc, token, "layout")
+	return own != app.LayoutID, err
+}
+
+func putAllDesign(ctx context.Context, base string, hc *http.Client, token string) error {
 	theme, err := putDesign(ctx, base, hc, token, "theme", signInTheme())
 	if err != nil {
 		return err
@@ -187,32 +218,45 @@ func useDesign(ctx context.Context, base string, hc *http.Client, token, id, the
 	return nil
 }
 
+type designEntry struct {
+	ID     string `json:"id"`
+	Handle string `json:"handle"`
+}
+
+// findDesign answers the ID of Serendip's theme or layout (what), "" when
+// there's none yet.
+func findDesign(ctx context.Context, base string, hc *http.Client, token, what string) (string, error) {
+	var list struct {
+		Themes  []designEntry `json:"themes"`
+		Layouts []designEntry `json:"layouts"`
+	}
+	if err := callJSON(ctx, hc, http.MethodGet, base+"/design/"+what+"s?limit=100", token, nil, &list); err != nil {
+		return "", fmt.Errorf("thunderid: list the sign-in %ss: %w", what, err)
+	}
+	for _, e := range append(list.Themes, list.Layouts...) {
+		if e.Handle == designHandle {
+			return e.ID, nil
+		}
+	}
+	return "", nil
+}
+
 // putDesign writes Serendip's theme or layout (what), found by its handle,
 // and answers its ID.
 func putDesign(ctx context.Context, base string, hc *http.Client, token, what string, content map[string]any) (string, error) {
-	type entry struct {
-		ID     string `json:"id"`
-		Handle string `json:"handle"`
+	id, err := findDesign(ctx, base, hc, token, what)
+	if err != nil {
+		return "", err
 	}
 	all := base + "/design/" + what + "s"
-	var list struct {
-		Themes  []entry `json:"themes"`
-		Layouts []entry `json:"layouts"`
-	}
-	if err := callJSON(ctx, hc, http.MethodGet, all+"?limit=100", token, nil, &list); err != nil {
-		return "", fmt.Errorf("thunderid: list the sign-in %ss: %w", what, err)
-	}
 	doc := map[string]any{"handle": designHandle, "displayName": "Serendip", "description": designNote, what: content}
-	for _, e := range append(list.Themes, list.Layouts...) {
-		if e.Handle != designHandle {
-			continue
-		}
-		if err := callJSON(ctx, hc, http.MethodPut, all+"/"+e.ID, token, doc, nil); err != nil {
+	if id != "" {
+		if err := callJSON(ctx, hc, http.MethodPut, all+"/"+id, token, doc, nil); err != nil {
 			return "", fmt.Errorf("thunderid: update the sign-in %s: %w", what, err)
 		}
-		return e.ID, nil
+		return id, nil
 	}
-	var made entry
+	var made designEntry
 	if err := callJSON(ctx, hc, http.MethodPost, all, token, doc, &made); err != nil {
 		return "", fmt.Errorf("thunderid: create the sign-in %s: %w", what, err)
 	}

@@ -341,6 +341,7 @@ func (m *Manager) Recover(ctx context.Context) error {
 	left = slices.DeleteFunc(left, func(s store.TerminalSession) bool { return m.open[s.ID] != nil })
 	m.mu.Unlock()
 	giveUp := time.Now().Add(recoverFor)
+	var unrecorded error // one that fails doesn't keep the others running
 	for len(left) > 0 {
 		last := !time.Now().Before(giveUp)
 		var again []store.TerminalSession
@@ -357,7 +358,7 @@ func (m *Manager) Recover(ctx context.Context) error {
 				log.Printf("terminal: session %s: what a stop of Serendip left running couldn't be ended: %v", s.ID, err)
 			}
 			if err := m.record(ctx, s.ID, store.TerminalEnd{Because: string(ServerStopped), ProcessesMayRemain: err != nil}); err != nil {
-				return err
+				unrecorded = errors.Join(unrecorded, fmt.Errorf("terminal: record the end of session %s: %w", s.ID, err))
 			}
 		}
 		if left = again; len(left) == 0 {
@@ -369,7 +370,7 @@ func (m *Manager) Recover(ctx context.Context) error {
 			return ctx.Err()
 		}
 	}
-	return nil
+	return unrecorded
 }
 
 // endMarked ends what a session started. A Deployment that's gone took its

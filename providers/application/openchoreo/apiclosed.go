@@ -53,7 +53,7 @@ func (p *Protector) PlatformAPI(ctx context.Context) (resource.PlatformAPI, erro
 	}
 	if len(open) > 0 {
 		slices.Sort(open)
-		return resource.PlatformAPI{State: resource.PlatformAPIOpen, Detail: strings.Join(open, "; ")}, nil
+		return resource.PlatformAPI{State: resource.PlatformAPIOpen, Detail: "It asks for no sign-in: " + strings.Join(open, "; ")}, nil
 	}
 	return resource.PlatformAPI{State: resource.PlatformAPIClosed}, nil
 }
