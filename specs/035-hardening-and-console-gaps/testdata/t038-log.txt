@@ -1,0 +1,150 @@
+06:31:36 PASS create and deploy an app (24 s)
+06:31:36 PASS the app answers at https://env-039dce5bd1-openchoreo-control-plane.192-0-2-10.sslip.io/cmp-a89192988a-http
+06:31:39 the build before: preview-20261226-7cb8224 - the old app is at https://env-039dce5bd1-openchoreo-control-plane.192-0-2-10.sslip.io/cmp-a89192988a-http
+06:31:39 failures: none
+06:41:02 this build: preview-20261228-2e707ea
+06:41:10 PASS the app from before the upgrade is Ready (0 s)
+06:41:32 PASS the app from before has a new address, and it answers: https://development-web-t024-7b4a.192-0-2-10.sslip.io/
+06:41:33 PASS and it still answers at the old one (https://env-039dce5bd1-openchoreo-control-plane.192-0-2-10.sslip.io/cmp-a89192988a-http)
+06:41:35 PASS none of its objects was replaced or changed, and no pod restarted (6 objects)
+06:41:36 PASS Serendip is in the cluster under its own name (serendip:control-plane)
+06:41:36 failures: none
+06:41:37 PASS the upgraded install only warns (1 s): report, {'observedGeneration': 1, 'inCluster': 'report', 'conditions': [{'type': 'Protected', 'status': 'False', 'reason': 'ReportOnly', 'message': "the cluster warns about changes that aren't Serendip's, and lets them through", 'lastTransitionTime': '2026-12-28T06:40:56.093871554Z'}, {'type': 'Identity', 'status': 'True', 'reason': 'OwnName', 'message': 'the cluster knows Serendip as serendip:control-plane', 'lastTransitionTime': '2026-12-28T06:40:56.093871554Z'}, {'type': 'PlatformAPIClosed', 'status': 'True', 'reason': 'Closed', 'message': "the cluster's network policies let no other pod reach the platform's own API. Whether its network enforces them isn't checked", 'lastTransitionTime': '2026-12-28T06:40:56.093871554Z'}]}
+06:41:38 PASS an administrator's change goes through, with the warning: Warning: Validation failed for ValidatingAdmissionPolicy 'serendip-platform-objects' with binding 'serendip-platform-objects': Serendip manages this object. Change it in Serendip (console, CLI or API). If Serendip is broken, see '
+06:41:39 PASS an Owner turns enforcing on (1 s): enforce, {'observedGeneration': 2, 'inCluster': 'enforce', 'conditions': [{'type': 'Protected', 'status': 'True', 'reason': 'Enforced', 'message': "the cluster refuses changes to the platform's objects that aren't Serendip's. A cluster administrator can still remove this", 'lastTransitionTime': '2026-12-28T06:41:38.970527377Z'}, {'type': 'Identity', 'status': 'True', 'reason': 'OwnName', 'message': 'the cluster knows Serendip as serendip:control-plane', 'lastTransitionTime': '2026-12-28T06:40:56.093871554Z'}, {'type': 'PlatformAPIClosed', 'status': 'True', 'reason': 'Closed', 'message': "the cluster's network policies let no other pod reach the platform's own API. Whether its network enforces them isn't checked", 'lastTransitionTime': '2026-12-28T06:40:56.093871554Z'}]}
+06:41:39 turned on by person:admin
+06:41:39 PASS and the same change is refused: Error from server (Forbidden): components.openchoreo.dev "cmp-a89192988a" is forbidden: ValidatingAdmissionPolicy 'serendip-platform-objects' with binding 'serendip-platform-objects' denied request: Serendip manages this object. C
+06:41:39 PASS Activity says who turned it on (person:admin)
+06:41:39 failures: none
+06:42:05 PASS create and deploy an app (24 s)
+06:42:05 PASS the app answers at https://development-66c3-openchoreo-control-plane.192-0-2-10.sslip.io/web-082a-http
+06:42:06 PASS refused: edit a Component
+06:42:06 PASS refused: patch a Component
+06:42:06 PASS refused: patch a DataPlane's status
+06:42:07 PASS refused: create a Project
+06:42:07 PASS refused: delete a Component
+06:42:07 PASS refused: delete every ReleaseBinding
+06:42:07 PASS refused: delete the platform's Namespace
+06:42:07 PASS refused: delete an app's Namespace
+06:42:08 PASS refused: delete a CRD
+06:42:08 PASS refused: patch the policy that closes the API
+06:42:08 PASS refused: delete the policy that closes the API
+06:42:08 PASS reading works
+06:42:35 PASS other Namespaces can be made and deleted
+06:42:36 PASS break-glass (a), --as serendip:control-plane, passes
+06:42:36 wrote t038-refused.txt - what an administrator's kubectl gets
+06:42:36 failures: none
+06:43:09 PASS a new version is deployed (22 s)
+06:43:25 PASS promote to production (16 s)
+06:43:37 PASS roll back (12 s)
+06:43:42 PASS a configuration change restarts the app with a new pod (there's no Restart in Serendip yet) (0 s)
+06:43:42 failures: none
+06:45:08 PASS build from source
+06:45:44 PASS deploy what was built (36 s)
+06:45:44 failures: none
+06:48:58 PASS the sample is built, its port left empty (193 s)
+06:49:22 PASS and it runs (24 s)
+06:49:22 PASS its page and its files answer over HTTPS, with the certificate trusted (https://development-web-sample-daa7.192-0-2-10.sslip.io/ {'/static/js/main.d7949b8a.js': 200, '/static/css/main.073c9b0a.css': 200})
+06:49:22 PASS no warning about its port ([{'type': 'Ready', 'status': 'True', 'reason': 'Deployed', 'message': 'Ready: ReleaseBinding is ready', 'lastTransitionTime': '2026-12-28T06:49:20.848987505Z'}])
+06:49:22 failures: none
+06:51:35 FAIL an app on a wrong port says so ({'conditions': [{'type': 'Ready', 'status': 'True', 'reason': 'Deployed', 'message': 'Ready: ReleaseBinding is ready', 'lastTransitionTime': '2026-12-28T06:49:49.111410503Z'}], 'release': 'web-f308-5fa419108a', 'releasedAt': '2026-12-28T06:49:49.115564226Z', 'endpoints': [{'name': 'http', 'url': 'https://development-web-wrong-93c4.192-0-2-10.sslip.io/'}]})
+06:51:35 failures: ['an app on a wrong port says so']
+06:52:00 PASS an app called web (24 s)
+06:52:08 PASS an app called web (8 s)
+06:52:09 PASS two apps called web have two addresses, both HTTPS and trusted (['https://development-web-one-6d03.192-0-2-10.sslip.io/', 'https://development-fa1a-openchoreo-control-plane.192-0-2-10.sslip.io/web-76c5-http'])
+06:52:09 PASS delete the first one's Project (0 s)
+06:52:13 PASS a deleted app's address is gone
+06:52:13 PASS the other one still answers
+06:52:13 failures: none
+06:52:50 PASS refused while the Environment doesn't allow it ((403, {'title': 'forbidden', 'status': 403, 'detail': "This environment doesn't allow terminals. An Owner can change that in its settings.", 'instance': '01a2bb6c-5a05-77cd-9278-0333d8e9d5e4'}))
+06:52:51 PASS the CLI signs in over HTTPS
+06:53:02 PASS over HTTPS: connected, and told what is recorded
+06:53:02 PASS over HTTPS: the shell has the screen's size
+06:53:02 PASS over HTTPS: a command's output
+06:53:02 PASS over HTTPS: a new size reaches it
+06:53:02 PASS over HTTPS: Ctrl+C stops the command, not the terminal
+06:53:02 PASS over HTTPS: vi draws the whole screen
+06:53:02 PASS over HTTPS: vi wrote the file
+06:53:02 PASS over HTTPS: a lot of output comes whole
+06:53:02 PASS over HTTPS: exit ends it
+06:53:02 PASS over HTTPS: a CLI that dies
+06:53:02 PASS over HTTPS: it ran to the end
+06:53:03 PASS nothing the terminals started is left; ends: ['exited']
+06:53:03 PASS b'hello from vi' is in no store and no log
+06:53:03 PASS b'aGVsbG8gZnJvbSB2' is in no store and no log
+06:53:03 PASS b'mark-42' is in no store and no log
+06:53:03 PASS b'bWFyay00' is in no store and no log
+06:53:03 PASS b'sleep 4321' is in no store and no log
+06:53:03 PASS b'c2xlZXAgNDMy' is in no store and no log
+06:53:03 failures: none
+07:06:16 PASS Serendip forgets the package secretfiles (0 s)
+07:06:17 PASS remove the package secretfiles: its Helm release is gone (1 s)
+07:07:10 PASS install the package secretfiles (52 s)
+07:07:10 failures: none
+07:07:48 PASS change the domain to t035.test (37 s)
+07:07:58 PASS the app is Ready after it (8 s)
+07:07:58 PASS the app answers at https://development-66c3-openchoreo-control-plane.t035.test/web-082a-http
+07:08:29 PASS and back (31 s)
+07:08:40 PASS the app is Ready after it (10 s)
+07:08:40 PASS the app answers at https://development-web-t024-1525.192-0-2-10.sslip.io/
+07:08:40 PASS the authority is the same one, so devices still trust it
+07:08:40 failures: none
+07:15:52 the vault: (204, None)
+07:15:52 a secret: (204, None)
+07:15:52 a secret: (204, None)
+07:15:52 a secret: (204, None)
+07:15:52 failures: none
+07:16:33 PASS a vault (2 s)
+07:17:31 PASS back up the platform (every part is in the vault)
+07:17:31 failures: none
+07:17:32 will ask: ['https://env-039dce5bd1-openchoreo-control-plane.192-0-2-10.sslip.io/cmp-a89192988a-http', 'https://development-web-t024-7b4a.192-0-2-10.sslip.io/', 'https://development-web-t024-1525.192-0-2-10.sslip.io/', 'https://development-web-sample-daa7.192-0-2-10.sslip.io/']
+07:17:32 failures: none
+07:19:27 will ask: ['https://env-039dce5bd1-openchoreo-control-plane.192-0-2-10.sslip.io/cmp-a89192988a-http', 'https://development-web-t024-7b4a.192-0-2-10.sslip.io/', 'https://development-web-t024-1525.192-0-2-10.sslip.io/', 'https://development-web-sample-daa7.192-0-2-10.sslip.io/']
+07:19:27 failures: none
+07:20:33 PASS an app on a wrong port says so within a minute of running (the API server reaches pods here) (49 s)
+07:20:42 PASS with the port put right it answers, and the warning is gone (8 s)
+07:20:42 PASS the app that works isn't flagged
+07:20:42 failures: none
+07:24:20 will ask: ['https://env-039dce5bd1-openchoreo-control-plane.192-0-2-10.sslip.io/cmp-a89192988a-http', 'https://development-web-t024-7b4a.192-0-2-10.sslip.io/', 'https://development-web-t024-1525.192-0-2-10.sslip.io/', 'https://development-web-sample-daa7.192-0-2-10.sslip.io/']
+07:24:20 failures: none
+07:24:20 PASS Serendip is stopped
+07:24:21 PASS with Serendip stopped, a change is refused: Error from server (Forbidden): components.openchoreo.dev "cmp-a89192988a" is forbidden: ValidatingAdmissionPolicy 'serendip-platform-objects' with binding 'serendip-platform-objects' denied request: Serendip manages this object. C
+07:24:21 PASS with Serendip stopped, the app answers: https://env-039dce5bd1-openchoreo-control-plane.192-0-2-10.sslip.io/cmp-a89192988a-http
+07:24:21 PASS with Serendip stopped, the app answers: https://development-web-t024-7b4a.192-0-2-10.sslip.io/
+07:24:21 PASS with Serendip stopped, the app answers: https://development-web-t024-1525.192-0-2-10.sslip.io/
+07:24:21 PASS with Serendip stopped, the app answers: https://development-web-sample-daa7.192-0-2-10.sslip.io/
+07:24:21 failures: none
+07:24:22 PASS the bindings are gone ({})
+07:24:23 PASS after break-glass (b) an administrator's change goes through, with no warning
+07:24:23 failures: none
+07:24:37 PASS Serendip started: enforcing again (0 s): enforce, {'observedGeneration': 2, 'inCluster': 'enforce', 'conditions': [{'type': 'Protected', 'status': 'True', 'reason': 'Enforced', 'message': "the cluster refuses changes to the platform's objects that aren't Serendip's. A cluster administrator can still remove this", 'lastTransitionTime': '2026-12-28T07:24:23.893315173Z'}, {'type': 'Identity', 'status': 'True', 'reason': 'OwnName', 'message': 'the cluster knows Serendip as serendip:control-plane', 'lastTransitionTime': '2026-12-28T06:40:56.093871554Z'}, {'type': 'PlatformAPIClosed', 'status': 'True', 'reason': 'Closed', 'message': "the cluster's network policies let no other pod reach the platform's own API. Whether its network enforces them isn't checked", 'lastTransitionTime': '2026-12-28T06:40:56.093871554Z'}]}
+07:24:38 PASS and the change is refused again: Error from server (Forbidden): components.openchoreo.dev "cmp-a89192988a" is forbidden: ValidatingAdmissionPolicy 'serendip-platform-objects' with binding 'serendip-platform-objects' denied request: Serendip manages this object. C
+07:24:38 PASS Activity has the gap and its end ([('enforce', 'missing'), ('missing', 'enforce')])
+07:24:38 PASS the change is in what was changed around Serendip ({"changes": [{"object": {"kind": "Component", "namespace": "openchoreo-control-plane", "name": "cmp-a89192988a"}, "resource": {"kind": "Component", "id": "01a2bb58-8e38-7924-adf8-56c3e967df59", "name": "web", "exists": true}, "tool": "kubectl-label", "at": "2026-12-28T07:24:23Z", "fields": ["metadat)
+07:24:38 failures: none
+07:27:10 the machine started 22 s ago
+07:28:02 PASS answers: https://env-039dce5bd1-openchoreo-control-plane.192-0-2-10.sslip.io/cmp-a89192988a-http
+07:28:02 PASS answers: https://development-web-t024-7b4a.192-0-2-10.sslip.io/
+07:28:02 PASS answers: https://development-web-t024-1525.192-0-2-10.sslip.io/
+07:28:02 PASS answers: https://development-web-sample-daa7.192-0-2-10.sslip.io/
+07:31:11 will ask: ['https://env-039dce5bd1-openchoreo-control-plane.192-0-2-10.sslip.io/cmp-a89192988a-http', 'https://development-web-t024-7b4a.192-0-2-10.sslip.io/', 'https://development-web-t024-1525.192-0-2-10.sslip.io/', 'https://development-web-sample-daa7.192-0-2-10.sslip.io/']
+07:31:11 the CA, the domain, the protection and 7 Projects are noted
+07:31:11 failures: none
+07:31:32 the machine started 283 s ago
+07:31:32 PASS answers: https://env-039dce5bd1-openchoreo-control-plane.192-0-2-10.sslip.io/cmp-a89192988a-http
+07:31:32 PASS answers: https://development-web-t024-7b4a.192-0-2-10.sslip.io/
+07:31:33 PASS answers: https://development-web-t024-1525.192-0-2-10.sslip.io/
+07:31:33 PASS answers: https://development-web-sample-daa7.192-0-2-10.sslip.io/
+07:31:33 PASS the protection enforces (0 s): enforce, {'observedGeneration': 2, 'inCluster': 'enforce', 'conditions': [{'type': 'Protected', 'status': 'True', 'reason': 'Enforced', 'message': "the cluster refuses changes to the platform's objects that aren't Serendip's. A cluster administrator can still remove this", 'lastTransitionTime': '2026-12-28T07:24:23.893315173Z'}, {'type': 'Identity', 'status': 'True', 'reason': 'OwnName', 'message': 'the cluster knows Serendip as serendip:control-plane', 'lastTransitionTime': '2026-12-28T06:40:56.093871554Z'}, {'type': 'PlatformAPIClosed', 'status': 'True', 'reason': 'Closed', 'message': "the cluster's network policies let no other pod reach the platform's own API. Whether its network enforces them isn't checked", 'lastTransitionTime': '2026-12-28T06:40:56.093871554Z'}]}
+07:31:34 PASS a change is refused: Error from server (Forbidden): components.openchoreo.dev "cmp-a89192988a" is forbidden: ValidatingAdmissionPolicy 'serendip-platform-objects' with binding 'serendip-platform-objects' denied request: Serendip manages this object. C
+07:31:34 PASS everything came back by itself, at most 286 s after the start
+07:31:34 failures: none
+07:31:36 PASS delete a Project with all in it (0 s)
+07:31:36 PASS delete a Project with all in it (0 s)
+07:31:36 PASS delete a Project with all in it (0 s)
+07:31:36 PASS delete a Project with all in it (0 s)
+07:31:36 PASS delete a Project with all in it (0 s)
+07:31:36 PASS delete a Project with all in it (0 s)
+07:31:36 PASS delete a Project with all in it (0 s)
+07:32:23 PASS nothing of them is left in the cluster ([])
+07:32:23 failures: none

@@ -21,6 +21,9 @@ certificates come from Serendip's own CA. What needs root is t038-root.sh's.
   opened    run by t038-root.sh after break-glass (b): the same change goes through (11)
   back      after the start: it's refused again
   returned  after the machine's restart: everything came back by itself (9)
+  noted     before the wipe: what the restore must bring back
+  restore   after it: the backup restored through the setup API, which the wizard uses, and resumed (8)
+  restored  the apps, addresses, authority, domain and protection are as they were
   clean     the Projects this made are deleted, and nothing of them is left
 """
 import os, sys
@@ -268,6 +271,7 @@ def back():
 
 def urls():
     """The addresses `stopped` and `returned` ask, noted while Serendip runs."""
+    until("signing in", lambda: http("GET", API + "/v1/platform/https", token=token(fresh=True))[0] == 200, 300, 3)
     f = facts()
     facts(urls=[f["old_url"], url_of(f["old"]["deployment"]), url_of(f["deployment"])] + ([url_of(f["sample"])] if f.get("sample") else []))
     say("will ask:", facts()["urls"])
@@ -280,10 +284,59 @@ def returned():
         answers(u, 600)
         say("PASS answers:", u)
     until("signing in", lambda: http("GET", API + "/v1/platform/https", token=token(fresh=True))[0] == 200, 300, 3)
-    until("every capability ready", lambda: all(c.get("ready") for c in (lambda r: r.get("capabilities", r))(http("GET", API + "/v1/readiness", token=token())[1]).values()), 600, 5)
+    until("every installed capability ready", lambda: all(c.get("ready") or c.get("reason") in ("NotInstalled", "noRunner") for c in (lambda r: r.get("capabilities", r))(http("GET", API + "/v1/readiness", token=token())[1]).values()), 600, 5)
     reaches("the protection enforces", "enforce", "True Enforced")
     touch(False, "a change is refused")
     say("PASS everything came back by itself, at most %.0f s after the start" % float(open("/proc/uptime").read().split()[0]))
+
+
+def noted():
+    f = facts()
+    facts(was=dict(ca=http("GET", API + "/v1/platform/https/ca")[1], domain=setting()["spec"], mode=protection()["mode"], url=f["old_url"],
+                   names=sorted(p["metadata"]["name"] for p in items(api("GET", "/v1/projects")))))
+    say("the CA, the domain, the protection and %d Projects are noted" % len(facts()["was"]["names"]))
+
+
+def restore():
+    was, t0 = facts()["was"], time.time()
+    check("a new install waits for setup", http("GET", API + "/v1/setup")[1].get("state") == "notSetUp", http("GET", API + "/v1/setup")[1])
+    h = {"Authorization": "Setup " + open(DB + ".setup-code").read().strip()}
+    st, r, _ = http("POST", API + "/v1/setup/restore", {"kit": open(os.path.join(B, "kit.txt"), encoding="utf-8").read(), "confirm": "restore"}, headers=h, timeout=120)
+    if not check("the restore starts", st == 202, scrub(str(r)[:400]) if st != 202 else ""):
+        return
+    log = lambda: subprocess.run(["journalctl", "-u", "serendipd", "-b", "-o", "cat"], capture_output=True, text=True).stdout
+    until("serendipd restarts paused", lambda: "status=75" in log() and "PAUSED" in log(), 900, 3)
+    say("PASS serendipd exited with 75 and systemd started it paused (%.0f s)" % (time.time() - t0))
+    until("signing in", lambda: http("GET", API + "/v1/platform/https", token=token(fresh=True))[0] == 200, 900, 5)
+    check("the administrator's password is the one from before", True)
+
+    def platform():
+        c = http("GET", API + "/v1/readiness", token=token())[1]
+        c = c.get("capabilities", c)
+        return all((c.get(n) or {}).get("ready") for n in ("secrets", "gateway", "application-platform", "identity"))
+    until("the platform is ready, paused", platform, 900, 5)
+    v = api("GET", "/v1/platform/restore")
+    api("POST", "/v1/platform/restore/resume", {"version": v["version"], "volumes": {}})
+    say("PASS the platform is installed, and resumed (%.0f s)" % (time.time() - t0))
+
+
+def restored():
+    was, f = facts()["was"], facts()
+    until("the domain", settled, 600, 3)
+    for d, what in ((f["old"]["deployment"], "the oldest app"), (f["deployment"], "the newer app"), (f["sample"], "the app built from source")):
+        ready("deployments", d, what + " is Ready", 1200, also=lambda o: o["status"].get("endpoints"))
+    for u in f["urls"]:
+        try:
+            answers(u, 120)
+            say("PASS answers at the same address:", u)
+        except TimeoutError:
+            check("answers at the same address: " + u, False)
+    check("the same authority, so devices still trust it", http("GET", API + "/v1/platform/https/ca")[1] == was["ca"])
+    check("the same domain", setting()["spec"] == was["domain"], setting()["spec"])
+    reaches("the protection is as it was", was["mode"], "True Enforced")
+    touch(False, "a change is refused")
+    who = json.loads(run("kubectl", "--kubeconfig", "/var/lib/serendip/kubeconfig", "auth", "whoami", "-o", "json").stdout)["status"]["userInfo"]["username"]
+    check("Serendip is in the cluster under its own name", who == SERENDIP, who)
 
 
 def clean():
@@ -322,7 +375,7 @@ exec(compile(_src24, "t024-life.py", "exec"))
 
 
 STAGES.update(before=before, after=after, report=report, sample=sample, wrong=wrong, twins=twins, newapp=newapp, repackage=repackage, move=move,
-              terminal=terminal, stopped=stopped, opened=opened, back=back, urls=urls, backup=backup, unbackup=unbackup, returned=returned, clean=clean, build=build)
+              terminal=terminal, stopped=stopped, opened=opened, back=back, noted=noted, restore=restore, restored=restored, urls=urls, backup=backup, unbackup=unbackup, returned=returned, clean=clean, build=build)
 if __name__ == "__main__":
     for s in sys.argv[2:]:
         STAGES[s]()

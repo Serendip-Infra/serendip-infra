@@ -1,0 +1,137 @@
+2026-12-28T06:40:48Z ==== upgrade
+serendip-agent-linux-amd64: OK
+serendipd-linux-amd64: OK
+serendip-linux-amd64: OK
+install.sh: OK
+2026-12-28T06:40:49Z 2. stop, and keep what's there
+2026-12-28T06:40:49Z 3. the new release's install.sh
+serendip-install: Serendip preview-20261228-2e707ea
+serendip-install: check root: ok
+serendip-install: check os: ok (Ubuntu 24.04.5 LTS)
+serendip-install: check arch: ok (amd64)
+serendip-install: check memory: ok (7707 MiB)
+serendip-install: check disk: ok (85 GB free on /var/lib)
+serendip-install: check tools: ok (curl)
+serendip-install: check systemd: ok
+serendip-install: check installed: ok (preview-20261228-2e707ea, by this script: steps already done are skipped)
+serendip-install: check ports: skipped (this install's K3s and serendipd hold them)
+serendip-install: downloading from http://127.0.0.1:18099 and https://get.helm.sh
+serendip-install: check checksum: ok (serendip-agent-linux-amd64)
+serendip-install: check checksum: ok (serendipd-linux-amd64)
+serendip-install: check checksum: ok (serendip-linux-amd64)
+serendip-install: check checksum: ok (helm-v3.22.2-linux-amd64.tar.gz)
+serendip-install: step 1: the serendip system user, /var/lib/serendip (0700) and the install marker
+serendip-install:   the user serendip is there
+serendip-install: step 2: the binaries in /usr/local/bin, and helm v3.22.2 in /usr/local/lib/serendip/bin (only on serendipd's PATH)
+serendip-install:   installed /usr/local/bin/serendip-agent
+serendip-install:   installed /usr/local/bin/serendipd
+serendip-install:   installed /usr/local/bin/serendip
+serendip-install:   installed /usr/local/lib/serendip/bin/helm
+serendip-install: step 3: K3s, through serendip-agent bootstrap --cni cilium
+serendip-install:   K3s is there
+serendip-install: step 4: /etc/serendip (0700, owned by serendip) and /etc/serendip/serendipd.env (0600)
+serendip-install:   /etc/serendip/serendipd.env is there
+serendip-install: step 5: the serendipd service (/etc/systemd/system/serendipd.service), enabled and started
+serendip-install:   wrote /etc/systemd/system/serendipd.service
+serendip-install:   started serendipd
+serendip-install: step 6: wait for serendipd to answer, then the address and the setup code
+
+serendip-install: serendipd preview-20261228-2e707ea is running (done).
+serendip-install: Open http://localhost:8088/ in a browser on this machine. From another machine,
+serendip-install: tunnel to it first, then open the same address there:
+serendip-install:   ssh -L 8088:127.0.0.1:8088 -L 30080:127.0.0.1:30080 you@192.0.2.10
+serendip-install: Setup is done: sign in at that address.
+serendip-install: HTTPS (a domain and its certificates) is chosen in the setup wizard, or later
+serendip-install: under Settings > Domain and certificates. Until then it's plain HTTP on this machine.
+2026-12-28T06:40:57Z 4. after
+active
+active
+{"state":"done","version":"preview-20261228-2e707ea"}
+
+2026/12/28 06:40:55 serendipd: in the cluster as serendip:control-plane, certificate valid until 2027-12-28T06:35:55Z
+2026-12-28T06:40:57Z upgrade ended with 0
+2026-12-28T07:19:00Z ==== upgrade
+serendip-agent-linux-amd64: OK
+serendipd-linux-amd64: OK
+serendip-linux-amd64: OK
+install.sh: OK
+2026-12-28T07:19:01Z 2. stop, and keep what's there
+2026-12-28T07:19:01Z 3. the new release's install.sh
+serendip-install: Serendip preview-20261228-b167eaa
+serendip-install: check root: ok
+serendip-install: check os: ok (Ubuntu 24.04.5 LTS)
+serendip-install: check arch: ok (amd64)
+serendip-install: check memory: ok (7707 MiB)
+serendip-install: check disk: ok (84 GB free on /var/lib)
+serendip-install: check tools: ok (curl)
+serendip-install: check systemd: ok
+serendip-install: check installed: ok (preview-20261228-b167eaa, by this script: steps already done are skipped)
+serendip-install: check ports: skipped (this install's K3s and serendipd hold them)
+serendip-install: downloading from http://127.0.0.1:18099 and https://get.helm.sh
+serendip-install: check checksum: ok (serendip-agent-linux-amd64)
+serendip-install: check checksum: ok (serendipd-linux-amd64)
+serendip-install: check checksum: ok (serendip-linux-amd64)
+serendip-install: check checksum: ok (helm-v3.22.2-linux-amd64.tar.gz)
+serendip-install: step 1: the serendip system user, /var/lib/serendip (0700) and the install marker
+serendip-install:   the user serendip is there
+serendip-install: step 2: the binaries in /usr/local/bin, and helm v3.22.2 in /usr/local/lib/serendip/bin (only on serendipd's PATH)
+serendip-install:   installed /usr/local/bin/serendip-agent
+serendip-install:   installed /usr/local/bin/serendipd
+serendip-install:   installed /usr/local/bin/serendip
+serendip-install:   installed /usr/local/lib/serendip/bin/helm
+serendip-install: step 3: K3s, through serendip-agent bootstrap --cni cilium
+serendip-install:   K3s is there
+serendip-install: step 4: /etc/serendip (0700, owned by serendip) and /etc/serendip/serendipd.env (0600)
+serendip-install:   /etc/serendip/serendipd.env is there
+serendip-install: step 5: the serendipd service (/etc/systemd/system/serendipd.service), enabled and started
+serendip-install:   /etc/systemd/system/serendipd.service is there
+serendip-install:   started serendipd
+serendip-install: step 6: wait for serendipd to answer, then the address and the setup code
+
+serendip-install: serendipd preview-20261228-b167eaa is running (done).
+serendip-install: Open http://localhost:8088/ in a browser on this machine. From another machine,
+serendip-install: tunnel to it first, then open the same address there:
+serendip-install:   ssh -L 8088:127.0.0.1:8088 -L 30080:127.0.0.1:30080 you@192.0.2.10
+serendip-install: Setup is done: sign in at that address.
+serendip-install: HTTPS (a domain and its certificates) is chosen in the setup wizard, or later
+serendip-install: under Settings > Domain and certificates. Until then it's plain HTTP on this machine.
+2026-12-28T07:19:09Z 4. after
+active
+active
+{"state":"done","version":"preview-20261228-b167eaa"}
+
+2026/12/28 07:19:07 serendipd: in the cluster as serendip:control-plane, certificate valid until 2027-12-28T06:35:55Z
+2026-12-28T07:19:09Z upgrade ended with 0
+2026-12-28T07:19:09Z ==== window
+GET /v1/deployments/01a2bb58-8e55-78b5-a9be-bd8dc56e41bc: 503 {'title': 'identity provider not ready', 'status': 503, 'detail': "the bearer token can't be verified yet; retry later", 'instance': '01a2bb84-7721-7ca4-9351-47a3e389bf63'}
+2026-12-28T07:19:10Z NOT rebooting: see above
+2026-12-28T07:19:10Z window ended with 1
+2026-12-28T07:24:19Z ==== window
+07:24:20 will ask: ['https://env-039dce5bd1-openchoreo-control-plane.192-0-2-10.sslip.io/cmp-a89192988a-http', 'https://development-web-t024-7b4a.192-0-2-10.sslip.io/', 'https://development-web-t024-1525.192-0-2-10.sslip.io/', 'https://development-web-sample-daa7.192-0-2-10.sslip.io/']
+07:24:20 failures: none
+2026-12-28T07:24:20Z $ sudo systemctl stop serendipd
+07:24:20 PASS Serendip is stopped
+07:24:21 PASS with Serendip stopped, a change is refused: Error from server (Forbidden): components.openchoreo.dev "cmp-a89192988a" is forbidden: ValidatingAdmissionPolicy 'serendip-platform-objects' with binding 'serendip-platform-objects' denied request: Serendip manages this object. C
+07:24:21 PASS with Serendip stopped, the app answers: https://env-039dce5bd1-openchoreo-control-plane.192-0-2-10.sslip.io/cmp-a89192988a-http
+07:24:21 PASS with Serendip stopped, the app answers: https://development-web-t024-7b4a.192-0-2-10.sslip.io/
+07:24:21 PASS with Serendip stopped, the app answers: https://development-web-t024-1525.192-0-2-10.sslip.io/
+07:24:21 PASS with Serendip stopped, the app answers: https://development-web-sample-daa7.192-0-2-10.sslip.io/
+07:24:21 failures: none
+2026-12-28T07:24:21Z $ sudo k3s kubectl delete validatingadmissionpolicybinding serendip-platform-objects serendip-platform-containers
+validatingadmissionpolicybinding.admissionregistration.k8s.io "serendip-platform-objects" deleted
+validatingadmissionpolicybinding.admissionregistration.k8s.io "serendip-platform-containers" deleted
+07:24:22 PASS the bindings are gone ({})
+07:24:23 PASS after break-glass (b) an administrator's change goes through, with no warning
+07:24:23 failures: none
+2026-12-28T07:24:23Z $ sudo systemctl start serendipd
+07:24:37 PASS Serendip started: enforcing again (0 s): enforce, {'observedGeneration': 2, 'inCluster': 'enforce', 'conditions': [{'type': 'Protected', 'status': 'True', 'reason': 'Enforced', 'message': "the cluster refuses changes to the platform's objects that aren't Serendip's. A cluster administrator can still remove this", 'lastTransitionTime': '2026-12-28T07:24:23.893315173Z'}, {'type': 'Identity', 'status': 'True', 'reason': 'OwnName', 'message': 'the cluster knows Serendip as serendip:control-plane', 'lastTransitionTime': '2026-12-28T06:40:56.093871554Z'}, {'type': 'PlatformAPIClosed', 'status': 'True', 'reason': 'Closed', 'message': "the cluster's network policies let no other pod reach the platform's own API. Whether its network enforces them isn't checked", 'lastTransitionTime': '2026-12-28T06:40:56.093871554Z'}]}
+07:24:38 PASS and the change is refused again: Error from server (Forbidden): components.openchoreo.dev "cmp-a89192988a" is forbidden: ValidatingAdmissionPolicy 'serendip-platform-objects' with binding 'serendip-platform-objects' denied request: Serendip manages this object. C
+07:24:38 PASS Activity has the gap and its end ([('enforce', 'missing'), ('missing', 'enforce')])
+07:24:38 PASS the change is in what was changed around Serendip ({"changes": [{"object": {"kind": "Component", "namespace": "openchoreo-control-plane", "name": "cmp-a89192988a"}, "resource": {"kind": "Component", "id": "01a2bb58-8e38-7924-adf8-56c3e967df59", "name": "web", "exists": true}, "tool": "kubectl-label", "at": "2026-12-28T07:24:23Z", "fields": ["metadat)
+07:24:38 failures: none
+2026-12-28T07:24:38Z $ sudo k3s kubectl get validatingadmissionpolicybinding serendip-platform-objects serendip-platform-containers
+NAME                           POLICYNAME                     PARAMREF   AGE
+serendip-platform-objects      serendip-platform-objects      <unset>    15s
+serendip-platform-containers   serendip-platform-containers   <unset>    15s
+2026-12-28T07:24:38Z all passed: rebooting in 20 s
+2026-12-28T07:24:58Z window ended with 0

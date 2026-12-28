@@ -37,8 +37,10 @@ let errors = [];
 b.on((m) => {
   const p = m.params;
   if (m.method === "Network.requestWillBeSent" && /\/v1\//.test(p.request.url)) reqs.set(p.requestId, { key: `${p.request.method} ${new URL(p.request.url).pathname}${new URL(p.request.url).search}`, start: p.timestamp });
-  if ((m.method === "Network.loadingFinished" || m.method === "Network.loadingFailed") && reqs.has(p.requestId)) reqs.get(p.requestId).end = p.timestamp;
+  if ((m.method === "Network.loadingFinished" || m.method === "Network.loadingFailed") && reqs.has(p.requestId)) reqs.get(p.requestId).end ??= p.timestamp;
   if (m.method === "Network.responseReceived" && reqs.has(p.requestId)) reqs.get(p.requestId).status = p.response.status;
+  // A live stream never ends: it has answered once its first bytes are here.
+  if (m.method === "Network.dataReceived" && /follow=true/.test(reqs.get(p.requestId)?.key ?? "")) reqs.get(p.requestId).end ??= p.timestamp;
   if (m.method === "Runtime.exceptionThrown") errors.push(p.exceptionDetails.exception?.description?.split("\n")[0] ?? p.exceptionDetails.text);
   if (m.method === "Runtime.consoleAPICalled" && p.type === "error") errors.push(p.args.map((a) => a.value ?? a.description).join(" ").slice(0, 200));
 });
