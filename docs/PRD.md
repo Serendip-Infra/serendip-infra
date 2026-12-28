@@ -204,7 +204,7 @@ section above):
 7. Optional: floci-az as a dev/test package, for apps written against the
    Azure SDKs.
 
-**Added by the user on 2026-12-28** (the order of 8 to 13 is proposed):
+**Added by the user on 2026-12-28** (order agreed):
 - **Before GA:** platform updates from the console, tested sets only.
 - **With item 1:** "Make permanent" (a console change becomes a pull
   request on the Terraform code) and pipeline examples.

@@ -13,8 +13,8 @@ console gaps; then a code clean-up and spec 039, the pre-GA tightening
 
 **Added by the user on 2026-12-28:** platform updates (before GA, just
 below), "Make permanent" and pipelines (in item 1), and the
-infrastructure items 8 to 13. The order of 8 to 13 is proposed, not
-decided, and so are the tools named in them.
+infrastructure items 8 to 13, in that order (agreed the same day). The
+tools named in them are candidates: each spec decides.
 
 ## Before GA: platform updates
 
@@ -301,7 +301,7 @@ because it never serves production.
 - **Status:** says plainly "emulator: no authentication, dev/test only".
   The package uses item 2's on-demand mode.
 
-## Infrastructure: items 8 to 13 (added 2026-12-28, order proposed)
+## Infrastructure: items 8 to 13 (added 2026-12-28)
 
 The aim (the user): what an SRE team expects from a cloud. The resource
 and role shapes come from Azure, with floci-az's lists of properties and
