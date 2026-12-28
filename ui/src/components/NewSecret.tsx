@@ -10,7 +10,7 @@ import type { ApiRequest } from "./ApiEquivalent";
 import { DialogForm } from "./DialogForm";
 import { TextField } from "./Field";
 import { Icon } from "./Icon";
-import { FormFailure } from "./RequestError";
+import { FormFailure, versionConflict } from "./RequestError";
 import { SecretValueFields } from "./SecretValue";
 import { say } from "./Small";
 import { Notice } from "./States";
@@ -106,6 +106,46 @@ function ValueFailed({ name, error }: { name: string; error: ApiError | NetworkE
       <Notice tone="danger">{unsure(error) ? `${name} was created. No answer came about its value, so store it again.` : `${name} was created, but its value wasn't stored.`}</Notice>
       {!(error instanceof NetworkError) && <FormFailure error={error} />}
     </>
+  );
+}
+
+/** Renames a Secret. Everything refers to it by its ID, and its path and value stay, so nothing that uses it is touched. */
+export function RenameSecret({ secret, onDone, onCancel }: { secret: Secret; onDone: () => void; onCancel: () => void }) {
+  const [opened] = useState(secret);
+  const old = opened.metadata.name;
+  const [name, setName] = useState(old);
+  const [taken, setTaken] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<ReactNode>();
+  const wanted = name.trim();
+  const nameError = secretNameError(wanted) ?? (wanted === taken ? "There's already a secret of this name here." : undefined);
+  const path = `/v1/secrets/${encodeURIComponent(opened.metadata.id)}`;
+  const named = (s: Secret) => ({ ...s, metadata: { ...s.metadata, name: wanted } });
+  const stale = (err: unknown) => err instanceof ApiError && err.status === 409 && err.title === versionConflict;
+
+  async function submit() {
+    if (busy || nameError) return;
+    if (wanted === old) return onCancel();
+    setBusy(true);
+    setFailure(undefined);
+    try {
+      // On what it is now: only its name is changed here. A check of its value can come in between, so once more then.
+      const send = async () => apiFetch<Secret>("PUT", path, named(await apiFetch<Secret>("GET", path)));
+      await send().catch((err) => (stale(err) ? send() : Promise.reject(err)));
+      say(`${old} is now ${wanted}`);
+      onDone();
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409 && !stale(err)) setTaken(wanted);
+      else if (isShown(err)) setFailure(<FormFailure error={err} />);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <DialogForm title={`Rename ${old}`} submit="Save name" busyLabel="Saving…" busy={busy} failure={failure} request={{ method: "PUT", path, body: named(opened) }} onSubmit={() => void submit()} onCancel={onCancel}>
+      <TextField id="rename-secret" label="Name" value={name} onChange={(e) => setName(e.target.value)} {...(nameError ? { error: nameError } : {})} disabled={busy} required />
+      <p className="field-hint">Apps that use it keep it. Nothing restarts.</p>
+    </DialogForm>
   );
 }
 

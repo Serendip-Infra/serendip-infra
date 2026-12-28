@@ -108,8 +108,8 @@ T041 (#687) are built and stay open until T038's checks on the L480.
   templates and their versions. Two API routes were missing and are added: changing a role, and listing the actions.
   The user's dev server gets it with `scripts/dev-up.ps1 -Restart -BuildUI`.
 - **T036, the console coverage check,** is done (#682): `api/console_coverage_test.go` fails when an API route is neither called
-  in `ui/src` nor in `ui/console-omissions.json`. Three entries there are "not offered yet": changing an expense, renaming
-  a secret, changing a template's name.
+  in `ui/src` nor in `ui/console-omissions.json`. It found three gaps, added since: *Change expense*, *Rename
+  secret*, *Edit template*. The user's dev server gets them with `scripts/dev-up.ps1 -Restart -BuildUI`.
 - **NEXT:** T037 (notes and risks), then T038 on the L480. The CLI's terminal over HTTPS is left for T038 on the L480.
 - **Done from the second try:** the address form above (one label: the `*.<domain>`
   certificate covers one level only), and adding an environment from Promote or a

@@ -300,3 +300,81 @@ describe("template versions", () => {
     expect(versionDocument('{"body":{"components":[]},"version":"2"}').problem).toBe("Only parameters and body go here, not version.");
   });
 });
+
+describe("small changes", () => {
+  const menu = async (label: string, item: string) => {
+    fireEvent.click(await screen.findByRole("button", { name: label }));
+    await waitFor(() => expect(screen.getByRole("menuitem", { name: item }).getAttribute("aria-disabled")).not.toBe("true"));
+    fireEvent.click(screen.getByRole("menuitem", { name: item }));
+    return within(await screen.findByRole("dialog"));
+  };
+  const change = (d: ReturnType<typeof within>, label: string, value: string) => fireEvent.change(d.getByLabelText(label), { target: { value } });
+
+  const expense = { metadata: meta("e1", "internet", "Expense"), spec: { type: "recurring", category: "internet", amount: 30, from: "2026-11-01", nodeLinks: [{ nodeName: "gone", nodeUID: "u9", from: "2026-11-01" }] }, status: {} };
+
+  it("changes an expense, whose machine may be gone", async () => {
+    serve(owner, { "/v1/expenses": [expense] });
+    goTo("/costs?tab=expenses");
+    render(<App />);
+    const d = await menu("More for internet", "Change expense");
+    expect((d.getByLabelText("Node") as HTMLSelectElement).value).toBe("u9");
+    change(d, "Amount a month", "35");
+    expect(d.getByText(/Past months change too/)).toBeTruthy();
+    fireEvent.click(d.getByRole("button", { name: "Save expense" }));
+    await waitFor(() => expect(sent("PUT")[0]).toMatchObject({ url: "/v1/expenses/e1", body: { metadata: { resourceVersion: 3 }, spec: { ...expense.spec, amount: 35 } } }));
+  });
+
+  const template = { metadata: meta("t1", "web-app", "Template"), spec: { displayName: "Web app" }, status: {} };
+  it("changes a template's name and what it says", async () => {
+    serve(owner, { "/v1/templates/t1": template });
+    goTo("/templates/t1");
+    render(<App />);
+    const d = await menu("More", "Edit template");
+    change(d, "Name", "Site!");
+    fireEvent.click(d.getByRole("button", { name: "Save template" }));
+    expect(sent("PUT")).toEqual([]);
+    change(d, "Name", "site");
+    change(d, "What it makes (optional)", "A website.");
+    fireEvent.click(d.getByRole("button", { name: "Save template" }));
+    await waitFor(() => expect(sent("PUT")[0]).toMatchObject({ url: "/v1/templates/t1", body: { metadata: { name: "site", resourceVersion: 3 }, spec: { displayName: "Web app", description: "A website." } } }));
+  });
+
+  const secret = { metadata: meta("s1", "db", "Secret"), spec: { path: "db" }, status: { conditions: [] } };
+  it("renames a secret, once more past a status change, and says when the name is taken", async () => {
+    let n = 0;
+    serve(owner, { "/v1/secrets/s1": secret }, (method) => {
+      if (method !== "PUT") return undefined;
+      n++;
+      if (n === 1) return json(409, { title: "a Secret named mail already exists there", status: 409 });
+      return n === 2 ? json(409, { title: "resource version conflict", status: 409 }) : undefined;
+    });
+    goTo("/secrets/s1");
+    render(<App />);
+    const d = await menu("More", "Rename secret");
+    change(d, "Name", "mail");
+    fireEvent.click(d.getByRole("button", { name: "Save name" }));
+    expect(await d.findByText("There's already a secret of this name here.")).toBeTruthy();
+    expect(sent("PUT")).toHaveLength(1);
+    change(d, "Name", "database");
+    fireEvent.click(d.getByRole("button", { name: "Save name" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(sent("PUT")).toHaveLength(3);
+    expect(sent("PUT")[2]).toMatchObject({ url: "/v1/secrets/s1", body: { metadata: { name: "database" }, spec: { path: "db" } } });
+  });
+
+  it("says why to someone who may not", async () => {
+    serve(reader, { "/v1/secrets/s1": secret, "/v1/templates/t1": template, "/v1/expenses": [expense] });
+    for (const [path, reason] of [["/secrets/s1", "Your roles here don't allow renaming this secret."], ["/templates/t1", "Your roles don't allow changing it."]] as const) {
+      goTo(path);
+      render(<App />);
+      fireEvent.click(await screen.findByRole("button", { name: "More" }));
+      expect(await screen.findByText(reason)).toBeTruthy();
+      cleanup();
+      forgetShared();
+    }
+    goTo("/costs?tab=expenses");
+    render(<App />);
+    expect(await screen.findByText("Only an Owner of the platform enters or changes expenses.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "More for internet" })).toBeNull();
+  });
+});

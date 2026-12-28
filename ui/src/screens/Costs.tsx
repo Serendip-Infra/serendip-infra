@@ -1,14 +1,15 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { apiDocument, apiFetch, apiList } from "../api/client";
-import type { CostNodesAnswer, Expense, ExpenseSpec, ExpenseType, InsightsSettings, InsightsSettingsSpec } from "../api/types";
-import { ApiEquivalent } from "../components/ApiEquivalent";
+import type { CostNodesAnswer, Expense, ExpenseSpec, ExpenseType, InsightsSettings, InsightsSettingsSpec, NodeLink } from "../api/types";
+import { ApiEquivalent, type ApiRequest } from "../components/ApiEquivalent";
 import { DeleteConfirm } from "../components/Delete";
+import { DialogForm } from "../components/DialogForm";
 import { SelectField, TextField } from "../components/Field";
 import { Guarded } from "../components/Guarded";
 import { More } from "../components/Menu";
 import { RequestError } from "../components/RequestError";
 import { PageHeader } from "../components/Shell";
-import { Expand } from "../components/Small";
+import { Expand, say } from "../components/Small";
 import { EmptyState, LoadingState, Notice } from "../components/States";
 import { usePermissions } from "../hooks/usePermissions";
 import { usePoll } from "../hooks/usePoll";
@@ -115,8 +116,54 @@ export function expenseBody(f: Record<string, string>, nodes: Array<{ uid: strin
   return { metadata: { name: f.name! }, spec };
 }
 
-function ExpenseForm({ nodes, onClose, onDone }: { nodes: Array<{ uid: string; name: string }>; onClose: () => void; onDone: () => void }) {
-  const [f, setF] = useState<Record<string, string>>({ name: "", type: "recurring", category: "internet", amount: "", from: "", until: "", lifetimeMonths: "36", salvage: "", description: "", node: "" });
+/** The machine an expense is for now, or will be: the period without an end. */
+const openLink = (links: NodeLink[] | undefined) => links?.find((l) => !l.until);
+
+/**
+ * An expense's machines once it's for node, or for all (undefined). What
+ * past days were priced to stays (the server refuses less), so a period
+ * already under way ends, today at the earliest, and the new one follows it.
+ * today and from, the expense's own start, are UTC days.
+ */
+export function relinked(links: NodeLink[], node: { uid: string; name: string } | undefined, from: string, today: string): NodeLink[] {
+  const open = openLink(links);
+  if (open?.nodeUID === node?.uid) return links;
+  const later = (a: string, b: string) => (a > b ? a : b);
+  const next = (day: string) => new Date(Date.parse(day) + 86_400_000).toISOString().slice(0, 10);
+  const kept = links.flatMap((l) => (l !== open ? [l] : l.from > today ? [] : [{ ...l, until: l.from < today ? today : next(today) }]));
+  const start = kept.reduce((day, l) => later(day, l.until ?? ""), later(from, today));
+  return node ? [...kept, { nodeName: node.name, nodeUID: node.uid, from: start }] : kept;
+}
+
+/** expenseBody for one that exists: the same document, changed. */
+export function changedExpense(was: Expense, f: Record<string, string>, nodes: Array<{ uid: string; name: string }>, today: string): { metadata: Expense["metadata"]; spec: ExpenseSpec } {
+  const { metadata, spec } = expenseBody({ ...f, node: "" }, []);
+  const links = relinked(was.spec.nodeLinks ?? [], nodes.find((n) => n.uid === f.node), spec.from, today);
+  return { metadata: { ...was.metadata, ...metadata }, spec: { ...spec, ...(links.length > 0 ? { nodeLinks: links } : {}) } };
+}
+
+const text = (v: number | string | undefined) => (v === undefined ? "" : String(v));
+
+/** Adds an expense, or changes was. */
+function ExpenseForm({ was, nodes: seen, onClose, onDone }: { was?: Expense | undefined; nodes: Array<{ uid: string; name: string }>; onClose: () => void; onDone: () => void }) {
+  const link = openLink(was?.spec.nodeLinks);
+  const nodes = link && !seen.some((n) => n.uid === link.nodeUID) ? [...seen, { uid: link.nodeUID, name: link.nodeName }] : seen;
+  const [f, setF] = useState<Record<string, string>>(() =>
+    was
+      ? {
+          name: was.metadata.name,
+          type: was.spec.type,
+          category: was.spec.category,
+          amount: text(was.spec.amount),
+          from: was.spec.from,
+          until: text(was.spec.until),
+          lifetimeMonths: text(was.spec.lifetimeMonths ?? 36),
+          salvage: text(was.spec.salvage),
+          description: text(was.spec.description),
+          node: text(link?.nodeUID),
+        }
+      : { name: "", type: "recurring", category: "internet", amount: "", from: "", until: "", lifetimeMonths: "36", salvage: "", description: "", node: "" },
+  );
   const w = useWrite();
   const set = (k: string) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   // A type that doesn't allow the chosen category resets it, so the select
@@ -125,18 +172,21 @@ function ExpenseForm({ nodes, onClose, onDone }: { nodes: Array<{ uid: string; n
     const allowed = categoriesFor(e.target.value);
     setF({ ...f, type: e.target.value, category: allowed.includes(f.category!) ? f.category! : allowed[0]! });
   };
-  const body = expenseBody(f, nodes);
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    void w.run("POST", "/v1/expenses", body, () => onDone());
-  };
+  const body = was ? changedExpense(was, f, nodes, new Date().toISOString().slice(0, 10)) : expenseBody(f, nodes);
+  const request: ApiRequest = was ? { method: "PUT", path: `/v1/expenses/${enc(was.metadata.id)}`, body } : { method: "POST", path: "/v1/expenses", body };
+  const moved = was !== undefined && f.node !== text(link?.nodeUID);
+  const submit = () =>
+    void w.run(was ? "PUT" : "POST", request.path, body, () => {
+      say(was ? `${f.name} saved` : `${f.name} added`);
+      onDone();
+    });
   const categories = categoriesFor(f.type!);
   return (
-    <form className="panel form" onSubmit={submit} noValidate aria-label="New expense">
+    <DialogForm title={was ? `Change ${was.metadata.name}` : "New expense"} submit={was ? "Save expense" : "Add expense"} busyLabel="Saving…" busy={w.busy} failure={w.failure && <Failure error={w.failure} what="The expense wasn't saved." />} request={request} onSubmit={submit} onCancel={onClose}>
       <TextField id="exp-name" label="Name" value={f.name} onChange={set("name")} hint="Lowercase letters, digits and dashes." />
       <SelectField id="exp-type" label="Type" value={f.type} onChange={setType} options={Object.entries(typeWords).map(([value, label]) => ({ value, label }))} hint="An asset is spread over its lifetime." />
       <SelectField id="exp-category" label="Category" value={f.category} onChange={set("category")} options={categories.map((c) => ({ value: c, label: categoryWords[c]! }))} />
-      <TextField id="exp-amount" label={f.type === "asset" ? "Purchase price" : f.type === "recurring" ? "Amount a month" : "Amount"} inputMode="decimal" value={f.amount} onChange={set("amount")} />
+      <TextField id="exp-amount" label={f.type === "asset" ? "Purchase price" : f.type === "recurring" ? "Amount a month" : "Amount"} inputMode="decimal" value={f.amount} onChange={set("amount")} {...(was?.spec.type === "recurring" && f.amount !== text(was.spec.amount) ? { hint: "Past months change too. If the price went up, end this one and add another." } : {})} />
       {f.type === "asset" && (
         <>
           <TextField id="exp-life" label="Lifetime, months" inputMode="numeric" value={f.lifetimeMonths} onChange={set("lifetimeMonths")} />
@@ -151,20 +201,10 @@ function ExpenseForm({ nodes, onClose, onDone }: { nodes: Array<{ uid: string; n
         value={f.node}
         onChange={set("node")}
         options={[{ value: "", label: "None: a shared cost" }, ...nodes.map((n) => ({ value: n.uid, label: n.name }))]}
-        hint="From the date above."
+        {...(!was ? { hint: "From the date above." } : moved ? { hint: "From today on. Past days stay as they are." } : {})}
       />
       <TextField id="exp-desc" label="Description (optional)" value={f.description} onChange={set("description")} />
-      {w.failure && <Failure error={w.failure} what="the expense" />}
-      <div className="form-actions">
-        <button className="button button--primary" type="submit" disabled={w.busy}>
-          Add expense
-        </button>
-        <button type="button" className="button" onClick={onClose} disabled={w.busy}>
-          Cancel
-        </button>
-      </div>
-      <ApiEquivalent request={{ method: "POST", path: "/v1/expenses", body }} />
-    </form>
+    </DialogForm>
   );
 }
 
@@ -174,25 +214,26 @@ function Expenses() {
   const canWrite = usePermissions({}).can(action("Expense", "write"));
   const settings = usePoll((s) => apiFetch<InsightsSettings>("GET", "/v1/insights/settings", undefined, s), 300_000, "insights-settings-budgets");
   const currency = settings.data?.spec?.currency;
-  const [adding, setAdding] = useState(false);
+  const [form, setForm] = useState<{ was?: Expense }>();
   const [deleting, setDeleting] = useState<Expense>();
   const seen = (nodes.data?.nodes ?? []).filter((n) => n.seen).map((n) => ({ uid: n.uid, name: n.name }));
   const add = (
-    <Guarded allowed={canWrite} label="Add expense" reason="Only an Owner of the platform enters or deletes expenses.">
-      <button type="button" className="button button--primary" onClick={() => setAdding(true)}>
+    <Guarded allowed={canWrite} label="Add expense" reason="Only an Owner of the platform enters or changes expenses.">
+      <button type="button" className="button button--primary" onClick={() => setForm({})}>
         Add expense
       </button>
     </Guarded>
   );
   return (
     <>
-      <PageHeader title="Expenses" crumbs={costsCrumb} meta="What the platform costs you. Serendip shares it out by use." actions={!adding && add} />
-      {adding && (
+      <PageHeader title="Expenses" crumbs={costsCrumb} meta="What the platform costs you. Serendip shares it out by use." actions={add} />
+      {form && (
         <ExpenseForm
+          was={form.was}
           nodes={seen}
-          onClose={() => setAdding(false)}
+          onClose={() => setForm(undefined)}
           onDone={() => {
-            setAdding(false);
+            setForm(undefined);
             list.refresh();
           }}
         />
@@ -213,7 +254,7 @@ function Expenses() {
                 <th scope="col">When</th>
                 {canWrite && (
                   <th scope="col">
-                    <span className="visually-hidden">Delete</span>
+                    <span className="visually-hidden">Actions</span>
                   </th>
                 )}
               </tr>
@@ -235,9 +276,13 @@ function Expenses() {
                   <td>{x.spec.type === "oneOff" ? x.spec.from : x.spec.until ? `${x.spec.from} to ${x.spec.until}` : `From ${x.spec.from}`}</td>
                   {canWrite && (
                     <td>
-                      <button type="button" className="link-button" aria-label={`Delete ${x.metadata.name}`} onClick={() => setDeleting(x)}>
-                        Delete
-                      </button>
+                      <More
+                        of={x.metadata.name}
+                        items={[
+                          { label: "Change expense", onSelect: () => setForm({ was: x }) },
+                          { label: "Delete expense", danger: true, onSelect: () => setDeleting(x) },
+                        ]}
+                      />
                     </td>
                   )}
                 </tr>

@@ -7,7 +7,7 @@ import { DeleteConfirm } from "../components/Delete";
 import { Guarded } from "../components/Guarded";
 import { Icon } from "../components/Icon";
 import { Actions } from "../components/Menu";
-import { NeedsOfficer, NewSecret, SetValue, useMaySecret, type SecretOwner } from "../components/NewSecret";
+import { NeedsOfficer, NewSecret, RenameSecret, SetValue, useMaySecret, type SecretOwner } from "../components/NewSecret";
 import { RequestError } from "../components/RequestError";
 import { PageHeader } from "../components/Shell";
 import { Expand } from "../components/Small";
@@ -214,10 +214,10 @@ export function SecretPage({ id, project, section }: { id: string; project: stri
         <SecretAccessLog id={id} />
       </>
     );
-  return <SecretOverview s={s} list={list} project={project} />;
+  return <SecretOverview s={s} list={list} project={project} onRenamed={secret.refresh} />;
 }
 
-function SecretOverview({ s, list, project }: { s: Secret; list: string; project: string | undefined }) {
+function SecretOverview({ s, list, project, onRenamed }: { s: Secret; list: string; project: string | undefined; onRenamed: () => void }) {
   const now = useNow();
   const id = s.metadata.id;
   const apps = usePoll((sig) => apiList<Application>("/v1/applications", sig), 60_000, "secret-apps");
@@ -225,9 +225,11 @@ function SecretOverview({ s, list, project }: { s: Secret; list: string; project
   const uses = useUses(id);
   const { can } = usePermissions({ kind: "Secret", id });
   const canDelete = can(action("Secret", "delete"));
+  const canRename = can(action("Secret", "write"));
   const canSet = can(writeValue, true);
   const [setting, setSetting] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const reachable = findCondition(s.status.conditions, "Reachable");
   const stored = reachable?.status === "True";
   const set = stored ? "Replace value" : "Set value";
@@ -244,10 +246,20 @@ function SecretOverview({ s, list, project }: { s: Secret; list: string; project
           </span>
         }
         meta="The value is never shown."
-        actions={<Actions main={<button type="button" className={stored ? "button" : "button button--primary"} disabled={!canSet || (!uses.list && !uses.error)} onClick={() => setSetting(true)}>{set}</button>} more={[{ label: "Delete secret", danger: true, onSelect: () => setDeleting(true), reason: canDelete ? undefined : canDelete === undefined ? "Checking your access…" : "Your roles here don't allow deleting this secret." }]} />}
+        actions={<Actions main={<button type="button" className={stored ? "button" : "button button--primary"} disabled={!canSet || (!uses.list && !uses.error)} onClick={() => setSetting(true)}>{set}</button>} more={[{ label: "Rename secret", onSelect: () => setRenaming(true), reason: canRename ? undefined : canRename === undefined ? "Checking your access…" : "Your roles here don't allow renaming this secret." }, { label: "Delete secret", danger: true, onSelect: () => setDeleting(true), reason: canDelete ? undefined : canDelete === undefined ? "Checking your access…" : "Your roles here don't allow deleting this secret." }]} />}
       />
       {canSet === false && <NeedsOfficer scope={{ kind: "Secret", id }} />}
       {setting && <SetValue secret={s} stored={stored} asked={uses.asked ?? new Map()} onDone={() => setSetting(false)} onCancel={() => setSetting(false)} />}
+      {renaming && (
+        <RenameSecret
+          secret={s}
+          onDone={() => {
+            setRenaming(false);
+            onRenamed();
+          }}
+          onCancel={() => setRenaming(false)}
+        />
+      )}
       {deleting && (
         <DeleteConfirm
           target={{ kind: "Secret", id, name: s.metadata.name }}

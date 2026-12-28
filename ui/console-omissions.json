@@ -104,17 +104,5 @@
   {
     "reason": "A delete's dialog works out what goes with it from the graph's children and dependents, which also gives the names.",
     "operations": ["GET /v1/graph/{kind}/{id}/blast-radius"]
-  },
-  {
-    "reason": "Not offered yet: an expense entered wrong is deleted and entered again. The CLI can change one.",
-    "operations": ["PUT /v1/expenses/{id}"]
-  },
-  {
-    "reason": "Not offered yet: renaming a secret. Only its name could change. The CLI can.",
-    "operations": ["PUT /v1/secrets/{id}"]
-  },
-  {
-    "reason": "Not offered yet: changing a template's name and description. Its versions are published and deleted in the console.",
-    "operations": ["PUT /v1/templates/{id}"]
   }
 ]

@@ -29,7 +29,7 @@ import { inEnv, useOverview } from "./app/data";
 import { useApplicationChoice } from "./application/Choice";
 import { UpdatedLine } from "./common";
 import { useStart } from "./NewApp";
-import { NewTemplate, PublishVersion, useTemplatePlaces, versionsApi } from "./TemplateForms";
+import { EditTemplate, NewTemplate, PublishVersion, useTemplatePlaces, versionsApi } from "./TemplateForms";
 
 export const templatesPath = "/templates";
 const templatePath = (id: string) => `${templatesPath}/${encodeURIComponent(id)}`;
@@ -97,7 +97,7 @@ export function TemplateDetail({ id }: { id: string }) {
   const t = useTemplate(id);
   const versions = useVersions(id);
   const { can } = usePermissions({ kind: "Template", id });
-  const [open, setOpen] = useState<{ kind: "publish" | "template" } | { kind: "version"; version: TemplateVersion }>();
+  const [open, setOpen] = useState<{ kind: "publish" | "edit" | "template" } | { kind: "version"; version: TemplateVersion }>();
 
   if (t.error) return <RequestError error={t.error} what="template" action={<Link to={templatesPath}>Back to templates</Link>} />;
   if (!t.data) return <LoadingState what="the template" />;
@@ -130,7 +130,10 @@ export function TemplateDetail({ id }: { id: string }) {
                 </button>
               </Guarded>
             }
-            more={[{ label: "Delete template", danger: true, onSelect: () => setOpen({ kind: "template" }), reason: refusal("deleting it", can(action("Template", "delete"))) }]}
+            more={[
+              { label: "Edit template", onSelect: () => setOpen({ kind: "edit" }), reason: refusal("changing it", can(action("Template", "write"))) },
+              { label: "Delete template", danger: true, onSelect: () => setOpen({ kind: "template" }), reason: refusal("deleting it", can(action("Template", "delete"))) },
+            ]}
           />
         }
         meta={<UpdatedLine at={t.updatedAt} now={now} />}
@@ -142,6 +145,16 @@ export function TemplateDetail({ id }: { id: string }) {
           onDone={() => {
             close();
             versions.refresh();
+          }}
+          onCancel={close}
+        />
+      )}
+      {open?.kind === "edit" && (
+        <EditTemplate
+          template={tpl}
+          onDone={() => {
+            close();
+            t.refresh();
           }}
           onCancel={close}
         />

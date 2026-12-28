@@ -68,6 +68,41 @@ export function NewTemplate({ places, onDone, onCancel }: { places: Array<{ valu
   );
 }
 
+/** Changes a template's name, title and what it says it makes. Its versions aren't touched. */
+export function EditTemplate({ template, onDone, onCancel }: { template: Template; onDone: () => void; onCancel: () => void }) {
+  const [opened] = useState(template); // the version the person saw, whatever a poll brings
+  const [title, setTitle] = useState(opened.spec.displayName ?? "");
+  const [name, setName] = useState(opened.metadata.name);
+  const [description, setDescription] = useState(opened.spec.description ?? "");
+  const w = useWrite();
+  const nameError = dnsLabelError(name, "name");
+  const path = `${templatesApi}/${encodeURIComponent(opened.metadata.id)}`;
+  const body = { metadata: { ...opened.metadata, name }, spec: { ...opened.spec, displayName: title.trim(), description: description.trim() } };
+  return (
+    <DialogForm
+      title={`Edit ${templateTitle(opened)}`}
+      submit="Save template"
+      busyLabel="Saving…"
+      busy={w.busy}
+      failure={w.failure && <Failure error={w.failure} what="The template wasn't changed." />}
+      request={{ method: "PUT", path, body }}
+      onSubmit={() => {
+        if (nameError) return;
+        void w.run<Template>("PUT", path, body, () => {
+          say("Template saved");
+          onDone();
+        });
+      }}
+      onCancel={onCancel}
+    >
+      <TextField id="template-name" label="Name" mono value={name} onChange={(e) => setName(e.target.value)} {...(nameError ? { error: nameError } : {})} required />
+      <TextField id="template-title" label="Title (optional)" hint="What people see in the list." value={title} onChange={(e) => setTitle(e.target.value)} />
+      <TextField id="template-description" label="What it makes (optional)" value={description} onChange={(e) => setDescription(e.target.value)} />
+      <p className="field-hint">Its versions and the apps made from it stay as they are.</p>
+    </DialogForm>
+  );
+}
+
 /** Publishes a version, starting from this template's latest or another template's. */
 export function PublishVersion({ template, versions, onDone, onCancel }: { template: Template; versions: TemplateVersion[]; onDone: () => void; onCancel: () => void }) {
   const id = template.metadata.id;

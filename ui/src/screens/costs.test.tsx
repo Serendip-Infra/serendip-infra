@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import { forgetShared } from "../api/shared";
-import { expenseBody } from "./Costs";
+import { changedExpense, expenseBody, relinked } from "./Costs";
 import { budgetBody } from "./costs/Budgets";
 import { verdict } from "./costs/Report";
 import { money } from "../lib/money";
@@ -326,7 +326,7 @@ describe("/costs", () => {
     goTo("/costs?tab=expenses");
     render(<App />);
     await screen.findByText("No expenses yet");
-    await waitFor(() => expect(screen.getByText("Only an Owner of the platform enters or deletes expenses.")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Only an Owner of the platform enters or changes expenses.")).toBeTruthy());
     expect((screen.getByRole("button", { name: "Add expense" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
@@ -375,4 +375,29 @@ it("switching an expense to Asset sends the category the form shows", async () =
   expect(category.value).toBe("computeHardware");
   const form = screen.getByRole("form", { name: "New expense" });
   expect(within(form).getByText(/"category": "computeHardware"/)).toBeTruthy();
+});
+
+describe("changing an expense", () => {
+  const today = "2026-12-28";
+  const a = { uid: "uid-a", name: "attic" }, b = { uid: "uid-b", name: "cellar" };
+  const linkA = { nodeName: "attic", nodeUID: "uid-a", from: "2026-11-01" };
+
+  it("moves it to another machine from today, and leaves the past", () => {
+    expect(relinked([linkA], a, "2026-11-01", today)).toEqual([linkA]);
+    expect(relinked([linkA], b, "2026-11-01", today)).toEqual([{ ...linkA, until: today }, { nodeName: "cellar", nodeUID: "uid-b", from: today }]);
+    expect(relinked([linkA], undefined, "2026-11-01", today)).toEqual([{ ...linkA, until: today }]);
+    // Under way since today: it can end tomorrow at the earliest.
+    expect(relinked([{ ...linkA, from: today }], b, today, today)).toEqual([{ ...linkA, from: today, until: "2026-12-29" }, { nodeName: "cellar", nodeUID: "uid-b", from: "2026-12-29" }]);
+    // Not begun: nothing to keep.
+    expect(relinked([{ ...linkA, from: "2027-01-01" }], b, "2027-01-01", today)).toEqual([{ nodeName: "cellar", nodeUID: "uid-b", from: "2027-01-01" }]);
+    // One that ends later is waited for.
+    expect(relinked([{ ...linkA, until: "2027-02-01" }], b, "2026-11-01", today)).toEqual([{ ...linkA, until: "2027-02-01" }, { nodeName: "cellar", nodeUID: "uid-b", from: "2027-02-01" }]);
+    expect(relinked([], a, "2026-11-01", today)).toEqual([{ nodeName: "attic", nodeUID: "uid-a", from: today }]);
+  });
+
+  it("keeps its version, and drops what its new type doesn't have", () => {
+    const was = { metadata: meta("e1", "laptop", "Expense"), spec: { type: "asset" as const, category: "computeHardware", amount: 744, lifetimeMonths: 36, from: "2026-11-01", nodeLinks: [linkA] }, status: {} };
+    const f = { name: "old-laptop", type: "oneOff", category: "computeHardware", amount: "700", lifetimeMonths: "36", salvage: "5", from: "2026-11-01", until: "", description: "", node: "uid-a" };
+    expect(changedExpense(was, f, [a], today)).toEqual({ metadata: { ...was.metadata, name: "old-laptop" }, spec: { type: "oneOff", category: "computeHardware", amount: 700, from: "2026-11-01", nodeLinks: [linkA] } });
+  });
 });

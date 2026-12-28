@@ -1310,8 +1310,11 @@ systemd container with `install.sh`'s own K3s, deleted after.
   it sees that a request is in the code, not that a person can reach it.
 - **It also fails** for an entry the console now calls, one whose route is gone, and one without a reason.
 - **What's left out:** what agents and AI runners call, a secret's value, organizations, teams, sites and clusters, and
-  single reads the lists already answer. Three are marked "not offered yet", each in the CLI: changing an expense,
-  renaming a secret, changing a template's name and description.
+  single reads the lists already answer.
+- **Three it found missing were added** (the user's yes, 2026-12-28): *Change expense*, *Rename secret* and *Edit template*,
+  each in its *More* menu. Moving an expense to another machine counts from today, as the server keeps the past; a new
+  monthly amount changes past months too, which the form says. A secret's new name restarts nothing: apps refer to its ID.
+  Checked by clicks (`testdata/t036-changes.mjs`, `t036-log.txt`): the rename on the dev server, the others on a throwaway one.
 - **Checked:** `TestConsoleCoverageCatches` plants a new route, a new method on a known path, a new word beside an ID and
   a new action on a machine; each fails with that one error.
 
