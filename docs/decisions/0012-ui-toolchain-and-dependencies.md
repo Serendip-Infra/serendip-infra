@@ -112,3 +112,25 @@ Every version was the newest release at least 14 days old on 2026-10-17.
   one package, with a note here.
 - The console's runtime footprint is React plus our own code: 66 KiB of
   gzipped JS for the scaffold, against a 160 KiB budget the build enforces.
+
+## Amendment: `@xterm/xterm` (2026-12-28, spec 035 T030; installed in T033)
+
+| Package | Version | Kind | Why | Licence |
+|---|---|---|---|---|
+| `@xterm/xterm` | 6.0.0 | runtime, on the terminal's page only | The terminal's screen: escape sequences, selection, a screen reader's mode. | MIT |
+
+- **Weight:** no dependencies and no install script; 86 KiB gzipped (`lib/xterm.mjs`),
+  loaded only when the terminal's page opens. It was published on 2025-12-22.
+- **The CSP isn't weakened.** xterm makes `<style>` elements and style attributes, which
+  `style-src 'self'` blocks: as shipped it shows no colours and no selection colour. We
+  give it a stand-in document (its `documentOverride` option) that uses constructed
+  style sheets and CSSOM instead.
+- **Two corrections at build time.** 6.0.0 ignores that option in two places. One is
+  fixed in its 6.1 beta, the other isn't. The build replaces both by exact text and fails
+  unless each is found exactly once, so an update can't lose them unnoticed.
+- **Measured** in Chrome 159 and Firefox 161: colours (16, 256, RGB), bold, italic, underline,
+  themes, resizing, selection by mouse, scrolling and the screen reader's mode work,
+  with no CSP report (`specs/035-hardening-and-console-gaps/testdata/t030-xterm.txt`).
+- **Not taken:** `@xterm/addon-fit`. Fitting the terminal to its box is a few lines.
+- **Revisit when:** xterm is updated. Run `testdata/t030-browser.mjs` again, and drop a
+  correction once the release has it.

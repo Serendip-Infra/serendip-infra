@@ -1114,10 +1114,28 @@ systemd container with `install.sh`'s own K3s, deleted after.
   CSP report, in Chrome and Firefox; testdata shows which processes survive. If
   neither way works, stop and ask.
 
+**Done as** (2026-12-28; `testdata/t030-xterm.txt`, `t030-shells.txt`):
+- **xterm: the first way works,** so the CSP stays as it is. `t030-page.mjs` serves xterm 6.0.0 under the CSP read from
+  `api/hardening.go`; `t030-browser.mjs` drives it with a real mouse and keys, in Chrome 159 and Firefox 161 (headless in a
+  container, as Firefox isn't installed here). As shipped: no colours, about 100 reports. With the stand-in document alone: RGB
+  colours and the scroll bar still blocked. With two corrections to xterm as well: everything works, no report.
+- **The screen reader's mode** was checked by what it gives a reader (the live region, the rows, and Chrome's
+  accessibility tree), not by listening to one.
+- **Shells: a closed connection isn't enough,** and kind (containerd 2.1.3) and K3s v1.36.4 (2.3.4, in a container) agree on every
+  row. After an orderly close the shell and all its children keep running, with the newer protocol's end-of-input too. A cut
+  connection ends the shell and what runs in front, not what it left behind. Typed end-of-input ends only a shell at its prompt.
+- **What works:** a mark in the shell's environment and a second command that ends every process with it. It left nothing of
+  the session, `nohup` and `setsid` included, as root and in a hardened container, on busybox and Debian. Only a process
+  started with `env -i` escaped (RP-358). Plan decision 15 now says so.
+- **For T031:** set the mark with `sh -c 'SERENDIP_TERMINAL=$1 exec sh ...'` (no `env` needed), sweep after every end and at the
+  next start for sessions a crash left open; the script is `SWEEP` in `t030-shells.py`. **For T033:** `t030-document.mjs`,
+  no `@xterm/addon-fit`, and give a page that is left `term.dispose()`, which removes its style sheets.
+
 ### T031: Terminal sessions
 
 - **Do:** plan decisions 14 and 15 without the API: the cluster side, limits,
-  repeated checks, entries, the Environment's field, the action and the role.
+  repeated checks, entries, the Environment's field, the action and the role; the
+  mark and the sweep that end what a session started (decision 15, T030).
 - **Files:** `core/terminal/`, `core/policy/`, `core/resource/orgtree.go`,
   `providers/kubernetes/`, `providers/application/openchoreo/`.
 - **Verify:** tests for each way a session ends (criterion 17) with a fake clock;
@@ -1135,7 +1153,8 @@ systemd container with `install.sh`'s own K3s, deleted after.
 
 ### T033: The terminal's page, and ADR 0036
 
-- **Do:** the page with its sentence before connecting, the choice of instance and
+- **Do:** the page with its sentence before connecting (and that a process with a
+  cleared environment stays, RP-358), the choice of instance and
   container, the reasons when it's off; the switch in the Environment's settings.
 - **Files:** `ui/src/screens/app/Terminal.tsx`, `docs/decisions/0036-*.md`,
   `ui/CLAUDE.md`, build-vs-adopt.

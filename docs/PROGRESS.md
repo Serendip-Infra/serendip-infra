@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-28 (spec 034 merged, PR #645; cleaned up; spec 035 done up to T029)
+Last updated: 2026-12-28 (spec 034 merged, PR #645; cleaned up; spec 035 done up to T030)
 
 ## Current phase
 
@@ -90,7 +90,10 @@ T041 (#687) are built and stay open until T038's checks on the L480.
 - **T029, protection in the console and break-glass,** is done (#675, ADR 0035): Settings › Protection; both break-glass ways
   and the way back in `operations.md`, run from there by `testdata/t029-live.py`. T038 follows them once on the L480.
   Part B is done. The user's dev server doesn't have T024 to T029 until `scripts/dev-up.ps1 -Restart -BuildUI`.
-- **NEXT:** T030 (spike: xterm under the console's CSP, and what happens to a shell when its connection closes).
+- **T030, the terminal's two unknowns,** is done (#676, RP-358, ADR 0012's amendment): xterm 6.0.0 works with the CSP as it is, through a
+  stand-in document and two corrections at build time (`testdata/t030-document.mjs`); closing a connection leaves the shell
+  running, so Serendip marks each shell and ends what carries the mark (plan decision 15).
+- **NEXT:** T031 (terminal sessions: the cluster side, limits, checks, entries, the Environment's field, the action and the role).
 - **Done from the second try:** the address form above (one label: the `*.<domain>`
   certificate covers one level only), and adding an environment from Promote or a
   Project's *More* menu, since the user had one environment and couldn't promote.

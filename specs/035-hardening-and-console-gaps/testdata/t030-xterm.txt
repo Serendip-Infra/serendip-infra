@@ -1,0 +1,59 @@
+# Spec 035 T030, 2026-12-28. xterm 6.0.0 under the console's CSP (t030-page.mjs, t030-browser.mjs).
+# Firefox ran headless in an Alpine container; bottom/top is the scroll position.
+# Chrome/159.0.8154.113
+
+plain
+  look: {"red":"#000000","p256":"#000000","rgbf":"#000000","rgbb":"#000000","bold":"400","italic":"normal","underline":"underline","inverse":"#000000","cell":7.7,"spanDisplay":"inline","lightRed":"#000000","redAtContrast7":"#000000","resize":"102x23 50x11 102x23"}
+  selection: {"text":"plain text","colour":"#000000","seen":true}
+  typed: ls -l
+  scroll: {"slider":"#000000","bottom":80,"top":0}
+  reader: {"rows":23,"live":"assertive","said":true,"inTree":true,"label":"Terminal input","browserTree":true}
+  end: {"sheetsBefore":0,"sheetsAfter":0}
+  cspReports: 101 ["style-src-elem xterm.mjs","style-src-attr xterm.mjs"]
+
+override
+  look: {"red":"#e06c75","p256":"#ff8700","rgbf":"#e8e8e8","rgbb":"#000000","bold":"700","italic":"italic","underline":"underline","inverse":"#101418","cell":7.7,"spanDisplay":"inline-block","lightRed":"#b00020","redAtContrast7":"#e8e8e8","resize":"102x23 50x11 102x23"}
+  selection: {"text":"plain text","colour":"#3355aa","seen":true}
+  typed: ls -l
+  scroll: {"slider":"#000000","bottom":80,"top":0}
+  reader: {"rows":23,"live":"assertive","said":true,"inTree":true,"label":"Terminal input","browserTree":true}
+  end: {"sheetsBefore":2,"sheetsAfter":0}
+  cspReports: 59 ["style-src-elem xterm.mjs","style-src-attr xterm.mjs"]
+
+fixed
+  look: {"red":"#e06c75","p256":"#ff8700","rgbf":"#12c856","rgbb":"#5a14a0","bold":"700","italic":"italic","underline":"underline","inverse":"#101418","cell":7.7,"spanDisplay":"inline-block","lightRed":"#b00020","redAtContrast7":"#e78990","resize":"102x23 50x11 102x23"}
+  selection: {"text":"plain text","colour":"#3355aa","seen":true}
+  typed: ls -l
+  scroll: {"slider":"#667788","bottom":80,"top":0}
+  reader: {"rows":23,"live":"assertive","said":true,"inTree":true,"label":"Terminal input","browserTree":true}
+  end: {"sheetsBefore":3,"sheetsAfter":0}
+  cspReports: 0
+
+# Firefox/161.0.1
+
+plain
+  look: {"bold":"400","cell":8.43,"inverse":"#000000","italic":"normal","lightRed":"#000000","p256":"#000000","red":"#000000","redAtContrast7":"#000000","resize":"93x23 45x11 93x23","rgbb":"#000000","rgbf":"#000000","spanDisplay":"inline","underline":"underline"}
+  selection: {"colour":"#000000","seen":true,"text":"plain text"}
+  typed: ls -l
+  scroll: {"bottom":80,"slider":"#000000","top":0}
+  reader: {"inTree":true,"label":"Terminal input","live":"assertive","rows":23,"said":true,"browserTree":"not read (no tool for it in WebDriver)"}
+  end: {"sheetsAfter":0,"sheetsBefore":0}
+  cspReports: 93 ["style-src-elem xterm.mjs","style-src-attr xterm.mjs"]
+
+override
+  look: {"bold":"700","cell":8.43,"inverse":"#101418","italic":"italic","lightRed":"#b00020","p256":"#ff8700","red":"#e06c75","redAtContrast7":"#e8e8e8","resize":"93x23 45x11 93x23","rgbb":"#000000","rgbf":"#e8e8e8","spanDisplay":"inline-block","underline":"underline"}
+  selection: {"colour":"#3355aa","seen":true,"text":"plain text"}
+  typed: ls -l
+  scroll: {"bottom":80,"slider":"#000000","top":0}
+  reader: {"inTree":true,"label":"Terminal input","live":"assertive","rows":23,"said":true,"browserTree":"not read (no tool for it in WebDriver)"}
+  end: {"sheetsAfter":0,"sheetsBefore":2}
+  cspReports: 72 ["style-src-elem xterm.mjs","style-src-attr xterm.mjs"]
+
+fixed
+  look: {"bold":"700","cell":8.43,"inverse":"#101418","italic":"italic","lightRed":"#b00020","p256":"#ff8700","red":"#e06c75","redAtContrast7":"#e78990","resize":"93x23 45x11 93x23","rgbb":"#5a14a0","rgbf":"#12c856","spanDisplay":"inline-block","underline":"underline"}
+  selection: {"colour":"#3355aa","seen":true,"text":"plain text"}
+  typed: ls -l
+  scroll: {"bottom":80,"slider":"#667788","top":0}
+  reader: {"inTree":true,"label":"Terminal input","live":"assertive","rows":23,"said":true,"browserTree":"not read (no tool for it in WebDriver)"}
+  end: {"sheetsAfter":0,"sheetsBefore":3}
+  cspReports: 0

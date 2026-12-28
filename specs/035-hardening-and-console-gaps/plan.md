@@ -275,9 +275,14 @@ terminal, resizing and open-ended input. No Go dependency.
   instance. A failed check ends the session with its reason.
 - Two Activity entries: start, and end with the reason. After a crash, the next
   start closes any left open ("Serendip stopped").
-- **Closing** sends end-of-input and hangs up. Whether everything started inside
-  stops with it depends on the container runtime. T030 tests it; what isn't
-  guaranteed is said on the page.
+- **Closing** hangs up, and that alone ends nothing for certain (T030, on kind and
+  K3s): after an orderly close even the shell keeps running, and end-of-input
+  only ends a shell that waits at its prompt. So each shell gets a mark in its
+  environment (`SERENDIP_TERMINAL=<session>`), which its children inherit, and
+  after every end Serendip runs a second command in the container that ends
+  (HUP, then KILL) every process with that mark. The next start does the same for
+  sessions left open by a crash. The entry says if the sweep couldn't run. A
+  process that clears its environment escapes it, and the page says so (RP-358).
 - Output Serendip can't deliver is bounded at 1 MiB, then the session pauses the
   container's output. Nothing typed or shown reaches a log.
 
@@ -290,6 +295,13 @@ console's CSP blocks. T030 tries, in this order:
 
 If neither works, I stop and ask before weakening anything else. ADR 0012 gets the
 dependency.
+
+**As found in T030: the first way works**, in Chrome and Firefox, with no CSP report.
+xterm gets a stand-in document that turns its `<style>` elements into constructed
+style sheets and its style attributes into CSSOM. xterm 6.0.0 ignores that option in
+two places, so the build corrects both by exact text and stops if either isn't found
+exactly once (another version). The CSP stays as it is. `testdata/t030-document.mjs`
+has both parts, for T033 to move into the console.
 
 ### Console gaps
 
@@ -501,7 +513,7 @@ Names may change in the tasks; what they may do doesn't.
 | **The spec is large** (40 tasks) | Every task leaves a working console and passes on its own. The order puts what you see first |
 | Rebuilding 30-odd screens breaks their tests | Tests ask for roles and names, not layout; each is changed with its screen, never deleted without its replacement |
 | Audit writes get slower or the store grows | Measured in T021 on the L480, with a fallback (decision 7) |
-| A process outlives its terminal | Tested in T030, stated on the page, and a risk entry if it's so |
+| A process outlives its terminal | It does (T030). Serendip ends them itself (decision 15); what escapes is stated on the page and is RP-358 |
 | A person's own AI tool could drive the CLI's terminal as that person | Can't be told apart from the person. A risk entry; the Environment's switch is the control |
 | The certificate can't be revoked, and is as powerful as the admin's | It's in a 0600 file of Serendip's own user, as the admin one is today. Risk entry |
 | Impersonation passes the rule | A cluster administrator's right anyway (spec 15). Documented |

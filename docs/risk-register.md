@@ -378,6 +378,7 @@ purpose), **Closed** (fixed).
 | RP-355 | Serendip's own certificate can't be revoked, and has every right in the cluster | Security | Accepted | Spec 035 T025 |
 | RP-356 | A release whose protection rules differ shows in Activity as a gap | Operational | Accepted | Spec 035 T027 |
 | RP-357 | The report of direct changes goes by the name a tool gives itself | Honesty | Accepted | Spec 035 T028 |
+| RP-358 | A process can be made to outlive the terminal it was started from | Security (low) | Accepted | Spec 035 T030 |
 
 ---
 
@@ -8628,3 +8629,18 @@ The text below is the T013 record.
 - **Kept small by:** the route, the CLI and the docs say it's the cluster's own record. While the protection
   enforces, the cluster goes by the user, which a tool can't choose, and refuses all of them.
 - **Revisit when:** somebody needs to know who, which takes the cluster's audit log.
+
+## RP-358 — A process can be made to outlive the terminal it was started from
+
+- **Kind:** limit. **Status:** Accepted, 2026-12-28 (spec 035 T030; built in T031).
+- **What:** neither kind nor K3s ends what a terminal started when its connection closes: after an
+  orderly close, even the shell stays (`testdata/t030-shells.txt`). Serendip therefore ends
+  every process that carries the session's mark in its environment. A process started with a cleared
+  environment (`env -i`) has no mark and stays until the container restarts. So does everything if the
+  sweep can't run: an image without `grep`, or an instance that can't be reached.
+- **Also:** where the container's first process doesn't collect ended children, they stay in its process
+  list until it restarts. They use no processor time and next to no memory.
+- **Kept small by:** clearing the environment takes intent, by somebody who may run anything in that
+  container anyway. The process gets no rights the app doesn't have. The page says it, and
+  the session's entry says when the sweep couldn't run.
+- **Revisit when:** the container runtime ends an exec's processes with its connection.
