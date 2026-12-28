@@ -64,7 +64,8 @@ func (r *CapabilityRegistry) Default(ctx context.Context, name string) (string, 
 // providers for one capability and switching the default requires no
 // changes outside registry data." Rejects switching to a provider that
 // isn't registered for this capability, and one that is planned or
-// rejected rather than built (spec 033) when the registry knows of it.
+// rejected rather than built (spec 033) when the registry knows of it. One
+// chosen at bootstrap is what the cluster was made with: it stays.
 func (r *CapabilityRegistry) SetDefault(ctx context.Context, name, provider string) error {
 	cap, err := r.findByName(ctx, name)
 	if err != nil {
@@ -72,6 +73,9 @@ func (r *CapabilityRegistry) SetDefault(ctx context.Context, name, provider stri
 	}
 	if !slices.Contains(cap.Spec.Providers, provider) {
 		return fmt.Errorf("%w: provider %q is not registered for capability %q", resource.ErrValidation, provider, name)
+	}
+	if cap.Spec.ChosenAt == resource.ChosenAtBootstrap && provider != cap.Spec.Default {
+		return fmt.Errorf("%w: the provider for capability %q was chosen when the cluster was made, so it can't be changed", resource.ErrValidation, name)
 	}
 	if r.providers != nil {
 		p, err := r.providers.ByName(ctx, provider)

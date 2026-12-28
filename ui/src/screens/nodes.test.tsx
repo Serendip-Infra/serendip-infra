@@ -319,13 +319,13 @@ describe("a node's page", () => {
     expect(JSON.parse(posts()[0]!.init.body as string)).toEqual({ action: { verb: "remove", target: { kind: "Node", id: "n2" }, acknowledgeVolumes: ["pv-a"] } });
   });
 
-  it("offers a failed join's Node removal only", async () => {
+  it("offers a failed join's Node nothing but revoking its credential and removal", async () => {
     const failed = { ...worker, status: { ...worker.status, phase: "Failed" } };
     goTo("/nodes/n2");
     mockFetch({ "/v1/session": session, "/v1/nodes/n2": failed }, () => owner);
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "More" }));
-    expect(screen.getAllByRole("menuitem").map((i) => i.firstChild?.textContent)).toEqual(["Remove machine"]);
+    expect(screen.getAllByRole("menuitem").map((i) => i.firstChild?.textContent)).toEqual(["Revoke credential", "Remove machine"]);
   });
 
   it("cordons with the request it shows", async () => {

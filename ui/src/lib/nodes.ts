@@ -13,6 +13,7 @@ export const nodeActions = {
   drain: "serendip/nodes/drain/action",
   remove: "serendip/nodes/remove/action",
   rejectJoin: "serendip/nodes/rejectJoin/action",
+  revokeCredential: "serendip/nodes/revokeCredential/action",
   invitationWrite: "serendip/joininvitations/write",
   invitationRevoke: "serendip/joininvitations/revoke/action",
   planApply: "serendip/topologyplans/apply/action",
@@ -140,6 +141,14 @@ export function drainRefusal(n: NodeResource): string | undefined {
   if (n.status.phase === "Draining") return "It's being drained.";
   if (n.status.phase !== "Joined") return "Only a joined machine is drained.";
   return undefined;
+}
+
+/** Why a Node's credential can't be revoked, or undefined. The server refuses the same. */
+export const revokeRefusal = (n: NodeResource) => (n.status.primary ? "It runs Serendip's control plane (the primary), so it couldn't join again." : undefined);
+
+/** Whether a Node may have an agent that calls Serendip, so a credential to revoke. A rejected or removed one's is revoked already. */
+export function mayHaveAgent(n: NodeResource): boolean {
+  return !isPast(n) && n.status.phase !== undefined;
 }
 
 /** Blocking compatibility findings: while any is there, the join can't be approved. */

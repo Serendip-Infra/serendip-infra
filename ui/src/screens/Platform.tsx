@@ -28,6 +28,7 @@ import { spaceText } from "../lib/volumes";
 import { notAvailableReason, unavailableFor } from "../lib/networking";
 import { Failure, useWrite } from "./common";
 import { NotAvailable } from "./Networking";
+import { DefaultProviders } from "./DefaultProviders";
 import { splitUnavailable } from "./Observability";
 import { SettingsTabs } from "./SettingsTabs";
 
@@ -469,6 +470,7 @@ export function PackagesPage() {
           onCancel={() => setOpen(undefined)}
         />
       )}
+      <DefaultProviders canChange={access.can(action("Capability", "write"))} />
       <ApiEquivalent request={{ method: "GET", path: "/v1/packages" }} />
     </>
   );

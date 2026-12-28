@@ -93,6 +93,17 @@ Built-in roles can't be changed or deleted (400). **Custom roles**
   at, and deleting one needs delete at all of them.
 - Names are unique, built-in ones included, compared without case (409).
 - One that's still assigned can't be deleted (409).
+- **Changing one** (`PUT .../roleDefinitions/{id}`, spec 035) needs
+  `roleDefinitions/write` at every scope it's assignable at now and at every
+  scope the change adds. Everyone who holds it gets the change at once, so a
+  change to its name, permissions or scopes counts as assigning it again
+  (`policy.CheckRedefine`): wherever it's assigned, or named in a
+  delegation, the caller must be able to assign roles without a delegation
+  of their own (403). It can't leave out a scope it's assigned at, or become
+  one an agent can't hold while an agent holds it (400).
+- `GET /v1/authorization/actions` lists the actions a role can grant, from
+  the route table and the few that handlers check themselves. Anyone signed
+  in may read it, like the role definitions. (Azure: provider operations.)
 
 **Role assignments** (`POST /v1/authorization/roleAssignments`): the scope
 must exist (400), an identical principal, role and scope is refused (409),
@@ -410,7 +421,7 @@ Administrator, which Contributor isn't (node actions Owner-only).
 | `GET /v1/nodes`, `…/{id}`; `GET /v1/topologyplans`, `…/{id}` | `serendip/nodes/read`, `serendip/topologyplans/read` (Reader, Node Onboarding reads nodes) |
 | `POST`, `PUT /v1/nodes…`; `DELETE /v1/nodes/{id}` | `serendip/nodes/write`, `/delete` at `/`: Owner only. The spec is the server's (a create with one, or a change, is 400); a client writes only hardware facts (single-node enrolment) |
 | `POST /v1/nodes/{id}/cordon`, `/uncordon` | `serendip/nodes/cordon/action`, `/uncordon/action` at the Node: Owner only; no approval |
-| `POST /v1/nodes/{id}/rejectJoin`, `/revokeCredential` | `serendip/nodes/rejectJoin/action`, `/revokeCredential/action`: Owner only, and a person only (`personOnly`): an agent or an assistant (`Via`) is denied whatever its roles |
+| `POST /v1/nodes/{id}/rejectJoin`, `/revokeCredential` | `serendip/nodes/rejectJoin/action`, `/revokeCredential/action` (the primary's is refused, 409): Owner only, and a person only (`personOnly`): an agent or an assistant (`Via`) is denied whatever its roles |
 | `POST`, `GET /v1/joininvitations`, `…/{id}`; `POST …/{id}/revoke` | `serendip/joininvitations/*`: Node Onboarding, Contributor and Owner (Contributor isn't excluded: an invitation only lets a machine ask, and its join waits for an Owner's approval); Reader reads them, never a code. Generic `PUT` and `DELETE` don't exist |
 | `POST /v1/approvals` with `join`, `drain`, `remove` | `serendip/nodes/join/action`, `/drain/action`, `/remove/action` at the Node, as a delete's request is decided (`approvals.md`) |
 | `POST /v1/approvals` with `apply` | `serendip/topologyplans/apply/action` at the plan. `POST`, `PUT`, `DELETE` on plans don't exist: the planner writes them |

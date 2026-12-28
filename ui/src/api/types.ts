@@ -1006,6 +1006,11 @@ export type Build = Resource<
   }
 >;
 
+/** GET /v1/capabilities: a service Serendip needs, and what can provide it. */
+export type Capability = Resource<{ required: boolean; providers?: string[]; default?: string; title?: string; recommendation?: string; chosenAt?: "setup" | "bootstrap" }, BaseStatus>;
+/** GET /v1/providers. availability is empty for one that's built. */
+export type Provider = Resource<{ capabilities?: string[]; summary?: string; availability?: "built" | "planned" | "rejected"; reason?: string }, BaseStatus>;
+
 export type ProviderInstance = Resource<{ capabilityId?: string; providerId?: string; environmentId?: string }, BaseStatus>;
 
 /** A stored log line (spec 023, core/reconcile.StoredLogLine). component is the Component's ID. */

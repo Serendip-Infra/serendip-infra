@@ -110,7 +110,8 @@ data, not a list in the wizard:
   adds an option.
 - **Only a built provider can be the default:**
   `CapabilityRegistry.WithProviders` makes `SetDefault` (and `PUT
-  /v1/capabilities/{name}/default`) refuse one that isn't built, and
+  /v1/capabilities/{name}/default`) refuse one that isn't built, or any
+  other for what was chosen at bootstrap (spec 035), and
   `TestCatalogueMatchesWiring` keeps the catalogue's `built` marks in step
   with what `serendipd`'s composition root wires.
 - **Setup's choice is a default:** confirming the wizard sets each

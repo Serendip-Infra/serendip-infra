@@ -6,14 +6,19 @@ import { apiFetch, apiList, ApiError, isShown, type NetworkError } from "../api/
 import type { FieldError, ProjectOverview, Secret, Template, TemplateResult, TemplateUseRequest, TemplateVersion } from "../api/types";
 import { ApiEquivalent } from "../components/ApiEquivalent";
 import { KeyValueList } from "../components/Data";
+import { DeleteConfirm } from "../components/Delete";
 import { SelectField, TextField } from "../components/Field";
+import { Guarded } from "../components/Guarded";
+import { Actions, More } from "../components/Menu";
 import { FormFailure, RequestError } from "../components/RequestError";
 import { SchemaForm } from "../components/SchemaForm";
 import { PageHeader } from "../components/Shell";
 import { Expand, say } from "../components/Small";
 import { EmptyState, LoadingState, Notice } from "../components/States";
+import { usePermissions } from "../hooks/usePermissions";
 import { usePoll, useNow } from "../hooks/usePoll";
 import { applicationPath, componentPath, projectPath } from "../lib/addresses";
+import { action } from "../lib/permissions";
 import { Link, navigate } from "../lib/router";
 import { fromFormState, schemaFields, toFormState, type SchemaFormState } from "../lib/schemaForm";
 import { useOptional } from "../hooks/useOptional";
@@ -24,6 +29,7 @@ import { inEnv, useOverview } from "./app/data";
 import { useApplicationChoice } from "./application/Choice";
 import { UpdatedLine } from "./common";
 import { useStart } from "./NewApp";
+import { NewTemplate, PublishVersion, useTemplatePlaces, versionsApi } from "./TemplateForms";
 
 export const templatesPath = "/templates";
 const templatePath = (id: string) => `${templatesPath}/${encodeURIComponent(id)}`;
@@ -31,9 +37,22 @@ const crumbs = [{ label: "Templates", to: templatesPath }];
 
 export function TemplateGallery() {
   const list = usePoll((s) => apiList<Template>("/v1/templates", s), 60_000, "templates");
+  const { places, may } = useTemplatePlaces();
+  const [making, setMaking] = useState(false);
   return (
     <>
-      <PageHeader title="Templates" meta="Start an app from a few answers." />
+      <PageHeader
+        title="Templates"
+        meta="Start an app from a few answers."
+        actions={
+          <Guarded allowed={may} label="New template" reason="Your roles don't allow making a template.">
+            <button type="button" className="button button--primary" onClick={() => setMaking(true)}>
+              New template
+            </button>
+          </Guarded>
+        }
+      />
+      {making && <NewTemplate places={places} onDone={(t) => navigate(templatePath(t.metadata.id))} onCancel={() => setMaking(false)} />}
       {list.error ? (
         <RequestError error={list.error} what="templates" />
       ) : !list.data ? (
@@ -77,10 +96,16 @@ export function TemplateDetail({ id }: { id: string }) {
   const now = useNow();
   const t = useTemplate(id);
   const versions = useVersions(id);
+  const { can } = usePermissions({ kind: "Template", id });
+  const [open, setOpen] = useState<{ kind: "publish" | "template" } | { kind: "version"; version: TemplateVersion }>();
 
   if (t.error) return <RequestError error={t.error} what="template" action={<Link to={templatesPath}>Back to templates</Link>} />;
   if (!t.data) return <LoadingState what="the template" />;
   const tpl = t.data;
+  const refusal = (what: string, allowed: boolean | undefined) => (tpl.builtIn ? "It comes with Serendip, so it can't change." : allowed === undefined ? "Checking your access…" : allowed ? undefined : `Your roles don't allow ${what}.`);
+  const mayPublish = can(action("TemplateVersion", "write"));
+  const keepVersion = refusal("deleting a version", can(action("TemplateVersion", "delete")));
+  const close = () => setOpen(undefined);
   // Newest first on the page; the API lists oldest first.
   const vs = [...(versions.data ?? [])].reverse();
 
@@ -90,14 +115,66 @@ export function TemplateDetail({ id }: { id: string }) {
         crumbs={crumbs}
         title={templateTitle(tpl)}
         actions={
-          vs.length > 0 && (
-            <Link className="button button--primary" to={`${templatePath(id)}/create`}>
-              Use template
-            </Link>
-          )
+          <Actions
+            main={
+              vs.length > 0 && (
+                <Link className="button button--primary" to={`${templatePath(id)}/create`}>
+                  Use template
+                </Link>
+              )
+            }
+            others={
+              <Guarded allowed={tpl.builtIn ? false : versions.data ? mayPublish : undefined} label="Publish version" reason={refusal("publishing a version", mayPublish) ?? ""}>
+                <button type="button" className="button" onClick={() => setOpen({ kind: "publish" })}>
+                  Publish version
+                </button>
+              </Guarded>
+            }
+            more={[{ label: "Delete template", danger: true, onSelect: () => setOpen({ kind: "template" }), reason: refusal("deleting it", can(action("Template", "delete"))) }]}
+          />
         }
         meta={<UpdatedLine at={t.updatedAt} now={now} />}
       />
+      {open?.kind === "publish" && (
+        <PublishVersion
+          template={tpl}
+          versions={versions.data ?? []}
+          onDone={() => {
+            close();
+            versions.refresh();
+          }}
+          onCancel={close}
+        />
+      )}
+      {open?.kind === "version" && (
+        <DeleteConfirm
+          target={{ kind: "TemplateVersion", id: open.version.metadata.id, name: open.version.spec.version }}
+          path={`${versionsApi(id)}/${encodeURIComponent(open.version.spec.version)}`}
+          cascade={false}
+          noun="version"
+          note="Apps made from it stay as they are."
+          onDeleted={() => {
+            say(`Version ${open.version.spec.version} deleted`);
+            close();
+            versions.refresh();
+          }}
+          onCancel={close}
+        />
+      )}
+      {open?.kind === "template" && (
+        <DeleteConfirm
+          target={{ kind: "Template", id, name: tpl.metadata.name }}
+          path={`/v1/templates/${encodeURIComponent(id)}?cascade=true`}
+          cascade={true}
+          noun="template"
+          note="Apps made from it stay as they are."
+          onDeleted={() => {
+            say("Template deleted");
+            navigate(templatesPath);
+          }}
+          onCancel={close}
+        />
+      )}
       <KeyValueList
         items={[
           ["Name", <span className="mono" translate="no">{tpl.metadata.name}</span>],
@@ -115,7 +192,7 @@ export function TemplateDetail({ id }: { id: string }) {
         ) : !versions.data ? (
           <LoadingState what="versions" />
         ) : vs.length === 0 ? (
-          <EmptyState title="No versions yet">A template is used through a published version. Publish one through the API or the CLI.</EmptyState>
+          <EmptyState title="No versions yet">Publish one, and people can start apps from it.</EmptyState>
         ) : (
           <div className="table-wrap">
             <table className="table">
@@ -125,6 +202,11 @@ export function TemplateDetail({ id }: { id: string }) {
                   <th scope="col">Parameters</th>
                   <th scope="col">Makes</th>
                   <th scope="col">Published</th>
+                  {!tpl.builtIn && (
+                    <th scope="col">
+                      <span className="visually-hidden">Actions</span>
+                    </th>
+                  )}
                 </tr>
               </thead>
               <tbody>
@@ -164,6 +246,11 @@ export function TemplateDetail({ id }: { id: string }) {
                           </time>
                         )}
                       </td>
+                      {!tpl.builtIn && (
+                        <td>
+                          <More of={`version ${v.spec.version}`} items={[{ label: "Delete version", danger: true, onSelect: () => setOpen({ kind: "version", version: v }), reason: keepVersion }]} />
+                        </td>
+                      )}
                     </tr>
                   );
                 })}

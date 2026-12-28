@@ -2,7 +2,7 @@
 // the template, checks every parameter and every resource it would make,
 // and answers each problem by field; this only shapes the request and sorts
 // the answer onto the form. It decides nothing.
-import type { Component, FieldError, JSONSchema, Template, TemplateOrigin, TemplateResult, TemplateUseRequest } from "../api/types";
+import type { Component, FieldError, JSONSchema, Template, TemplateOrigin, TemplateResult, TemplateUseRequest, TemplateVersion } from "../api/types";
 
 /** A template's name for people: its display name, else its resource name. */
 export const templateTitle = (t: Template) => t.spec.displayName || t.metadata.name;
@@ -124,4 +124,35 @@ export function previewItems(r: TemplateResult, envName: (id: string) => string)
     items.push({ key: d.metadata.id, kind: "Deployment", name: d.metadata.name, detail: env ? `to ${envName(env)}, latest release` : "latest release" });
   }
   return items;
+}
+
+/** A version's label, as the server takes it: 1.0, 2026-11. */
+export const versionLabel = /^[A-Za-z0-9]([A-Za-z0-9._-]{0,62}[A-Za-z0-9])?$/;
+
+/** What's written to publish a version: its parameters and its body. */
+export type VersionDocument = Pick<TemplateVersion["spec"], "parameters" | "body">;
+
+const written = (d: VersionDocument) => JSON.stringify(d, null, 2);
+
+export const versionText = (v: TemplateVersion) => written({ ...(v.spec.parameters ? { parameters: v.spec.parameters } : {}), body: v.spec.body });
+
+/** The smallest version that shows a parameter and where it goes. */
+export const exampleVersion = written({
+  parameters: { type: "object", required: ["image"], properties: { image: { type: "string", title: "Image", examples: ["nginx:1.27"] } } },
+  body: { components: [{ name: "web", image: { $param: "image" }, ports: [{ name: "http", port: 80, expose: true }] }] },
+});
+
+/** Reads what was written. The server says what's wrong with its contents; this only that it can't be read. */
+export function versionDocument(text: string): { spec?: VersionDocument; problem?: string } {
+  let doc: unknown;
+  try {
+    doc = JSON.parse(text);
+  } catch (err) {
+    return { problem: `It isn't valid JSON. ${err instanceof Error ? err.message : ""}`.trim() };
+  }
+  const object = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
+  if (!object(doc) || !object(doc.body)) return { problem: "It needs a body, with the components it makes." };
+  const other = Object.keys(doc).filter((k) => k !== "parameters" && k !== "body");
+  if (other.length > 0) return { problem: `Only parameters and body go here, not ${other.join(", ")}.` };
+  return { spec: doc as unknown as VersionDocument };
 }

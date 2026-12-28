@@ -44,6 +44,9 @@ const paths: Record<string, string> = {
   BackupVault: "backupvaults",
   BackupPolicy: "backuppolicies",
   RecoveryPoint: "recoverypoints",
+  Capability: "capabilities",
+  Template: "templates",
+  TemplateVersion: "templates/versions",
 };
 
 export function action(kind: string, verb: "read" | "write" | "delete"): string {
@@ -60,6 +63,8 @@ export const allowTerminals = "serendip/environments/allowTerminals/action";
 
 export const assignRoles = "serendip/authorization/roleAssignments/write";
 export const removeRoles = "serendip/authorization/roleAssignments/delete";
+export const writeRoleDefinitions = "serendip/authorization/roleDefinitions/write";
+export const deleteRoleDefinitions = "serendip/authorization/roleDefinitions/delete";
 
 /** "/" or "Kind/id", the form the API takes in ?scope=. */
 export function scopeParam(s: Scope): string {

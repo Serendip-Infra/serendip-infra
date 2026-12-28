@@ -789,6 +789,7 @@ tools.
 
 | CLI command | MCP tool | API | What it does |
 |---|---|---|---|
+| `serendip access actions` | — | `GET /v1/authorization/actions` | The actions a role can grant; data marks those that go in dataActions |
 | `serendip access assignments create` | — | `POST /v1/authorization/roleAssignments` | Assign a role to a principal at a scope |
 | `serendip access assignments delete <id>` | — | `DELETE /v1/authorization/roleAssignments/{id}` | Remove a role assignment |
 | `serendip access assignments get <id>` | `access_assignments_get` | `GET /v1/authorization/roleAssignments/{id}` | One role assignment |
@@ -801,6 +802,7 @@ tools.
 | `serendip access roles delete <id>` | — | `DELETE /v1/authorization/roleDefinitions/{id}` | Delete a custom role definition |
 | `serendip access roles get <id>` | `access_roles_get` | `GET /v1/authorization/roleDefinitions/{id}` | One role definition |
 | `serendip access roles list` | `access_roles_list` | `GET /v1/authorization/roleDefinitions` | Role definitions, built-in and custom |
+| `serendip access roles update <id>` | — | `PUT /v1/authorization/roleDefinitions/{id}` | Change a custom role definition. Everyone who holds the role gets the change at once |
 | `serendip ai get` | `ai_connection_get` | `GET /v1/ai/connection` | The built-in runner's connection to an OpenAI-compatible endpoint. The API key is a Secret's ID, never its value |
 | `serendip ai settings get` | `ai_settings_get` | `GET /v1/ai/settings` | The AI settings: which masking classes (emails, publicIPs, tokens) are masked before anything reaches a runner, besides Secret values, which always are |
 | `serendip ai settings set` | — | `PUT /v1/ai/settings` | Turn masking classes on or off (--emails, --public-ips, --tokens, each true or false), or set them from a document. A class left out of a document is on. Only an Owner at / |
@@ -978,7 +980,7 @@ tools.
 | `serendip node list` | — | `GET /v1/nodes` | List nodes the caller may read |
 | `serendip node reject-join <id>` | — | `POST /v1/nodes/{id}/rejectJoin` | Turn down a machine's join request: nothing is installed on it, its agent's credential is refused, and a pending join approval is rejected with it. Only an Owner at / |
 | `serendip node remove <id>` | — | `POST /v1/approvals` | Take a Node out of the cluster and uninstall the cluster from its machine. Copies of replicated volumes are made on other Nodes first. Refused while it would lose the cluster's quorum or an unacknowledged volume. Recorded as an Approval with its consequence; decided at once for an Owner at /, otherwise a person decides |
-| `serendip node revoke-credential <id>` | — | `POST /v1/nodes/{id}/revokeCredential` | Revoke a Node's agent credential: its agent's next call is refused. Only an Owner at / |
+| `serendip node revoke-credential <id>` | — | `POST /v1/nodes/{id}/revokeCredential` | Revoke a Node's agent credential: its agent's next call is refused. The machine stays in the cluster. Not the primary's. Only an Owner at / |
 | `serendip node uncordon <id>` | — | `POST /v1/nodes/{id}/uncordon` | Uncordon a joined Node: pods may land on it again. Only an Owner at / |
 | `serendip node update <id>` | — | `PUT /v1/nodes/{id}` | Replace a Node's spec (send the version read, for a conflict check) |
 | `serendip plan apply <id>` | — | `POST /v1/approvals` | Run a proposed topology plan's steps in order. Recorded as an Approval; decided at once for an Owner at /, otherwise a person decides |
@@ -1108,6 +1110,7 @@ tools.
 | `DELETE /v1/smtpservers/{id}` | MCP | notification channels and SMTP relays are set up by people: they name Secrets and where alert content leaves the laptop (RP-070); read through resources_list and resources_get |
 | `DELETE /v1/teams/{id}` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
 | `DELETE /v1/volumes/{id}` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
+| `GET /v1/authorization/actions` | MCP | only for writing a custom role, which agents never do (spec 018 guardrail) |
 | `GET /v1/authorization/directory` | MCP | directory data, readable only by those who may assign roles, which agents never may |
 | `GET /v1/authorization/principals/person/{id}/groups` | MCP | directory data, readable only by those who may assign roles, which agents never may |
 | `GET /v1/authorization/principals` | MCP | directory data, readable only by those who may assign roles, which agents never may |
@@ -1123,6 +1126,7 @@ tools.
 | `POST /v1/expenses` | MCP | expenses and budgets are entered by people (spec 030: MCP reads cost, it doesn't write it); read through resources_list and resources_get |
 | `POST /v1/heartbeat/test` | MCP | a platform-wide setting, changed by people |
 | `POST /v1/joininvitations/{id}/revoke` | MCP | node actions are a person's, on the CLI or the console; an assistant reads nodes and asks for a drain or remove through approvals_request |
+| `PUT /v1/authorization/roleDefinitions/{id}` | MCP | agents never manage access (spec 018 guardrail); the API would refuse every call |
 | `PUT /v1/platform/protection` | MCP | whether the cluster refuses changes that go around Serendip also holds an assistant with cluster access of its own, so only a person changes it (spec 035); an assistant reads it with protection_show |
 | `POST /v1/joininvitations` | MCP | the answer is an invitation's code, a credential, which no MCP tool returns (spec 031 plan decision 16, like a Secret's value) |
 | `POST /v1/nodes/{id}/cordon` | MCP | node actions are a person's, on the CLI or the console; an assistant reads nodes and asks for a drain or remove through approvals_request |

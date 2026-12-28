@@ -312,6 +312,7 @@ has both parts, for T033 to move into the console.
   Owner has no permission on values (ADR 0014), so the page says which role does
   and links to giving it.
 - Custom roles: create, change, delete, from the permissions the API lists.
+  (T035: the API had neither the change nor the list; both routes were added.)
 - Delete an Environment, through the typed confirmation.
 - A capability's default provider, on Packages. Revoke a node's credential, on the
   node. Publish and delete template versions, on Templates.

@@ -381,6 +381,7 @@ purpose), **Closed** (fixed).
 | RP-358 | A process can be made to outlive the terminal it was started from | Security (low) | Accepted | Spec 035 T030 |
 | RP-359 | A terminal whose network vanished can stay open on the server for up to 10 minutes | Security (low) | Accepted | Spec 035 T032 |
 | RP-360 | Two secrets in one place could have the same name | Behaviour (naming) | Closed | Spec 035 T034 |
+| RP-361 | Changing a default provider replaces nothing that runs | Behaviour (providers) | Accepted | Spec 035 T035 |
 
 ---
 
@@ -8672,3 +8673,12 @@ The text below is the T013 record.
   pair goes, the later one holds the name from its next write. A Secret belongs to one place: two owners answer 400.
 - **Azure:** Key Vault's names are unique in a vault too; there, setting a taken name makes a new version of that secret.
   Here creating is refused, so nobody replaces a value by accident; replacing is its own action.
+
+## RP-361 — Changing a default provider replaces nothing that runs
+
+- **Kind:** behaviour (providers). **Status:** Accepted, 2026-12-28 (spec 035 T035).
+- **What:** a capability's default is read by the first setup only. Changed later, it's a recorded choice: nothing is
+  installed, moved or stopped, so the record can differ from what runs.
+- **Why accepted:** every capability has one built provider today, or was chosen when the cluster was made, so there is
+  nothing to switch to unless someone registers a provider through the API. The console says the choice is only recorded.
+- **Revisit:** when a second provider of any capability is built; switching then needs a migration of its data.

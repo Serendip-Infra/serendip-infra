@@ -590,6 +590,68 @@ func (e *Engine) CheckUnassign(ctx context.Context, caller Principal, id string)
 	return nil
 }
 
+// CheckRedefine decides whether caller may give the custom role id the
+// permissions and assignable scopes in spec (specs/035 T035). Changing a
+// role regrants it to everyone who holds it, so wherever it's assigned, or
+// named in someone's delegation, the caller must be able to assign roles
+// there without a delegation of their own: otherwise they could widen a role
+// they hold, or one they may hand out, past what they were given. The new
+// role must still be assignable where it's assigned, and stay one an agent
+// may hold while an agent holds it. Whether the caller may write the
+// definition itself is the caller's own check. Hold LockAssignments across
+// this check and the write.
+func (e *Engine) CheckRedefine(ctx context.Context, caller Principal, id string, spec resource.RoleDefinitionSpec) error {
+	if caller.guarded() {
+		return fmt.Errorf("%w: %s", ErrForbidden, reasonAgentManagesAccess)
+	}
+	all, err := e.Assignments(ctx)
+	if err != nil {
+		return err
+	}
+	free := map[resource.Scope]bool{}
+	for _, a := range all {
+		holds := a.Spec.RoleDefinitionID == id
+		if !holds && (a.Spec.Delegation == nil || !slices.Contains(a.Spec.Delegation.RoleDefinitionIDs, id)) {
+			continue
+		}
+		ok, seen := free[a.Spec.Scope]
+		if !seen {
+			if ok, err = e.assignsFreely(ctx, caller, a.Spec.Scope); err != nil {
+				return err
+			}
+			free[a.Spec.Scope] = ok
+		}
+		if !ok {
+			return fmt.Errorf("%w: the role is in use, so changing it takes assigning roles without a delegation everywhere it's used", ErrForbidden)
+		}
+		if !holds {
+			continue
+		}
+		if err := e.checkAssignable(ctx, spec, a.Spec.Scope); errors.Is(err, ErrNotAssignable) {
+			return fmt.Errorf("%w: it's still assigned at %s, which the new assignable scopes leave out; remove that assignment first", ErrNotAssignable, a.Spec.Scope)
+		} else if err != nil {
+			return err
+		}
+		if a.Spec.Principal.Type == resource.PrincipalAgent && !AgentMayHold(spec) {
+			return fmt.Errorf("%w: agent %s holds this role, and an agent can't hold one that can change role assignments or role definitions",
+				ErrAgentGuardrail, a.Spec.Principal.ID)
+		}
+	}
+	return nil
+}
+
+// assignsFreely reports whether caller may assign any role at the scope: a
+// grant of roleAssignments/write there that carries no delegation.
+func (e *Engine) assignsFreely(ctx context.Context, caller Principal, at resource.Scope) (bool, error) {
+	cands, err := e.applicable(ctx, caller, at)
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(cands, func(c candidate) bool {
+		return c.spec.Delegation == nil && Allows(c.role.Permissions, Action{Name: ActionRoleAssignmentsWrite})
+	}), nil
+}
+
 // isSelf reports whether an assignment's principal is the caller or one of
 // the caller's groups: through a constrained delegation, a caller may not
 // grant to either, or they could raise their own access via a group.

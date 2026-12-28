@@ -314,3 +314,120 @@ func TestAuthzAPI_ConcurrentRemovalsKeepAnOwner(t *testing.T) {
 		t.Errorf("%d Owners at / remain (%v), want exactly 1", owners, err)
 	}
 }
+
+// roleBody is a custom role as the API takes it.
+func roleBody(name string, version int64, perms []resource.Permission, at ...resource.Scope) map[string]any {
+	return map[string]any{"metadata": map[string]any{"resourceVersion": version}, "spec": map[string]any{
+		"roleName": name, "permissions": perms, "assignableScopes": at,
+	}}
+}
+
+func (w *authzWorld) role(token string, body map[string]any) resource.RoleDefinition {
+	w.t.Helper()
+	got := w.do(token, "POST", authzPath+"roleDefinitions", body)
+	if got.Code != http.StatusCreated {
+		w.t.Fatalf("create role: %d %s", got.Code, got.Body)
+	}
+	var d resource.RoleDefinition
+	if err := json.Unmarshal(got.Body.Bytes(), &d); err != nil {
+		w.t.Fatal(err)
+	}
+	return d
+}
+
+// Spec 035 T035: a custom role is changed, and everyone who holds it has
+// the change at once.
+func TestAuthzAPI_ChangeCustomRole(t *testing.T) {
+	w := newAuthzWorld(t, func(w *authzWorld) { w.grant("tok-owner", policy.OwnerRoleID, "/") })
+	reads := []resource.Permission{{Actions: []string{"*/read"}}}
+	writes := []resource.Permission{{Actions: []string{"*/read", "serendip/components/write"}}}
+	projA, projB := w.scope("projA"), w.scope("projB")
+	d := w.role("tok-owner", roleBody("Operator", 0, reads, projA))
+	path := authzPath + "roleDefinitions/" + d.Metadata.ID
+	w.assign("tok-owner", resource.PrincipalPerson, "sub-mixed", d.Metadata.ID, "app", http.StatusCreated)
+	w.put("tok-mixed", "/v1/components", "web", "", http.StatusForbidden)
+
+	got := w.do("tok-owner", "PUT", path, roleBody("App operator", d.Metadata.ResourceVersion, writes, projA, projB))
+	if got.Code != http.StatusOK {
+		t.Fatalf("change role: %d %s", got.Code, got.Body)
+	}
+	var after resource.RoleDefinition
+	_ = json.Unmarshal(got.Body.Bytes(), &after)
+	if after.Spec.RoleName != "App operator" || after.Metadata.Name != "App operator" || after.Metadata.ID != d.Metadata.ID {
+		t.Errorf("changed role is %+v", after)
+	}
+	w.put("tok-mixed", "/v1/components", "web", "", http.StatusOK)
+
+	v := after.Metadata.ResourceVersion
+	other := w.role("tok-owner", roleBody("Other", 0, reads, projA))
+	for _, c := range []struct {
+		name string
+		body map[string]any
+		want int
+	}{
+		{"an older version", roleBody("App operator", d.Metadata.ResourceVersion, reads, projA), http.StatusConflict},
+		{"another role's name", roleBody("other", v, writes, projA, projB), http.StatusConflict},
+		{"a built-in's name", roleBody("Reader", v, writes, projA, projB), http.StatusConflict},
+		{"assignable at /", roleBody("App operator", v, writes, resource.RootScope), http.StatusBadRequest},
+		{"a scope that isn't there", roleBody("App operator", v, writes, projA, resource.Scope{Kind: resource.KindProject, ID: "gone"}), http.StatusBadRequest},
+		{"leaving out where it's assigned", roleBody("App operator", v, writes, projB), http.StatusBadRequest},
+		{"granting nothing", roleBody("App operator", v, nil, projA), http.StatusBadRequest},
+	} {
+		if got := w.do("tok-owner", "PUT", path, c.body); got.Code != c.want {
+			t.Errorf("%s: %d %s, want %d", c.name, got.Code, got.Body, c.want)
+		}
+	}
+	w.expect("tok-owner", "PUT", authzPath+"roleDefinitions/"+policy.ReaderRoleID, roleBody("Reader", 0, writes, projA), http.StatusBadRequest)
+	w.expect("tok-owner", "PUT", authzPath+"roleDefinitions/missing", roleBody("Missing", 0, writes, projA), http.StatusNotFound)
+	// Its own name in another case is no conflict.
+	w.expect("tok-owner", "PUT", authzPath+"roleDefinitions/"+other.Metadata.ID, roleBody("OTHER", other.Metadata.ResourceVersion, reads, projA), http.StatusOK)
+}
+
+// Changing a role regrants it, so it can't be a way around what the caller
+// may assign.
+func TestAuthzAPI_ChangeRoleCantEscalate(t *testing.T) {
+	everything := []resource.Permission{{Actions: []string{"*"}}}
+	reads := []resource.Permission{{Actions: []string{"*/read"}}}
+	editor := []resource.Permission{{Actions: []string{"*/read", "serendip/authorization/roleDefinitions/*"}}}
+	person := resource.PrincipalPerson
+	w := newAuthzWorld(t, func(w *authzWorld) { w.grant("tok-owner", policy.OwnerRoleID, "/") })
+	projA, projB := w.scope("projA"), w.scope("projB")
+
+	// tok-mixed may edit roles in projA, and assign none.
+	ed := w.role("tok-owner", roleBody("Role editor", 0, editor, projA))
+	w.assign("tok-owner", person, "sub-mixed", ed.Metadata.ID, "projA", http.StatusCreated)
+	edPath := authzPath + "roleDefinitions/" + ed.Metadata.ID
+	w.expect("tok-mixed", "PUT", edPath, roleBody("Role editor", ed.Metadata.ResourceVersion, everything, projA), http.StatusForbidden)
+	// Nor its name, which people hand it out by; what it's for, they may.
+	w.expect("tok-mixed", "PUT", edPath, roleBody("Read only", ed.Metadata.ResourceVersion, editor, projA), http.StatusForbidden)
+	described := roleBody("Role editor", ed.Metadata.ResourceVersion, editor, projA)
+	described["spec"].(map[string]any)["description"] = "Edits roles"
+	w.expect("tok-mixed", "PUT", edPath, described, http.StatusOK)
+	// A role nobody holds is theirs to change, but not to take to projB.
+	idle := w.role("tok-owner", roleBody("Idle", 0, reads, projA))
+	idlePath := authzPath + "roleDefinitions/" + idle.Metadata.ID
+	w.expect("tok-mixed", "PUT", idlePath, roleBody("Idle", idle.Metadata.ResourceVersion, reads, projA, projB), http.StatusForbidden)
+	w.expect("tok-mixed", "PUT", idlePath, roleBody("Idle", idle.Metadata.ResourceVersion, everything, projA), http.StatusOK)
+
+	// One a delegation names counts as in use, though nobody holds it yet.
+	named := w.role("tok-owner", roleBody("Handed out", 0, reads, projA))
+	body := assignment(person, "sub-admin", policy.UserAccessAdministratorRoleID, projA)
+	body["spec"].(map[string]any)["delegation"] = map[string]any{"roleDefinitionIds": []string{named.Metadata.ID}, "principalTypes": []string{"person"}}
+	w.expect("tok-owner", "POST", authzPath+"roleAssignments", body, http.StatusCreated)
+	namedPath := authzPath + "roleDefinitions/" + named.Metadata.ID
+	for _, token := range []string{"tok-admin", "tok-mixed"} {
+		w.expect(token, "PUT", namedPath, roleBody("Handed out", named.Metadata.ResourceVersion, everything, projA), http.StatusForbidden)
+	}
+
+	// An agent's role never becomes one that manages access.
+	agent := w.role("tok-owner", roleBody("Agent's", 0, reads, projA))
+	held := assignment(resource.PrincipalAgent, "claude/1", agent.Metadata.ID, projA)
+	held["spec"].(map[string]any)["principal"].(map[string]any)["sponsor"] = map[string]any{"type": "person", "id": "sub-owner"}
+	w.expect("tok-owner", "POST", authzPath+"roleAssignments", held, http.StatusCreated)
+	w.expect("tok-owner", "PUT", authzPath+"roleDefinitions/"+agent.Metadata.ID, roleBody("Agent's", agent.Metadata.ResourceVersion, everything, projA), http.StatusBadRequest)
+
+	var refused int
+	if err := w.db.QueryRow(`SELECT COUNT(*) FROM audit_log WHERE kind = 'RoleDefinition' AND policy_decision LIKE 'deny:%'`).Scan(&refused); err != nil || refused < 3 {
+		t.Errorf("%d refused role changes audited (%v), want at least 3", refused, err)
+	}
+}

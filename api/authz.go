@@ -55,6 +55,9 @@ const (
 	// targetRole is each assignable scope of the custom role named by
 	// {id}.
 	targetRole
+	// targetRoleChange is each scope the custom role named by {id} is
+	// assignable at now, and each one the body gives it.
+	targetRoleChange
 	// targetApprovalBody is the delete an approval request asks for, from
 	// the body: the same checks as the DELETE itself (spec 019).
 	targetApprovalBody
@@ -285,7 +288,9 @@ func routeTable() map[string]rule {
 		"GET /v1/authorization/roleDefinitions":         {authOnly: true},
 		"GET /v1/authorization/roleDefinitions/{id}":    {authOnly: true},
 		"POST /v1/authorization/roleDefinitions":        {action: authzAction("roleDefinitions", "write"), target: targetRoleBody, kind: resource.KindRoleDefinition},
+		"PUT /v1/authorization/roleDefinitions/{id}":    {action: authzAction("roleDefinitions", "write"), target: targetRoleChange, kind: resource.KindRoleDefinition},
 		"DELETE /v1/authorization/roleDefinitions/{id}": {action: authzAction("roleDefinitions", "delete"), target: targetRole, kind: resource.KindRoleDefinition},
+		"GET /v1/authorization/actions":                 {authOnly: true},
 		"GET /v1/authorization/roleAssignments":         {list: true, kind: resource.KindRoleAssignment},
 		"GET /v1/authorization/roleAssignments/{id}":    {action: authzAction("roleAssignments", "read"), target: targetAssignment, kind: resource.KindRoleAssignment},
 		"POST /v1/authorization/roleAssignments":        {action: authzAction("roleAssignments", "write"), target: targetAssignmentBody, kind: resource.KindRoleAssignment},
@@ -995,6 +1000,19 @@ func (a *authorizer) checks(ctx context.Context, r *http.Request, ru rule) ([]ch
 			return []check{{ru.action, resource.RootScope}}, id, nil
 		}
 		return scopeChecks(ru.action, role.AssignableScopes), id, nil
+	case targetRoleChange:
+		role, ok, err := a.engine.Role(ctx, id)
+		if err != nil {
+			return nil, "", err
+		}
+		if !ok || policy.IsBuiltIn(id) {
+			return []check{{ru.action, resource.RootScope}}, id, nil
+		}
+		doc, err := bodyDoc(r)
+		if err != nil {
+			return nil, "", err
+		}
+		return append(scopeChecks(ru.action, role.AssignableScopes), scopeChecks(ru.action, doc.Spec.AssignableScopes)...), id, nil
 	case targetParent:
 		owners, err := bodyOwners(r)
 		if err != nil {

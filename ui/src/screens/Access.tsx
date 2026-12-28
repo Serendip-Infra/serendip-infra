@@ -17,6 +17,7 @@ import { accessPath, action, assignRoles, removeRoles, scopeParam } from "../lib
 import { capital } from "../lib/rollout";
 import { Link } from "../lib/router";
 import { formatAge } from "../lib/time";
+import { Roles } from "./Roles";
 
 // Access control (spec 017, laid out anew in spec 035 T015). The page always
 // says where its roles apply; one given higher up says where, and links there,
@@ -259,8 +260,8 @@ export function AccessControl({ scope, name, envs, crumbs, initial }: { scope: S
       </section>
 
       <div>
-        <Expand title="What each role allows">
-          <RoleList roles={roles} />
+        <Expand title="Roles, and what each allows">
+          <Roles roles={roles} scope={scope} access={access} />
         </Expand>
         <ApiEquivalent request={{ method: "GET", path: `/v1/authorization/roleAssignments?scope=${encodeURIComponent(param)}` }} />
       </div>
@@ -318,21 +319,6 @@ function RemoveAssignment({ assignment, role, who, place, onDone, onClose }: { a
       </div>
     </Dialog>
   );
-}
-
-/** What each role allows, as Azure's Roles view. */
-function RoleList({ roles }: { roles: { data: RoleDefinition[] | undefined; error: ApiError | NetworkError | undefined } }) {
-  if (roles.error) return <RequestError error={roles.error} what="roles" />;
-  if (!roles.data) return <LoadingState what="roles" />;
-  return <dl className="role-list">{roles.data.map((r) => (
-    <div key={r.metadata.id}>
-      <dt>
-        {r.spec.roleName}
-        {!r.builtIn && <span className="field-hint"> Custom</span>}
-      </dt>
-      <dd>{r.spec.description ?? ""}</dd>
-    </div>
-  ))}</dl>;
 }
 
 /**

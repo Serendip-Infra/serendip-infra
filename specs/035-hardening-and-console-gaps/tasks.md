@@ -1258,6 +1258,26 @@ systemd container with `install.sh`'s own K3s, deleted after.
   - **Refused (409, and unavailable with the reason)** when it's the first and several
     come right after it: a person says which is next, so production never becomes the
     first by accident. A delete approved later is checked too.
+
+**Done as** (2026-12-28):
+- **Two routes were missing,** though the plan counted on existing ones: a role could be made and deleted but not
+  changed, and nothing listed the actions one can grant. Added `PUT /v1/authorization/roleDefinitions/{id}` and
+  `GET /v1/authorization/actions`, with `serendip access roles update` and `access actions`; kept from MCP.
+- **Changing a role regrants it,** so it's checked against its assignments and delegations
+  (`policy.CheckRedefine`, `docs/architecture/authorization.md`): nobody widens a role they hold or hand out.
+- **Roles** (Access control, "Roles, and what each allows"): *New role* from an existing one, Change, Delete.
+- **Default providers** (Packages): what each service uses and could use. Every service has one built provider today, or
+  was chosen with the cluster, so *Change* is unavailable with that reason until another is registered. Changing
+  records the choice only (RP-361). The server now refuses one chosen at bootstrap too.
+- **Revoke credential** (a machine's *More*). The primary's is refused by the server too (409): it can't be removed and
+  joined again, so it would never get another.
+- **Templates:** *New template*, *Publish version* (JSON, from an example or another template), delete a version or
+  the template. Built-in ones can't change, so without *New template* there was nothing to publish to.
+- **Review:** `contract-guardian` found no way to escalate through the new PUT. Fixed from it: console texts that said
+  more than is so, renaming a role in use without the right to assign it, a check made before the lock but not
+  under it (no test: it's a race), and the two server refusals above.
+- **Checked:** `consolegaps.test.tsx`, and by clicks as an Owner and as a Reader on a throwaway serendipd with no
+  cluster (`testdata/t035-gaps.mjs`, `t035-log.txt`). The machine there was written into the store, not a real one.
   - **The dialog says where new versions go then,** with "another environment" for one
     the person can't see.
   - "Gets versions from" is now "Promote from", which the user found unclear. *Add

@@ -11,7 +11,7 @@ import { RequestError } from "../components/RequestError";
 import { PageHeader } from "../components/Shell";
 import { EmptyState, LoadingState, Notice } from "../components/States";
 import { StatusText } from "../components/Status";
-import { Expand } from "../components/Small";
+import { Expand, say } from "../components/Small";
 import { Actions } from "../components/Menu";
 import { Tabs } from "../components/Tabs";
 import { usePermissions, type Access } from "../hooks/usePermissions";
@@ -27,6 +27,7 @@ import {
   isMember,
   isPast,
   joinChoices,
+  mayHaveAgent,
   nodeActions,
   phaseWords,
   channelWords,
@@ -36,6 +37,7 @@ import {
   recommendationText,
   removeRefusal,
   restoreHeading,
+  revokeRefusal,
   roleText,
   stepWords,
   type JoinChoice,
@@ -760,7 +762,7 @@ export function NodeVolumes({ id }: { id: string }) {
   );
 }
 
-type NodeOpen = "cordon" | "uncordon" | "drain" | "remove";
+type NodeOpen = "cordon" | "uncordon" | "drain" | "remove" | "revoke";
 
 /** NodeDetail: one machine, its report and conditions, with cordon, drain and remove. */
 export function NodeDetail({ id }: { id: string }) {
@@ -814,6 +816,7 @@ export function NodeDetail({ id }: { id: string }) {
                     { label: "Move apps off", onSelect: () => setOpen("drain"), reason: refuseDrain ?? may(nodeActions.drain) },
                   ]
                 : []),
+              ...(mayHaveAgent(n) && s.phase !== "Requested" ? [{ label: "Revoke credential", onSelect: () => setOpen("revoke"), reason: revokeRefusal(n) ?? may(nodeActions.revokeCredential) }] : []),
               ...(joined || failed ? [{ label: "Remove machine", danger: true, onSelect: () => setOpen("remove"), reason: refuseRemove ?? may(nodeActions.remove) }] : []),
             ]}
           />
@@ -838,6 +841,23 @@ export function NodeDetail({ id }: { id: string }) {
           onCancel={() => setOpen(undefined)}
         >
           <p>{open === "cordon" ? `Nothing new starts on ${n.metadata.name}. What runs there keeps running.` : `Apps can start on ${n.metadata.name} again.`}</p>
+        </ActionConfirm>
+      )}
+      {open === "revoke" && (
+        <ActionConfirm<{ revoked: boolean }>
+          label={`Revoke ${n.metadata.name}'s credential?`}
+          request={{ method: "POST", path: `/v1/nodes/${id}/revokeCredential` }}
+          confirm="Revoke credential"
+          busyLabel="Revoking…"
+          onDone={(a) => {
+            say(a.revoked ? "Credential revoked" : "It had no credential to revoke");
+            done();
+          }}
+          onCancel={() => setOpen(undefined)}
+        >
+          <p>Serendip stops listening to its agent at once. This can't be undone.</p>
+          <p>It stays in the cluster and can still be given apps. If someone got in, remove it too.</p>
+          <p>To manage it again: remove it, uninstall Serendip on it by hand, then join it again.</p>
         </ActionConfirm>
       )}
       {open === "drain" && (
