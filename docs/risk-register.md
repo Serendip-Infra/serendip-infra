@@ -8637,7 +8637,9 @@ The text below is the T013 record.
   orderly close, even the shell stays (`testdata/t030-shells.txt`). Serendip therefore ends
   every process that carries the session's mark in its environment. A process started with a cleared
   environment (`env -i`) has no mark and stays until the container restarts. So does everything if the
-  sweep can't run: an image without `grep`, or an instance that can't be reached.
+  sweep can't run: an image without `grep`, or an instance that can't be reached. A child that became
+  another user (`su`) stays too, even in a container that is root: without the ptrace capability root can't read
+  its environment (seen on kind, 2026-12-28), and the entry can't say so, as the sweep doesn't know.
 - **Also:** where the container's first process doesn't collect ended children, they stay in its process
   list until it restarts. They use no processor time and next to no memory.
 - **Kept small by:** clearing the environment takes intent, by somebody who may run anything in that

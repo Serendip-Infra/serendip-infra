@@ -24,6 +24,7 @@ Last updated: 2026-12-28.
 | Bootstrap agent | Node enrolment outside Kubernetes | Spec 004, spec 005 |
 | Kubernetes client | A small REST client; `client-go` is too heavy (constitution 4) | Spec 006 |
 | Port-forward over WebSocket | Stdlib client for the identity provider's management channel; Service proxy and in-cluster helpers rejected | ADR 0015 |
+| Terminal sessions | Our WebSocket client with a terminal, resizing and open input; the browser gets ordinary requests. `client-go`'s exec is too heavy, and `kubectl exec` as a child process would need the cluster's credential in it. The screen is xterm.js (ADR 0012) | Spec 035 plan decision 14 |
 | OIDC verification | Stdlib JWT and JWKS (RS256, ES256) | Spec 015 |
 | Authorization (Azure-style RBAC) | Serendip's own policy engine; the model is Azure's | Spec 017, ADR 0014 |
 | Approvals | Every destructive action's record, decided by policy or a person | Spec 019, ADR 0016 |

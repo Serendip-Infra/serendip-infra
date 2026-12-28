@@ -235,6 +235,12 @@ func readExec(ws *wsConn, stdout io.Writer) error {
 			status = append(status, data...)
 		}
 	}
+	return exitError(status, stderr)
+}
+
+// exitError is how a command ended, from the exit status the node sent: nil
+// when it succeeded.
+func exitError(status, stderr []byte) error {
 	if len(status) == 0 {
 		return errors.New("the stream ended without an exit status")
 	}

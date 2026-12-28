@@ -65,7 +65,16 @@ func TestShownFields_EveryKindHasAList(t *testing.T) {
 var docs = map[resource.Kind][]any{
 	resource.KindOrganization: {resource.Organization{}}, resource.KindTeam: {resource.Team{}}, resource.KindProject: {resource.Project{}},
 	resource.KindEnvironment: {resource.Environment{}}, resource.KindSite: {resource.Site{}}, resource.KindCluster: {resource.Cluster{}},
-	resource.KindApplication: {resource.Application{}}, resource.KindComponent: {resource.Component{}}, resource.KindDeployment: {resource.Deployment{}},
+	resource.KindApplication: {resource.Application{}}, resource.KindComponent: {resource.Component{}}, resource.KindDeployment: {resource.Deployment{}, struct {
+		Terminal struct {
+			Session            string `json:"session"`
+			Instance           string `json:"instance"`
+			Container          string `json:"container"`
+			EndedBecause       string `json:"endedBecause"`
+			Seconds            int64  `json:"seconds"`
+			ProcessesMayRemain bool   `json:"processesMayRemain"`
+		} `json:"terminal"`
+	}{}},
 	resource.KindBuild: {resource.Build{}}, resource.KindVolume: {resource.Volume{}}, resource.KindTemplate: {resource.Template{}},
 	resource.KindTemplateVersion: {resource.TemplateVersion{}}, resource.KindSecret: {resource.Secret{}}, resource.KindSecretsSettings: {resource.SecretsSettings{}},
 	resource.KindCapability: {resource.Capability{}}, resource.KindProvider: {resource.Provider{}}, resource.KindProviderInstance: {resource.ProviderInstance{}},

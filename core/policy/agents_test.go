@@ -51,6 +51,8 @@ func TestAgentMayHold(t *testing.T) {
 		policy.NodeOnboardingRoleID: true,
 		// Saving a policy is person-only whatever the role.
 		policy.BackupContributorRoleID: true,
+		// Opening a terminal is a person's, whatever the role.
+		policy.TerminalUserRoleID: true,
 	}
 	roles := policy.BuiltInRoles()
 	if len(roles) != len(want) {
@@ -290,5 +292,61 @@ func TestInvestigationsAccessIsPersonOnly(t *testing.T) {
 	via.Via = "am-dev/assistant"
 	if d, err := w.engine.Decide(w.ctx, via, act, web); err != nil || d.Effect != policy.Deny {
 		t.Errorf("alice through an assistant: %+v %v", d, err)
+	}
+}
+
+// Who may open a terminal, and let an Environment have them (spec 035
+// criterion 15).
+func TestTerminals(t *testing.T) {
+	w := newWorld(t)
+	open := policy.Action{Name: policy.ActionDeploymentTerminal}
+	allow := policy.Action{Name: policy.ActionEnvironmentAllowTerminals}
+	person := func(id string) policy.Principal { return policy.Principal{Type: resource.PrincipalPerson, ID: id} }
+	key := policy.Principal{Type: resource.PrincipalAPIKey, ID: "ci"}
+	roles := map[string]policy.Principal{policy.OwnerRoleID: person("p-owner"), policy.TerminalUserRoleID: person("p-terminal"),
+		policy.ContributorRoleID: person("p-contributor"), policy.ReaderRoleID: person("p-reader"), policy.LogReaderRoleID: person("p-logs"),
+		policy.IncidentResponderRoleID: person("p-incidents"), policy.UserAccessAdministratorRoleID: person("p-access")}
+	for role, p := range roles {
+		w.grant(p, role, projA, nil)
+	}
+	w.grant(key, policy.OwnerRoleID, projA, nil)
+	w.grantAgent(agent.ID, "sub-alice", policy.TerminalUserRoleID, projA)
+	via := func(p policy.Principal) policy.Principal { p.Via = "am-dev/assistant"; return p }
+	run := roles[policy.OwnerRoleID]
+	run.Run = &policy.Run{Investigation: "i"}
+
+	for name, tt := range map[string]struct {
+		p           policy.Principal
+		open, allow policy.Effect
+	}{
+		"Owner":                          {roles[policy.OwnerRoleID], policy.Allow, policy.Allow},
+		"Terminal User":                  {roles[policy.TerminalUserRoleID], policy.Allow, policy.Deny},
+		"Contributor":                    {roles[policy.ContributorRoleID], policy.Deny, policy.Deny},
+		"Reader":                         {roles[policy.ReaderRoleID], policy.Deny, policy.Deny},
+		"Log Reader":                     {roles[policy.LogReaderRoleID], policy.Deny, policy.Deny},
+		"Incident Responder":             {roles[policy.IncidentResponderRoleID], policy.Deny, policy.Deny},
+		"User Access Administrator":      {roles[policy.UserAccessAdministratorRoleID], policy.Deny, policy.Deny},
+		"an agent with Terminal User":    {agent, policy.Deny, policy.Deny},
+		"an Owner through an assistant":  {via(roles[policy.OwnerRoleID]), policy.Deny, policy.Deny},
+		"a user through an assistant":    {via(roles[policy.TerminalUserRoleID]), policy.Deny, policy.Deny},
+		"an investigation for the Owner": {run, policy.Deny, policy.Deny},
+		// A script may set up environments, but not open a shell.
+		"an API key with Owner": {key, policy.Deny, policy.Allow},
+	} {
+		for act, want := range map[policy.Action]policy.Effect{open: tt.open, allow: tt.allow} {
+			d, err := w.engine.Decide(w.ctx, tt.p, act, web)
+			if err != nil || d.Effect != want {
+				t.Errorf("%s, %s: %+v %v, want %v", name, act.Name, d, err, want)
+			}
+			if ok, err := w.engine.GrantedAnywhere(w.ctx, tt.p, act); err != nil || ok != (want == policy.Allow) {
+				t.Errorf("%s, %s anywhere: %v %v", name, act.Name, ok, err)
+			}
+			if perms, err := w.engine.EffectivePermissions(w.ctx, tt.p, web); err != nil || policy.Allows(perms, act) != (want == policy.Allow) {
+				t.Errorf("%s is offered something else than %s's answer, %v", name, act.Name, err)
+			}
+		}
+	}
+	if d, _ := w.engine.Decide(w.ctx, agent, policy.Action{Name: "SERENDIP/Deployments/Terminal/action"}, web); d.Effect != policy.Deny || !strings.Contains(d.Reason, "only a person") {
+		t.Errorf("an agent, spelled otherwise: %+v", d)
 	}
 }

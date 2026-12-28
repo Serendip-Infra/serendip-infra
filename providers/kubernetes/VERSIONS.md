@@ -11,6 +11,7 @@ used by every Kubernetes-facing provider.
 | Service proxy | `/api/v1/namespaces/{ns}/services/{name}:{port}/proxy`, and `…/services/https:{name}:{port}/proxy` for a TLS-only backend (not verified by the API server) | `client.go` `ProxyURL`, `HTTPSProxyURL` |
 | Port-forward | the kubelet's WebSocket channel protocol, subprotocol `v4.channel.k8s.io` | `websocket.go`, `portforward.go` |
 | Exec | the same WebSocket channel protocol | `exec.go` |
+| Terminal | the same, with `tty=true`, no `stderr`, and sizes on channel 4 as `{"Width":80,"Height":24}` | `terminal.go`, live check `terminal_live_test.go` |
 
 ## The Service proxy strips `Authorization`
 

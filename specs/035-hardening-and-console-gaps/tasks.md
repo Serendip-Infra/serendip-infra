@@ -1142,6 +1142,23 @@ systemd container with `install.sh`'s own K3s, deleted after.
   agents, API keys, Reader and Contributor refused (criterion 15); a planted
   secret, typed and shown, is in no log or store (criterion 16).
 
+**Done as** (2026-12-28; no routes and no wiring yet, those are T032):
+- **`core/terminal`:** one check (signed in, permission, Environment, instance) opens a session and repeats every
+  30 s; two unanswered checks in a row end it. Each way to end is tested with a fake clock.
+- **Choices the plan left open:** idle counts typing, not output. A session nobody reads within 30 s ends, and one
+  whose reader goes away ends at once, so there is no re-attaching. `terminals` is a yes or no. An Owner's API key may
+  allow terminals in an Environment but not open one.
+- **The record** is on the Deployment. Migration 0026 keeps only open sessions, for the next start.
+- **On kind** (`terminal_live_test.go`, `TestTerminal_Live`): sizes, Ctrl+C, exit codes, an image with no shell, and the
+  sweep in root and hardened busybox and hardened Debian: nothing of the session left, another's untouched, 2.4 s.
+- **Found:** a child started with `su` escapes the sweep, and it can't tell (RP-358).
+- **Review:** `contract-guardian`, eight findings: seven fixed, the `su` one documented.
+- **For T032:** wire `terminal.NewManager`, `Recover` (after a restore's pause) and `Stop` in `serendipd`; `Caller`
+  must not renew the browser session's idle time; record refusals from `Open` (`Refused`) as other refusals are;
+  put overtaking input in order before `Session.Type`.
+- **For T033:** xterm answers some of a program's queries by itself, through the same input as typing: leave those out
+  of what counts, or a program could keep an unattended session open.
+
 ### T032: The terminal's API and CLI
 
 - **Do:** the routes and `serendip deployments terminal`; the exclusion from MCP.
@@ -1154,7 +1171,7 @@ systemd container with `install.sh`'s own K3s, deleted after.
 ### T033: The terminal's page, and ADR 0036
 
 - **Do:** the page with its sentence before connecting (and that a process with a
-  cleared environment stays, RP-358), the choice of instance and
+  cleared environment, or started as another user, stays, RP-358), the choice of instance and
   container, the reasons when it's off; the switch in the Environment's settings.
 - **Files:** `ui/src/screens/app/Terminal.tsx`, `docs/decisions/0036-*.md`,
   `ui/CLAUDE.md`, build-vs-adopt.

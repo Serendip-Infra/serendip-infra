@@ -31,7 +31,7 @@ var shownFields = map[resource.Kind][]string{
 	resource.KindOrganization: {},
 	resource.KindTeam:         {},
 	resource.KindProject:      {"spec.pipeline.paths[].from ref:Environment", "spec.pipeline.paths[].to[] ref:Environment"},
-	resource.KindEnvironment:  {"spec.production", "spec.capabilityOverrides.*", "status.availability"},
+	resource.KindEnvironment:  {"spec.production", "spec.terminals", "spec.capabilityOverrides.*", "status.availability"},
 	resource.KindSite:         {"spec.location"},
 	resource.KindCluster:      {"spec.providerId ref:Provider"},
 
@@ -52,7 +52,10 @@ var shownFields = map[resource.Kind][]string{
 		"spec.overrides.secretFiles.mountPath", "spec.overrides.secretFiles.files[].name",
 		"spec.overrides.secretFiles.files[].secret ref:Secret", "spec.overrides.secretFiles.files[].key",
 		"spec.overrides.volumes[].name", "spec.overrides.volumes[].sizeBytes", "spec.overrides.volumes[].storage",
-		"status.release", "status.rollingOut"},
+		"status.release", "status.rollingOut",
+		// A terminal session's start and end (sqlite.Terminals), never what
+		// was typed or shown.
+		"terminal.session", "terminal.instance", "terminal.container", "terminal.endedBecause", "terminal.seconds", "terminal.processesMayRemain"},
 	resource.KindBuild: {"spec.commit", "spec.cancel", "status.phase", "status.commit", "status.image"},
 	resource.KindVolume: {"spec.sizeBytes", "spec.component ref:Component", "spec.environment ref:Environment", "spec.name", "spec.storage",
 		"status.attachedTo ref:Deployment"},

@@ -105,7 +105,8 @@ const (
 	reasonAgentManagesAccess = "an agent can't change role assignments or role definitions"
 	reasonAgentDelete        = "an agent's delete needs an approval"
 	reasonAgentNodeVerb      = "an agent's join, drain, remove, plan apply or restore needs a person's approval"
-	reasonPersonOnly         = "only a person acting directly, not an agent or an assistant, can raise what an AI run may read"
+	reasonPersonOnly         = "only a person acting directly, not an agent or an assistant, can do this"
+	reasonTerminal           = "only a person who signed in themselves, not an agent, an assistant or an API key, can open a terminal"
 )
 
 // Describe renders the decision with the action and target, for audit rows
@@ -437,6 +438,9 @@ func (e *Engine) Decide(ctx context.Context, p Principal, a Action, target resou
 	if p.guarded() && isPersonOnly(a) {
 		return Decision{Effect: Deny, Reason: reasonPersonOnly}, nil
 	}
+	if terminalRefused(p, a) {
+		return Decision{Effect: Deny, Reason: reasonTerminal}, nil
+	}
 	if p.Run != nil {
 		// A bad grant fails every decision alike, the run action included.
 		if err := CheckRunGrants(p.Run.Grants); err != nil {
@@ -485,10 +489,14 @@ func (e *Engine) EffectivePermissions(ctx context.Context, p Principal, target r
 	for _, c := range cands {
 		for _, perm := range c.role.Permissions {
 			if p.guarded() {
-				// What Decide will answer: an agent never manages access.
+				// What Decide will answer: an agent never manages access,
+				// nor does what only a person may.
 				// (Its deletes still need an approval, which the refusal's
 				// problem type tells a client.)
-				perm.NotActions = append(slices.Clone(perm.NotActions), accessManagementActions...)
+				perm.NotActions = slices.Concat(perm.NotActions, accessManagementActions, personOnly)
+			}
+			if terminalRefused(p, Action{Name: ActionDeploymentTerminal}) {
+				perm.NotActions = append(slices.Clone(perm.NotActions), ActionDeploymentTerminal)
 			}
 			if p.Run != nil {
 				// A run reads only. Its run action at its own
@@ -709,7 +717,7 @@ func (e *Engine) RoleInUse(ctx context.Context, roleID string) (bool, error) {
 // GrantedAnywhere reports whether some assignment that applies to p, at any
 // scope, grants a: whether p can do it somewhere, such as assign roles.
 func (e *Engine) GrantedAnywhere(ctx context.Context, p Principal, a Action) (bool, error) {
-	if p.guarded() && (managesAccess(a) || isPersonOnly(a)) {
+	if p.guarded() && (managesAccess(a) || isPersonOnly(a)) || terminalRefused(p, a) {
 		return false, nil
 	}
 	if p.Run != nil {

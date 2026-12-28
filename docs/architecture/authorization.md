@@ -61,7 +61,7 @@ Fixed IDs, the same on every install (`core/policy/builtins.go`):
 | Role | Actions | Data actions |
 |---|---|---|
 | Owner | `*` | none |
-| Contributor | `*` except `serendip/authorization/*/write`, `serendip/authorization/*/delete`, `serendip/notificationchannels/allowPrivateDestination/action` (spec 024), `serendip/ai/connection/write` and `serendip/ai/settings/write` (spec 029), `serendip/insightssettings/write`, `serendip/expenses/write` and `serendip/expenses/delete` (spec 030); `serendip/nodes/write`, `/delete`, `serendip/nodes/*/action`, `serendip/nodes/agent/*`, `serendip/topologyplans/write`, `/delete` and `serendip/topologyplans/*/action` (spec 031); `serendip/secretssettings/write` (spec 036); `serendip/backupvaults/write`, `/delete` and `serendip/backupvaults/*/action` (spec 032) | none |
+| Contributor | `*` except `serendip/authorization/*/write`, `serendip/authorization/*/delete`, `serendip/notificationchannels/allowPrivateDestination/action` (spec 024), `serendip/ai/connection/write` and `serendip/ai/settings/write` (spec 029), `serendip/insightssettings/write`, `serendip/expenses/write` and `serendip/expenses/delete` (spec 030); `serendip/nodes/write`, `/delete`, `serendip/nodes/*/action`, `serendip/nodes/agent/*`, `serendip/topologyplans/write`, `/delete` and `serendip/topologyplans/*/action` (spec 031); `serendip/secretssettings/write` (spec 036); `serendip/backupvaults/write`, `/delete` and `serendip/backupvaults/*/action` (spec 032); `serendip/deployments/terminal/action` and `serendip/environments/allowTerminals/action` (spec 035) | none |
 | Reader | `*/read` except `serendip/components/logs/read` and `serendip/components/traces/read` (spec 025) | none |
 | User Access Administrator | `*/read`, `serendip/authorization/*`; no logs or traces | none |
 | Role Based Access Control Administrator | `*/read`, role assignments write and delete; no logs or traces | none |
@@ -71,6 +71,7 @@ Fixed IDs, the same on every install (`core/policy/builtins.go`):
 | Node Agent (spec 031) | `serendip/nodes/agent/*`; assignable only to a `node` principal at its own Node, and the only role a node may hold | none |
 | Node Onboarding (spec 031) | `serendip/joininvitations/*`, `serendip/nodes/read` | none |
 | Backup Contributor (spec 032) | `*/read` except logs and traces, `serendip/backuppolicies/*`, `serendip/recoverypoints/write`, `serendip/recoverypoints/restore/action`. It restores into a new volume only. No deleting backups and no vault changes; using a vault also needs Reader there, and `stop` needs `serendip/deployments/write` | none |
+| Terminal User (spec 035) | `*/read` except logs and traces, `serendip/deployments/terminal/action`. A terminal can read every Secret given to the app, whatever the role says | none |
 | Incident Responder (spec 028) | `*/read` except logs and traces, `serendip/incidents/write`, `serendip/incidents/comments/write`; since spec 029 `serendip/incidents/investigations/write`, `/run` and `/access/action` | none |
 
 **Logs are their own action** (`serendip/components/logs/read`, spec 020):
@@ -807,6 +808,19 @@ or a User Access Administrator.)
 | `GET /v1/platform/protection` | `serendip/platform/protection/read` (Reader at `/`) |
 | `GET /v1/platform/protection/changes` | `serendip/platform/protection/read`. It names objects and resources of every Project, which a Reader at `/` may read |
 | `PUT /v1/platform/protection` | `serendip/platform/protection/write`: Owner at `/`, a person only. 202; the protection reconciler applies it |
+
+## Terminals (spec 035)
+
+Plan decision 15. (Azure: `Microsoft.App/containerApps/exec/action`, which Contributor has. Serendip keeps Secret
+values from Contributor, and a terminal shows them, so it doesn't.)
+- **Opening one** is `serendip/deployments/terminal/action` at the Deployment: Owner and Terminal User. Only a person
+  who signed in themselves: agents, assistants, investigation runs **and API keys** are refused whatever their roles
+  (`terminalRefused`).
+- **Allowing them** in an Environment (`spec.terminals`, off when absent) is `serendip/environments/allowTerminals/action`:
+  Owner only, never an agent or an assistant (`personOnly`). An Owner's API key may, so a script can set up
+  environments: it still opens no terminal. It's needed at the Environment to turn them on, and at the
+  Project to create one with them on or to move one there (`api/environment_terminals.go`). Turning them off needs only the
+  Environment's write, and leaving the field out turns them off.
 
 ## The console
 

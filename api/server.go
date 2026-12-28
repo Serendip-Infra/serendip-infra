@@ -513,7 +513,10 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	NewResourceHandler[resource.ProjectSpec, resource.ProjectStatus](projectStore, "projects").WithValidate(projectValidator(envStore)).Register(apiMux)
 	// An Environment's availability is the server's (spec 031 T023,
 	// constitution 6): a client can't claim ha.
-	NewResourceHandler[resource.EnvironmentSpec, resource.EnvironmentStatus](envStore, "environments").WithServerStatus().Register(apiMux)
+	NewResourceHandler[resource.EnvironmentSpec, resource.EnvironmentStatus](envStore, "environments").WithServerStatus().
+		WithAuthorize(resource.KindEnvironment, func(ctx context.Context, kind resource.Kind, resourceID, decision string) error {
+			return sqlite.RecordDenied(ctx, db, kind, resourceID, decision)
+		}, environmentTerminals).Register(apiMux)
 	mountResource[resource.SiteSpec, resource.SiteStatus](apiMux, db, bus, resource.KindSite, "sites")
 	mountResource[resource.ClusterSpec, resource.ClusterStatus](apiMux, db, bus, resource.KindCluster, "clusters")
 	// Nodes, invitations, plans and availability (spec 031).

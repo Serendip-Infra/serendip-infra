@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-28 (spec 034 merged, PR #645; cleaned up; spec 035 done up to T030)
+Last updated: 2026-12-28 (spec 034 merged, PR #645; cleaned up; spec 035 done up to T031)
 
 ## Current phase
 
@@ -93,7 +93,9 @@ T041 (#687) are built and stay open until T038's checks on the L480.
 - **T030, the terminal's two unknowns,** is done (#676, RP-358, ADR 0012's amendment): xterm 6.0.0 works with the CSP as it is, through a
   stand-in document and two corrections at build time (`testdata/t030-document.mjs`); closing a connection leaves the shell
   running, so Serendip marks each shell and ends what carries the mark (plan decision 15).
-- **NEXT:** T031 (terminal sessions: the cluster side, limits, checks, entries, the Environment's field, the action and the role).
+- **T031, terminal sessions without routes,** is done (#677, migration 0026, RP-358): `core/terminal`, the role Terminal User,
+  `terminals` on an Environment. Its "Done as" lists what T032 and T033 must do.
+- **NEXT:** T032 (the terminal's routes, the CLI, and the wiring in `serendipd`).
 - **Done from the second try:** the address form above (one label: the `*.<domain>`
   certificate covers one level only), and adding an environment from Promote or a
   Project's *More* menu, since the user had one environment and couldn't promote.
@@ -122,7 +124,7 @@ T041 (#687) are built and stay open until T038's checks on the L480.
   every page of the dev server with the built console and measures it.
   `testdata/t011-first-app.mjs --dist=` makes a Project and its first app
   through the forms, times it, and deletes them.
-- **Migrations:** 0021 release numbers (T006), 0022 app addresses (T040), 0023 cluster names (T042), 0024 activity, 0025 protection.
+- **Migrations:** 0021 release numbers (T006), 0022 app addresses (T040), 0023 cluster names (T042), 0024 activity, 0025 protection, 0026 terminal sessions.
 After 035: 039 (pre-GA tightening, epic
 #643, `docs/hardening-backlog.md`; B3, P2, P3, P4 and P12 moved to 035).
 

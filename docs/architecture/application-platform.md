@@ -1097,6 +1097,22 @@ Serendip is stopped.
 - **Not covered:** the Kubernetes objects the platform makes for apps, which it puts back
   itself; and a cluster administrator, who can remove the bindings or act as Serendip.
 
+## Terminals in running apps (spec 035 T031)
+
+`core/terminal` keeps the sessions; `providers/application/openchoreo/terminal.go` is the cluster side
+(`terminal.Opener`) and `sqlite.Terminals` the record. Routes, CLI and wiring come with T032.
+- **May it be opened?** The person's permission, then the Environment's `terminals`, then an instance that runs.
+  The same check runs again every 30 seconds. One that can't be answered twice in a row ends the session.
+- **Limits:** 2 per person, 10 for the server, 10 minutes without typing (output doesn't count), 60 minutes in all.
+  A session nobody reads within 30 seconds ends, and so does one whose reader goes away.
+- **Where:** only in the Deployment's own pods, found by the platform's labels: another pod can't be named. The
+  container is the workload's (`main`) unless another is asked for.
+- **Ending it:** a closed connection leaves the shell running, so each shell has `SERENDIP_TERMINAL=<session>` in its
+  environment, and after every end a second command ends whatever carries it. Limits: RP-358.
+- **The record** is two Activity entries on the Deployment, start and end, both the person's. `terminal_sessions`
+  (migration 0026) holds only open ones: what's left there at a start is ended then, as "Serendip stopped".
+- **What's typed and shown** is in memory only, at most 1 MiB waiting; past that the container's output waits.
+
 ## Deployment foundation (spec 010)
 
 ### Deployment model

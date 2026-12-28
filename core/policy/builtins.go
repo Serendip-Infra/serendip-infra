@@ -22,6 +22,7 @@ const (
 	NodeAgentRoleID               = "0190d1c0-0000-7000-8000-00000000000a"
 	NodeOnboardingRoleID          = "0190d1c0-0000-7000-8000-00000000000b"
 	BackupContributorRoleID       = "0190d1c0-0000-7000-8000-00000000000c"
+	TerminalUserRoleID            = "0190d1c0-0000-7000-8000-00000000000d"
 )
 
 // WorkloadAssignableRoles are the roles a workload principal may hold
@@ -318,6 +319,19 @@ const (
 	ActionProtectionWrite = "serendip/platform/protection/write"
 )
 
+// Terminal actions (specs/035 plan decision 15). Both are in Contributor's
+// NotActions: whoever is in a container can read every Secret given to it,
+// which Contributor may not. (Azure: Microsoft.App/containerApps/exec/action,
+// which Contributor has; Serendip is stricter.)
+const (
+	// ActionDeploymentTerminal opens a terminal in a running instance of a
+	// Deployment. Only a person signed in themselves may (agents.go).
+	ActionDeploymentTerminal = "serendip/deployments/terminal/action"
+	// ActionEnvironmentAllowTerminals turns terminals on for an Environment.
+	// Turning them off is an ordinary write.
+	ActionEnvironmentAllowTerminals = "serendip/environments/allowTerminals/action"
+)
+
 // builtInRoles mirror Azure's built-in roles of the same names and meaning
 // (spec.md "Built-in roles").
 var builtInRoles = map[string]resource.RoleDefinitionSpec{
@@ -328,7 +342,7 @@ var builtInRoles = map[string]resource.RoleDefinitionSpec{
 	},
 	ContributorRoleID: {
 		RoleName:    "Contributor",
-		Description: "Create, change and delete resources at the scope. Can't assign roles, read Secret values, let a notification channel reach a private address, change the AI connection or AI settings, change the insights settings, the secrets settings or expenses, change nodes, topology plans, backup vaults or the platform's own backups, change the domain and certificates, change the cluster's protection, or finish the first setup.",
+		Description: "Create, change and delete resources at the scope. Can't assign roles, read Secret values, let a notification channel reach a private address, change the AI connection or AI settings, change the insights settings, the secrets settings or expenses, change nodes, topology plans, backup vaults or the platform's own backups, change the domain and certificates, change the cluster's protection, open a terminal in an app or allow terminals in an environment, or finish the first setup.",
 		Permissions: []resource.Permission{{
 			Actions: []string{"*"},
 			NotActions: []string{"serendip/authorization/*/write", "serendip/authorization/*/delete", ActionAllowPrivateDestination, ActionAIConnectionWrite, ActionAISettingsWrite,
@@ -336,7 +350,8 @@ var builtInRoles = map[string]resource.RoleDefinitionSpec{
 				ActionNodesWrite, ActionNodesDelete, ActionNodeActions, ActionNodeAgent, ActionTopologyPlansWrite, ActionTopologyPlansDelete, ActionTopologyPlanActions,
 				ActionBackupVaultsWrite, ActionBackupVaultsDelete, ActionBackupVaultActions,
 				actionPlatformBackupsWrite, actionPlatformBackupsDelete, actionPlatformBackupsActions, ActionSetupFinish,
-				ActionHTTPSWrite, ActionCertificatesWrite, ActionCertificatesDelete, ActionProtectionWrite},
+				ActionHTTPSWrite, ActionCertificatesWrite, ActionCertificatesDelete, ActionProtectionWrite,
+				ActionDeploymentTerminal, ActionEnvironmentAllowTerminals},
 		}},
 	},
 	ReaderRoleID: {
@@ -398,6 +413,14 @@ var builtInRoles = map[string]resource.RoleDefinitionSpec{
 		// Azure: Backup Contributor, which also can't delete a vault.
 		Permissions: []resource.Permission{{
 			Actions:    []string{"*/read", ActionBackupPolicies, ActionRecoveryPointsWrite, ActionRecoveryPointsRestore},
+			NotActions: []string{ActionComponentLogsRead, ActionComponentTracesRead},
+		}},
+	},
+	TerminalUserRoleID: {
+		RoleName:    "Terminal User",
+		Description: "Read resources at the scope, and open a terminal in a running app where its environment allows terminals. A terminal can read every Secret given to the app. No changes to resources, no logs or traces.",
+		Permissions: []resource.Permission{{
+			Actions:    []string{"*/read", ActionDeploymentTerminal},
 			NotActions: []string{ActionComponentLogsRead, ActionComponentTracesRead},
 		}},
 	},
