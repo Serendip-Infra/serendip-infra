@@ -27,7 +27,7 @@ Facts below were taken from the npm registry and the installed tree on
 | Package | Version | Kind | Why | Licence |
 |---|---|---|---|---|
 | `react`, `react-dom` | 19.3.0 | runtime | The UI library CLAUDE.md names. With `scheduler`, the whole production tree is **3 packages**. | MIT |
-| `vite` | 8.3.2 | dev | Bundler and dev server. Native bindings come as per-platform optional packages, so no install script is needed. | MIT |
+| `vite` | 8.3.8 | dev | Bundler and dev server. Native bindings come as per-platform optional packages, so no install script is needed. | MIT |
 | `@vitejs/plugin-react` | 6.1.1 | dev | JSX transform for Vite. | MIT |
 | `typescript` | 7.0.2 | dev | Strict type checking (`tsc --noEmit`); Vite does the transpiling. | Apache-2.0 |
 | `vitest` | 5.0.3 | dev | Unit and component tests; shares Vite's config. | MIT |
@@ -43,6 +43,10 @@ copyleft, nothing shipped). The licences were checked with
 `pnpm licenses list`.
 
 Every version was the newest release at least 14 days old on 2026-10-17.
+On 2026-12-28 `vite` went from 8.3.2 to 8.3.8, and `undici` (8.14.1) and `parse5`
+(8.1.1), which jsdom brings, were updated in the lockfile, because `pnpm audit`
+named 16 advisories in them, one critical. All were in development tools; nothing
+that ships was affected.
 
 ### Rejected
 

@@ -100,7 +100,8 @@ T041 (#687) are built and stay open until T038's checks on the L480.
 - **T033, the terminal's page,** is done (#679, ADR 0036): an app's *Terminal*, and "Allow terminals in its apps" in an
   environment's settings. Checked on kind over HTTP and HTTPS. The user's dev server gets it with
   `scripts/dev-up.ps1 -Restart -BuildUI`. Part C is done.
-- **Open:** `pnpm audit` names 16 advisories in build and test tools (vite critical, undici, parse5); none ships. Update them on their own.
+- **The 16 `pnpm audit` advisories** in build and test tools are fixed (vite 8.3.8, undici, parse5): branch
+  `fix-ui-tool-advisories`, its own PR to main, and merged into `spec-035` already. `pnpm audit` is clean.
 - **NEXT:** T034 (Part D). The CLI's terminal over HTTPS is left for T038 on the L480.
 - **Done from the second try:** the address form above (one label: the `*.<domain>`
   certificate covers one level only), and adding an environment from Promote or a
