@@ -54,6 +54,10 @@ export const readRuntime = "serendip/components/runtime/read";
 export const readLogs = "serendip/components/logs/read";
 export const readPlatform = "serendip/platform/read";
 
+/** Spec 035's terminals: opening one is a person's alone (core/policy), allowing them in an environment an Owner's. */
+export const openTerminal = "serendip/deployments/terminal/action";
+export const allowTerminals = "serendip/environments/allowTerminals/action";
+
 export const assignRoles = "serendip/authorization/roleAssignments/write";
 export const removeRoles = "serendip/authorization/roleAssignments/delete";
 

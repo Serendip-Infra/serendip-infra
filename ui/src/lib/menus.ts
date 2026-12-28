@@ -66,7 +66,7 @@ export const menus: Record<MenuKind, Entry[][]> = {
       { label: "Builds", icon: "build", to: "builds" },
     ],
     [{ label: "Logs", icon: "list", to: "logs", follows: true }, { label: "Metrics", icon: "chart", to: "metrics", follows: true }, { label: "Traces", icon: "activity", to: "traces", follows: true }, { label: "Network", icon: "network", to: "network", follows: true }, alerts, { ...costs, follows: true }],
-    [{ label: "Terminal", icon: "terminal", to: "terminal" }, settings],
+    [{ label: "Terminal", icon: "terminal", to: "terminal", follows: true }, settings],
   ],
   node: [start.slice(0, 2), [volumes], [alerts], [settings]],
   secret: [start, [{ label: "Used by", icon: "app", to: "uses" }], [{ label: "Reads", icon: "list", to: "reads" }], [settings]],

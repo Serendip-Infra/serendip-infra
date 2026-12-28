@@ -35,6 +35,7 @@ type Session struct {
 	attached chan struct{} // closed when a reader came
 	ending   chan struct{} // closed when the session ends
 	done     chan struct{} // closed when its end is recorded
+	gone     chan struct{} // closed when it's forgotten
 }
 
 // ID names the session, for its person only.
@@ -96,6 +97,10 @@ func (s *Session) Close() { s.end(Closed) }
 
 // Done is closed once the session's processes are ended and its end recorded.
 func (s *Session) Done() <-chan struct{} { return s.done }
+
+// Gone is closed once the session can't be found any more: when it's done and
+// its reader came to learn why, or didn't in time.
+func (s *Session) Gone() <-chan struct{} { return s.gone }
 
 // pump passes the shell's output on until it ends.
 func (s *Session) pump() {
@@ -208,7 +213,8 @@ func (s *Session) stillAllowed(ctx context.Context) (Reason, error) {
 }
 
 // finish ends what the session started, records its end and forgets it. It
-// counts against the limits until then.
+// counts against the limits until its end is recorded. One that ended before
+// its reader came (an image without a shell) waits for it, to say why.
 func (s *Session) finish() {
 	ctx := context.Background()
 	var err error
@@ -222,6 +228,18 @@ func (s *Session) finish() {
 		// It stays among the open ones in the store: the next start ends it.
 		log.Printf("terminal: session %s: its end couldn't be recorded: %v", s.id, err)
 	}
+	close(s.done)
+	switch s.Reason() {
+	case Closed, Disconnected, ServerStopped, NotOpened: // nobody will ask
+	default:
+		if !s.m.mayWait() {
+			break
+		}
+		select {
+		case <-s.attached:
+		case <-time.After(attachWithin):
+		}
+	}
 	s.m.forget(s)
 }
 
@@ -231,15 +249,24 @@ type ErrEnded struct{ Reason Reason }
 func (e *ErrEnded) Error() string { return e.Reason.Text() }
 
 // Type sends p to the shell, as typed. Nothing isn't typing.
-func (s *Session) Type(p []byte) error {
+func (s *Session) Type(p []byte) error { return s.send(p, true) }
+
+// Answer sends p, which the screen answered a program by itself (where the
+// cursor is, say). It isn't typing: a program that keeps asking would hold an
+// abandoned terminal open.
+func (s *Session) Answer(p []byte) error { return s.send(p, false) }
+
+func (s *Session) send(p []byte, typed bool) error {
 	if len(p) == 0 {
 		return nil
 	}
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
-	s.mu.Lock()
-	s.lastTyped = time.Now()
-	s.mu.Unlock()
+	if typed {
+		s.mu.Lock()
+		s.lastTyped = time.Now()
+		s.mu.Unlock()
+	}
 	return s.toShell(func() error { _, err := s.conn.Write(p); return err })
 }
 

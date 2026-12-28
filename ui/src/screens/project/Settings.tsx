@@ -86,6 +86,7 @@ function RowActions({ env, project, onEdit, onDelete }: { env: Environment; proj
   const notDelete = useWhyNotDelete(env, project);
   return (
     <>
+      {env.spec.terminals && <span className="field-hint">Terminals allowed</span>}
       <button type="button" className="button button--quiet" aria-label={`Edit ${env.metadata.name}`} disabled={notEdit !== undefined} title={notEdit} onClick={() => onEdit(env)}>
         Edit
       </button>

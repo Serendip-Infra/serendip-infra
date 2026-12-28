@@ -111,9 +111,28 @@ func (s *Sessions) create(p identity.Principal, t identity.Tokens) (string, erro
 	return id, nil
 }
 
-// lookup returns the live session for id, or nil. An expired session is
-// removed on the way.
+// lookup returns the live session for id, or nil, and counts as its person
+// doing something. An expired session is removed on the way.
 func (s *Sessions) lookup(id string) *session {
+	sess := s.find(id)
+	if sess != nil {
+		s.touch(sess)
+	}
+	return sess
+}
+
+// touch notes that sess's person did something.
+func (s *Sessions) touch(sess *session) {
+	now := s.cfg.Now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if now.Sub(sess.lastSeen) >= lastSeenGranularity {
+		sess.lastSeen = now
+	}
+}
+
+// find is lookup without counting as the person doing something.
+func (s *Sessions) find(id string) *session {
 	if id == "" {
 		return nil
 	}
@@ -128,9 +147,6 @@ func (s *Sessions) lookup(id string) *session {
 	if s.expiredLocked(sess, now) {
 		delete(s.byHash, h)
 		return nil
-	}
-	if now.Sub(sess.lastSeen) >= lastSeenGranularity {
-		sess.lastSeen = now
 	}
 	return sess
 }

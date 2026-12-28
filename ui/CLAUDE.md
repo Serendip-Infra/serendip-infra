@@ -49,12 +49,18 @@ rules: `ui/DESIGN.md`. Dependency decisions: ADR 0012.
     the router. So read the address with `useLocation` or
     `currentLocation`, never `window.location`. A new section of a Project
     goes in its `sections`.
+- What's typed and shown in a terminal (`src/lib/shell.ts`) goes nowhere
+  else: not in state, storage, an address, an error or "Same request". Its
+  requests use `apiSend`, which doesn't make the page's polls ask again.
 - Only polls share answers (`api/shared.ts`). Read what a form will edit
   with a plain `apiFetch`, which always asks the server.
 
 ## Dependencies (supply chain)
 
-- Runtime dependencies are only `react` and `react-dom`. Adding any
+- Runtime dependencies are only `react`, `react-dom` and `@xterm/xterm`,
+  which only the terminal's page loads (`src/lib/shellScreen.ts`).
+  `scripts/xterm.ts` corrects it while building, so an update may stop the
+  build: ADR 0012's amendment says what to check then. Adding any
   package (runtime or dev) needs an ADR 0012 update first: what it buys,
   maintainers, licence, transitive count.
 - Versions are exact and at least 14 days old when added; pnpm also

@@ -214,13 +214,14 @@ func (m *Manager) Open(ctx context.Context, r Request) (*Session, error) {
 		return nil, err
 	}
 	s := &Session{m: m, id: id.New(), person: p.ID, deployment: r.Deployment, at: at, caller: r.Caller,
-		out: newOutput(), ending: make(chan struct{}), done: make(chan struct{}), attached: make(chan struct{})}
+		out: newOutput(), ending: make(chan struct{}), done: make(chan struct{}), attached: make(chan struct{}), gone: make(chan struct{})}
 	if err := m.reserve(s); err != nil {
 		return nil, err
 	}
 	if _, err := m.cfg.Store.StartTerminal(audit.WithPolicyDecision(ctx, t.decision), store.TerminalSession{ID: s.id, Deployment: r.Deployment,
 		Environment: t.environment.Metadata.ID, Instance: at.Instance, Container: at.Container}); err != nil {
 		s.end(NotOpened)
+		close(s.done)
 		m.forget(s)
 		return nil, err
 	}
@@ -245,8 +246,14 @@ func (m *Manager) reserve(s *Session) error {
 	if m.stopping {
 		return ErrStopping
 	}
-	yours := 0
+	yours, all := 0, 0
 	for _, o := range m.open {
+		select {
+		case <-o.done: // it only waits for its reader
+			continue
+		default:
+		}
+		all++
 		// One that ended is only being tidied up: it counts for the server.
 		if o.person == s.person && o.Reason() == "" {
 			yours++
@@ -255,19 +262,35 @@ func (m *Manager) reserve(s *Session) error {
 	if yours >= MaxPerPerson {
 		return ErrTooManyYours
 	}
-	if len(m.open) >= MaxOpen {
+	if all >= MaxOpen {
 		return ErrTooMany
 	}
 	m.open[s.id] = s
 	return nil
 }
 
-// forget takes s off the open ones, and lets whoever waits for it go on.
+// mayWait says whether one more session that's done may wait for its reader:
+// each holds what it has to show, so only MaxOpen of them do.
+func (m *Manager) mayWait() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	waiting := 0
+	for _, o := range m.open {
+		select {
+		case <-o.done:
+			waiting++
+		default:
+		}
+	}
+	return waiting <= MaxOpen // the one that asks is among them
+}
+
+// forget takes s off the open ones: nobody finds it any more.
 func (m *Manager) forget(s *Session) {
 	m.mu.Lock()
 	delete(m.open, s.id)
 	m.mu.Unlock()
-	close(s.done)
+	close(s.gone)
 }
 
 // Session is person's open session, ErrNotFound for another person's, and

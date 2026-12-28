@@ -13,6 +13,7 @@
     "audit": "pnpm audit --audit-level high"
   },
   "dependencies": {
+    "@xterm/xterm": "6.0.0",
     "react": "19.3.0",
     "react-dom": "19.3.0"
   },

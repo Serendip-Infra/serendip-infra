@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-28 (spec 034 merged, PR #645; cleaned up; spec 035 done up to T032)
+Last updated: 2026-12-28 (spec 034 merged, PR #645; cleaned up; spec 035 done up to T033)
 
 ## Current phase
 
@@ -97,7 +97,11 @@ T041 (#687) are built and stay open until T038's checks on the L480.
   `terminals` on an Environment. Its "Done as" lists what T032 and T033 must do.
 - **T032, the terminal's routes, CLI and wiring,** is done (#678, RP-359): `serendip deployments terminal <id>`, checked on
   kind from Linux and a Windows console.
-- **NEXT:** T033 (the terminal's page, ADR 0036). T031's and T032's "Done as" list what it must do.
+- **T033, the terminal's page,** is done (#679, ADR 0036): an app's *Terminal*, and "Allow terminals in its apps" in an
+  environment's settings. Checked on kind over HTTP and HTTPS. The user's dev server gets it with
+  `scripts/dev-up.ps1 -Restart -BuildUI`. Part C is done.
+- **Open:** `pnpm audit` names 16 advisories in build and test tools (vite critical, undici, parse5); none ships. Update them on their own.
+- **NEXT:** T034 (Part D). The CLI's terminal over HTTPS is left for T038 on the L480.
 - **Done from the second try:** the address form above (one label: the `*.<domain>`
   certificate covers one level only), and adding an environment from Promote or a
   Project's *More* menu, since the user had one environment and couldn't promote.

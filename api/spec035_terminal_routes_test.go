@@ -289,12 +289,18 @@ func TestTerminal_Session(t *testing.T) {
 			if code, _ := w.call("tok-owner", "GET", s+"/output", nil); code != http.StatusConflict {
 				t.Errorf("a second reader = %d", code)
 			}
-			w.call("tok-owner", "POST", s+"/input", typing(2, "exit"))
+			if code, body := w.call("tok-owner", "POST", s+"/input", map[string]any{"seq": 2, "data": []byte("\x1b[1;1R"), "answer": true}); code != http.StatusNoContent {
+				t.Errorf("a screen's answer = %d %s", code, body)
+			}
+			if l := next(); string(l.Output) != "\x1b[1;1R" {
+				t.Errorf("shown %+v", l)
+			}
+			w.call("tok-owner", "POST", s+"/input", typing(3, "exit"))
 			if l := next(); l.End != "exited" || l.Message == "" {
 				t.Errorf("end %+v", l)
 			}
 			eventually(t, "the session is forgotten", func() bool {
-				code, _ := w.call("tok-owner", "POST", s+"/input", typing(3, "x"))
+				code, _ := w.call("tok-owner", "POST", s+"/input", typing(4, "x"))
 				return code == http.StatusNotFound
 			})
 		})

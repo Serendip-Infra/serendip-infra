@@ -604,7 +604,7 @@ export interface Pipeline {
 export type Project = Resource<{ pipeline?: Pipeline }, BaseStatus>;
 
 export type AvailabilityLevel = "single-instance" | "ha";
-export type Environment = Resource<{ capabilityOverrides?: Record<string, string>; /** Real users depend on it: a person says so. */ production?: boolean }, BaseStatus & { availability?: AvailabilityLevel }>;
+export type Environment = Resource<{ capabilityOverrides?: Record<string, string>; /** Real users depend on it: a person says so. */ production?: boolean; /** People may open a terminal in what runs here. */ terminals?: boolean }, BaseStatus & { availability?: AvailabilityLevel }>;
 
 /** What differs in one Environment for the same release. */
 export interface DeploymentOverrides {

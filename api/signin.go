@@ -19,6 +19,9 @@ type signIn struct {
 	// still answers ok false once they're signed out. It doesn't count as the
 	// person doing something.
 	still func(ctx context.Context) (p identity.Principal, ok bool, err error)
+	// active says that the person did something, where the request alone
+	// doesn't (keepsItself). nil for a token, which has no idle time.
+	active func()
 }
 
 type signInKey struct{}
@@ -48,7 +51,12 @@ func bearerSignIn(authn identity.Authenticator, token string) *signIn {
 // signInOf is the console session authenticateCookie put in ctx.
 func (c *Console) signInOf(ctx context.Context) *signIn {
 	sess, _ := ctx.Value(sessionContextKey{}).(*session)
-	return &signIn{still: func(ctx context.Context) (identity.Principal, bool, error) {
+	active := func() {
+		if sess != nil {
+			c.Sessions.touch(sess)
+		}
+	}
+	return &signIn{active: active, still: func(ctx context.Context) (identity.Principal, bool, error) {
 		if sess == nil || !c.Sessions.live(sess) {
 			return identity.Principal{}, false, nil
 		}

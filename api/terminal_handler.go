@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -179,7 +180,7 @@ func (h *terminalHandler) start(w http.ResponseWriter, r *http.Request) {
 	h.open[s.ID()] = t
 	h.mu.Unlock()
 	go func() {
-		<-s.Done()
+		<-s.Gone()
 		h.mu.Lock()
 		delete(h.open, s.ID())
 		h.mu.Unlock()
@@ -257,11 +258,14 @@ func (h *terminalHandler) output(w http.ResponseWriter, r *http.Request) {
 
 // typed sends {"seq": n, "data": base64} to the shell. seq counts from 1, so
 // requests that overtake each other are typed in order, and one sent again
-// after a lost answer is typed once. 204 means it was typed.
+// after a lost answer is typed once. 204 means it was typed. With "answer" the
+// screen sent it by itself, to a program that asked: it doesn't count as
+// typing, so it doesn't keep the session open.
 func (h *terminalHandler) typed(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Seq  int64  `json:"seq"`
-		Data []byte `json:"data"`
+		Seq    int64  `json:"seq"`
+		Data   []byte `json:"data"`
+		Answer bool   `json:"answer"`
 	}
 	t, ok := h.session(w, r)
 	if !ok || !decodeStrict(w, r, &body) {
@@ -274,11 +278,26 @@ func (h *terminalHandler) typed(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), inputWait)
 	defer cancel()
-	if err := t.input.do(ctx, body.Seq, func() error { return t.Type(body.Data) }); err != nil {
+	send := t.Type
+	if body.Answer {
+		send = t.Answer
+	}
+	if err := t.input.do(ctx, body.Seq, func() error { return send(body.Data) }); err != nil {
 		h.fail(w, r, err)
 		return
 	}
+	if s := signInFrom(r.Context()); s != nil && s.active != nil && !body.Answer {
+		s.active()
+	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// keepsItself says whether path is one an open terminal asks by itself, so
+// that it doesn't count as its person doing something. What's typed does:
+// typed says so.
+func keepsItself(path string) bool {
+	p := strings.Split(path, "/")
+	return len(p) == 7 && p[1] == "v1" && p[2] == "deployments" && p[4] == "terminals" && (p[6] == "output" || p[6] == "input" || p[6] == "size")
 }
 
 // resize takes {"seq": n, "cols", "rows"}: the newest by seq wins, whatever

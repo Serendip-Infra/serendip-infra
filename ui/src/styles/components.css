@@ -2782,3 +2782,44 @@ select.input.env-switch--production {
     display: none;
   }
 }
+
+/* ---- An app's terminal (spec 035 T033): the shell fills what the page has left ---- */
+.shell-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.shell-place {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.shell-box {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 240px;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+}
+
+.shell-box:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.shell-box > div {
+  height: 100%;
+  overflow: hidden;
+}
+
+/* What to know before doing something: short sentences, one a line. */
+.notes {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding-left: var(--space-5);
+}

@@ -188,7 +188,7 @@ export const routes: Route[] = [
   { at: `${app}/access`, area: access, show: (p, q) => <AccessPage scope={{ kind: "Application", id: p.a! }} initial={principalIn(q)} /> },
   { at: `${app}/secrets`, area: secrets, show: (p) => <SecretList project={p.p!} application={p.a!} /> },
   { at: `${comp}/access`, area: access, show: (p, q) => <AccessPage scope={{ kind: "Component", id: p.c! }} initial={principalIn(q)} /> },
-  ...(["deployments", "configuration", "secrets", "volumes", "logs", "metrics", "traces", "network", "alerts", "costs", "settings"] as const).map(
+  ...(["deployments", "configuration", "secrets", "volumes", "logs", "metrics", "traces", "network", "alerts", "costs", "terminal", "settings"] as const).map(
     (section): Route => ({ at: `${comp}/${section}`, area: comps, show: (p, q) => <AppPage appId={p.a!} id={p.c!} section={section} env={q.get("env") ?? undefined} item={q.get("item") ?? undefined} /> }),
   ),
 

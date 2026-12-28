@@ -380,6 +380,41 @@ describe("a Project's settings", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
+  it("lets an Owner allow terminals in an environment, and anyone who may change it turn them off", async () => {
+    const list = docs["/v1/environments?ownerId=p1"] as Array<{ metadata: { id: string }; spec: object }>;
+    docs["/v1/environments?ownerId=p1"] = list.map((e) => (e.metadata.id === "stg" ? { ...e, spec: { terminals: true } } : e));
+    let not: string[] = [];
+    answer = (url, method) => (method === "PUT" ? json(200, {}) : url.startsWith("/v1/authorization/permissions") ? json(200, { permissions: [{ actions: ["*"], notActions: not }] }) : undefined);
+    const edit = async (env: string) => {
+      const button = await screen.findByRole("button", { name: `Edit ${env}` });
+      await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+      fireEvent.click(button);
+      const dialog = await screen.findByRole("dialog", { name: `Edit ${env}` });
+      return { dialog, box: within(dialog).getByRole("checkbox", { name: "Allow terminals in its apps" }) as HTMLInputElement };
+    };
+    open("/projects/p1/settings");
+    const dev = await edit("development");
+    await waitFor(() => expect(dev.box.disabled).toBe(false));
+    fireEvent.click(dev.box);
+    fireEvent.click(within(dev.dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(calls.find((c) => c.method === "PUT")).toMatchObject({ url: "/v1/environments/dev", body: { spec: { terminals: true } } }));
+    cleanup();
+    forgetShared();
+
+    calls = [];
+    not = ["serendip/environments/allowTerminals/action"];
+    open("/projects/p1/settings");
+    const again = await edit("development");
+    expect(await within(again.dialog).findByText("Only an Owner can allow them.")).toBeTruthy();
+    expect(again.box.disabled).toBe(true);
+    fireEvent.click(within(again.dialog).getByRole("button", { name: "Cancel" }));
+    const stg = await edit("staging");
+    expect([stg.box.checked, stg.box.disabled]).toEqual([true, false]);
+    fireEvent.click(stg.box);
+    fireEvent.click(within(stg.dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(calls.find((c) => c.method === "PUT")).toMatchObject({ url: "/v1/environments/stg", body: { spec: { terminals: false } } }));
+  });
+
   it("can let versions move between any environments, and go back to an order", async () => {
     answer = (_url, method) => (method === "PUT" ? json(200, {}) : undefined);
     open("/projects/p1/settings");

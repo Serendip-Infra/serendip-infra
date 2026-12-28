@@ -269,6 +269,17 @@ func TestSession_Ends(t *testing.T) {
 				}
 			}()
 		}, Idle, IdleLimit, IdleLimit},
+		"idle, though its screen keeps answering": {func(_ *world, s *Session, _ *fakeConn) {
+			go func() {
+				for s.Reason() == "" {
+					s.Answer([]byte("\x1b[1;1R"))
+					select {
+					case <-time.After(time.Minute):
+					case <-s.Done():
+					}
+				}
+			}()
+		}, Idle, IdleLimit, IdleLimit},
 		"closed":         {func(_ *world, s *Session, _ *fakeConn) { s.Close() }, Closed, 0, 0},
 		"server stopped": {func(w *world, _ *Session, _ *fakeConn) { go w.m.Stop(context.Background()) }, ServerStopped, 0, 0},
 	} {
@@ -662,4 +673,40 @@ func TestNothingTypedIsKept(t *testing.T) {
 	if err := db.Close(); err != nil {
 		t.Error(err)
 	}
+}
+
+// A session that ended before its reader came still says why, and only so
+// long; meanwhile it takes nobody's place.
+func TestSession_EndsBeforeItsReader(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld()
+		s, c := w.open(t)
+		c.fails <- ErrNoShell
+		<-s.Done()
+		found, err := w.m.Session(s.ID(), s.person)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r, err := found.Stream(t.Context(), func([]byte) error { return nil }); r != NoShell || err != nil {
+			t.Errorf("ended because %q, %v", r, err)
+		}
+		<-s.Gone()
+
+		for range MaxOpen + 1 { // unread, all at once
+			s, c = w.open(t)
+			c.fails <- ErrNoShell
+			<-s.Done()
+		}
+		synctest.Wait()
+		if n := w.counted(); n != MaxOpen {
+			t.Errorf("%d wait for a reader, want %d", n, MaxOpen)
+		}
+		time.Sleep(attachWithin + time.Second)
+		if n := w.counted(); n != 0 {
+			t.Errorf("%d are still kept", n)
+		}
+		if _, err := w.m.Session(s.ID(), s.person); !errors.Is(err, ErrNotFound) {
+			t.Errorf("still there: %v", err)
+		}
+	})
 }

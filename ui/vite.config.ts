@@ -1,11 +1,14 @@
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
+import { xtermPlugin } from "./scripts/xterm.ts";
 
 // The production build lands where serendipd embeds it
 // (cmd/serendipd/console). `vite dev` proxies the API and login routes to a
 // local serendipd; the strict CSP applies only to the embedded build.
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), xtermPlugin()],
+  // The dev server would bundle it first, past the plugin.
+  optimizeDeps: { exclude: ["@xterm/xterm"] },
   build: {
     outDir: "../cmd/serendipd/console/dist/app",
     emptyOutDir: true,

@@ -485,7 +485,11 @@ func (c *Console) authenticateCookie(w http.ResponseWriter, r *http.Request, id 
 	if !c.csrfOK(w, r) {
 		return identity.Principal{}, nil, false
 	}
-	sess := c.Sessions.lookup(id)
+	find := c.Sessions.lookup
+	if keepsItself(r.URL.Path) {
+		find = c.Sessions.find
+	}
+	sess := find(id)
 	if sess == nil {
 		WriteProblem(w, http.StatusUnauthorized, "unauthorized", "the session has ended; sign in again", reqID)
 		return identity.Principal{}, nil, false

@@ -95,7 +95,6 @@ describe("the menus", () => {
     fireEvent.click(await within(m).findByRole("link", { name: "Logs" }));
     expect(here()).toBe(`${comp}/logs`);
     expect(await within(m).findByRole("link", { name: "Logs", current: "page" })).toBeTruthy();
-    expect(within(m).queryByRole("link", { name: "Terminal" })).toBeNull();
     expect(await within(m).findByRole("link", { name: "shop" })).toBeTruthy(); // one step back to the Project
   });
 

@@ -97,7 +97,8 @@ export function titleOf(e: ActivityEntry, k: Known): string {
   if (kind === "RoleAssignment" && e.verb === "delete") return "Took access away";
   if (kind === "Secret" && e.verb === "read") return `Read the value of ${what}`;
   if (kind === "Secret" && e.verb === "update" && change(e, "status.valueVersion")) return `Set the value of ${what}`;
-  return `${{ create: "Created", update: "Changed", delete: "Deleted", action: "Updated", read: "Read", session: "Used a terminal in" }[e.verb]} ${what}`;
+  if (e.verb === "session") return `${change(e, "terminal.endedBecause") ? "Closed" : "Opened"} a terminal in ${what}`;
+  return `${{ create: "Created", update: "Changed", delete: "Deleted", action: "Updated", read: "Read" }[e.verb]} ${what}`;
 }
 
 /** Where it happened, when the entry's own name doesn't say: a Deployment's environment. */
@@ -184,6 +185,13 @@ const fieldWords: Record<string, string> = {
   "status.release": "Running version",
   "spec.component": "App",
   "spec.production": "Production",
+  "spec.terminals": "Terminals allowed",
+  "terminal.session": "Terminal",
+  "terminal.instance": "Instance",
+  "terminal.container": "Container",
+  "terminal.endedBecause": "Ended because",
+  "terminal.seconds": "Open for, in seconds",
+  "terminal.processesMayRemain": "What it started may still run",
   "status.phase": "State",
   "status.valueVersion": "Value, version",
   "spec.principal.id": "Who",
@@ -313,6 +321,7 @@ export function valueText(field: string, v: unknown, k: Known): string {
   if (typeof v === "boolean") return v ? "yes" : "no";
   if (typeof v === "number") return /Bytes$/.test(field) ? bytesText(v) : String(v);
   if (typeof v !== "string") return JSON.stringify(v);
+  if (field === "terminal.endedBecause") return endWords[v] ?? v;
   if (field === "spec.identity.type") return v === "None" ? "none" : v === "SystemAssigned" ? "its own" : v;
   const version = /release$/i.test(field) ? k.versions.get(v) : undefined;
   if (version) return `version ${version}`;
@@ -321,10 +330,28 @@ export function valueText(field: string, v: unknown, k: Known): string {
   return uuid.test(v) ? (k.names.get(v) ?? v) : v;
 }
 
+/** Why a terminal ended (core/terminal's reasons). */
+const endWords: Record<string, string> = {
+  exited: "the shell ended",
+  closed: "closed by the person",
+  idle: "nothing was typed for 10 minutes",
+  tooLong: "open for 60 minutes, the most",
+  signedOut: "signed out",
+  notPermitted: "no longer permitted",
+  notAllowedHere: "no longer allowed in the environment",
+  instanceGone: "the instance stopped",
+  disconnected: "the page or the CLI went away",
+  connectionLost: "the connection to the container was lost",
+  noShell: "the image has no shell",
+  notOpened: "it couldn't be opened",
+  checkFailed: "the permission couldn't be checked",
+  serverStopped: "Serendip stopped",
+};
+
 /** What to say about a change: its new value, or both sides of it. */
 export function changeText(c: ActivityChange, verb: ActivityEntry["verb"], k: Known): string {
   if (c.hidden) return verb === "update" ? "Changed, not shown" : "Not shown";
-  if (verb === "create") return valueText(c.field, c.to, k);
+  if (verb === "create" || verb === "session") return valueText(c.field, c.to, k);
   if (verb === "delete") return valueText(c.field, c.from, k);
   // A switch that isn't there is off.
   if (typeof (c.from ?? c.to) === "boolean") return `${c.from ? "yes" : "no"} → ${c.to ? "yes" : "no"}`;

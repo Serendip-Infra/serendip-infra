@@ -1104,7 +1104,9 @@ Serendip is stopped.
 - **May it be opened?** The person's permission, then the Environment's `terminals`, then an instance that runs.
   The same check runs again every 30 seconds. One that can't be answered twice in a row ends the session.
 - **Limits:** 2 per person, 10 for the server, 10 minutes without typing (output doesn't count), 60 minutes in all.
-  A session nobody reads within 30 seconds ends, and so does one whose reader goes away.
+  A session nobody reads within 30 seconds ends, and so does one whose reader goes away. One that ended by itself
+  before its reader came (an image without a shell) can still be asked why for 30 seconds
+  (10 such at most).
 - **Where:** only in the Deployment's own pods, found by the platform's labels: another pod can't be named. The
   container is the workload's (`main`) unless another is asked for.
 - **Ending it:** a closed connection leaves the shell running, so each shell has `SERENDIP_TERMINAL=<session>` in its
@@ -1119,14 +1121,18 @@ Serendip is stopped.
   | `GET` | the instances and containers one can be opened in, or why not |
   | `POST` | opens one: `{"instance", "container", "cols", "rows"}`, all optional; answers its `id` |
   | `GET …/{sid}/output` | NDJSON: `{"output": base64}` lines, then `{"end": reason, "message"}`. Without that last line, the connection broke |
-  | `POST …/{sid}/input` | `{"seq", "data": base64}`. `seq` counts from 1: overtaking requests are typed in order, one sent twice is typed once |
+  | `POST …/{sid}/input` | `{"seq", "data": base64}`. `seq` counts from 1: overtaking requests are typed in order, one sent twice is typed once. With `"answer": true` the screen answered a program by itself, and it doesn't count as typing |
   | `POST …/{sid}/size` | `{"seq", "cols", "rows"}`: the highest `seq` wins. It isn't typing |
   | `POST …/{sid}/close` | ends it |
 
-- **Still signed in?** A console session is asked without renewing its idle time. A token counts until it expires, and the
+- **Still signed in?** A console session is asked without renewing its idle time, and what an open terminal sends by
+  itself (its size, answers, reading the output) doesn't renew it either: only what's typed does. A token counts until it expires, and the
   newest one a request brought is what's asked: the CLI sends its size every 20 seconds, so a renewed token arrives in
   time. After `serendip logout` elsewhere the CLI ends its own terminal at the next of these; a token that was only
   revoked still counts until it expires, as everywhere in the API.
+- **The console's page** (`ui/src/screens/app/Terminal.tsx`; `lib/shell.ts` has the requests, `lib/shellScreen.ts` the
+  screen) says what is recorded and what stays before it opens one, and asks for nothing when the person's roles don't
+  allow it. Leaving the page ends the terminal. ADR 0036 has the reasons for all of this.
 - **A stop** ends the open ones first (20 seconds at most), since the server waits for their streams.
 
 ## Deployment foundation (spec 010)

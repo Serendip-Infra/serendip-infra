@@ -142,6 +142,7 @@ review; "Start empty" is never preselected there.
 | `Spark` | Weeks as small bars in a table's row, no axis: the number is written beside it. |
 | `BudgetMeter` | A month's spend as one bar on a sunken track, against the budget amount as a solid neutral reference line and the forecast as a dashed one, each named at its line (spec 030). The same facts are written beneath it, "at least" when the data is partial. |
 | Trace waterfall | A trace's spans as table rows (spec 025): name indented by depth (classes `waterfall-depth-N`, never inline style), component, duration, and an SVG bar placed by start time in `--chart-series`, a failed span's in `--danger` with an "Error" status word. Choosing a span lists its attributes. |
+| Terminal (screen) | A shell in an app's instance (spec 035 T033): what to know first, as `.notes`, then the screen (`.shell-box`), which fills the page. Its state is a `StatusText` in words above it, and its end stays there with "Open again". Ctrl+C copies when something is selected and Ctrl+V pastes, as everywhere else. The shell takes Tab, so Ctrl+Shift+Enter moves the focus out, and the page says so. Colours come from the tokens, a program's own are kept readable (4.5:1). |
 | `AvailabilityGate` | A feature that needs an optional package: the feature once ready, otherwise the section greyed out (sunken surface, muted text) with the package's state, why, and the package's name. Nothing is mocked in its place. |
 | `DeleteConfirm` | A `Dialog` that asks before a delete (spec 019): what goes with it, counted by kind and named, with every ID one click away; a note when secrets' values or files are erased, the volumes that were never backed up by name, what calls or uses it; and the DELETE request. When other things or data go too, the name must be typed. The server records the delete as an Approval; the screen then opens it. |
 | `Dialog` | The browser's own modal dialog: focus stays inside, Escape closes it, and focus returns to what opened it. |
@@ -150,6 +151,7 @@ review; "Start empty" is never preselected there.
 | `PromoteTo` | One Promote button, however many environments come next: with several, it's a menu of them. |
 | `WithPanel`, `SidePanel` | A quick look at one row beside its list, with previous, next, its full page and close (Escape). On a small screen it takes the list's place. The item is in the address (`?item=`). |
 | `Expand` | Detail that isn't needed at first, opened in place. |
+| `.notes` | What to know before doing something: a few short sentences, one a line. |
 | `.chips` | A short list being put together in a form (a new Project's environments): each a pill with its own remove button, named for what it removes ("Remove development"). |
 | `Segmented` | How the same thing is shown (Total, Per day), switched in place. Another page's worth of content is a menu entry, not this. |
 | `Initials` | Beside a name: a person round, an AI agent or Serendip square. Decoration only: the name is always written. |

@@ -1198,6 +1198,24 @@ systemd container with `install.sh`'s own K3s, deleted after.
 - **Verify:** criterion 14 on kind from both; an image without a shell says so; the
   console checks.
 
+**Done as** (2026-12-28; ADR 0036):
+- **The page** (`Terminal.tsx`) says what's recorded, what a terminal can read, when it closes and what stays, then opens
+  one. An instance is named by what tells it from the others. The switch is "Allow terminals in its apps" in the
+  Environment's settings, an Owner's to turn on.
+- **xterm 6.0.0** loads on this page only (82 KiB of its own; the first load is 110 of 176 KiB). The two corrections are
+  in `ui/scripts/xterm.ts`, and a build stops when they no longer fit.
+- **Answers aren't typing:** input xterm sends by itself carries `"answer": true` and doesn't renew the idle time.
+- **From the review:** a passing error of the app's page no longer closes an open terminal; an image without a shell
+  says so even when it ends before its reader comes (10 such wait at most); a terminal's own requests don't keep a
+  console sign-in alive, typing does; another deployment can't take an open terminal's place under "All environments".
+- **On kind** (`testdata/t033-live.py`, `t033-browser.mjs`, `t033-log.txt`): from the console, over HTTP and through the
+  gateway over HTTPS and HTTP/2: sizes, Ctrl+C, colours, `vi`, copy and paste, 200,000 lines in 8 s, `exit`, close,
+  leaving the page; no CSP report, nothing left in the pods, nothing typed in a store or log. The CLI again from Linux
+  and Windows.
+- **Left for T038:** the CLI over HTTPS, on the L480.
+- **Seen:** `pnpm audit` names 16 advisories in build and test tools (vite, and jsdom's undici and parse5), one critical in
+  vite. They were there before, and none ships (`--prod`: none). They need an update of their own.
+
 ## Part D: console gaps
 
 ### T034: Secrets and their values

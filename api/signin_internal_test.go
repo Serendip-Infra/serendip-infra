@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -39,6 +41,46 @@ func TestSignIn_AskingIsNotActivity(t *testing.T) {
 		t.Fatal("no sign-in")
 	} else if _, ok, _ := s.still(t.Context()); ok {
 		t.Error("a request without a session is signed in")
+	}
+}
+
+// What an open terminal asks by itself doesn't keep its person signed in; what
+// they type, and any other request, does.
+func TestSignIn_TerminalUpkeepIsNotActivity(t *testing.T) {
+	const session = "/v1/deployments/d1/terminals/s1"
+	for path, itself := range map[string]bool{session + "/size": true, session + "/output": true, session + "/input": true, session + "/close": false,
+		"/v1/deployments/d1/terminals": false, "/v1/deployments/d1/logs": false, "/v1/projects": false} {
+		now := time.Unix(1_800_000_000, 0)
+		c := &Console{Sessions: NewSessions(SessionConfig{Now: func() time.Time { return now }}), Now: func() time.Time { return now }}
+		id, err := c.Sessions.create(identity.Principal{Subject: "alex"}, identity.Tokens{Expiry: now.Add(24 * time.Hour)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ctx context.Context
+		ask := func() bool {
+			r := httptest.NewRequest(http.MethodGet, path, nil)
+			r.Header.Set(CSRFHeader, "1")
+			var ok bool
+			_, ctx, ok = c.authenticateCookie(httptest.NewRecorder(), r, id)
+			return ok
+		}
+		now = now.Add(20 * time.Minute)
+		if !ask() {
+			t.Fatalf("%s: signed out too early", path)
+		}
+		if itself {
+			c.signInOf(ctx).active() // typed
+			now = now.Add(15 * time.Minute)
+			if !ask() {
+				t.Errorf("%s: signed out though they typed", path)
+			}
+			now = now.Add(16 * time.Minute)
+		} else {
+			now = now.Add(15 * time.Minute)
+		}
+		if got := ask(); got == itself {
+			t.Errorf("%s: still signed in = %v", path, got)
+		}
 	}
 }
 

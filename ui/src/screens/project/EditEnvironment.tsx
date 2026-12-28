@@ -7,7 +7,7 @@ import { TextField } from "../../components/Field";
 import { FormFailure } from "../../components/RequestError";
 import { say } from "../../components/Small";
 import { usePermissions } from "../../hooks/usePermissions";
-import { action } from "../../lib/permissions";
+import { action, allowTerminals } from "../../lib/permissions";
 import { environmentNameError, ProductionBox } from "./AddEnvironment";
 
 /** Why env can't be changed here, or undefined when it can. */
@@ -17,7 +17,8 @@ export function useWhyNotEdit(env: Environment | undefined): string | undefined 
 }
 
 /**
- * An environment's name, and whether it's production. Everything refers to it
+ * An environment's name, whether it's production, and whether people may open
+ * terminals in what runs there, which only an Owner allows. Everything refers to it
  * by its ID, so what runs in it isn't touched, and apps keep the web address
  * they were given.
  */
@@ -28,17 +29,20 @@ export function EditEnvironment({ env: opened, envs, onSaved, onClose }: { env: 
   const [name, setName] = useState(old);
   const was = opened.spec.production === true;
   const [production, setProduction] = useState(was);
+  const had = opened.spec.terminals === true;
+  const [terminals, setTerminals] = useState(had);
+  const mayAllow = usePermissions({ kind: "Environment", id: env.metadata.id }).can(allowTerminals);
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<ApiError | NetworkError>();
   const problem = environmentNameError(name, envs.filter((e) => e.metadata.id !== env.metadata.id));
-  const changed = (e: Environment) => ({ ...e, metadata: { ...e.metadata, name }, spec: { ...e.spec, production } });
+  const changed = (e: Environment) => ({ ...e, metadata: { ...e.metadata, name }, spec: { ...e.spec, production, terminals } });
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setTouched(true);
     if (problem) return;
-    if (name === old && production === was) return onClose();
+    if (name === old && production === was && terminals === had) return onClose();
     setBusy(true);
     setFailure(undefined);
     try {
@@ -75,6 +79,15 @@ export function EditEnvironment({ env: opened, envs, onSaved, onClose }: { env: 
           required
         />
         <ProductionBox checked={production} onChange={setProduction} disabled={busy} />
+        <div className="field">
+          <label className="checkbox">
+            <input type="checkbox" checked={terminals} onChange={(e) => setTerminals(e.target.checked)} disabled={busy || (!had && mayAllow !== true)} aria-describedby="env-terminals-hint" />
+            Allow terminals in its apps
+          </label>
+          <span id="env-terminals-hint" className="field-hint">
+            {!had && mayAllow === false ? "Only an Owner can allow them." : had && !terminals ? "Open ones close within a minute." : "A terminal can read every secret given to an app. Only Owners and Terminal Users can open one."}
+          </span>
+        </div>
         <p className="field-hint">Nothing restarts. Apps already in it keep their web address.</p>
         {failure && <FormFailure error={failure} />}
         <div className="form-actions">

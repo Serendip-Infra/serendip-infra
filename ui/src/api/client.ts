@@ -56,6 +56,15 @@ export async function apiFetch<T>(method: "GET" | "POST" | "PUT" | "DELETE", pat
   return answer;
 }
 
+/**
+ * A POST that changes nothing a page shows (a key typed in a terminal), so
+ * no poll asks again because of it, as each does after apiFetch.
+ */
+export async function apiSend<T>(path: string, body: unknown, signal?: AbortSignal, timeoutMs = TIMEOUT_MS): Promise<T> {
+  const res = await send("POST", path, body, signal, false, timeoutMs);
+  return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
+}
+
 let read: (path: string, answer: unknown) => void = () => {};
 /** Says who else learns from what's read: the names in addresses (lib/names.ts). */
 export const onRead = (fn: typeof read) => void (read = fn);
@@ -191,9 +200,10 @@ export async function apiList<T>(path: string, signal?: AbortSignal): Promise<T[
  * Reads an NDJSON stream (GET .../logs?follow=true), calling onItem for
  * each object until the server ends it with {"end": reason}, which is
  * returned. Undefined means the connection closed without saying why, so
- * lines may be missing. Cancel with signal.
+ * lines may be missing. Cancel with signal. When onItem answers a promise,
+ * nothing more is read until it's done. onEnd gets the whole last object.
  */
-export async function apiStream<T>(path: string, onItem: (item: T) => void, signal: AbortSignal, cutOff = "The log stream was cut off."): Promise<string | undefined> {
+export async function apiStream<T>(path: string, onItem: (item: T) => Promise<void> | void, signal: AbortSignal, cutOff = "The log stream was cut off.", onEnd?: (item: T) => void): Promise<string | undefined> {
   const res = await request("GET", path, undefined, signal, true);
   if (!res.body) return undefined;
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -209,8 +219,12 @@ export async function apiStream<T>(path: string, onItem: (item: T) => void, sign
         buf = buf.slice(nl + 1);
         if (text === "") continue;
         const item = JSON.parse(text) as T & { end?: unknown };
-        if (typeof item.end === "string") return item.end;
-        onItem(item);
+        if (typeof item.end === "string") {
+          onEnd?.(item);
+          return item.end;
+        }
+        const busy = onItem(item);
+        if (busy) await busy;
       }
     }
   } catch (err) {
