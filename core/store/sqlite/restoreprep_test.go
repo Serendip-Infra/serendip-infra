@@ -133,6 +133,11 @@ func newOldCluster(t *testing.T) oldCluster {
 			{Type: resource.HTTPSCertificatesReady, Status: resource.ConditionTrue, Reason: "Applied"}}}}); err != nil {
 		t.Fatal(err)
 	}
+	// Protected on the old cluster.
+	if err := sqlite.NewProtection(db).SetProtectionStatus(ctx, resource.ProtectionStatus{ObservedGeneration: 1, InCluster: resource.InClusterEnforce,
+		Conditions: []resource.Condition{{Type: resource.ProtectionProtected, Status: resource.ConditionTrue, Reason: "Enforced"}}}); err != nil {
+		t.Fatal(err)
+	}
 	a, err := sqlite.NewStore[resource.ApprovalSpec, resource.ApprovalStatus](db, resource.KindApproval).Create(ctx,
 		resource.Approval{Metadata: resource.Metadata{Name: "pending"}, Status: resource.ApprovalStatus{Phase: resource.ApprovalPending}})
 	keep("approval", a.Metadata.ID, err)
@@ -196,7 +201,7 @@ func TestPrepareRestoredStore_DropsTheOldCluster(t *testing.T) {
 		t.Fatalf("prep = %+v, want a new install, not %s", got, c.install)
 	}
 	wantCounts := map[string]int{"nodes": 6, "nodeCredentials": 6, "invitations": 1, "nodeOperations": 2,
-		"topologyPlans": 3, "backups": 3, "platformBackups": 3, "volumeRestores": 3, "deployments": 2, "https": 1}
+		"topologyPlans": 3, "backups": 3, "platformBackups": 3, "volumeRestores": 3, "deployments": 2, "https": 1, "protection": 1}
 	for k, v := range wantCounts {
 		if got.Changed[k] != v {
 			t.Errorf("changed %s = %d, want %d (all %v)", k, got.Changed[k], v, got.Changed)
@@ -357,6 +362,13 @@ func TestPrepareRestoredStore_DropsTheOldCluster(t *testing.T) {
 			if d.Status.Release != "rel-"+name || d.Status.RollingOut != "" {
 				t.Errorf("%s: release %q, rolling out %q; want its release and nothing on its way", name, d.Status.Release, d.Status.RollingOut)
 			}
+		}
+	})
+	t.Run("protection", func(t *testing.T) {
+		s, err := sqlite.NewProtection(db).GetProtection(ctx)
+		if err != nil || s.Mode != resource.ProtectionEnforce || s.Status.InCluster != "" || len(s.Status.Conditions) != 1 ||
+			s.Status.Conditions[0].Status != resource.ConditionUnknown || s.Status.Conditions[0].Reason != resource.ReasonRestoredFrom {
+			t.Errorf("setting = %+v, %v; want the mode kept and this cluster not looked at", s, err)
 		}
 	})
 	t.Run("https", func(t *testing.T) {

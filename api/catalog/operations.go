@@ -668,6 +668,7 @@ var operations = func() []Operation {
 	ops = append(ops, nodeOperations()...)
 	ops = append(ops, setupOperations()...)
 	ops = append(ops, httpsOperations()...)
+	ops = append(ops, protectionOperations()...)
 	return append(ops, conversationOperations()...)
 }()
 
@@ -984,6 +985,7 @@ var excluded = func() map[string]Exclusion {
 		// The uploaded certificate (spec 034).
 		"PUT /v1/platform/certificates/imported":    {MCP: certificateImportMCP},
 		"DELETE /v1/platform/certificates/imported": {MCP: certificateRemovePerson},
+		"PUT /v1/platform/protection":               {MCP: protectionPerson},
 	}
 	// A run's own routes (spec 029 plan decisions 6 and 11): a runner
 	// calls them, a person doesn't. serendip mcp --investigate offers

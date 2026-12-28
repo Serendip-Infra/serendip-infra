@@ -330,6 +330,26 @@ func (p restorePrep) httpsNotApplied() error {
 	return nil
 }
 
+// protectionNotApplied does the same for the protection setting (spec 035):
+// the old cluster held it, and nobody has looked at this one.
+func (p restorePrep) protectionNotApplied() error {
+	s, err := readProtection(p.ctx, p.tx)
+	if err != nil || (s.Status.InCluster == "" && len(s.Status.Conditions) == 0) {
+		return err
+	}
+	s.Status.InCluster = ""
+	for i := range s.Status.Conditions {
+		c := &s.Status.Conditions[i]
+		c.Status, c.Reason, c.LastTransitionTime = resource.ConditionUnknown, resource.ReasonRestoredFrom, p.now
+		c.Message = "restored from a platform backup, and not applied on this cluster yet: it's applied after the resume"
+	}
+	if err := setProtectionStatusIn(p.ctx, p.tx, s.Status, p.now); err != nil {
+		return fmt.Errorf("protection: %w", err)
+	}
+	p.changed["protection"]++
+	return nil
+}
+
 type restorePrep struct {
 	ctx     context.Context
 	t       store.Tx
@@ -510,6 +530,9 @@ func (p restorePrep) dropOldCluster() error {
 			"restored from a platform backup, and not running on this cluster yet: it's deployed after the resume", p.now)
 		return true
 	}); err != nil {
+		return err
+	}
+	if err := p.protectionNotApplied(); err != nil {
 		return err
 	}
 	if err := p.httpsNotApplied(); err != nil {

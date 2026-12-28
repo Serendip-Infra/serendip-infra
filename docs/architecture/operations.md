@@ -97,11 +97,15 @@ unit runs `serendipd cluster-identity` as root before each start, and a
 
 **To a release with spec 035 from one before it,** the first start replaces
 the copy of K3s's kubeconfig with Serendip's own. `journalctl -u serendipd`
-says `in the cluster as serendip:control-plane`.
+says `in the cluster as serendip:control-plane`. The cluster then warns about
+changes to the platform's objects that aren't Serendip's, and lets them
+through. To refuse them: `serendip protection set --mode enforce` (an Owner at
+`/`).
 
 **Back to a release from before spec 035,** two things first:
 - **It uses the administrator's credential,** which the protection of the
-  platform's objects refuses while it's enforced. `sudo k3s kubectl get
+  platform's objects refuses while it's enforced. Turn it to report first
+  (`serendip protection set --mode report`), and check: `sudo k3s kubectl get
   validatingadmissionpolicybindings -o yaml` must show no `serendip-platform-…`
   binding with `Deny`. The older release can't check this itself.
 - **It doesn't know the newer store,** and doesn't refuse it. Between steps 2

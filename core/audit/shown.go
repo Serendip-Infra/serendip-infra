@@ -134,6 +134,7 @@ var shownFields = map[resource.Kind][]string{
 		"spec.acme.dns.credentialsSecret ref:Secret", "spec.acme.dns.settings.* name", "credentials.* name",
 		"imported.names", "imported.issuer", "imported.notBefore", "imported.notAfter", "imported.importedBy"},
 	resource.KindImportedCertificate: {},
+	resource.KindProtection:          {"mode", "inCluster"},
 	resource.KindSetup: {"setup.state", "setup.confirmedBy", "setup.finishedBy", "setup.adopted", "setup.choices.profile",
 		"setup.choices.providers.*", "setup.choices.packages", "setup.choices.adminUsername",
 		"setup.choices.https.domainSource", "setup.choices.https.domain", "setup.choices.https.certificateSource",

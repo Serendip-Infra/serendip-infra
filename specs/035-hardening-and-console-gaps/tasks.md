@@ -1037,6 +1037,24 @@ systemd container with `install.sh`'s own K3s, deleted after.
 - **Verify:** criteria 7, 8, 9 and 10 on `serendip-t035`; it isn't applied while
   Serendip runs under another name; `contract-guardian` and `/security-review`.
 
+**Done as** (2026-12-28, on `serendip-t035`; `testdata/t027-log.txt`, by `t027-live.py`):
+- **`GET` and `PUT /v1/platform/protection`**, `serendip protection show|set --mode enforce|report`, and
+  `protection_show` for an assistant. Changing it is an Owner's at `/`, never an agent's or an assistant's.
+- **The setting** is migration 0025's one row. A store whose setup went past waiting, or from before setup was
+  recorded, starts in report.
+- **The policies** are T024's, from `providers/application/openchoreo/protection.go`. What somebody
+  loosened or removed is put back within a pass (30 s), and Activity has the gap and its end.
+- **Enforcing from before the platform was installed:** install, deploy, new version, promote, roll back, build, two
+  packages installed and removed, domain changed and back, a node restart, and deletes. An administrator's `kubectl`
+  was refused all eleven changes, with Serendip stopped too (one of them tried), and the app went on answering.
+- **An upgrade** from the build before this (`010571e`) starts by warning; an Owner turned enforcing on.
+- **Under another name** (the administrator's kubeconfig) nothing is applied, and the status says so. Added from the
+  review: a change to report is applied even then, since Serendip may be what the cluster refuses.
+- **Not run again here:** the platform backup and restore, which ran under the same rules in T024; the setting's part of
+  a restore (kept, its status unknown until the resume) has a unit test. *Restart* isn't in Serendip yet.
+- **For T038:** criterion 9 on the L480.
+- **Reviews:** `contract-guardian` (three findings: two fixed, the third is RP-356) and a security review (none).
+
 ### T028: Direct changes, and the closed API [P]
 
 - **Do:** plan decision 13, and the condition that the network policy matches a

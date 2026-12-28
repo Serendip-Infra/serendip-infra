@@ -376,6 +376,7 @@ purpose), **Closed** (fixed).
 | RP-353 | Activity shows an Approval's reason, and titles and summaries people write | Security (low) | Accepted | Spec 035 T020 |
 | RP-354 | A new version of the platform can bring a writer the protection doesn't know | Correctness | Accepted | Spec 035 T024 |
 | RP-355 | Serendip's own certificate can't be revoked, and has every right in the cluster | Security | Accepted | Spec 035 T025 |
+| RP-356 | A release whose protection rules differ shows in Activity as a gap | Operational | Accepted | Spec 035 T027 |
 
 ---
 
@@ -8602,3 +8603,13 @@ The text below is the T013 record.
   that gives the copied one its rights back while it lasts.
 - **Also:** after a theft, only a new cluster CA ends the copied certificate for good.
 - **Revisit when:** Serendip can run with narrower rights than cluster-admin.
+
+## RP-356 — A release whose protection rules differ shows in Activity as a gap
+
+- **Kind:** trade-off. **Status:** Accepted, 2026-12-28 (spec 035 T027).
+- **What:** Serendip compares the cluster's admission policies with the ones it writes itself. After a
+  move to a release that writes them differently, the first pass finds them `changed` and corrects
+  them, and Activity has the same two entries as when a person had altered them. The entries are true
+  (the rules weren't this release's), but don't say why.
+- **Kept small by:** both entries are within a minute of `serendipd`'s start, by Serendip itself.
+- **Revisit when:** a release changes the rules; a rule version on the policies would tell the two apart.

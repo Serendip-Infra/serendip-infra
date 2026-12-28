@@ -201,6 +201,7 @@ var nestedPaths = map[resource.Kind]string{
 	// removal is a delete with an Approval naming it.
 	resource.KindHTTPS:               "platform/https",
 	resource.KindImportedCertificate: "platform/certificates",
+	resource.KindProtection:          "platform/protection",
 }
 
 // approvableNested are the nestedPaths kinds an approval request may name:
@@ -430,6 +431,7 @@ func routeTable() map[string]rule {
 	maps.Copy(t, setupRoutes())
 	maps.Copy(t, setupRestoreRoutes())
 	maps.Copy(t, httpsRoutes())
+	maps.Copy(t, protectionRoutes())
 	maps.Copy(t, activityRoutes())
 	// Built-in templates are readable by anyone signed in (spec 027 plan
 	// decision 5); a stored one is read at its scope as usual.

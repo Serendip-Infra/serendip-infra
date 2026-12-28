@@ -94,6 +94,10 @@ var docs = map[resource.Kind][]any{
 			PasswordSource string `json:"passwordSource"`
 		} `json:"firstAdministrator"`
 	}{}},
+	resource.KindProtection: {struct {
+		Mode      string `json:"mode"`
+		InCluster string `json:"inCluster"`
+	}{}},
 	KindNodeCredential: {struct {
 		IssuedAt  string `json:"issuedAt"`
 		RevokedAt string `json:"revokedAt"`

@@ -51,6 +51,7 @@ const kindWords: Record<string, string> = {
   JoinInvitation: "invitation",
   TopologyPlan: "node plan",
   NodeCredential: "credential of node",
+  PlatformProtection: "the cluster's protection",
   ClusterCredential: "Serendip's certificate in the cluster",
 };
 
@@ -203,6 +204,8 @@ const fieldWords: Record<string, string> = {
   "spec.keep": "Backups kept",
   "spec.enabled": "On",
   "spec.identity.type": "Identity",
+  mode: "Setting",
+  inCluster: "In the cluster",
 };
 
 /** One of a list, by what it is: "spec.secretFiles.files[db]" is "Secret file db". */

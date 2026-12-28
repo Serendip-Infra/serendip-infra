@@ -380,6 +380,8 @@ type serverOptions struct {
 	// share it.
 	https  HTTPSOptions
 	httpsH *httpsHandler
+	// protectionChanged wakes the protection reconciler (spec 035).
+	protectionChanged func()
 }
 
 // WithInvestigations makes the API change Investigations through the
@@ -523,6 +525,7 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	opts.agent.register(apiMux)
 	// The HTTPS setting and certificates (spec 034).
 	opts.httpsH.Register(apiMux)
+	(&protectionHandler{store: sqlite.NewProtection(db), changed: opts.protectionChanged}).Register(apiMux)
 	// An Application's createdFrom is the server's (spec 027).
 	NewResourceHandler[resource.ApplicationSpec, resource.ApplicationStatus](appStore, "applications").
 		WithServerFields(applicationCreatedFrom).Register(apiMux)

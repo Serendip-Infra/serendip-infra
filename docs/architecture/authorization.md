@@ -792,6 +792,21 @@ server.
 | `DELETE /v1/platform/certificates/imported` | `serendip/platform/certificates/delete`: Owner at `/`, a person only, with an Approval |
 | `POST /v1/setup/https/check` | the setup code only (`setupOnly`), until `installed` |
 
+## Protection of the platform's objects (spec 035)
+
+`api/protection_handler.go`; plan decisions 10 and 12. One setting at `/`:
+whether the cluster refuses changes to the application platform's objects that
+aren't Serendip's (`enforce`), or only warns (`report`). A Reader at `/` reads
+it. Changing it is an Owner's (it's in Contributor's NotActions) and a person's
+(`personOnly`), since it also holds an agent that has cluster access of its own.
+(Azure: a resource lock, `Microsoft.Authorization/locks/*`, which takes an Owner
+or a User Access Administrator.)
+
+| Route | Action |
+|---|---|
+| `GET /v1/platform/protection` | `serendip/platform/protection/read` (Reader at `/`) |
+| `PUT /v1/platform/protection` | `serendip/platform/protection/write`: Owner at `/`, a person only. 202; the protection reconciler applies it |
+
 ## The console
 
 - **Access control (IAM)** is a page per scope (Overview, Application,

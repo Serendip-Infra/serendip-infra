@@ -512,6 +512,15 @@ setup code. The console's wizard and `serendip setup …` do the same calls;
   machine and sends only the certificates and the matching key in them, so
   the key never passes through the model. Removal isn't a tool.
 
+## Protection (spec 035)
+
+- **`serendip protection show`** says whether the cluster refuses changes to
+  the platform's objects that don't come from Serendip, and what the cluster
+  holds now.
+- **`serendip protection set --mode enforce`** (or `report`, which only warns)
+  changes it: an Owner at `/`, a person only. An AI assistant has
+  `protection_show`.
+
 ## Packages and builds
 
 - **`serendip packages list`** shows each optional package's measured
@@ -983,6 +992,8 @@ tools.
 | `serendip projects list` | — | `GET /v1/projects` | List projects the caller may read |
 | `serendip projects overview <id>` | `projects_overview` | `GET /v1/projects/{id}/overview` | What runs where in a Project, in one answer: each Component in each Environment with its version, readiness and address, plus the firing Alerts and open Incidents. Only what the caller may read |
 | `serendip projects update <id>` | — | `PUT /v1/projects/{id}` | Replace a Project's spec (send the version read, for a conflict check) |
+| `serendip protection set` | — | `PUT /v1/platform/protection` | Choose whether the cluster refuses changes to the platform's objects that don't come from Serendip, or only warns. It's applied in the background: follow it with protection show |
+| `serendip protection show` | `protection_show` | `GET /v1/platform/protection` | Whether the cluster refuses changes to the platform's objects that don't come from Serendip (enforce) or only warns (report), what the cluster holds now, and whether it knows Serendip by its own name |
 | `serendip provider-instances create` | — | `POST /v1/provider-instances` | Create a ProviderInstance |
 | `serendip provider-instances delete <id>` | — | `DELETE /v1/provider-instances/{id}` | Delete a ProviderInstance. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request |
 | `serendip provider-instances get <id>` | — | `GET /v1/provider-instances/{id}` | Get one ProviderInstance |
@@ -1088,6 +1099,7 @@ tools.
 | `POST /v1/expenses` | MCP | expenses and budgets are entered by people (spec 030: MCP reads cost, it doesn't write it); read through resources_list and resources_get |
 | `POST /v1/heartbeat/test` | MCP | a platform-wide setting, changed by people |
 | `POST /v1/joininvitations/{id}/revoke` | MCP | node actions are a person's, on the CLI or the console; an assistant reads nodes and asks for a drain or remove through approvals_request |
+| `PUT /v1/platform/protection` | MCP | whether the cluster refuses changes that go around Serendip also holds an assistant with cluster access of its own, so only a person changes it (spec 035); an assistant reads it with protection_show |
 | `POST /v1/joininvitations` | MCP | the answer is an invitation's code, a credential, which no MCP tool returns (spec 031 plan decision 16, like a Secret's value) |
 | `POST /v1/nodes/{id}/cordon` | MCP | node actions are a person's, on the CLI or the console; an assistant reads nodes and asks for a drain or remove through approvals_request |
 | `POST /v1/nodes/{id}/rejectJoin` | MCP | node actions are a person's, on the CLI or the console; an assistant reads nodes and asks for a drain or remove through approvals_request |

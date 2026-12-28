@@ -1059,6 +1059,34 @@ looks at the pods itself, and `Ready` says `StoppedForBackup`, then
 `specs/032-storage/tasks.md`, T006 and T009 (kind) and T018 (the L480: files
 survived a pod restart, a new release and a reboot).
 
+## Protection of the platform's objects (spec 035 T027)
+
+`providers/application/openchoreo/protection.go` (`reconcile.PlatformProtector`)
+and `core/reconcile/protection.go`. The cluster's API server itself refuses a
+change to the platform's objects that isn't Serendip's, so it holds while
+Serendip is stopped.
+
+- **The setting** is one row (`platform_protection`): `enforce` (a new install) or
+  `report` (an install from before the setting, until an Owner changes it).
+- **In the cluster** it's two ValidatingAdmissionPolicies, each with a binding of its
+  name: `serendip-platform-objects` (the platform's API group with its
+  subresources, and the NetworkPolicy that closes its API) and
+  `serendip-platform-containers` (deleting its Namespaces, apps' Namespaces and its CRDs).
+  `enforce` binds them with `Deny`, `report` with `Warn`; both add `Audit`.
+- **Who passes:** `serendip:control-plane`, the platform's own controllers, and
+  Kubernetes' clean-up. A package or platform version with a new writer needs a
+  line there: run spec 035's `testdata/t024-life.py` with `report` first.
+- **The reconciler** reads all four objects on every pass (30 s) and corrects what
+  differs, fields that somebody added included. It applies nothing until the cluster
+  says Serendip goes by its own name; under another one it only lifts a refusal,
+  when the setting is `report`.
+- **Status:** `inCluster` is what the cluster holds; `Protected` is True only while it
+  refuses; `Identity` says whose name Serendip goes by. A change of `inCluster` is an
+  Activity entry, so protection that was removed and put back leaves two.
+- **After a restore** the setting is kept and its status is unknown until the resume.
+- **Not covered:** the Kubernetes objects the platform makes for apps, which it puts back
+  itself; and a cluster administrator, who can remove the bindings or act as Serendip.
+
 ## Deployment foundation (spec 010)
 
 ### Deployment model

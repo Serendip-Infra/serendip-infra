@@ -49,11 +49,14 @@ var accessManagementActions = []string{
 // Changing the HTTPS setting and uploading one are an Owner's (builtins.go)
 // but not a person's alone: an Owner's assistant may, as for the AI
 // connection, so MCP keeps them (criterion 16; T022's contract review).
+//
+// Whether the cluster refuses changes that go around Serendip is what holds
+// an agent with cluster access of its own (spec 035): a person's.
 var personOnly = []string{ActionInvestigationsAccess, ActionNodeRevokeCredential, ActionNodeRejectJoin,
 	ActionBackupVaultCreateKey, ActionBackupVaultConfirmKey, ActionBackupVaultSearch, ActionBackupPoliciesWrite,
 	ActionPlatformBackupPolicyWrite, ActionPlatformBackupPolicyDelete, ActionPlatformBackupCreateKit, ActionPlatformBackupConfirmKit,
 	ActionPlatformRecoveryPointsWrite, ActionPlatformRecoveryPointsDelete, ActionPlatformRestoreCancelApproval, ActionPlatformRestoreResume,
-	ActionCertificatesDelete}
+	ActionCertificatesDelete, ActionProtectionWrite}
 
 // isPersonOnly reports whether a is one of them.
 func isPersonOnly(a Action) bool {

@@ -308,6 +308,16 @@ const (
 	ActionCertificatesDelete = "serendip/platform/certificates/delete"
 )
 
+// Protection actions (specs/035 plan decision 12), decided at "/". Reader
+// reads the setting; changing whether the cluster refuses changes that
+// aren't Serendip's is an Owner's, and a person's alone (agents.go). (Azure:
+// a resource group's locks, Microsoft.Authorization/locks/*, which take an
+// Owner or a User Access Administrator.)
+const (
+	ActionProtectionRead  = "serendip/platform/protection/read"
+	ActionProtectionWrite = "serendip/platform/protection/write"
+)
+
 // builtInRoles mirror Azure's built-in roles of the same names and meaning
 // (spec.md "Built-in roles").
 var builtInRoles = map[string]resource.RoleDefinitionSpec{
@@ -318,7 +328,7 @@ var builtInRoles = map[string]resource.RoleDefinitionSpec{
 	},
 	ContributorRoleID: {
 		RoleName:    "Contributor",
-		Description: "Create, change and delete resources at the scope. Can't assign roles, read Secret values, let a notification channel reach a private address, change the AI connection or AI settings, change the insights settings, the secrets settings or expenses, change nodes, topology plans, backup vaults or the platform's own backups, change the domain and certificates, or finish the first setup.",
+		Description: "Create, change and delete resources at the scope. Can't assign roles, read Secret values, let a notification channel reach a private address, change the AI connection or AI settings, change the insights settings, the secrets settings or expenses, change nodes, topology plans, backup vaults or the platform's own backups, change the domain and certificates, change the cluster's protection, or finish the first setup.",
 		Permissions: []resource.Permission{{
 			Actions: []string{"*"},
 			NotActions: []string{"serendip/authorization/*/write", "serendip/authorization/*/delete", ActionAllowPrivateDestination, ActionAIConnectionWrite, ActionAISettingsWrite,
@@ -326,7 +336,7 @@ var builtInRoles = map[string]resource.RoleDefinitionSpec{
 				ActionNodesWrite, ActionNodesDelete, ActionNodeActions, ActionNodeAgent, ActionTopologyPlansWrite, ActionTopologyPlansDelete, ActionTopologyPlanActions,
 				ActionBackupVaultsWrite, ActionBackupVaultsDelete, ActionBackupVaultActions,
 				actionPlatformBackupsWrite, actionPlatformBackupsDelete, actionPlatformBackupsActions, ActionSetupFinish,
-				ActionHTTPSWrite, ActionCertificatesWrite, ActionCertificatesDelete},
+				ActionHTTPSWrite, ActionCertificatesWrite, ActionCertificatesDelete, ActionProtectionWrite},
 		}},
 	},
 	ReaderRoleID: {
