@@ -1453,6 +1453,10 @@ legend {
   padding: var(--space-2);
   resize: vertical;
 }
+/* A secret being typed: dots, over several lines, which a password field can't. */
+.input--concealed {
+  -webkit-text-security: disc;
+}
 
 /* Plain text people wrote (an Incident's comments, its postmortem), its
    line breaks kept. Always rendered as text, never HTML. */

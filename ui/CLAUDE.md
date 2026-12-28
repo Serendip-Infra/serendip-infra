@@ -14,8 +14,12 @@ rules: `ui/DESIGN.md`. Dependency decisions: ADR 0012.
   shows what will be removed and the request, and the server records the
   delete as an Approval. Removing a role assignment (spec 017) keeps its
   own confirmation; the server records an Approval for it too.
-- Secrets: metadata only. The console never calls `/v1/secrets/{id}/value`
-  (a separate data permission and its own spec).
+- Secrets: the console sets values and never reads one: no `GET` of
+  `/v1/secrets/{id}/value`, ever (spec 035 T034). A typed value lives only
+  in the state of `components/NewSecret`'s dialogs until it's sent. It's in
+  no address, storage, poll's cache or error, and "Same request through the
+  API" shows `(hidden)`. Its field is `SecretValueFields`: not a password
+  field, which browsers offer to remember.
 - One-time values (a join invitation's code, a backup vault's encryption
   key) are shown once, from the answer that made them, and live only in
   that component's state until the person is done. They never go into a

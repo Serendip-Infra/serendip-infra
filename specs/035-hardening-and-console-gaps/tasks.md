@@ -1227,6 +1227,21 @@ systemd container with `install.sh`'s own K3s, deleted after.
 - **Verify:** J5's checks as tests; no request of the console reads a value; the
   typed value is in no address, storage or shown request (criterion 20).
 
+**Done as** (2026-12-28):
+- **New secret** is on the Secrets page of a Project, a group and the platform, and in an app's form beside secret
+  variables and secret files, for one environment too. There it's chosen only once its value is stored.
+- **Set value, Replace value** is on a secret's page. A write replaces every key and the console can't read which there
+  are, so it starts with the keys apps ask for and warns about one left out.
+- **The field** takes several lines, shown as dots until asked for. It isn't a password field: those take one line and
+  browsers offer to remember them. A stray space or line break at an end is pointed out, and kept.
+- **Two requests:** if only the value fails, the dialog says so and trying again sends only the value.
+- **Who may:** an Owner can't set values (ADR 0014). They can make a secret without one, and are told that a Secrets
+  Officer sets it, with a link to Access control.
+- **The same name twice** is refused by the console only, from a list read just before (RP-360).
+- **Checked:** `newsecret.test.tsx`, and by clicks on the dev server (`testdata/t034-secrets.mjs`, `t034-log.txt`): 243
+  requests recorded, none reads a value, the typed one is in the two that store it only, and the store had it exactly
+  as typed. The Owner's view is in the tests only: the dev server's administrator has the role on values.
+
 ### T035: Roles, environments, defaults, credentials, template versions [P]
 
 - **Do:** the other five rows of the spec's Problem 4.

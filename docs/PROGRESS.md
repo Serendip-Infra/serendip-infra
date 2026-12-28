@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-28 (spec 034 merged, PR #645; cleaned up; spec 035 done up to T033)
+Last updated: 2026-12-28 (spec 034 merged, PR #645; cleaned up; spec 035 done up to T034)
 
 ## Current phase
 
@@ -102,7 +102,9 @@ T041 (#687) are built and stay open until T038's checks on the L480.
   `scripts/dev-up.ps1 -Restart -BuildUI`. Part C is done.
 - **The 16 `pnpm audit` advisories** in build and test tools are fixed (vite 8.3.8, undici, parse5): branch
   `fix-ui-tool-advisories`, its own PR to main, and merged into `spec-035` already. `pnpm audit` is clean.
-- **NEXT:** T034 (Part D). The CLI's terminal over HTTPS is left for T038 on the L480.
+- **T034, secrets and their values,** is done (#680, RP-360): *New secret* on the Secrets pages and in an app's form, *Replace value*
+  on a secret's page (`ui/src/components/NewSecret.tsx`). The console never reads a value.
+- **NEXT:** T035 (the rest of Part D's gaps; deleting and renaming an environment are built). The CLI's terminal over HTTPS is left for T038 on the L480.
 - **Done from the second try:** the address form above (one label: the `*.<domain>`
   certificate covers one level only), and adding an environment from Promote or a
   Project's *More* menu, since the user had one environment and couldn't promote.

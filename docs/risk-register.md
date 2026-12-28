@@ -8659,3 +8659,14 @@ The text below is the T013 record.
   30 seconds, and it only takes one of the person's two places.
 - **Revisit when:** people run into the limit of two after losing their network. The CLI and the page send their
   size every 20 seconds, so its absence could end one sooner.
+
+## RP-360 — Two secrets of one Project can have the same name
+
+- **Kind:** limit. **Status:** Accepted, 2026-12-28 (spec 035 T034).
+- **What:** the API takes a second Secret with a name its Project already has; each has its own ID and value. The console
+  refuses it, from a list it reads just before creating, so only two people at the same moment, the CLI, the API or an
+  assistant can still make one.
+- **Kept small by:** apps refer to a Secret by ID, so neither can take the other's place. A person choosing from
+  a list sees the same name twice.
+- **Revisit when:** it confuses somebody. The store can enforce it as for Components (migration 0010), which has to
+  deal with the pairs that exist.

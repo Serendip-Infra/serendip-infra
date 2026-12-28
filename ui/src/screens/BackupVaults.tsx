@@ -160,7 +160,7 @@ export function NewVault() {
     <>
       <PageHeader crumbs={[{ label: "Volumes", to: "/volumes" }, { label: "Backup vaults", to: vaultsTab }]} title="New backup vault" />
       <p className="state-body">
-        The store's two keys are secrets: create them first, with <span className="mono">serendip secrets create</span>. Serendip then checks that they work.
+        The store's two keys are secrets: <Link to="/secrets">create them first</Link>. Serendip then checks that they work.
       </p>
       <ActionConfirm<BackupVault>
         label="New backup vault"

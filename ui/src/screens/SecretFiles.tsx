@@ -1,7 +1,8 @@
 import { useState } from "react";
-import type { Condition, SecretFile } from "../api/types";
+import type { Condition, Secret, SecretFile } from "../api/types";
 import { SelectField, TextField } from "../components/Field";
 import { Icon } from "../components/Icon";
+import { NewSecretHere } from "../components/NewSecret";
 import { StatusText } from "../components/Status";
 import { useOptional } from "../hooks/useOptional";
 import { availability } from "../lib/health";
@@ -12,8 +13,8 @@ import { SecretName, useSecretChoices } from "./SecretEnv";
 
 // Secret files (spec 036) on the Component and Deployment forms: a table
 // of what's mounted (file, Secret, key), the directory, and a form that
-// adds one. Only names pass through here. No value is ever fetched: the
-// console never calls /v1/secrets/{id}/value (ui/CLAUDE.md).
+// adds one. Only names pass through here. No value is ever read (ui/CLAUDE.md);
+// a new Secret's is typed in a dialog of its own (components/NewSecret).
 
 /** A read-only table of secret files (file, Secret, key, and where each comes from when given). */
 export function SecretFilesTable({ files, caption }: { files: Array<SecretFile & { from?: "component" | "environment" }>; caption: string }) {
@@ -98,7 +99,10 @@ export function SecretFilesEditor({
   const { secrets, apps } = useSecretChoices();
   const [draft, setDraft] = useState<SecretFileDraft>({ secret: "", key: "", name: "" });
   const [errors, setErrors] = useState<SecretFileErrors>({});
-  const known = secrets.data ?? [];
+  // One made here is offered at once, before the list is read again.
+  const [made, setMade] = useState<Secret[]>([]);
+  const listed = secrets.data ?? [];
+  const known = [...listed, ...made.filter((m) => !listed.some((s) => s.metadata.id === m.metadata.id))];
   const choices = known.filter((s) => mayBeInScope(s, projectId, apps.data));
 
   function add() {
@@ -169,6 +173,14 @@ export function SecretFilesEditor({
             <Icon name="plus" /> Add secret file
           </button>
         </div>
+        <NewSecretHere
+          projectId={projectId}
+          onMade={(s, keys) => {
+            setMade([...made, s]);
+            setErrors({});
+            setDraft({ ...draft, secret: s.metadata.id, key: keys.length === 1 ? keys[0]! : "" });
+          }}
+        />
         <TextField id={`${idPrefix}-path`} label="Directory" mono hint={mountHint} value={mountPath} onChange={(e) => onMountPath(e.target.value)} {...(mountError ? { error: mountError } : {})} />
         <p className="field-hint">
           The app reads it with its own identity, so you don't need a role on the Secret.

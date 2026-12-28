@@ -1,0 +1,19 @@
+--   this person may set values already, so the Owner's view isn't tried
+ok   what's typed shows as dots
+ok   while typing: the typed value is nowhere else
+ok   form: nothing sideways at 390 px
+ok   the new secret and its key are chosen in the form
+ok   after creating: the typed value is nowhere else
+ok   the app names it
+ok   the store has it exactly as typed, line breaks and spaces too
+ok   secret: nothing sideways at 390 px
+ok   replacing starts with the key the app asks for
+ok   replace: nothing sideways at 390 px
+ok   after replacing: the typed value is nowhere else
+ok   the store has the new value
+ok   243 requests of the console recorded
+ok   none reads a value
+ok   the typed value is in the two that store it only
+ok   no errors in the browser
+deleted: 204
+all good

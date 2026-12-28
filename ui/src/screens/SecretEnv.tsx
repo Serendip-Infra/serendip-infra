@@ -3,6 +3,7 @@ import { apiList } from "../api/client";
 import type { Application, ComponentSecretEnv, Condition, Secret } from "../api/types";
 import { SelectField, TextField } from "../components/Field";
 import { Icon } from "../components/Icon";
+import { NewSecretHere } from "../components/NewSecret";
 import { StatusText, findCondition, type StatusKind } from "../components/Status";
 import { usePoll } from "../hooks/usePoll";
 import { Link } from "../lib/router";
@@ -10,8 +11,8 @@ import { mayBeInScope, nextRowKey, validateDraft, type SecretEnvDraft, type Secr
 
 // Secret variables (spec 026) on the Component and Deployment forms: a
 // table of what's named (variable, Secret, key) and a form that adds one.
-// Only names pass through here. No value is ever fetched: the console
-// never calls /v1/secrets/{id}/value (ui/CLAUDE.md).
+// Only names pass through here. No value is ever read (ui/CLAUDE.md);
+// a new Secret's is typed in a dialog of its own (components/NewSecret).
 
 const secretPath = (id: string) => `/secrets/${encodeURIComponent(id)}`;
 
@@ -98,7 +99,10 @@ export function SecretEnvEditor({
   const { secrets, apps } = useSecretChoices();
   const [draft, setDraft] = useState<SecretEnvDraft>({ secret: "", key: "", env: "" });
   const [errors, setErrors] = useState<SecretEnvErrors>({});
-  const known = secrets.data ?? [];
+  // One made here is offered at once, before the list is read again.
+  const [made, setMade] = useState<Secret[]>([]);
+  const listed = secrets.data ?? [];
+  const known = [...listed, ...made.filter((m) => !listed.some((s) => s.metadata.id === m.metadata.id))];
   const choices = known.filter((s) => mayBeInScope(s, projectId, apps.data));
 
   function add() {
@@ -176,6 +180,14 @@ export function SecretEnvEditor({
             <Icon name="plus" /> Add secret variable
           </button>
         </div>
+        <NewSecretHere
+          projectId={projectId}
+          onMade={(s, keys) => {
+            setMade([...made, s]);
+            setErrors({});
+            setDraft({ ...draft, secret: s.metadata.id, key: keys.length === 1 ? keys[0]! : "" });
+          }}
+        />
         <p className="field-hint">
           You need permission to read a Secret's value to use it here.
         </p>

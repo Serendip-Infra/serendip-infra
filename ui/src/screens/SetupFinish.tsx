@@ -141,7 +141,7 @@ function Finish({ https }: { https: HTTPSSpecRecord | undefined }) {
                   A backup needs somewhere to go: <Link to="/volumes/vaults/new">create a backup vault</Link>, then come back here.
                 </p>
                 <p>
-                  Its credentials are Secrets, made first with <span className="mono">serendip secrets create</span>.
+                  Its credentials are secrets: <Link to="/secrets">create them first</Link>.
                 </p>
               </Notice>
             )}

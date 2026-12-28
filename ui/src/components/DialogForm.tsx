@@ -25,7 +25,8 @@ export function DialogForm({
   busyLabel: string;
   busy: boolean;
   failure?: ReactNode;
-  request: ApiRequest;
+  /** Several are shown in the order they're sent. */
+  request: ApiRequest | ApiRequest[];
   onSubmit: () => void;
   onCancel: () => void;
   children: ReactNode;
@@ -38,6 +39,7 @@ export function DialogForm({
         aria-label={label}
         onSubmit={(e: FormEvent) => {
           e.preventDefault();
+          e.stopPropagation(); // opened from inside another form, it isn't that form's submit
           onSubmit();
         }}
       >

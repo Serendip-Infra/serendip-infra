@@ -4,7 +4,10 @@ import type { Application, BackupVault, Component, Condition, Deployment, Enviro
 import { ApiEquivalent } from "../components/ApiEquivalent";
 import { ConditionsTable, KeyValueList } from "../components/Data";
 import { DeleteConfirm } from "../components/Delete";
+import { Guarded } from "../components/Guarded";
+import { Icon } from "../components/Icon";
 import { Actions } from "../components/Menu";
+import { NeedsOfficer, NewSecret, SetValue, useMaySecret, type SecretOwner } from "../components/NewSecret";
 import { RequestError } from "../components/RequestError";
 import { PageHeader } from "../components/Shell";
 import { Expand } from "../components/Small";
@@ -14,6 +17,7 @@ import { usePermissions } from "../hooks/usePermissions";
 import { usePoll, useNow } from "../hooks/usePoll";
 import { applicationPath, projectPath, secretPath } from "../lib/addresses";
 import { action } from "../lib/permissions";
+import { writeValue } from "../lib/secretValue";
 import { ownerOf } from "../lib/pipeline";
 import { Link, navigate } from "../lib/router";
 import { formatAge } from "../lib/time";
@@ -22,7 +26,7 @@ import { SecretAccessLog } from "./SecretAccessLog";
 
 // Secrets (spec 019; a Project's and one Secret's own pages, spec 035 T015):
 // what exists, where it belongs, whether its value is stored, what uses it.
-// Values are never read or shown here (ui/CLAUDE.md).
+// Values can be set, and are never read or shown (ui/CLAUDE.md).
 
 const enc = encodeURIComponent;
 
@@ -99,6 +103,9 @@ export function SecretList({ project, application }: { project?: string | undefi
   // A Project's own, and those of its applications.
   const owners = project && !application ? new Set([project, ...(apps.data ?? []).filter((a) => ownerOf(a.metadata, "Project") === project).map((a) => a.metadata.id)]) : undefined;
   const list = owners && !apps.data && !apps.error ? undefined : secrets.data?.filter((s) => !owners || s.metadata.ownerRefs?.some((o) => owners.has(o.id)));
+  const owner: SecretOwner = application ? { kind: "Application", id: application } : project ? { kind: "Project", id: project } : undefined;
+  const may = useMaySecret(owner ?? {});
+  const [creating, setCreating] = useState(false);
   const here = application ? "this group" : project ? "this project" : "Serendip";
 
   return (
@@ -107,13 +114,31 @@ export function SecretList({ project, application }: { project?: string | undefi
         title="Secrets"
         meta="Values are never shown."
         actions={
-          !project && (
-            <Link className="button" to="/settings/secrets">
-              Secrets settings
-            </Link>
-          )
+          <>
+            <Guarded allowed={may.create} label="New secret" reason="Your roles here don't allow creating a secret.">
+              <button type="button" className="button button--primary" onClick={() => setCreating(true)}>
+                <Icon name="plus" /> New secret
+              </button>
+            </Guarded>
+            {!project && (
+              <Link className="button" to="/settings/secrets">
+                Secrets settings
+              </Link>
+            )}
+          </>
         }
       />
+      {creating && (
+        <NewSecret
+          owner={owner}
+          withValue={may.setValue !== false}
+          onDone={(s) => {
+            setCreating(false);
+            navigate(secretPath(s.metadata.id, project));
+          }}
+          onCancel={() => setCreating(false)}
+        />
+      )}
       <EncryptionBanner warnOnly />
       {secrets.error ? (
         <RequestError error={secrets.error} what="secrets" />
@@ -121,7 +146,7 @@ export function SecretList({ project, application }: { project?: string | undefi
         <LoadingState what="secrets" />
       ) : list.length === 0 ? (
         <EmptyState title={`No secrets in ${here}`}>
-          A password or key an app needs. Create one with <span className="mono">serendip secrets create</span>.
+          A password or key an app needs.
         </EmptyState>
       ) : (
         <div className="table-wrap">
@@ -198,9 +223,14 @@ function SecretOverview({ s, list, project }: { s: Secret; list: string; project
   const apps = usePoll((sig) => apiList<Application>("/v1/applications", sig), 60_000, "secret-apps");
   const projects = usePoll((sig) => apiList<Project>("/v1/projects", sig), 60_000, "secret-projects");
   const uses = useUses(id);
-  const canDelete = usePermissions({ kind: "Secret", id }).can(action("Secret", "delete"));
+  const { can } = usePermissions({ kind: "Secret", id });
+  const canDelete = can(action("Secret", "delete"));
+  const canSet = can(writeValue, true);
+  const [setting, setSetting] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const reachable = findCondition(s.status.conditions, "Reachable");
+  const stored = reachable?.status === "True";
+  const set = stored ? "Replace value" : "Set value";
   const using = [...new Set(uses.list?.map((u) => u.name))];
 
   return (
@@ -214,8 +244,10 @@ function SecretOverview({ s, list, project }: { s: Secret; list: string; project
           </span>
         }
         meta="The value is never shown."
-        actions={<Actions more={[{ label: "Delete secret", danger: true, onSelect: () => setDeleting(true), reason: canDelete ? undefined : canDelete === undefined ? "Checking your access…" : "Your roles here don't allow deleting this secret." }]} />}
+        actions={<Actions main={<button type="button" className={stored ? "button" : "button button--primary"} disabled={!canSet || (!uses.list && !uses.error)} onClick={() => setSetting(true)}>{set}</button>} more={[{ label: "Delete secret", danger: true, onSelect: () => setDeleting(true), reason: canDelete ? undefined : canDelete === undefined ? "Checking your access…" : "Your roles here don't allow deleting this secret." }]} />}
       />
+      {canSet === false && <NeedsOfficer scope={{ kind: "Secret", id }} />}
+      {setting && <SetValue secret={s} stored={stored} asked={uses.asked ?? new Map()} onDone={() => setSetting(false)} onCancel={() => setSetting(false)} />}
       {deleting && (
         <DeleteConfirm
           target={{ kind: "Secret", id, name: s.metadata.name }}
@@ -291,7 +323,7 @@ interface Use {
 }
 
 /** What names a Secret: apps, everywhere or in one environment, and backup vaults. Only what the caller can read. */
-function useUses(id: string): { list?: Use[]; error?: boolean } {
+function useUses(id: string): { list?: Use[]; /** Each key apps ask for, and their names. */ asked?: Map<string, string[]>; error?: boolean } {
   const comps = usePoll((s) => apiList<Component>("/v1/components", s), 30_000, "secret-comps");
   const deps = usePoll((s) => apiList<Deployment>("/v1/deployments", s), 30_000, "secret-deps");
   const envs = usePoll((s) => apiList<Environment>("/v1/environments", s), 60_000, "secret-envs");
@@ -300,22 +332,28 @@ function useUses(id: string): { list?: Use[]; error?: boolean } {
   if (!comps.data || !deps.data || !vaults.data) return {};
   const given = (x: Pick<Component["spec"], "secretEnv" | "secretFiles"> | undefined) =>
     [...(x?.secretEnv ?? []).filter((e) => e.secret === id).map((e) => e.env), ...(x?.secretFiles?.files ?? []).filter((f) => f.secret === id).map((f) => `the file ${f.name}`)].join(", ");
+  const asked = new Map<string, string[]>();
+  const ask = (x: Pick<Component["spec"], "secretEnv" | "secretFiles"> | undefined, app: string) => {
+    for (const e of [...(x?.secretEnv ?? []), ...(x?.secretFiles?.files ?? [])]) if (e.secret === id && !asked.get(e.key)?.includes(app)) asked.set(e.key, [...(asked.get(e.key) ?? []), app]);
+  };
   const link = (c: Component) => `/applications/${enc(ownerOf(c.metadata, "Application") ?? "")}/components/${enc(c.metadata.id)}`;
   const list: Use[] = [];
   for (const c of comps.data) {
     const as = given(c.spec);
+    ask(c.spec, c.metadata.name);
     if (as) list.push({ key: c.metadata.id, name: c.metadata.name, to: link(c), as, where: "Every environment, unless one has its own" });
   }
   for (const d of deps.data) {
     const as = given(d.spec.overrides);
     const c = comps.data.find((x) => x.metadata.id === d.spec.component);
+    ask(d.spec.overrides, c?.metadata.name ?? "An app");
     if (as && c) list.push({ key: d.metadata.id, name: c.metadata.name, to: link(c), as, where: `Only ${envs.data?.find((e) => e.metadata.id === ownerOf(d.metadata, "Environment"))?.metadata.name ?? "one environment"}` });
   }
   for (const v of vaults.data) {
     const as = [v.spec.accessKeySecretId === id && "the access key", v.spec.secretKeySecretId === id && "the secret key", v.spec.encryptionKeySecretId === id && "the encryption key"].filter(Boolean).join(", ");
     if (as) list.push({ key: v.metadata.id, name: `Backup vault ${v.metadata.name}`, to: vaultPath(v.metadata.id), as, where: "The platform" });
   }
-  return { list };
+  return { list, asked };
 }
 
 function Uses({ id, crumbs }: { id: string; crumbs: Array<{ label: string; to: string }> }) {
