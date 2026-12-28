@@ -141,6 +141,27 @@ describe("a saved secret's eye", () => {
     expect(calls.filter((c) => c.url === value)).toHaveLength(2);
   });
 
+  it("names the keys there are when the variable asks for another", async () => {
+    serve();
+    answers(() => json(200, { data: { DB_PASSWORD: "hunter2" } }));
+    await open();
+    fireEvent.click(await eye());
+    expect((await screen.findByRole("alert")).textContent).toBe('The secret has no key "value". It has "DB_PASSWORD".');
+    expect(document.body.textContent).not.toContain("hunter2");
+  });
+
+  it("says where the app can't be updated for want of the key, and Edit shows the key", async () => {
+    const missing = { type: "SecretEnvDelivered", status: "False", reason: "SecretKeyNotFound", message: 'Secret s2 has no key "value" (for MAIL_KEY)', lastTransitionTime: at };
+    const broken = { ...dev, status: { ...dev.status, conditions: [missing] } };
+    serve({ gets: (url) => (url === "/v1/deployments" ? [broken, prod] : undefined) });
+    await open();
+    expect(await screen.findByText(/web can't be updated in development: the secret has no key "value"/)).toBeTruthy();
+    expect(screen.getAllByText(/can't be updated/)).toHaveLength(1);
+    const box = await choose("MAIL_KEY", "Edit");
+    expect((within(box).getByLabelText("Key") as HTMLInputElement).value).toBe("value");
+    expect(within(box).getByLabelText("Key").closest("details")?.open).not.toBe(false);
+  });
+
   it("forgets a trip that was given up", async () => {
     serve();
     answers(locked);

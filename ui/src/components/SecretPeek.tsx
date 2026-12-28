@@ -9,6 +9,13 @@ const readValue = "serendip/secrets/value/read";
 /** How long a value stays on the screen. */
 export const shownFor = 30_000;
 
+/** Names the keys there are, for whoever may read them: the variable probably means one of those. */
+function noSuchKey(asked: string, has: string[]): string {
+  if (has.length === 0) return "It has no value yet.";
+  const named = has.slice(0, 5).map((k) => `"${k}"`).join(", ");
+  return `The secret has no key "${asked}". It has ${named}${has.length > 5 ? " and more" : ""}.`;
+}
+
 /**
  * SecretPeek shows a saved secret's value for 30 seconds (spec 035 T054).
  * The server wants the person's password again first, and records each look
@@ -41,7 +48,7 @@ export function SecretPeek({
       const { data } = await apiFetch<{ data: Record<string, unknown> | null }>("GET", valuePath(secret));
       if (!alive.current) return;
       const got = data && Object.hasOwn(data, itemKey) ? data[itemKey] : undefined;
-      if (got === undefined) setWhy("It has no value.");
+      if (got === undefined) setWhy(noSuchKey(itemKey, Object.keys(data ?? {})));
       else setValue(typeof got === "string" ? got : JSON.stringify(got));
     } catch (err) {
       if (!alive.current) return;

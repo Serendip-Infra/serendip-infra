@@ -24,6 +24,7 @@ import { secretKeyOK } from "../../lib/secretEnv";
 import { shownValueRequest, usualKey, valueErrors, valueRow } from "../../lib/secretValue";
 import { ChangedMeanwhile, changed, gotBy, holderPath, mayBeBehind, nameProblem, reaches, saveVariable, variablesOf, type Held, type Variable, type VariablePlace } from "../../lib/variables";
 import { SecretPeek } from "../../components/SecretPeek";
+import { findCondition } from "../../components/Status";
 import { UnusedSecret } from "../../components/UnusedSecret";
 import { SecretFrom, useFormSecrets } from "../SecretEnv";
 import { appPath, environmentOf, useOverview } from "./data";
@@ -85,6 +86,15 @@ export function AppVariables({ project, appId, comp, env }: { project: string | 
     if (p) return <>Only <EnvironmentName {...p.env} /></>;
     return !chosen && all.some((x) => x.at && x.name === v.name) ? "Everywhere else" : "Everywhere";
   };
+  /** Where the app can't be updated because the secret has no such key, as each Deployment says. */
+  const keyless = (v: Variable) =>
+    v.held && "secret" in v.held
+      ? places.filter((p) => {
+          const c = findCondition(mine.find((d) => d.metadata.id === p.id)?.status.conditions, "SecretEnvDelivered");
+          const gets = v.at ? v.at === p.id : !all.some((x) => x.name === v.name && x.at === p.id);
+          return gets && c?.status === "False" && c.reason === "SecretKeyNotFound" && c.message?.endsWith(`(for ${v.name})`);
+        })
+      : [];
   const items = (v: Variable): MenuItem[] => {
     const allowed = may(v.at);
     const reason = allowed ? undefined : allowed === undefined ? "Checking your access…" : "Your roles here don't allow changing it.";
@@ -146,6 +156,7 @@ export function AppVariables({ project, appId, comp, env }: { project: string | 
         places={places}
         all={all}
         was={open.kind === "edit" ? open.v : undefined}
+        keyless={open.kind === "edit" && keyless(open.v).length > 0}
         like={open.kind === "add" ? open.like : undefined}
         may={may}
         maySecret={maySecret}
@@ -187,6 +198,7 @@ export function AppVariables({ project, appId, comp, env }: { project: string | 
                   </span>
                   <div>
                     <Value v={v} of={`${v.name}${v.at ? ` in ${placeName(v.at)}` : ""}`} known={secrets.known} address={o.data?.components.find((c) => c.id === v.addressOf)?.name} />
+                    <NoSuchKey v={v} app={name} places={keyless(v)} />
                   </div>
                   <div>{where(v)}</div>
                   {!v.addressOf && <More of={`${v.name}${v.at ? ` in ${placeName(v.at)}` : ""}`} items={items(v)} />}
@@ -229,6 +241,15 @@ function Value({ v, of, known, address }: { v: Variable; of: string; known: Secr
   );
 }
 
+function NoSuchKey({ v, app, places }: { v: Variable; app: string; places: VariablePlace[] }) {
+  if (places.length === 0 || !v.held || !("key" in v.held)) return null;
+  return (
+    <span className="field-error">
+      {app} can't be updated in {places.map((p) => p.env.name).join(", ")}: the secret has no key "{v.held.key}". Edit the key or replace the value.
+    </span>
+  );
+}
+
 /** Dots until its eye is pressed, so nobody reads it over a shoulder. Whoever may read the app may see it. */
 function PlainValue({ of, value }: { of: string; value: string }) {
   const [open, setOpen] = useState(false);
@@ -262,6 +283,7 @@ function VariableDialog({
   places,
   all,
   was,
+  keyless,
   like,
   may,
   maySecret,
@@ -274,6 +296,8 @@ function VariableDialog({
   places: VariablePlace[];
   all: Variable[];
   was: Variable | undefined;
+  /** Its secret has no such key, so the key is shown at once. */
+  keyless: boolean;
   /** One for everywhere, to give another value in one environment. */
   like: Variable | undefined;
   may: (at: string | undefined) => boolean | undefined;
@@ -400,7 +424,7 @@ function VariableDialog({
         </>
       ) : (
         <>
-          <Expand title="Key" open={key !== usualKey || keyError !== undefined}>
+          <Expand title="Key" open={keyless || key !== usualKey || keyError !== undefined}>
             <TextField id="variable-key" label="Key" mono hint={`Which part of the secret: "${usualKey}", unless it has several.`} value={key} onChange={(e) => setKey(e.target.value)} {...(keyError ? { error: keyError } : {})} />
           </Expand>
           <p className="field-hint">You need permission to read a secret's value to use it here.</p>
