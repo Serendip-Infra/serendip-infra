@@ -27,6 +27,7 @@ import { codeOf, deploysOf, deployStage, finished, outcomeOf, stagesOf, takesNew
 import { CopyLines, EventsTable } from "./Stream";
 import { appPath, environmentOf, useDeployData } from "./data";
 import { useRunningLines } from "./logLines";
+import { scrollable } from "../../lib/scrollable";
 
 const enc = encodeURIComponent;
 
@@ -164,7 +165,7 @@ export function AppBuilds({ project, appId, comp, item, page }: { project: strin
 function BuildTable({ list, went, now, onOpen }: { list: Build[]; went: Went | undefined; now: Date; onOpen: (id: string) => void }) {
   const headings = ["Build", ...(went?.records ? ["Environment"] : []), "State", "Started"];
   return (
-    <div className="table-wrap">
+    <div className="table-wrap" ref={scrollable}>
       <table className="table">
         <caption className="visually-hidden">Builds, newest first</caption>
         <thead>

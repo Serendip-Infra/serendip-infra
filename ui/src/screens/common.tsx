@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ApiError, apiFetch, isShown, type NetworkError } from "../api/client";
-import { EmptyState, Notice } from "../components/States";
+import { Notice } from "../components/States";
 import { Link } from "../lib/router";
 import { formatAge } from "../lib/time";
 
@@ -17,9 +17,11 @@ export function UpdatedLine({ at, now }: { at: Date | undefined; now: Date }) {
 
 export function NotFound() {
   return (
-    <EmptyState title="Page not found" action={<Link to="/">Go to Home</Link>}>
-      It may have been removed, or you may not have access to it.
-    </EmptyState>
+    <div className="state">
+      <h1 className="state-title">Page not found</h1>
+      <p className="state-body">It may have been removed, or you may not have access to it.</p>
+      <Link to="/">Go to Home</Link>
+    </div>
   );
 }
 

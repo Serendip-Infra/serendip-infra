@@ -67,6 +67,7 @@ import { InvestigationPanel, useInvestigations } from "./Investigations";
 import { latestDraft, withDraft } from "../lib/investigations";
 import { investigationActions } from "../lib/permissions";
 import type { Investigation } from "../api/types";
+import { scrollable } from "../lib/scrollable";
 
 // Spec 028's console (plan decision 12): an Incident's page, with its next
 // step, its Alerts, the investigation, the timeline, comments and the
@@ -380,7 +381,7 @@ function IncidentAlerts({ i, access, places, now, onChanged }: { i: Incident; ac
       {alerts.length === 0 ? (
         <p className="state-body">No alerts.</p>
       ) : (
-        <div className="table-wrap">
+        <div className="table-wrap" ref={scrollable}>
           <table className="table">
             <caption className="visually-hidden">The incident's alerts</caption>
             <thead>
@@ -795,7 +796,7 @@ function Timeline({ timeline, places, now }: { timeline: Poll<IncidentTimeline>;
           {entries.length === 0 ? (
             <p className="state-body">Nothing yet.</p>
           ) : (
-            <div className="table-wrap">
+            <div className="table-wrap" ref={scrollable}>
               <table className="table">
                 <caption className="visually-hidden">Timeline</caption>
                 <thead>

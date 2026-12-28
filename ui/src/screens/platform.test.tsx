@@ -112,7 +112,7 @@ describe("deploy tab", () => {
     mockFetch(base);
     render(<App />);
     const pipeline = await screen.findByRole("list", { name: "Pipeline of shop" });
-    const stages = within(pipeline).getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+    const stages = within(pipeline).getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
     expect(stages).toEqual(["development", "staging", "production"]);
     expect(await within(pipeline).findByText("Version 3")).toBeTruthy();
     expect(within(pipeline).getByText("web-3")).toBeTruthy();

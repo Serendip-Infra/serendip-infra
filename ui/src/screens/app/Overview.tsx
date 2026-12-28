@@ -34,6 +34,7 @@ import { appPath, inEnv, useOverview, useProject } from "./data";
 import { noEarlier, notLinked, PromoteButton, PromoteTo, useReleaseActions, type Named } from "./Releases";
 import { useAppDelete } from "./Settings";
 import { Running } from "./Stream";
+import { scrollable } from "../../lib/scrollable";
 
 /** An address as people say it: no scheme, and no lone slash. */
 const addressText = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
@@ -451,7 +452,7 @@ function Elsewhere({ o, cells, except, page, now }: { o: ProjectOverview; cells:
       <h2 id="app-envs" className="section-title">
         {title}
       </h2>
-      <div className="table-wrap">
+      <div className="table-wrap" ref={scrollable}>
         <table className="table">
           <caption className="visually-hidden">{title}</caption>
           <thead className="visually-hidden">

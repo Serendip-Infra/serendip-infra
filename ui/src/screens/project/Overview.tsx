@@ -17,6 +17,7 @@ import { Link } from "../../lib/router";
 import { formatAge } from "../../lib/time";
 import { UpdatedLine } from "../common";
 import { useAddEnvironment } from "./AddEnvironment";
+import { scrollable } from "../../lib/scrollable";
 
 const enc = encodeURIComponent;
 const inEnv = (path: string, env: string) => `${path}?env=${enc(env)}`;
@@ -85,7 +86,7 @@ export function Board({ o, now, onAdd }: { o: ProjectOverview; now: Date; /** Ad
   const at = new Map(o.deployments.map((d) => [`${d.component} ${d.environment}`, d]));
   const apps = [...o.components].sort((a, b) => a.name.localeCompare(b.name));
   return (
-    <div className="table-wrap">
+    <div className="table-wrap" ref={scrollable}>
       <table className="table board">
         <caption className="visually-hidden">Which version of each app runs in each environment</caption>
         <thead>
@@ -175,7 +176,7 @@ function EnvironmentView({ o, env, now }: { o: ProjectOverview; env: { id: strin
           Open an app to deploy or promote it here.
         </EmptyState>
       ) : (
-        <div className="table-wrap">
+        <div className="table-wrap" ref={scrollable}>
           <table className="table">
             <thead>
               <tr>

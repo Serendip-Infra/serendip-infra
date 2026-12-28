@@ -23,6 +23,7 @@ import { Link, navigate } from "../lib/router";
 import { formatAge } from "../lib/time";
 import { vaultPath } from "../lib/volumes";
 import { SecretAccessLog } from "./SecretAccessLog";
+import { scrollable } from "../lib/scrollable";
 
 // Secrets (spec 019; a Project's and one Secret's own pages, spec 035 T015):
 // what exists, where it belongs, whether its value is stored, what uses it.
@@ -149,7 +150,7 @@ export function SecretList({ project, application }: { project?: string | undefi
           A password or key an app needs.
         </EmptyState>
       ) : (
-        <div className="table-wrap">
+        <div className="table-wrap" ref={scrollable}>
           <table className="table">
             <caption className="visually-hidden">Secrets</caption>
             <thead>
@@ -380,7 +381,7 @@ function Uses({ id, crumbs }: { id: string; crumbs: Array<{ label: string; to: s
       ) : list.length === 0 ? (
         <EmptyState title="Nothing you can see uses it">An app names it in its configuration, as a variable or a file.</EmptyState>
       ) : (
-        <div className="table-wrap">
+        <div className="table-wrap" ref={scrollable}>
           <table className="table">
             <caption className="visually-hidden">What uses it</caption>
             <thead>

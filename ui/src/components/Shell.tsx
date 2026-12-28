@@ -146,7 +146,7 @@ export function Shell({
       {open && <div className="side-veil" onClick={() => setOpen(false)} />}
 
       <div className="work">
-        <div className="top">
+        <header className="top">
           <button ref={opener} type="button" className="icon-button menu-button" aria-label="Menu" aria-expanded={open} aria-controls="menu" onClick={() => setOpen(!open)}>
             <Icon name="menu" size={20} />
           </button>
@@ -168,7 +168,7 @@ export function Shell({
               <Icon name="search" size={16} /> Go to <kbd>{mac ? "⌘ K" : "Ctrl K"}</kbd>
             </button>
           </div>
-        </div>
+        </header>
         <main id="main" className="main" tabIndex={-1}>
           {banner}
           <div className="content">

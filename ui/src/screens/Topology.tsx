@@ -18,6 +18,7 @@ import { Link } from "../lib/router";
 import { UpdatedLine } from "./common";
 import { NotAvailable } from "./Networking";
 import { RangeField, rangeEnding, useQuery } from "./Observability";
+import { scrollable } from "../lib/scrollable";
 
 const enc = encodeURIComponent;
 
@@ -90,7 +91,7 @@ export function ApplicationTopology({ id }: { id: string }) {
             {topo.data.dependencies.length === 0 ? (
               <p className="state-body">No app declares a call to another.</p>
             ) : (
-              <div className="table-wrap">
+              <div className="table-wrap" ref={scrollable}>
                 <table className="table">
                   <thead>
                     <tr>
@@ -171,7 +172,7 @@ export function ApplicationTopology({ id }: { id: string }) {
                   {(live.data.edges ?? []).length === 0 ? (
                     <p className="state-body">No HTTP requests between these components in this range.</p>
                   ) : (
-                    <div className="table-wrap">
+                    <div className="table-wrap" ref={scrollable}>
                       <table className="table">
                         <thead>
                           <tr>

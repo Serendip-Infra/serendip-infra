@@ -47,6 +47,7 @@ import {
   weekdays,
 } from "../lib/volumes";
 import { VaultList } from "./BackupVaults";
+import { scrollable } from "../lib/scrollable";
 
 // Volumes, their backups and restores (spec 032). Loaded on demand. A
 // volume's protection from losing a node and its backups are separate facts
@@ -164,7 +165,7 @@ const spaceText = (v: Volume) => (v.status.usage ? `${bytesText(v.status.usage.b
 
 function VolumeTable({ volumes, names, now, caption, project }: { volumes: Volume[]; names: Names; now: Date; caption: string; project: string | undefined }) {
   return (
-    <div className="table-wrap">
+    <div className="table-wrap" ref={scrollable}>
       <table className="table">
         <caption className="visually-hidden">{caption}</caption>
         <thead>
@@ -237,7 +238,7 @@ function AllBackups({ project, env }: { project: string | undefined; env: string
 /** BackupTable lists backups; with names it also says what each is a copy of. */
 function BackupTable({ points, now, names, volumes, project }: { points: RecoveryPoint[]; now: Date; names?: Names; volumes?: Volume[] | undefined; project: string | undefined }) {
   return (
-    <div className="table-wrap">
+    <div className="table-wrap" ref={scrollable}>
       <table className="table">
         <caption className="visually-hidden">Backups</caption>
         <thead>

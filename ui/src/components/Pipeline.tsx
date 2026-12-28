@@ -20,9 +20,9 @@ export function EnvironmentPipeline({ label, stages }: { label: string; stages: 
       {stages.map((s) => (
         <li key={s.id} className="pipeline-stage" aria-labelledby={`stage-${s.id}`}>
           <div className="pipeline-head">
-            <h3 id={`stage-${s.id}`} className="pipeline-name">
+            <h2 id={`stage-${s.id}`} className="pipeline-name">
               {s.name}
-            </h3>
+            </h2>
             {s.status}
           </div>
           {s.body}

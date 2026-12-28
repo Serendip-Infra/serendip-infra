@@ -18,6 +18,7 @@ import { action } from "../lib/permissions";
 import { Link } from "../lib/router";
 import { formatAge } from "../lib/time";
 import { topologySentence } from "../lib/topology";
+import { scrollable } from "../lib/scrollable";
 
 /** Refused means "not yours to see", which isn't a gap in what was checked. */
 const failed = (p: Poll<unknown>) => p.error !== undefined && !(p.error instanceof ApiError && p.error.status === 403);
@@ -145,7 +146,7 @@ function Platform({ nodes, backup, readiness, now }: { nodes: NodeResource[] | u
       {members && <p className="page-meta">{topologySentence(members.length)}</p>}
       {services.length > 0 && (
         <Expand title={`Platform services: ${services.filter(([, r]) => r.ready).length} of ${services.length} ready`}>
-          <div className="table-wrap">
+          <div className="table-wrap" ref={scrollable}>
             <table className="table">
               <thead>
                 <tr>

@@ -14,6 +14,7 @@ import { money } from "../../lib/money";
 import { Link, useLocation } from "../../lib/router";
 import { showHere as show } from "../../lib/showHere";
 import { UpdatedLine } from "../common";
+import { scrollable } from "../../lib/scrollable";
 
 // What a month cost, wherever it's asked: the platform, a Project, one of its
 // environments, an Application or an app (spec 035 T013, journey J9). The
@@ -329,7 +330,7 @@ const headings: Record<string, string> = { deployment: "Deployment", component: 
 /** The numbers behind the bars: what each asked for, used and cost. */
 function Groups({ a }: { a: CostAnswer }) {
   return (
-    <div className="table-wrap">
+    <div className="table-wrap" ref={scrollable}>
       <table className="table">
         <thead>
           <tr>

@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { withQuery } from "../lib/oldAddresses";
 import { currentLocation, Link, navigate } from "../lib/router";
 import { Icon } from "./Icon";
+import { scrollable } from "../lib/scrollable";
 
 /** Shows id beside the list being looked at, or closes the panel. It's in the address (?item=), so it can be sent, and Back undoes it. */
 export function openItem(id: string | undefined) {
@@ -32,7 +33,7 @@ export interface ItemRow {
 /** ItemTable lists what a side panel shows: the whole row opens it, and the title in it is the button. */
 export function ItemTable({ caption, headings, rows, current }: { caption: string; headings: string[]; rows: ItemRow[]; current: string | undefined }) {
   return (
-    <div className="table-wrap">
+    <div className="table-wrap" ref={scrollable}>
       <table className="table">
         <caption className="visually-hidden">{caption}</caption>
         <thead>

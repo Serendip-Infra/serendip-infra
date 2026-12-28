@@ -31,6 +31,7 @@ import { NotAvailable } from "./Networking";
 import { DefaultProviders } from "./DefaultProviders";
 import { splitUnavailable } from "./Observability";
 import { SettingsTabs } from "./SettingsTabs";
+import { scrollable } from "../lib/scrollable";
 
 const enc = encodeURIComponent;
 
@@ -157,7 +158,7 @@ function Services() {
     .sort((a, b) => Number(a.r.ready) - Number(b.r.ready) || a.name.localeCompare(b.name));
   if (rows.length === 0) return <EmptyState title="Serendip has no cluster">Only the API works. Set SERENDIP_KUBECONFIG to run apps.</EmptyState>;
   return (
-    <div className="table-wrap">
+    <div className="table-wrap" ref={scrollable}>
       <table className="table" aria-label="Services">
         <thead>
           <tr>

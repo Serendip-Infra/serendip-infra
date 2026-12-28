@@ -47,6 +47,7 @@ import {
 import { packageLine, packageNames, sentence, serviceName } from "../lib/packages";
 import { addressOf, draftErrors, draftFrom, setupBodyOf, shownBody, specSummary, type HTTPSDraft } from "../lib/https";
 import { CATrust, CheckReport, HTTPSChoiceForm, useCheck } from "./HTTPSForm";
+import { scrollable } from "../lib/scrollable";
 
 // The setup wizard (spec 033 Parts B and C, plan decision 12). It runs before
 // anyone can sign in, so it has no rail and no session: every call but
@@ -337,7 +338,7 @@ function MachinePage({ o, onNext }: { o: SetupOptions; onNext: () => void }) {
         </Notice>
       )}
       {nodes.length > 0 && (
-        <div className="table-wrap">
+        <div className="table-wrap" ref={scrollable}>
           <table className="table" aria-label="Machines">
             <thead>
               <tr>
@@ -988,7 +989,7 @@ function InstallProgress({ code, onCodeGone, chosen }: { code: string; onCodeGon
       {!view ? (
         <LoadingState what="the progress" />
       ) : (
-        <div className="table-wrap">
+        <div className="table-wrap" ref={scrollable}>
           <table className="table" aria-label="Progress">
             <thead>
               <tr>

@@ -24,6 +24,7 @@ import { formatAge } from "../../lib/time";
 import { useOverview } from "../app/data";
 import { dnsLabelError, UpdatedLine } from "../common";
 import { Board } from "../project/Overview";
+import { scrollable } from "../../lib/scrollable";
 
 const enc = encodeURIComponent;
 
@@ -224,7 +225,7 @@ export function ProjectApplications({ project }: { project: string }) {
       {apps.length === 0 ? (
         <EmptyState title="No apps yet" action={newApp || undefined} />
       ) : (
-        <div className="table-wrap">
+        <div className="table-wrap" ref={scrollable}>
           <table className="table">
             <thead>
               <tr>
@@ -308,7 +309,7 @@ export function ApplicationList() {
       ) : apps.data.length === 0 ? (
         <EmptyState title="No apps yet" action={newApp || undefined} />
       ) : (
-        <div className="table-wrap">
+        <div className="table-wrap" ref={scrollable}>
           <table className="table">
             <thead>
               <tr>

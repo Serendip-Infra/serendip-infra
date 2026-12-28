@@ -18,6 +18,7 @@ import { capital } from "../lib/rollout";
 import { Link } from "../lib/router";
 import { formatAge } from "../lib/time";
 import { Roles } from "./Roles";
+import { scrollable } from "../lib/scrollable";
 
 // Access control (spec 017, laid out anew in spec 035 T015). The page always
 // says where its roles apply; one given higher up says where, and links there,
@@ -208,7 +209,7 @@ export function AccessControl({ scope, name, envs, crumbs, initial }: { scope: S
         ) : assignments.data.length === 0 ? (
           <EmptyState title="Nobody has a role here yet">Owners of the whole platform can still act here.</EmptyState>
         ) : (
-          <div className="table-wrap">
+          <div className="table-wrap" ref={scrollable}>
             <table className="table">
               <thead>
                 <tr>

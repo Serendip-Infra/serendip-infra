@@ -21,6 +21,7 @@ import { putSpec } from "../lib/specWrite";
 import { formatAge } from "../lib/time";
 import { sourceText, vaultPath, vaultWords } from "../lib/volumes";
 import { dnsLabelError } from "./common";
+import { scrollable } from "../lib/scrollable";
 
 // Backup vaults (spec 032; Azure: a Recovery Services vault): an S3 store
 // outside the cluster, and the key its backups are encrypted with. The key
@@ -53,7 +54,7 @@ export function VaultList() {
       ) : vaults.data.length === 0 ? (
         <EmptyState title="No backup vaults yet">Nothing can be backed up without one: if a disk dies, its files are lost.</EmptyState>
       ) : (
-        <div className="table-wrap">
+        <div className="table-wrap" ref={scrollable}>
           <table className="table">
             <thead>
               <tr>
@@ -337,7 +338,7 @@ function VaultContents({ vault, canSearch, onChanged }: { vault: BackupVault; ca
         {!busy && s?.phase === "Succeeded" && found.length === 0 && <p>The vault holds no backups.</p>}
       </div>
       {!busy && found.length > 0 && (
-        <div className="table-wrap">
+        <div className="table-wrap" ref={scrollable}>
           <table className="table">
             <thead>
               <tr>

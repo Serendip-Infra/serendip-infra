@@ -22,6 +22,7 @@ import { Link } from "../lib/router";
 import { formatAge } from "../lib/time";
 import { Failure, useWrite } from "./common";
 import { SettingsTabs } from "./SettingsTabs";
+import { scrollable } from "../lib/scrollable";
 
 // Spec 029 T015: the AI page in platform settings. The connection and the
 // masking classes are singletons at "/", written only by an Owner there
@@ -84,7 +85,7 @@ function StatusSection({ status, now }: { status: ReturnType<typeof usePoll<AISt
               None. Run <span className="mono">serendip investigate --watch</span> to lend yours.
             </p>
           ) : (
-            <div className="table-wrap">
+            <div className="table-wrap" ref={scrollable}>
               <table className="table">
                 <caption className="visually-hidden">Watchers seen in the last 10 minutes</caption>
                 <thead>

@@ -53,6 +53,7 @@ const kindWords: Record<string, string> = {
   NodeCredential: "credential of node",
   PlatformProtection: "the cluster's protection",
   ClusterCredential: "Serendip's certificate in the cluster",
+  SignInPage: "the sign-in page's look",
 };
 
 /** "AlertRule" is "alert rule"; a Component is an app, as everywhere in the console. */

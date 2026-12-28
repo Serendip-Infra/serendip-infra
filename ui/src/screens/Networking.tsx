@@ -15,6 +15,7 @@ import { usePoll } from "../hooks/usePoll";
 import { availability } from "../lib/health";
 import { droppedFirst, durationText, flowEndText, milliseconds, notAvailableReason, perSecond, verdictWords, waterfall } from "../lib/networking";
 import { QUERY_TIMEOUT_MS, rangeEnding, splitUnavailable } from "./Observability";
+import { scrollable } from "../lib/scrollable";
 
 // Spec 025's console: a Deployment's HTTP requests, its connection
 // records and its traces. Every "not available" says the server's reason.
@@ -168,7 +169,7 @@ export function FlowsSection({ id, envId, range, allowed, filters }: { id: strin
           ) : flows.length === 0 ? (
             <p className="state-body">{verdict === "dropped" ? "No refused connections in this range." : "No connections in this range."}</p>
           ) : (
-            <div className="table-wrap">
+            <div className="table-wrap" ref={scrollable}>
               <table className="table">
                 <thead>
                   <tr>
@@ -338,7 +339,7 @@ function TraceList({ id, range, allowed, open, onOpen, filters }: TracesProps) {
           ) : traces.length === 0 ? (
             <p className="state-body">No traces in this range. Apps deployed since the tracing package was installed can send them to <Mono>OTEL_EXPORTER_OTLP_ENDPOINT</Mono>.</p>
           ) : (
-            <div className="table-wrap">
+            <div className="table-wrap" ref={scrollable}>
               <table className="table">
                 <thead>
                   <tr>
@@ -440,7 +441,7 @@ function TraceDetail({ deployment, traceId, onClose }: { deployment: string; tra
       {rows.length === 0 ? (
         <p className="state-body">No spans of this trace are stored.</p>
       ) : (
-        <div className="table-wrap">
+        <div className="table-wrap" ref={scrollable}>
           <table className="table waterfall">
             <thead>
               <tr>

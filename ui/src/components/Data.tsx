@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { Condition } from "../api/types";
 import { formatAge } from "../lib/time";
 import { conditionKind, StatusText, type StatusKind } from "./Status";
+import { scrollable } from "../lib/scrollable";
 
 /**
  * Conditions exactly as the API reports them: type, status, reason,
@@ -13,7 +14,7 @@ export function ConditionsTable({ conditions, now, kindOf = conditionKind }: { c
     return <p className="state-body">No conditions reported yet. The reconciler hasn't processed this resource.</p>;
   }
   return (
-    <div className="table-wrap">
+    <div className="table-wrap" ref={scrollable}>
       <table className="table">
         <thead>
           <tr>

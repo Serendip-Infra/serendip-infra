@@ -33,6 +33,7 @@ import {
 import { formatAge } from "../lib/time";
 import { CATrust, CheckReport, HTTPSChoiceForm, RecordsTable, UploadFields, useCheck } from "./HTTPSForm";
 import { SettingsTabs } from "./SettingsTabs";
+import { scrollable } from "../lib/scrollable";
 
 // Settings › Domain and certificates (spec 034 plan decision 14): the
 // platform's HTTPS setting, what the HTTPS reconciler reports for each step,
@@ -203,7 +204,7 @@ function Summary({ v, now }: { v: HTTPSView; now: Date }) {
             );
           })}
           <Expand title="Steps" open={ready?.status !== "True"}>
-            <div className="table-wrap">
+            <div className="table-wrap" ref={scrollable}>
               <table className="table" aria-label="Steps">
                 <thead>
                   <tr>
@@ -358,7 +359,7 @@ function Certificates({ certs, now }: { certs: CertificateStatus[]; now: Date })
         <p className="state-body">None served yet.</p>
       ) : (
         <>
-          <div className="table-wrap">
+          <div className="table-wrap" ref={scrollable}>
             <table className="table" aria-label="Certificates">
               <thead>
                 <tr>

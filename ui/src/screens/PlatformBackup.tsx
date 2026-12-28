@@ -53,6 +53,7 @@ import { putSpec } from "../lib/specWrite";
 import { formatAge } from "../lib/time";
 import { bytesText, capital, scheduleText, timeZoneOK, vaultPath, volumePath, weekdays } from "../lib/volumes";
 import { useNames, VaultSelect } from "./Storage";
+import { scrollable } from "../lib/scrollable";
 
 // Serendip's own backup (spec 038; Azure: Backup of the platform's own
 // state has no direct analogue, so it follows a Recovery Services vault's
@@ -477,7 +478,7 @@ function BackUpNow({ points, onDone, onClose }: { points: PlatformRecoveryPoint[
 
 function BackupTable({ points, now }: { points: PlatformRecoveryPoint[]; now: Date }) {
   return (
-    <div className="table-wrap">
+    <div className="table-wrap" ref={scrollable}>
       <table className="table">
         <thead>
           <tr>
@@ -578,7 +579,7 @@ export function PlatformBackupDetail({ id }: { id: string }) {
         {(p.status.parts ?? []).length === 0 ? (
           <p>No part has been written yet.</p>
         ) : (
-          <div className="table-wrap">
+          <div className="table-wrap" ref={scrollable}>
             <table className="table">
               <thead>
                 <tr>
@@ -638,7 +639,13 @@ export function PlatformRestorePage() {
   const now = useNow();
   const review = usePoll((s) => apiFetch<RestoreReview>("GET", "/v1/platform/restore", undefined, s), 10_000, "pr-review");
   const root = usePermissions({});
-  if (review.error) return <RequestError error={review.error} what="restore" action={<Link to={platformBackupPath}>Back to Backup</Link>} />;
+  if (review.error)
+    return (
+      <>
+        <PageHeader crumbs={crumbs} title="Restore review" />
+        <RequestError error={review.error} what="restore" action={<Link to={platformBackupPath}>Back to Backup</Link>} />
+      </>
+    );
   if (!review.data) return <LoadingState what="the restore's review" />;
   const r = review.data;
   const rs = r.restore;
@@ -689,7 +696,7 @@ function ReviewApprovals({ review, access, now, onChanged }: { review: RestoreRe
       ) : (
         <>
           <p className="state-body">Approved ones run after the resume. Cancel any that shouldn't.</p>
-          <div className="table-wrap">
+          <div className="table-wrap" ref={scrollable}>
             <table className="table">
               <thead>
                 <tr>
@@ -812,7 +819,7 @@ function RebuildList({ review, now }: { review: RestoreReview; now: Date }) {
       ) : images.length === 0 ? (
         <p>None.</p>
       ) : (
-        <div className="table-wrap">
+        <div className="table-wrap" ref={scrollable}>
           <table className="table">
             <thead>
               <tr>

@@ -14,6 +14,7 @@ import { applicationPath, componentPath, projectPath } from "../lib/addresses";
 import { capital } from "../lib/rollout";
 import { Link, useLocation } from "../lib/router";
 import { showHere } from "../lib/showHere";
+import { scrollable } from "../lib/scrollable";
 
 // How an application's changes reach people (spec 030, redrawn in spec 035
 // T014): four figures, a chart of the one chosen, and the deploys behind it.
@@ -267,7 +268,7 @@ function Deploys({ a, project, ids, open }: { a: AppInsight; project: string; id
   const shown = long ? rows : rows.slice(0, SHOWN);
   return (
     <Expand title="The deploys behind this" open={open}>
-      <div className="table-wrap">
+      <div className="table-wrap" ref={scrollable}>
         <table className="table">
           <thead>
             <tr>
@@ -402,7 +403,7 @@ function SideBySide({ apps, project, from, weeks }: { apps: AppInsight[]; projec
   const keep = query.get("weeks") ? `?weeks=${query.get("weeks")}` : "";
   return (
     <>
-      <div className="table-wrap">
+      <div className="table-wrap" ref={scrollable}>
         <table className="table">
           <thead>
             <tr>

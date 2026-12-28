@@ -11,6 +11,7 @@ import { useNow, usePoll } from "../../hooks/usePoll";
 import { healthKind } from "../../lib/health";
 import { readRuntime } from "../../lib/permissions";
 import { formatAge } from "../../lib/time";
+import { scrollable } from "../../lib/scrollable";
 
 const enc = encodeURIComponent;
 
@@ -45,7 +46,7 @@ export function Running({ id }: { id: string }) {
         ) : objects.data.objects.length === 0 ? (
           <p className="state-body">The platform reports nothing running for this deployment yet.</p>
         ) : (
-          <div className="table-wrap">
+          <div className="table-wrap" ref={scrollable}>
             <table className="table">
               <thead>
                 <tr>
@@ -97,7 +98,7 @@ export function EventsTable({ events, now }: { events: RuntimeEvent[]; now: Date
   if (events.length === 0) return <p className="state-body">No recent events.</p>;
   return (
     <>
-      <div className="table-wrap">
+      <div className="table-wrap" ref={scrollable}>
         <table className="table">
           <thead>
             <tr>

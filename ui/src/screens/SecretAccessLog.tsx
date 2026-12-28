@@ -11,6 +11,7 @@ import { readLogs } from "../lib/permissions";
 import { Link } from "../lib/router";
 import { formatAge } from "../lib/time";
 import { QUERY_TIMEOUT_MS, RangeField, rangeEnding } from "./Observability";
+import { scrollable } from "../lib/scrollable";
 
 // A Secret's access log (spec 036 plan decision 15, as amended by T011):
 // the secrets store's opt-in audit entries about the Secret's value, read
@@ -189,7 +190,7 @@ export function SecretAccessLog({ id }: { id: string }) {
           ) : entries.length === 0 ? (
             <p className="state-body">No recorded reads in this time.</p>
           ) : (
-            <div className="table-wrap">
+            <div className="table-wrap" ref={scrollable}>
               <table className="table">
                 <caption className="visually-hidden">Reads</caption>
                 <thead>

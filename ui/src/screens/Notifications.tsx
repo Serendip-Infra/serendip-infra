@@ -20,6 +20,7 @@ import { navigate } from "../lib/router";
 import { formatAge } from "../lib/time";
 import { dnsLabelError, Failure } from "./common";
 import { SettingsTabs } from "./SettingsTabs";
+import { scrollable } from "../lib/scrollable";
 
 // Settings › Notifications (spec 024 plan decision 14): channels, SMTP
 // servers and the heartbeat. Every credential is a Secret, chosen here by
@@ -476,7 +477,7 @@ function Channels({ projects, secrets, smtp }: { projects: Project[] | undefined
       ) : channels.data.length === 0 ? (
         <EmptyState title="No channels yet">Alerts show here in the console, but nobody is told.</EmptyState>
       ) : (
-        <div className="table-wrap">
+        <div className="table-wrap" ref={scrollable}>
           <table className="table" aria-label="Channels">
             <thead>
               <tr>

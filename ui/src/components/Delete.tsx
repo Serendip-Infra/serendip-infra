@@ -8,6 +8,7 @@ import { TextField } from "./Field";
 import { versionConflict } from "./RequestError";
 import { Expand } from "./Small";
 import { Notice } from "./States";
+import { scrollable } from "../lib/scrollable";
 
 // Deleting goes through Approvals (constitution 5, spec 019): every delete
 // records one, decided by policy when the caller's roles allow it. These
@@ -46,7 +47,7 @@ type Target = { target: ApprovalRef & { kind: KnownKind }; path?: undefined } | 
 /** BlastRadius lists what an action removes: kind, name and ID, the target first. */
 export function BlastRadius({ refs, caption }: { refs: ApprovalRef[]; caption: string }) {
   return (
-    <div className="table-wrap">
+    <div className="table-wrap" ref={scrollable}>
       <table className="table">
         <caption className="visually-hidden">{caption}</caption>
         <thead>

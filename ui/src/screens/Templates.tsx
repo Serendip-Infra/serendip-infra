@@ -30,6 +30,7 @@ import { useApplicationChoice } from "./application/Choice";
 import { UpdatedLine } from "./common";
 import { useStart } from "./NewApp";
 import { EditTemplate, NewTemplate, PublishVersion, useTemplatePlaces, versionsApi } from "./TemplateForms";
+import { scrollable } from "../lib/scrollable";
 
 export const templatesPath = "/templates";
 const templatePath = (id: string) => `${templatesPath}/${encodeURIComponent(id)}`;
@@ -207,7 +208,7 @@ export function TemplateDetail({ id }: { id: string }) {
         ) : vs.length === 0 ? (
           <EmptyState title="No versions yet">Publish one, and people can start apps from it.</EmptyState>
         ) : (
-          <div className="table-wrap">
+          <div className="table-wrap" ref={scrollable}>
             <table className="table">
               <thead>
                 <tr>
@@ -431,7 +432,7 @@ function TemplateForm({ template, versions: all, o, fixed, env }: { template: Te
             <h2 id="tpl-preview" className="section-title">
               What this creates
             </h2>
-            <div className="table-wrap">
+            <div className="table-wrap" ref={scrollable}>
               <table className="table">
                 <thead>
                   <tr>

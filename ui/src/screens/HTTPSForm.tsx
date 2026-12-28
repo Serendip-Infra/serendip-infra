@@ -10,6 +10,7 @@ import { Expand } from "../components/Small";
 import { LoadingState, Notice } from "../components/States";
 import { StatusText } from "../components/Status";
 import { checkKind, credentialsChanged, domainOf, fieldNeeded, keptCredentials, loginCommand, pemToDer, providerFields, sourcesFor, withDomainSource, type HTTPSDraft } from "../lib/https";
+import { scrollable } from "../lib/scrollable";
 
 // The "Domain and certificates" form (spec 034 plan decision 14), shared by
 // the setup wizard's page and Settings › Domain and certificates, with the
@@ -317,7 +318,7 @@ export function CheckReport({ report }: { report: HTTPSCheckReport }) {
         Compared with {report.addressesFrom === "primaryNode" ? "the primary Node's" : "this machine's"} addresses: {report.nodeAddresses.length > 0 ? report.nodeAddresses.join(", ") : "none known"}.
       </p>
       {report.records && report.records.length > 0 && <RecordsTable records={report.records} publicAddresses={report.publicAddresses} />}
-      <div className="table-wrap">
+      <div className="table-wrap" ref={scrollable}>
         <table className="table" aria-label="Checks">
           <thead>
             <tr>
@@ -365,7 +366,7 @@ export function RecordsTable({ records, publicAddresses = [] }: { records: DNSRe
             : `Its public address (${publicAddresses.join(", ")}) isn't in the records: with it, the internet may reach this machine.`}
         </p>
       )}
-      <div className="table-wrap">
+      <div className="table-wrap" ref={scrollable}>
         <table className="table" aria-label="DNS records to make">
           <thead>
             <tr>

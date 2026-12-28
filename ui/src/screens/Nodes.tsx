@@ -46,6 +46,7 @@ import { Link, navigate } from "../lib/router";
 import { formatAge } from "../lib/time";
 import { nodePath } from "../lib/addresses";
 import { capital, lossText, volumePath } from "../lib/volumes";
+import { scrollable } from "../lib/scrollable";
 
 // Spec 031 plan decision 16: the machines of the cluster. Joins, drains,
 // removes and plan applies are approval requests (or decisions on the
@@ -180,7 +181,7 @@ function stateWords(n: NodeResource) {
 
 function NodeTable({ nodes, now, caption }: { nodes: NodeResource[]; now: Date; caption: string }) {
   return (
-    <div className="table-wrap">
+    <div className="table-wrap" ref={scrollable}>
       <table className="table" aria-label={caption}>
         <thead>
           <tr>
@@ -399,7 +400,7 @@ function Invitations({ access, nodes, now }: { access: Access; nodes: NodeResour
       ) : invitations.data.length === 0 ? (
         <EmptyState title="No invitations yet">Add a machine makes one.</EmptyState>
       ) : (
-        <div className="table-wrap">
+        <div className="table-wrap" ref={scrollable}>
           <table className="table" aria-label="Invitations">
             <thead>
               <tr>
@@ -550,7 +551,7 @@ function Plans({ now }: { now: Date }) {
       ) : shown.length === 0 ? (
         <EmptyState title="No plans">One appears here when your machines could work better together.</EmptyState>
       ) : (
-        <div className="table-wrap">
+        <div className="table-wrap" ref={scrollable}>
           <table className="table" aria-label="Plans">
             <thead>
               <tr>
@@ -734,7 +735,7 @@ export function NodeVolumes({ id }: { id: string }) {
       {here.length === 0 ? (
         <EmptyState title="No app files here">Apps that keep files on this machine are listed here.</EmptyState>
       ) : (
-        <div className="table-wrap">
+        <div className="table-wrap" ref={scrollable}>
           <table className="table" aria-label="Volumes on this machine">
             <thead>
               <tr>

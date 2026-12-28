@@ -18,6 +18,7 @@ import { ownerOf } from "../lib/pipeline";
 import { Link } from "../lib/router";
 import { formatAge } from "../lib/time";
 import { SettingsTabs } from "./SettingsTabs";
+import { scrollable } from "../lib/scrollable";
 
 // Settings › Protection (spec 035 plan decisions 10, 12 and 13): whether the
 // cluster refuses changes to the platform's objects that aren't Serendip's,
@@ -203,7 +204,7 @@ function Changes({ now }: { now: Date }) {
           </p>
           <p className="field-hint">Deletions, changes written over since, and those by some tools (such as helm) don't show.</p>
           {changes.length > 0 && (
-            <div className="table-wrap">
+            <div className="table-wrap" ref={scrollable}>
               <table className="table" aria-label="What was changed around Serendip">
                 <thead>
                   <tr>

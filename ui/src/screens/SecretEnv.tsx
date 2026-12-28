@@ -8,6 +8,7 @@ import { StatusText, findCondition, type StatusKind } from "../components/Status
 import { usePoll } from "../hooks/usePoll";
 import { Link } from "../lib/router";
 import { mayBeInScope, nextRowKey, validateDraft, type SecretEnvDraft, type SecretEnvErrors, type SecretEnvRow } from "../lib/secretEnv";
+import { scrollable } from "../lib/scrollable";
 
 // Secret variables (spec 026) on the Component and Deployment forms: a
 // table of what's named (variable, Secret, key) and a form that adds one.
@@ -39,7 +40,7 @@ export function useSecretChoices() {
 export function SecretEnvTable({ list, caption }: { list: ComponentSecretEnv[]; caption: string }) {
   const { secrets } = useSecretChoices();
   return (
-    <div className="table-wrap">
+    <div className="table-wrap" ref={scrollable}>
       <table className="table">
         <caption className="visually-hidden">{caption}</caption>
         <thead>
@@ -121,7 +122,7 @@ export function SecretEnvEditor({
         {rows.length === 0 ? (
           <p className="field-hint">None yet.</p>
         ) : (
-          <div className="table-wrap">
+          <div className="table-wrap" ref={scrollable}>
             <table className="table">
               <caption className="visually-hidden">{legend}</caption>
               <thead>

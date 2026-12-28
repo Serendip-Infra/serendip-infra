@@ -400,16 +400,16 @@ function ApprovalBody({ a, onChanged }: { a: Approval; onChanged: () => void }) 
 
       {act.verb !== "delete" ? (
         <section className="section" aria-labelledby="approval-preview">
-          <h3 id="approval-preview" className="subsection-title">
+          <h2 id="approval-preview" className="subsection-title">
             What it does
-          </h3>
+          </h2>
           <PreviewView a={a} />
         </section>
       ) : others.length > 0 ? (
         <section className="section" aria-labelledby="approval-radius">
-          <h3 id="approval-radius" className="subsection-title">
+          <h2 id="approval-radius" className="subsection-title">
             {st.phase === "Executed" ? "What went with it" : "What goes with it"}
-          </h3>
+          </h2>
           <RemovedSummary refs={others} caption="What goes with it" />
         </section>
       ) : (

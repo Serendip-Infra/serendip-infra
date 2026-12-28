@@ -20,6 +20,7 @@ import { Link, navigate } from "../lib/router";
 import { Failure, useWrite } from "./common";
 import { Budgets } from "./costs/Budgets";
 import { categoryWords, CostReport, Step } from "./costs/Report";
+import { scrollable } from "../lib/scrollable";
 
 // The platform's costs and what they're worked out from (spec 030, laid out
 // again in spec 035). The report itself is costs/Report.tsx.
@@ -48,7 +49,7 @@ function Nodes() {
       ) : (
         <>
           {d.moneyNote && <Notice>No prices for this period, so there are no amounts.</Notice>}
-          <div className="table-wrap">
+          <div className="table-wrap" ref={scrollable}>
             <table className="table">
               <thead>
                 <tr>
@@ -245,7 +246,7 @@ function Expenses() {
       ) : list.data.length === 0 ? (
         <EmptyState title="No expenses yet">Start with what the machine cost. Then add power and internet.</EmptyState>
       ) : (
-        <div className="table-wrap">
+        <div className="table-wrap" ref={scrollable}>
           <table className="table">
             <thead>
               <tr>

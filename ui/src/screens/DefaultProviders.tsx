@@ -12,6 +12,7 @@ import { LoadingState } from "../components/States";
 import { usePoll } from "../hooks/usePoll";
 import { sentence, serviceName } from "../lib/packages";
 import { Failure, useWrite } from "./common";
+import { scrollable } from "../lib/scrollable";
 
 const title = (c: Capability) => c.spec.title ?? serviceName(c.metadata.name);
 
@@ -52,7 +53,7 @@ export function DefaultProviders({ canChange }: { canChange: boolean | undefined
       ) : !caps.data || !provs.data ? (
         <LoadingState what="default providers" />
       ) : (
-        <div className="table-wrap">
+        <div className="table-wrap" ref={scrollable}>
           <table className="table" aria-label="Default providers">
             <thead>
               <tr>

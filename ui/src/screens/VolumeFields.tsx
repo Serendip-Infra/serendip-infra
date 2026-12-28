@@ -8,6 +8,7 @@ import { StatusText } from "../components/Status";
 import { usePoll } from "../hooks/usePoll";
 import { Link } from "../lib/router";
 import { backupWords, bytesText, emptyOverride, maxVolumes, newVolumeRow, lossText, restoreWords, storageOptions, storageWords, unitOptions, volumePath, type OverrideFields, type SizeOverrides, type VolumeRow } from "../lib/volumes";
+import { scrollable } from "../lib/scrollable";
 
 // Volumes (spec 032) on the Component and Deployment pages and forms. The
 // pages about volumes themselves are in Storage.tsx, which loads on demand.
@@ -122,7 +123,7 @@ export function ComponentVolumes({ comp, now }: { comp: Component; now: Date }) 
   return (
     <>
       {declared.length > 0 && (
-        <div className="table-wrap">
+        <div className="table-wrap" ref={scrollable}>
           <table className="table">
             <caption className="visually-hidden">Declared volumes</caption>
             <thead>
@@ -153,7 +154,7 @@ export function ComponentVolumes({ comp, now }: { comp: Component; now: Date }) 
       ) : mine.length === 0 ? (
         all.data && <p className="field-hint">None made yet. Each environment gets its own when the app is deployed there.</p>
       ) : (
-        <div className="table-wrap">
+        <div className="table-wrap" ref={scrollable}>
           <table className="table">
             <caption className="visually-hidden">Each environment's volumes</caption>
             <thead>

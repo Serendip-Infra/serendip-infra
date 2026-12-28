@@ -10,6 +10,7 @@ import { Link } from "../lib/router";
 import { mayBeInScope } from "../lib/secretEnv";
 import { identityWords, nextFileRowKey, secretFilesWords, validateFileDraft, type SecretFileDraft, type SecretFileErrors, type SecretFileRow } from "../lib/secretFiles";
 import { SecretName, useSecretChoices } from "./SecretEnv";
+import { scrollable } from "../lib/scrollable";
 
 // Secret files (spec 036) on the Component and Deployment forms: a table
 // of what's mounted (file, Secret, key), the directory, and a form that
@@ -21,7 +22,7 @@ export function SecretFilesTable({ files, caption }: { files: Array<SecretFile &
   const { secrets } = useSecretChoices();
   const withFrom = files.some((f) => f.from);
   return (
-    <div className="table-wrap">
+    <div className="table-wrap" ref={scrollable}>
       <table className="table">
         <caption className="visually-hidden">{caption}</caption>
         <thead>
@@ -122,7 +123,7 @@ export function SecretFilesEditor({
         {rows.length === 0 ? (
           <p className="field-hint">None yet.</p>
         ) : (
-          <div className="table-wrap">
+          <div className="table-wrap" ref={scrollable}>
             <table className="table">
               <caption className="visually-hidden">{legend}</caption>
               <thead>

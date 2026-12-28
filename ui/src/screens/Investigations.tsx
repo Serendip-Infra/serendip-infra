@@ -44,6 +44,7 @@ import { action, investigationActions } from "../lib/permissions";
 import { Link } from "../lib/router";
 import { formatAge } from "../lib/time";
 import { Failure, useWrite } from "./common";
+import { scrollable } from "../lib/scrollable";
 
 // Spec 029 T015: the Investigation panel on an Incident's page. A run's
 // report is model output: every string in it is shown as text, never as
@@ -560,7 +561,7 @@ export function ReadLog({ path, target, log = "inv" }: { path: Array<Investigati
   return (
     <details id={`${log}-reads`}>
       <summary>What it read ({path.length === 1 ? "1 read" : `${path.length} reads`})</summary>
-      <div className="table-wrap">
+      <div className="table-wrap" ref={scrollable}>
         <table className="table">
           <caption className="visually-hidden">The reads made, in order</caption>
           <thead>
@@ -606,7 +607,7 @@ function History({ list, shown, now, onShow }: { list: Investigation[]; shown: I
   return (
     <>
       <h3 className="subsection-title">Earlier investigations</h3>
-      <div className="table-wrap">
+      <div className="table-wrap" ref={scrollable}>
         <table className="table">
           <caption className="visually-hidden">This incident's investigations, newest first</caption>
           <thead>
