@@ -21,7 +21,7 @@
 #   after the reboot installs the build in ~/t038/dist again, up to the setup wizard. The store, its keys and
 #   /etc/serendip are moved to /var/lib/serendip.removed-TIME, not deleted. It first checks that the build's
 #   files and the recovery kit are there. The login `serendip` and its home, SSH and Tailscale aren't touched.
-#   The part after the reboot is a systemd unit that switches itself off before it does anything.
+#   If the part after the reboot fails: sudo bash ~/t038/root.sh install_again. It is a systemd unit that switches itself off before it does anything.
 set -euo pipefail
 H=/home/serendip; T=$H/t038; LOG=$T/root.log
 [ "$(id -u)" = 0 ] || { echo "run with sudo"; exit 1; }
@@ -103,7 +103,7 @@ Description=Spec 035 T038: install Serendip again after the wipe (once)
 Wants=network-online.target
 After=network-online.target
 [Service]
-Type=oneshot
+Type=exec
 ExecStart=/bin/bash /root/t038-root.sh install_again unit
 StandardOutput=append:$LOG
 StandardError=append:$LOG
@@ -119,8 +119,10 @@ U
 
 install_again() {
   trap 'c=$?; kill ${srv:-} 2>/dev/null || true; say "install ended with $c"' EXIT
-  systemctl disable t038-install.service; rm -f /etc/systemd/system/t038-install.service
+  systemctl disable t038-install.service 2>/dev/null || true; rm -f /etc/systemd/system/t038-install.service
   say "==== install"
+  # serendip-agent bootstrap wants a machine that has finished starting.
+  systemctl is-system-running --wait >/dev/null || true
   runuser -u serendip -- python3 -m http.server 18099 --bind 127.0.0.1 --directory $T/dist >/dev/null 2>&1 &
   srv=$!
   for _ in $(seq 1 30); do curl -sf -o /dev/null http://127.0.0.1:18099/SHA256SUMS && break; sleep 1; done

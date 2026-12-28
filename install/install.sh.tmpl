@@ -220,11 +220,16 @@ check_tools() {
 }
 
 check_systemd() {
-	if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
-		pass systemd
-	else
+	if [ ! -d /run/systemd/system ] || ! command -v systemctl >/dev/null 2>&1; then
 		fail systemd "systemd isn't running as this machine's init system"
+		return 0
 	fi
+	# K3s's step wants a machine that has finished starting: say so before
+	# anything changes.
+	case "$(systemctl is-system-running 2>/dev/null)" in
+	initializing | starting) fail systemd "this machine is still starting: run this again in a minute (systemctl is-system-running says when)" ;;
+	*) pass systemd ;;
+	esac
 }
 
 # listening_ports prints every TCP port something listens on, in hex.
