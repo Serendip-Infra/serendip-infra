@@ -1,8 +1,8 @@
 // Spec 035 T034, journey J5 by clicks on a running server: an Owner is told
-// which role sets a value; with it, a secret of several lines is made from an
-// app's form and used there, then replaced from its page. Every request the
+// which role sets a value; with it, a variable is given a value of several lines
+// in an app's form, then replaced from the secret's page and from the form. Every request the
 // browser sends is recorded: none reads a value, and the typed one is only in
-// the two that store it (criterion 20). The Project it made is deleted again.
+// the three that store it (criterion 20). The Project it made is deleted again.
 //   node t034-secrets.mjs <shotsDir> [--base=http://localhost:8088] [--dist=<built console>]
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -15,7 +15,7 @@ const { launch, thunderLogin, sleep } = await import(pathToFileURL(process.env.C
 mkdirSync(dir, { recursive: true });
 const b = await launch({ width: 1366, height: 1000, port: 9400 + Math.floor(Math.random() * 20000) });
 const wrong = [], check = (ok, what) => { console.log(ok ? "ok  " : "FAIL", what); if (!ok) wrong.push(what); };
-const mark = "t034typed", first = `${mark}-one\n  ${mark}-two\n`, second = `${mark}-three`;
+const mark = "t034typed", first = `${mark}-one\n  ${mark}-two\n`, second = `${mark}-three`, third = `${mark}-four`;
 
 let own = false; // the script's own calls aren't the console's
 const sent = [], errors = [];
@@ -92,42 +92,51 @@ try {
   }
 
   await b.goto(`${base}/applications/${app}/components/${comp}/edit`);
-  await enabled("New secret");
-  await b.clickText("New secret");
-  await fill("Name", "db");
-  await fill("Key", "password");
+  await enabled("Add secret variable");
+  await b.clickText("Add secret variable");
+  await b.waitFor(`!!${field("Value")}`, 15000);
+  await fill("Variable", "DB_PASSWORD");
   await fill("Value", first);
   check((await b.eval(`getComputedStyle(document.querySelector("dialog[open] textarea")).webkitTextSecurity`)) === "disc", "what's typed shows as dots");
   await stays("while typing", true);
   await shots("form");
-  await inDialog("Create secret");
+  await inDialog("Add");
   await b.waitFor(`!document.querySelector("dialog[open]")`, 15000);
-  const secret = await b.eval(`document.querySelector("#comp-senv-secret").value`);
-  check(/^[0-9a-f-]{36}$/.test(secret) && (await b.eval(`document.querySelector("#comp-senv-key").value`)) === "password", "the new secret and its key are chosen in the form");
-  await stays("after creating");
-  await b.fill("#comp-senv-env", "DB_PASSWORD");
-  await b.clickText("Add secret variable");
+  const secret = (await api("GET", "/v1/secrets")).find((s) => s.metadata.ownerRefs?.some((o) => o.id === project))?.metadata.id;
+  check(await b.eval(`document.querySelector("main table").innerText.includes("DB_PASSWORD")`), "the variable is listed, with the secret made behind it");
+  await stays("after adding");
+  await shots("listed");
   await b.clickText("Save changes");
   await sleep(1500);
-  check(JSON.stringify((await api("GET", `/v1/components/${comp}`)).spec.secretEnv) === JSON.stringify([{ env: "DB_PASSWORD", secret, key: "password" }]), "the app names it");
-  check(JSON.stringify((await api("GET", `/v1/secrets/${secret}/value`)).data) === JSON.stringify({ password: first }), "the store has it exactly as typed, line breaks and spaces too");
+  check(JSON.stringify((await api("GET", `/v1/components/${comp}`)).spec.secretEnv) === JSON.stringify([{ env: "DB_PASSWORD", secret, key: "value" }]), "the app names it");
+  check(JSON.stringify((await api("GET", `/v1/secrets/${secret}/value`)).data) === JSON.stringify({ value: first }), "the store has it exactly as typed, line breaks and spaces too");
 
   await b.goto(`${base}/projects/${project}/secrets/${secret}`);
   await enabled("Replace value");
   await shots("secret");
   await b.clickText("Replace value");
-  check((await b.eval(`document.getElementById(${field("Key")}.htmlFor).value`)) === "password", "replacing starts with the key the app asks for");
+  check((await b.eval(`document.getElementById(${field("Key")}.htmlFor).value`)) === "value", "replacing starts with the key the app asks for");
   await fill("Value", second);
   await shots("replace");
   await inDialog("Replace value");
   await b.waitFor(`!document.querySelector("dialog[open]")`, 15000);
   await stays("after replacing");
-  check(JSON.stringify((await api("GET", `/v1/secrets/${secret}/value`)).data) === JSON.stringify({ password: second }), "the store has the new value");
+  check(JSON.stringify((await api("GET", `/v1/secrets/${secret}/value`)).data) === JSON.stringify({ value: second }), "the store has the new value");
+
+  await b.goto(`${base}/applications/${app}/components/${comp}/edit`);
+  await b.waitFor(`[...document.querySelectorAll("main button")].some((x) => x.innerText.trim() === "Replace value")`, 15000);
+  await b.clickText("Replace value");
+  await b.waitFor(`!!${field("Value")}`, 15000);
+  await fill("Value", third);
+  await inDialog("Replace value");
+  await b.waitFor(`!document.querySelector("dialog[open]")`, 15000);
+  await stays("after replacing in the app's form");
+  check(JSON.stringify((await api("GET", `/v1/secrets/${secret}/value`)).data) === JSON.stringify({ value: third }), "and the one set from the app's form");
 
   const holds = sent.filter((r) => r.url.includes(mark) || r.body.includes(mark)).map((r) => `${r.method} ${new URL(r.url).pathname}`);
   check(sent.length > 20, `${sent.length} requests of the console recorded`);
   check(sent.every((r) => !(r.method === "GET" && /\/value(\?|$)/.test(r.url))), "none reads a value");
-  check(holds.length === 2 && holds.every((r) => r === `POST /v1/secrets/${secret}/value`), "the typed value is in the two that store it only");
+  check(holds.length === 3 && holds.every((r) => r === `POST /v1/secrets/${secret}/value`), "the typed value is in the three that store it only");
   check(errors.length === 0, `no errors in the browser${errors.length ? ": " + errors.join(" | ") : ""}`);
 } catch (e) {
   wrong.push(e.message);

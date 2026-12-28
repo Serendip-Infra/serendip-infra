@@ -143,11 +143,27 @@ const useMyName = () => useSession().data?.actor?.replace(/^person:/, "");
 /**
  * AccessControl is Azure's IAM page for one scope: who has which role here
  * and where it was given, giving access, and checking what someone can do.
- * envs are a Project's environments, so access can be given in only one.
+ * envs are a Project's environments: access can be given in only one, and
+ * what was given in one is listed with the Project's own (Azure's page lists
+ * only what applies to all of it, which reads as "no access").
  */
-export function AccessControl({ scope, name, envs, crumbs, initial }: { scope: Scope; name?: string | undefined; envs?: Environment[] | undefined; crumbs?: Array<{ label: string; to: string }>; initial?: InitialPrincipal | undefined }) {
+export function AccessControl({ scope, name, envs, envsUnread = false, crumbs, initial }: { scope: Scope; name?: string | undefined; envs?: Environment[] | undefined; /** The environments couldn't be read. */ envsUnread?: boolean; crumbs?: Array<{ label: string; to: string }>; initial?: InitialPrincipal | undefined }) {
   const param = scopeParam(scope);
   const assignments = usePoll((s) => apiList<RoleAssignment>(`/v1/authorization/roleAssignments?scope=${encodeURIComponent(param)}`, s), 15_000, `assignments-${param}`);
+  const inside = usePoll(
+    async (s) => {
+      if (scope.kind !== "Project" || !envs) return undefined;
+      const each = await Promise.all(envs.map((e) => apiList<RoleAssignment>(`/v1/authorization/roleAssignments?scope=${encodeURIComponent(scopeParam({ kind: "Environment", id: e.metadata.id }))}`, s)));
+      return each.flat().filter((a) => !a.inherited);
+    },
+    15_000,
+    `assignments-inside-${param}-${(envs ?? []).map((e) => e.metadata.id).join()}`,
+  );
+  const insideState = scope.kind !== "Project" || inside.data ? undefined : inside.error || envsUnread ? "unread" : "loading";
+  const refresh = () => {
+    assignments.refresh();
+    inside.refresh();
+  };
   const roles = usePoll((s) => apiList<RoleDefinition>("/v1/authorization/roleDefinitions", s), 60_000, "role-definitions");
   const access = usePermissions(scope);
   const canAssign = access.can(assignRoles);
@@ -161,7 +177,10 @@ export function AccessControl({ scope, name, envs, crumbs, initial }: { scope: S
   const [open, setOpen] = useState<"give" | "check" | undefined>(initial ? "give" : undefined);
   const place = placeWords(scope, name);
   // What can be changed here first, then what comes from above.
-  const list = [...(assignments.data ?? [])].sort((a, b) => Number(a.inherited ?? false) - Number(b.inherited ?? false));
+  const own = assignments.data ?? [];
+  const list = [...own.filter((a) => !a.inherited), ...(inside.data ?? []), ...own.filter((a) => a.inherited)];
+  /** The one environment of this Project a role was given in. */
+  const onlyIn = (a: RoleAssignment) => (scope.kind === "Project" && a.spec.scope.kind === "Environment" ? (envs?.find((e) => e.metadata.id === a.spec.scope.id)?.metadata.name ?? "one environment") : undefined);
   const here = list.some((a) => !a.inherited);
   const shared = (p: PrincipalRef) => principals.data?.some((x) => x.type === p.type && x.id !== p.id && x.displayName === who(p.type, p.id)) ?? false;
 
@@ -185,17 +204,17 @@ export function AccessControl({ scope, name, envs, crumbs, initial }: { scope: S
         }
       />
 
-      {open === "give" && canAssign && <GiveAccess scope={scope} name={name} envs={envs} roles={roles.data ?? []} principals={principals.data ?? []} initial={initial} onClose={() => setOpen(undefined)} onAdded={assignments.refresh} />}
-      {open === "check" && <CheckAccess place={place} assignments={assignments.data ?? []} roles={roles.data ?? []} principals={principals.data ?? []} onClose={() => setOpen(undefined)} />}
+      {open === "give" && canAssign && <GiveAccess scope={scope} name={name} envs={envs} roles={roles.data ?? []} principals={principals.data ?? []} initial={initial} onClose={() => setOpen(undefined)} onAdded={refresh} />}
+      {open === "check" && <CheckAccess place={place} assignments={list} onlyIn={onlyIn} inside={insideState} roles={roles.data ?? []} principals={principals.data ?? []} onClose={() => setOpen(undefined)} />}
       {removing && (
         <RemoveAssignment
           assignment={removing}
           role={roleName(removing.spec.roleDefinitionId)}
           who={who(removing.spec.principal.type, removing.spec.principal.id) ?? removing.spec.principal.id}
-          place={place}
+          place={onlyIn(removing) ?? place}
           onDone={() => {
             setRemoving(undefined);
-            assignments.refresh();
+            refresh();
           }}
           onClose={() => setRemoving(undefined)}
         />
@@ -206,7 +225,7 @@ export function AccessControl({ scope, name, envs, crumbs, initial }: { scope: S
           <RequestError error={assignments.error} what="who has access" />
         ) : !assignments.data ? (
           <LoadingState what="who has access" />
-        ) : assignments.data.length === 0 ? (
+        ) : list.length === 0 && !insideState ? (
           <EmptyState title="Nobody has a role here yet">Owners of the whole platform can still act here.</EmptyState>
         ) : (
           <div className="table-wrap" ref={scrollable}>
@@ -237,13 +256,13 @@ export function AccessControl({ scope, name, envs, crumbs, initial }: { scope: S
                         {a.spec.description && <span className="cell-detail">{a.spec.description}</span>}
                       </td>
                       <td>
-                        {a.inherited ? <GivenAt scope={a.spec.scope} /> : "Here"}
+                        {a.inherited ? <GivenAt scope={a.spec.scope} /> : onlyIn(a) ? `Only ${onlyIn(a)}` : capital(place)}
                       </td>
                       {canRemove && here && (
                         <td>
                           {/* As in Azure, an inherited one is removed where it was made. */}
                           {!a.inherited && (
-                            <button type="button" className="link-button" onClick={() => setRemoving(a)} aria-label={`Remove ${roleName(a.spec.roleDefinitionId)} from ${display ?? p.id}`}>
+                            <button type="button" className="link-button" onClick={() => setRemoving(a)} aria-label={`Remove ${roleName(a.spec.roleDefinitionId)} from ${display ?? p.id}${onlyIn(a) ? ` in ${onlyIn(a)}` : ""}`}>
                               Remove
                             </button>
                           )}
@@ -257,7 +276,7 @@ export function AccessControl({ scope, name, envs, crumbs, initial }: { scope: S
           </div>
         )}
         {list.some((a) => a.inherited) && <p className="field-hint">A role given higher up is changed or removed there.</p>}
-        {scope.kind === "Project" && envs && envs.length > 0 && <p className="field-hint">Access given in one environment shows when you choose it in the menu.</p>}
+        {insideState === "unread" && <p className="field-hint">Roles given in one environment couldn't be read, so they aren't listed.</p>}
       </section>
 
       <div>
@@ -415,6 +434,8 @@ function GiveAccess({ scope, name, envs, roles, principals, onAdded, onClose, in
   const body = { metadata: {}, spec: { principal, roleDefinitionId: role?.metadata.id ?? "", scope: at, ...(description ? { description } : {}) } };
   const who = resolved.name ?? resolved.id;
   const mine = type === "person" && who !== "" && who === me;
+  // The server's own words name both by ID.
+  const already = failure instanceof ApiError && failure.status === 409 && /already grants/.test(failure.detail ?? "");
   const [label, hint] = idLabels[type] ?? ["Who", ""];
 
   async function submit(e: FormEvent) {
@@ -471,7 +492,13 @@ function GiveAccess({ scope, name, envs, roles, principals, onAdded, onClose, in
           </p>
         )}
         {mine && <Notice>This is you. The change is recorded under your name.</Notice>}
-        {failure && <FormFailure error={failure} />}
+        {already ? (
+          <Notice>
+            {who} is already {role?.spec.roleName} in {place}.
+          </Notice>
+        ) : (
+          failure && <FormFailure error={failure} />
+        )}
         <ApiEquivalent request={{ method: "POST", path: "/v1/authorization/roleAssignments", body }} />
         <div className="form-actions">
           <button type="button" className="button" onClick={onClose} disabled={busy}>
@@ -515,7 +542,7 @@ function usePersonGroups(subject: string | undefined): { view?: GroupsView; notF
  * now when it can be asked, otherwise taken from their last sign-in, and
  * the page says which (spec 018).
  */
-function CheckAccess({ place, assignments, roles, principals, onClose }: { place: string; assignments: RoleAssignment[]; roles: RoleDefinition[]; principals: KnownPrincipal[]; onClose: () => void }) {
+function CheckAccess({ place, assignments, onlyIn, inside, roles, principals, onClose }: { place: string; assignments: RoleAssignment[]; /** The one environment a role was given in, in a Project. */ onlyIn: (a: RoleAssignment) => string | undefined; /** Those given in one environment aren't there. */ inside: "loading" | "unread" | undefined; roles: RoleDefinition[]; principals: KnownPrincipal[]; onClose: () => void }) {
   const [type, setType] = useState<PrincipalType>("person");
   const [id, setId] = useState("");
   const [checked, setChecked] = useState<{ type: PrincipalType; id: string; name?: string }>();
@@ -565,8 +592,8 @@ function CheckAccess({ place, assignments, roles, principals, onClose }: { place
         </div>
       </form>
       {checked &&
-        (live.loading ? (
-          <LoadingState what={`${who}'s groups`} />
+        (live.loading || inside === "loading" ? (
+          <LoadingState what={live.loading ? `${who}'s groups` : "who has access"} />
         ) : (
           <div role="status" className="section">
             {applying.length === 0 ? (
@@ -575,18 +602,25 @@ function CheckAccess({ place, assignments, roles, principals, onClose }: { place
               </p>
             ) : (
               <>
-                <p>
-                  In {place}, <strong>{who}</strong> can do what any of these allow:
-                </p>
+                {applying.every(onlyIn) ? (
+                  <p>
+                    <strong>{who}</strong> has no role in {place}, only in part of it:
+                  </p>
+                ) : (
+                  <p>
+                    In {place}, <strong>{who}</strong> can do what any of these allow:
+                  </p>
+                )}
                 <ul className="plain-list">
                   {applying.map((a) => (
                     <li key={a.metadata.id}>
-                      <strong>{roles.find((r) => r.metadata.id === a.spec.roleDefinitionId)?.spec.roleName ?? a.spec.roleDefinitionId}</strong>, {a.spec.principal.type === "group" && checked.type !== "group" ? `through the group ${a.spec.principal.id}` : "given directly"}, {a.inherited ? <>at <GivenAt scope={a.spec.scope} /></> : "here"}
+                      <strong>{roles.find((r) => r.metadata.id === a.spec.roleDefinitionId)?.spec.roleName ?? a.spec.roleDefinitionId}</strong>, {a.spec.principal.type === "group" && checked.type !== "group" ? `through the group ${a.spec.principal.id}` : "given directly"}, {a.inherited ? <>at <GivenAt scope={a.spec.scope} /></> : onlyIn(a) ? `only in ${onlyIn(a)}` : `in ${place}`}
                     </li>
                   ))}
                 </ul>
               </>
             )}
+            {inside === "unread" && <p className="field-hint">Roles given in one environment couldn't be read, so there may be more.</p>}
             {checked.type === "person" && (
               <p className="field-hint">
                 {live.view?.source === "live" ? (
@@ -606,7 +640,7 @@ function CheckAccess({ place, assignments, roles, principals, onClose }: { place
             {checked.type === "workload" && <p className="field-hint">An app has no groups. Its roles only reach the values of secrets.</p>}
           </div>
         ))}
-      {checked && applying.length > 0 && !live.loading && (
+      {checked && applying.length > 0 && !live.loading && inside !== "loading" && (
         <Expand title="The exact actions">
           <dl className="role-list">
             {applying.map((a) => {

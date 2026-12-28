@@ -163,6 +163,15 @@ describe("a Deployment's identity on its configure form", () => {
   });
 });
 
+/** Opens the dialog that adds a file, and picks the Secret db in it. */
+async function addFile(files: HTMLElement) {
+  fireEvent.click(within(files).getByRole("button", { name: "Add secret file" }));
+  const box = await screen.findByRole("dialog", { name: "Add secret file" });
+  await within(box).findByRole("option", { name: "db" });
+  fireEvent.change(within(box).getByLabelText("Secret"), { target: { value: "s1" } });
+  return box;
+}
+
 describe("secret files on a Deployment", () => {
   it("adds one, refuses a reserved directory, and sends names only", async () => {
     goTo("/applications/app1/components/c1/deployments/d2/configure");
@@ -173,14 +182,13 @@ describe("secret files on a Deployment", () => {
     expect(within(files).getByText(/need the app's identity/)).toBeTruthy();
     // Without the package, the form says files won't be delivered.
     expect(await within(files).findByText(/package isn't installed/)).toBeTruthy();
-    await within(files).findByRole("option", { name: "db" });
-    fireEvent.change(within(files).getByLabelText("Secret"), { target: { value: "s1" } });
-    fireEvent.change(within(files).getByLabelText("Key"), { target: { value: "password" } });
-    fireEvent.change(within(files).getByLabelText("File name"), { target: { value: ".pw" } });
-    fireEvent.click(within(files).getByRole("button", { name: "Add secret file" }));
-    expect(await within(files).findByText(/not starting with '.'/)).toBeTruthy();
-    fireEvent.change(within(files).getByLabelText("File name"), { target: { value: "db.pw" } });
-    fireEvent.click(within(files).getByRole("button", { name: "Add secret file" }));
+    const box = await addFile(files);
+    fireEvent.change(within(box).getByLabelText("Key"), { target: { value: "password" } });
+    fireEvent.change(within(box).getByLabelText("File name"), { target: { value: ".pw" } });
+    fireEvent.click(within(box).getByRole("button", { name: "Add" }));
+    expect(await within(box).findByText(/not starting with '.'/)).toBeTruthy();
+    fireEvent.change(within(box).getByLabelText("File name"), { target: { value: "db.pw" } });
+    fireEvent.click(within(box).getByRole("button", { name: "Add" }));
     expect(await within(files).findByRole("button", { name: "Remove secret file db.pw from this form" })).toBeTruthy();
 
     fireEvent.change(within(files).getByLabelText("Directory"), { target: { value: "/var/run/secrets/app" } });
@@ -236,11 +244,10 @@ describe("secret files on a Component", () => {
     mockFetch(routes, (_u, init) => (init.method === "PUT" ? json(200, comp) : undefined));
     render(<App />);
     const files = await screen.findByRole("group", { name: "Secret files" });
-    await within(files).findByRole("option", { name: "db" });
-    fireEvent.change(within(files).getByLabelText("Secret"), { target: { value: "s1" } });
-    fireEvent.change(within(files).getByLabelText("Key"), { target: { value: "cert" } });
-    fireEvent.change(within(files).getByLabelText("File name"), { target: { value: "tls.crt" } });
-    fireEvent.click(within(files).getByRole("button", { name: "Add secret file" }));
+    const box = await addFile(files);
+    fireEvent.change(within(box).getByLabelText("Key"), { target: { value: "cert" } });
+    fireEvent.change(within(box).getByLabelText("File name"), { target: { value: "tls.crt" } });
+    fireEvent.click(within(box).getByRole("button", { name: "Add" }));
     await within(files).findByRole("button", { name: "Remove secret file tls.crt from this form" });
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(sent("PUT")).toBeDefined());

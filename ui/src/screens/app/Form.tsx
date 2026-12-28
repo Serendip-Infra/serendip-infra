@@ -246,7 +246,7 @@ export function Variables({ state, errors, update, dependencyEnvs = [], projectI
       <SecretEnvEditor
         idPrefix="comp-senv"
         legend="Secret variables"
-        hint="Each takes one key of a Secret. The value is never shown."
+        hint="For passwords and tokens. A saved value is never shown."
         rows={state.secretEnv}
         onChange={(secretEnv) => update({ secretEnv })}
         taken={takenBySpec(state, dependencyEnvs)}

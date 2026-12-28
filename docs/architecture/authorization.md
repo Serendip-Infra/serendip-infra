@@ -845,7 +845,10 @@ values from Contributor, and a terminal shows them, so it doesn't.)
     above, marked with their source. Assignments can be added, and removed
     with a confirmation. Removing one revokes access and destroys nothing;
     like every delete it records an Approval, decided by policy. An
-    inherited assignment is removed where it was made, not here.
+    inherited assignment is removed where it was made, not here. A
+    Project's page, and its Check access, also cover roles given in only
+    one of its Environments, marked with it (Azure's lists only what
+    applies to the whole scope).
   - **Roles** lists every role, and makes, changes and deletes custom ones
     (spec 035).
   - **The principal picker** has a Workload type (spec 036), listing

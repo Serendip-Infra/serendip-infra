@@ -19,7 +19,7 @@ describe("secret variables", () => {
     const rows = toRows([{ env: "DB", secret: "s1", key: "k" }]);
     const taken = new Map([["MODE", "a plain environment variable"]]);
     expect(validateDraft({ secret: "", key: "", env: "1X" }, rows, taken)).toEqual({ secret: expect.any(String), key: expect.any(String), env: expect.any(String) });
-    expect(validateDraft({ secret: "s1", key: "k", env: "DB" }, rows, taken).env).toMatch(/already a secret variable/);
+    expect(validateDraft({ secret: "s1", key: "k", env: "DB" }, rows, taken).env).toMatch(/already listed/);
     expect(validateDraft({ secret: "s1", key: "k", env: "MODE" }, rows, taken).env).toMatch(/MODE is a plain environment variable/);
     expect(validateDraft({ secret: "s1", key: "k", env: "NEW" }, rows, taken)).toEqual({});
     const full = toRows(Array.from({ length: maxSecretEnv }, (_, i) => ({ env: `V${i}`, secret: "s1", key: "k" })));

@@ -197,7 +197,7 @@ describe("access control", () => {
   it("says where each role was given, and links to where an inherited one is changed", async () => {
     open(reader);
     const rows = within(await screen.findByRole("table")).getAllByRole("row").slice(1);
-    expect(within(rows[0]!).getByText("Here")).toBeTruthy();
+    expect(await within(rows[0]!).findByText("Application storefront")).toBeTruthy();
     expect(await within(rows[0]!).findByText("ann")).toBeTruthy();
     expect(within(rows[1]!).getByRole("link", { name: "The whole platform" }).getAttribute("href")).toBe("/access?scope=%2F");
     expect((await within(rows[2]!).findByRole("link", { name: "The whole project shop" })).getAttribute("href")).toMatch(/Project%2Fp1|\/projects\/p1\/access/);
@@ -253,6 +253,53 @@ describe("access control", () => {
     fireEvent.click(within(form).getByRole("button", { name: "Give access" }));
     expect(await screen.findByText("ann is now Reader in development")).toBeTruthy();
     expect(sent().spec.scope).toEqual({ kind: "Environment", id: "e1" });
+  });
+
+  // The walk of T039: access given in one environment looked like none.
+  it("in a Project, lists, checks and removes what was given in one environment, and says so when it's given again", async () => {
+    const env = (id: string, name: string) => ({ metadata: { id, name, kind: "Environment", ownerRefs: [{ kind: "Project", id: "p1" }] }, spec: {}, status: {} });
+    const inDev = { metadata: { id: "ra9", name: "x", kind: "RoleAssignment" }, spec: { principal: { type: "group", id: "testers" }, roleDefinitionId: "r-reader", scope: { kind: "Environment", id: "e1" } }, status: {} };
+    const at = (s: string) => `/v1/authorization/roleAssignments?scope=${encodeURIComponent(s)}`;
+    const serve = (dev: () => Response) =>
+      mockFetch(
+        { ...routes(owner), [perms("Project/p1")]: owner, [at("Project/p1")]: [assignments[1]], "/v1/projects/p1": { metadata: { id: "p1", name: "shop", kind: "Project" }, spec: {}, status: {} }, "/v1/environments?ownerId=p1": [env("e1", "development"), env("e2", "production")] },
+        (url, init) =>
+          url === at("Environment/e1") ? dev() : init.method === "POST" ? json(409, { title: "conflict", status: 409, detail: "assignment ra9 already grants this role to this principal at Environment/e1" }) : init.method === "DELETE" ? new Response(null, { status: 204 }) : json(200, []),
+      );
+    serve(() => json(200, [inDev, assignments[1]]));
+    goTo("/projects/p1/access");
+    render(<App />);
+    expect(await screen.findByText("Only development")).toBeTruthy();
+    // The platform's is given above both, and listed once.
+    expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(3);
+
+    const ask = await check();
+    fireEvent.change(within(ask).getByLabelText("Of"), { target: { value: "group" } });
+    fireEvent.change(within(ask).getByLabelText("Name"), { target: { value: "testers" } });
+    fireEvent.click(within(ask).getByRole("button", { name: "Check" }));
+    expect((await screen.findByText(/only in part of it/)).textContent).toBe("testers has no role in the whole project shop, only in part of it:");
+    expect(within(screen.getByRole("dialog")).getByRole("listitem").textContent).toBe("Reader, given directly, only in development");
+    fireEvent.click(within(ask).getByRole("button", { name: "Close" }));
+
+    const form = await give();
+    fireEvent.change(within(form).getByLabelText("To"), { target: { value: "group" } });
+    fireEvent.change(within(form).getByLabelText("Group"), { target: { value: "testers" } });
+    fireEvent.change(within(form).getByLabelText("Role"), { target: { value: "r-reader" } });
+    fireEvent.change(within(form).getByLabelText("Where"), { target: { value: "e1" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Give access" }));
+    expect(await within(form).findByText("testers is already Reader in development.")).toBeTruthy();
+    fireEvent.click(within(form).getByRole("button", { name: "Cancel" }));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Remove Reader from testers in development" }));
+    expect(screen.getByRole("dialog").textContent).toContain("They lose it in development and everything in it");
+    fireEvent.click(screen.getByRole("button", { name: "Remove access" }));
+    expect(await screen.findByText("testers is no longer Reader in development")).toBeTruthy();
+
+    cleanup();
+    forgetShared();
+    serve(() => json(403, { title: "forbidden", status: 403 }));
+    render(<App />);
+    expect(await screen.findByText("Roles given in one environment couldn't be read, so they aren't listed.")).toBeTruthy();
   });
 
   // J7-4: giving oneself more. The server decides; the page says it's you, and why not.
@@ -344,7 +391,7 @@ describe("access control", () => {
     fireEvent.change(within(form).getByLabelText("Name"), { target: { value: "ann" } });
     fireEvent.click(within(form).getByRole("button", { name: "Check" }));
     const items = (await within(screen.getByRole("dialog")).findAllByRole("listitem")).map((x) => x.textContent);
-    expect(items).toEqual(["Reader, given directly, here", "Owner, through the group platform, at The whole platform"]);
+    expect(items).toEqual(["Reader, given directly, in application storefront", "Owner, through the group platform, at The whole platform"]);
     expect(screen.getByRole("dialog").textContent).toMatch(/The identity provider can't be asked, so their groups come from ann's last sign-in \(.+\): platform\./);
     expect(screen.getByText("The exact actions")).toBeTruthy();
   });

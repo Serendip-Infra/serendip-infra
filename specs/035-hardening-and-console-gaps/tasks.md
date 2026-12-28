@@ -1433,3 +1433,7 @@ Contract-guardian's finding (an operator's own design was written over at each s
 - **Also from the walk:** J3's app went down after 20 minutes. A version that crashes as it starts had passed for ready
   and replaced the working one. A new version must now stay up for 10 seconds first (RP-366).
   Promoting from an older view asked to run "version 2, instead of version 2"; now it says production already has it.
+- **J5 and J7, from the walk:** adding a secret variable is one dialog now, a name and a value, and the secret is made
+  behind it; before, a value could be typed as the key's name. A listed one has *Edit* and *Replace value*, and an eye in
+  the field shows what's typed. Secret files work the same way. A row's boxes stay in line when one has an error.
+  A Project's Access control lists and checks roles given in only one environment, which had looked like no access.

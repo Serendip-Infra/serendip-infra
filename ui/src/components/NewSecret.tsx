@@ -1,5 +1,4 @@
 import { useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
 import { apiFetch, ApiError, isShown, NetworkError } from "../api/client";
 import type { Scope, Secret } from "../api/types";
 import { usePermissions, type Access } from "../hooks/usePermissions";
@@ -9,7 +8,6 @@ import { secretNameError, shownValueRequest, usualKey, valueBody, valueErrors, v
 import type { ApiRequest } from "./ApiEquivalent";
 import { DialogForm } from "./DialogForm";
 import { TextField } from "./Field";
-import { Icon } from "./Icon";
 import { FormFailure, versionConflict } from "./RequestError";
 import { SecretValueFields } from "./SecretValue";
 import { say } from "./Small";
@@ -40,49 +38,65 @@ export type SecretOwner = { kind: "Project" | "Application"; id: string } | unde
 /** No answer in time: whether it was done isn't known, so it isn't said to have failed. */
 const unsure = (err: unknown) => err instanceof NetworkError && !err.unreachable;
 
+export const createSecretRequest = (owner: SecretOwner, name: string): ApiRequest => ({ method: "POST", path: "/v1/secrets", body: { metadata: { name, ...(owner ? { ownerRefs: [owner] } : {}) }, spec: { path: name } } });
+
 /**
- * NewSecret makes a Secret and stores its value: two requests. When the
- * second fails the Secret is there without a value, the dialog says so, and
- * trying again sends only the value. onDone is called once both are done.
+ * useMakeSecret makes a Secret and stores its value: two requests. When the
+ * second fails the Secret is there without a value, failure says so, and
+ * trying again sends only the value. shown is what the person calls it.
  */
-export function NewSecret({ owner, withValue = true, onDone, onCancel }: { owner: SecretOwner; /** False for someone who may make one but not set values. */ withValue?: boolean; onDone: (made: Secret, keys: string[]) => void; onCancel: () => void }) {
-  const [name, setName] = useState("");
-  const [rows, setRows] = useState<ValueRow[]>(() => [valueRow(usualKey)]);
+export function useMakeSecret(owner: SecretOwner, shown?: string) {
   const [taken, setTaken] = useState<string>();
   const [made, setMade] = useState<Secret>();
-  const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<ReactNode>();
-  const nameError = made ? undefined : (secretNameError(name.trim()) ?? (name.trim() === taken ? "There's already a secret of this name here." : undefined));
-  const wrong = withValue ? valueErrors(rows) : {};
 
-  const body = { metadata: { name: name.trim(), ...(owner ? { ownerRefs: [owner] } : {}) }, spec: { path: name.trim() } };
-  const create: ApiRequest = { method: "POST", path: "/v1/secrets", body };
-  const request = [...(made ? [] : [create]), ...(withValue ? [shownValueRequest(made?.metadata.id, rows)] : [])];
-
-  async function submit() {
-    setTried(true);
-    if (busy || nameError || Object.keys(wrong).length > 0) return;
+  /** The Secret once all is done; "taken" when another has the name; undefined when it failed. */
+  async function make(name: string, rows: ValueRow[] | undefined): Promise<Secret | "taken" | undefined> {
     setBusy(true);
     setFailure(undefined);
     let secret = made;
     try {
       if (!secret) {
-        secret = await apiFetch<Secret>("POST", create.path, body);
+        const create = createSecretRequest(owner, name);
+        secret = await apiFetch<Secret>(create.method, create.path, create.body);
         setMade(secret);
       }
-      if (withValue) secret = await apiFetch<Secret>("POST", valuePath(secret.metadata.id), valueBody(rows));
-      say(`${secret.metadata.name} created`);
-      onDone(secret, rows.map((r) => r.key));
+      if (rows) secret = await apiFetch<Secret>("POST", valuePath(secret.metadata.id), valueBody(rows));
+      say(shown ? `${shown} stored` : `${secret.metadata.name} created`);
+      return secret;
     } catch (err) {
-      if (!secret && err instanceof ApiError && err.status === 409) setTaken(name.trim());
-      else if (isShown(err)) setFailure(secret ? <ValueFailed name={secret.metadata.name} error={err} /> : unsure(err) ? <Notice tone="danger">No answer came, so it may have been created. Look in Secrets.</Notice> : <FormFailure error={err} />);
       setBusy(false);
+      if (!secret && err instanceof ApiError && err.status === 409) {
+        setTaken(name);
+        return "taken";
+      }
+      if (isShown(err)) setFailure(secret ? <ValueFailed name={secret.metadata.name} error={err} /> : unsure(err) ? <Notice tone="danger">No answer came, so it may have been created. Look in Secrets.</Notice> : <FormFailure error={err} />);
+      return undefined;
     }
   }
+  const nameError = (name: string) => (made ? undefined : (secretNameError(name) ?? (name === taken ? "There's already a secret of this name here." : undefined)));
+  return { owner, made, busy, failure, make, nameError };
+}
 
-  // On the page's body: it opens from inside an app's form, and a form can't hold another.
-  return createPortal(
+/** NewSecret makes a Secret with its value. onDone is called once both are done. */
+export function NewSecret({ owner, withValue = true, onDone, onCancel }: { owner: SecretOwner; /** False for someone who may make one but not set values. */ withValue?: boolean; onDone: (made: Secret) => void; onCancel: () => void }) {
+  const [name, setName] = useState("");
+  const [rows, setRows] = useState<ValueRow[]>(() => [valueRow(usualKey)]);
+  const [tried, setTried] = useState(false);
+  const { made, busy, failure, make, ...store } = useMakeSecret(owner);
+  const nameError = store.nameError(name.trim());
+  const wrong = withValue ? valueErrors(rows) : {};
+  const request = [...(made ? [] : [createSecretRequest(owner, name.trim())]), ...(withValue ? [shownValueRequest(made?.metadata.id, rows)] : [])];
+
+  async function submit() {
+    setTried(true);
+    if (busy || nameError || Object.keys(wrong).length > 0) return;
+    const secret = await make(name.trim(), withValue ? rows : undefined);
+    if (secret && secret !== "taken") onDone(secret);
+  }
+
+  return (
     <DialogForm
       title="New secret"
       submit={made ? "Store the value" : withValue ? "Create secret" : "Create without a value"}
@@ -95,8 +109,7 @@ export function NewSecret({ owner, withValue = true, onDone, onCancel }: { owner
     >
       <TextField id="new-secret-name" label="Name" value={name} onChange={(e) => setName(e.target.value)} {...(tried && nameError ? { error: nameError } : {})} disabled={busy || made !== undefined} required />
       {withValue ? <SecretValueFields rows={rows} errors={tried ? wrong : {}} onChange={setRows} disabled={busy} /> : <NeedsOfficer scope={owner ?? {}} />}
-    </DialogForm>,
-    document.body,
+    </DialogForm>
   );
 }
 
@@ -199,35 +212,5 @@ export function SetValue({ secret, stored, asked, onDone, onCancel }: { secret: 
         <Notice key={key}>{`${apps.join(", ")} ${apps.length === 1 ? "asks" : "ask"} for ${key}, which isn't here.`}</Notice>
       ))}
     </DialogForm>
-  );
-}
-
-/**
- * NewSecretHere is New secret beside a form's list of Secrets: what it makes
- * is chosen there, and only once its value is stored.
- */
-export function NewSecretHere({ projectId, onMade }: { projectId: string | undefined; onMade: (made: Secret, keys: string[]) => void }) {
-  const [open, setOpen] = useState(false);
-  const scope: Scope = projectId ? { kind: "Project", id: projectId } : {};
-  const may = useMaySecret(scope);
-  if (!projectId) return null; // the app's Project isn't known yet
-  const ready = may.create && may.setValue;
-  return (
-    <div>
-      <button type="button" className="button" onClick={() => setOpen(true)} disabled={!ready}>
-        <Icon name="plus" /> New secret
-      </button>
-      {may.create === false ? <p className="field-hint">Your roles here don't allow creating a secret.</p> : may.create && may.setValue === false && <NeedsOfficer scope={scope} />}
-      {open && (
-        <NewSecret
-          owner={{ kind: "Project", id: projectId }}
-          onDone={(made, keys) => {
-            setOpen(false);
-            onMade(made, keys);
-          }}
-          onCancel={() => setOpen(false)}
-        />
-      )}
-    </div>
   );
 }

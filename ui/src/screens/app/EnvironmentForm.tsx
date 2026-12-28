@@ -242,7 +242,7 @@ export function EnvironmentForm({ project, appId, compId, id }: { project: strin
           hint={
             compSecret.size > 0
               ? `Everywhere it has ${[...compSecret].join(", ")}. Use the same name to replace one here.`
-              : "Each takes one key of a Secret. The value is never shown."
+              : "For passwords and tokens. A saved value is never shown."
           }
           rows={secretEnv}
           onChange={setSecretEnv}

@@ -25,7 +25,7 @@ export function DialogForm({
   busyLabel: string;
   busy: boolean;
   failure?: ReactNode;
-  /** Several are shown in the order they're sent. */
+  /** Several are shown in the order they're sent; none when it only fills in another form. */
   request: ApiRequest | ApiRequest[];
   onSubmit: () => void;
   onCancel: () => void;
@@ -45,7 +45,7 @@ export function DialogForm({
       >
         {children}
         {failure}
-        <ApiEquivalent request={request} />
+        {(!Array.isArray(request) || request.length > 0) && <ApiEquivalent request={request} />}
         <div className="form-actions">
           <button type="button" className="button" onClick={onCancel} disabled={busy}>
             Cancel

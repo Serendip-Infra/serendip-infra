@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { apiFetch, apiList } from "../api/client";
-import type { Application, BackupVault, Component, Condition, Deployment, Environment, OwnerRef, Project, Secret, SecretsStatus, ValueWriter } from "../api/types";
+import type { Application, Condition, OwnerRef, Project, Secret, SecretsStatus, ValueWriter } from "../api/types";
 import { ApiEquivalent } from "../components/ApiEquivalent";
 import { ConditionsTable, KeyValueList } from "../components/Data";
 import { DeleteConfirm } from "../components/Delete";
@@ -15,13 +15,13 @@ import { EmptyState, LoadingState, Notice } from "../components/States";
 import { conditionKind, findCondition, StatusText } from "../components/Status";
 import { usePermissions } from "../hooks/usePermissions";
 import { usePoll, useNow } from "../hooks/usePoll";
+import { useSecretUses } from "../hooks/useSecretUses";
 import { applicationPath, projectPath, secretPath } from "../lib/addresses";
 import { action } from "../lib/permissions";
 import { writeValue } from "../lib/secretValue";
 import { ownerOf } from "../lib/pipeline";
 import { Link, navigate } from "../lib/router";
 import { formatAge } from "../lib/time";
-import { vaultPath } from "../lib/volumes";
 import { SecretAccessLog } from "./SecretAccessLog";
 import { scrollable } from "../lib/scrollable";
 
@@ -223,7 +223,7 @@ function SecretOverview({ s, list, project, onRenamed }: { s: Secret; list: stri
   const id = s.metadata.id;
   const apps = usePoll((sig) => apiList<Application>("/v1/applications", sig), 60_000, "secret-apps");
   const projects = usePoll((sig) => apiList<Project>("/v1/projects", sig), 60_000, "secret-projects");
-  const uses = useUses(id);
+  const uses = useSecretUses(id);
   const { can } = usePermissions({ kind: "Secret", id });
   const canDelete = can(action("Secret", "delete"));
   const canRename = can(action("Secret", "write"));
@@ -326,51 +326,8 @@ const Mono = ({ children }: { children: ReactNode }) => (
   </span>
 );
 
-interface Use {
-  key: string;
-  name: string;
-  to: string;
-  /** Variables and files it's given as. */
-  as: string;
-  where: string;
-}
-
-/** What names a Secret: apps, everywhere or in one environment, and backup vaults. Only what the caller can read. */
-function useUses(id: string): { list?: Use[]; /** Each key apps ask for, and their names. */ asked?: Map<string, string[]>; error?: boolean } {
-  const comps = usePoll((s) => apiList<Component>("/v1/components", s), 30_000, "secret-comps");
-  const deps = usePoll((s) => apiList<Deployment>("/v1/deployments", s), 30_000, "secret-deps");
-  const envs = usePoll((s) => apiList<Environment>("/v1/environments", s), 60_000, "secret-envs");
-  const vaults = usePoll((s) => apiList<BackupVault>("/v1/backupvaults", s), 60_000, "secret-vaults");
-  if (comps.error || deps.error || vaults.error) return { error: true };
-  if (!comps.data || !deps.data || !vaults.data) return {};
-  const given = (x: Pick<Component["spec"], "secretEnv" | "secretFiles"> | undefined) =>
-    [...(x?.secretEnv ?? []).filter((e) => e.secret === id).map((e) => e.env), ...(x?.secretFiles?.files ?? []).filter((f) => f.secret === id).map((f) => `the file ${f.name}`)].join(", ");
-  const asked = new Map<string, string[]>();
-  const ask = (x: Pick<Component["spec"], "secretEnv" | "secretFiles"> | undefined, app: string) => {
-    for (const e of [...(x?.secretEnv ?? []), ...(x?.secretFiles?.files ?? [])]) if (e.secret === id && !asked.get(e.key)?.includes(app)) asked.set(e.key, [...(asked.get(e.key) ?? []), app]);
-  };
-  const link = (c: Component) => `/applications/${enc(ownerOf(c.metadata, "Application") ?? "")}/components/${enc(c.metadata.id)}`;
-  const list: Use[] = [];
-  for (const c of comps.data) {
-    const as = given(c.spec);
-    ask(c.spec, c.metadata.name);
-    if (as) list.push({ key: c.metadata.id, name: c.metadata.name, to: link(c), as, where: "Every environment, unless one has its own" });
-  }
-  for (const d of deps.data) {
-    const as = given(d.spec.overrides);
-    const c = comps.data.find((x) => x.metadata.id === d.spec.component);
-    ask(d.spec.overrides, c?.metadata.name ?? "An app");
-    if (as && c) list.push({ key: d.metadata.id, name: c.metadata.name, to: link(c), as, where: `Only ${envs.data?.find((e) => e.metadata.id === ownerOf(d.metadata, "Environment"))?.metadata.name ?? "one environment"}` });
-  }
-  for (const v of vaults.data) {
-    const as = [v.spec.accessKeySecretId === id && "the access key", v.spec.secretKeySecretId === id && "the secret key", v.spec.encryptionKeySecretId === id && "the encryption key"].filter(Boolean).join(", ");
-    if (as) list.push({ key: v.metadata.id, name: `Backup vault ${v.metadata.name}`, to: vaultPath(v.metadata.id), as, where: "The platform" });
-  }
-  return { list, asked };
-}
-
 function Uses({ id, crumbs }: { id: string; crumbs: Array<{ label: string; to: string }> }) {
-  const { list, error } = useUses(id);
+  const { list, error } = useSecretUses(id);
   return (
     <>
       <PageHeader crumbs={crumbs} title="Used by" meta="Apps and backup vaults you can see. A platform setting, such as email, may use it too." />

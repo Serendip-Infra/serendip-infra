@@ -22,6 +22,7 @@ export function AccessPage({ scope, initial }: { scope: Scope; initial?: Initial
       scope={scope}
       name={name}
       envs={envs.data}
+      envsUnread={envs.error !== undefined && !envs.data}
       initial={initial}
       {...(list
         ? {

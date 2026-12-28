@@ -167,57 +167,95 @@ describe("a new secret", () => {
   });
 });
 
-describe("a new secret from an app's form", () => {
-  const vars = () => screen.findByRole("group", { name: "Secret variables" });
-
-  it("is chosen once its value is stored, and doesn't send the app's form", async () => {
-    serve();
+describe("a secret variable from an app's form", () => {
+  const openForm = async () => {
     open("/applications/app1/components/c1/edit");
-    const group = await vars();
-    await waitFor(() => expect(within(group).getByRole<HTMLButtonElement>("button", { name: "New secret" }).disabled).toBe(false));
-    press(group, "New secret");
-    const box = await dialog();
+    fireEvent.click(await screen.findByRole("button", { name: "Add secret variable" }));
+    return dialog();
+  };
+  const newValue = (box: HTMLElement) => within(box).findByLabelText("Value");
+
+  it("takes a name and a value, makes the secret behind it, and doesn't send the app's form", async () => {
+    serve();
+    const box = await openForm();
     expect(box.closest("form")).toBeNull();
-    type(box, "Name", "api");
-    type(box, "Key", "token");
+    const field = await newValue(box);
+    type(box, "Variable", "API_TOKEN");
     type(box, "Value", typed);
-    press(box, "Create secret");
+    // Dots until its eye is pressed.
+    expect(field.className).toContain("input--concealed");
+    press(box, "Show value");
+    expect(field.className).not.toContain("input--concealed");
+    press(box, "Hide value");
+    expect(field.className).toContain("input--concealed");
+    press(box, "Add");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(within(group).getByLabelText<HTMLSelectElement>("Secret").value).toBe("s9");
-    expect(within(group).getByLabelText<HTMLInputElement>("Key").value).toBe("token");
     expect(writes()).toEqual(["POST /v1/secrets", "POST /v1/secrets/s9/value"]);
-    type(group, "Variable", "API_TOKEN");
-    press(group, "Add secret variable");
+    expect(JSON.parse(calls.find((c) => c.method === "POST")!.body!)).toEqual({ metadata: { name: "API_TOKEN", ownerRefs: inShop }, spec: { path: "API_TOKEN" } });
+    expect(valueSent()).toEqual({ data: { value: typed } });
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(writes()).toContain("PUT /v1/components/c1"));
-    expect(JSON.parse(calls.find((c) => c.method === "PUT")!.body!).spec.secretEnv).toContainEqual({ env: "API_TOKEN", secret: "s9", key: "token" });
+    expect(JSON.parse(calls.find((c) => c.method === "PUT")!.body!).spec.secretEnv).toContainEqual({ env: "API_TOKEN", secret: "s9", key: "value" });
     valueStaysPut();
   });
 
-  it("isn't used when its value wasn't stored", async () => {
-    serve({ write: (url) => (url.endsWith("/value") ? json(403, { title: "forbidden", detail: "no" }) : undefined) });
-    open("/applications/app1/components/c1/edit");
-    const group = await vars();
-    await waitFor(() => expect(within(group).getByRole<HTMLButtonElement>("button", { name: "New secret" }).disabled).toBe(false));
-    press(group, "New secret");
-    const box = await dialog();
-    type(box, "Name", "api");
+  it("asks for the secret's own name only when the variable's is taken", async () => {
+    let first = true;
+    serve({ write: (url) => (url === "/v1/secrets" && first ? ((first = false), json(409, { title: "already exists", detail: "taken" })) : undefined) });
+    const box = await openForm();
+    await newValue(box);
+    type(box, "Variable", "API_TOKEN");
     type(box, "Value", typed);
-    press(box, "Create secret");
+    expect(within(box).queryByLabelText("Secret's name")).toBeNull();
+    press(box, "Add");
+    expect(await within(box).findByText("There's already a secret of this name here.")).toBeTruthy();
+    type(box, "Secret's name", "api-token-2");
+    press(box, "Add");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(JSON.parse(calls.filter((c) => c.url === "/v1/secrets" && c.method === "POST")[1]!.body!).metadata.name).toBe("api-token-2");
+    expect(await screen.findByRole("button", { name: "Edit secret variable API_TOKEN" })).toBeTruthy();
+  });
+
+  it("isn't added when its value wasn't stored", async () => {
+    serve({ write: (url) => (url.endsWith("/value") ? json(403, { title: "forbidden", detail: "no" }) : undefined) });
+    const box = await openForm();
+    await newValue(box);
+    type(box, "Variable", "API_TOKEN");
+    press(box, "Add");
+    expect(within(box).getByText("Enter the value.")).toBeTruthy();
+    expect(writes()).toEqual([]);
+    type(box, "Value", typed);
+    press(box, "Add");
     await within(box).findByText("api was created, but its value wasn't stored.");
     press(box, "Cancel");
-    expect(within(group).getByLabelText<HTMLSelectElement>("Secret").value).toBe("");
+    expect(screen.queryByRole("button", { name: "Edit secret variable API_TOKEN" })).toBeNull();
+  });
+
+  it("has its value replaced without leaving the form, with every key the secret's apps ask for", async () => {
+    serve();
+    open("/applications/app1/components/c1/edit");
+    fireEvent.click(await screen.findByRole("button", { name: "Replace the value of secret variable DB_PASSWORD" }));
+    await screen.findByLabelText("Key 2"); // it reads what uses the secret first
+    const box = screen.getByRole("dialog", { name: "Replace the value of db" });
+    expect([1, 2].map((n) => within(box).getByLabelText<HTMLInputElement>(`Key ${n}`).value)).toEqual(["user", "password"]);
+    type(box, "Value 1", typed);
+    type(box, "Value 2", typed);
+    press(box, "Replace value");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(writes()).toEqual(["POST /v1/secrets/s1/value"]);
+    valueStaysPut();
   });
 
   it.each([
     ["may change the app but not secrets", [{ actions: ["serendip/components/*", "*/read"] }], "Your roles here don't allow creating a secret."],
     ["may not set values", [{ actions: ["*"] }], /Only a Secrets Officer can set a value/],
-  ])("isn't offered to someone who %s", async (_who, permissions, reason) => {
+  ])("takes only a secret there is from someone who %s", async (_who, permissions, reason) => {
     serve({ permissions });
-    open("/applications/app1/components/c1/edit");
-    const group = await vars();
-    expect(await within(group).findByText(reason)).toBeTruthy();
-    expect(within(group).getByRole<HTMLButtonElement>("button", { name: "New secret" }).disabled).toBe(true);
+    const box = await openForm();
+    expect(await within(box).findByText(reason)).toBeTruthy();
+    expect(within(box).queryByLabelText("Value")).toBeNull();
+    expect(within(box).getByLabelText("Secret")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Replace the value/ })).toBeNull();
   });
 });
 

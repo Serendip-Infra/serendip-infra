@@ -34,6 +34,12 @@ function mockFetch(routes: Record<string, unknown>, other?: (url: string, init: 
 
 const goTo = (path: string) => window.history.replaceState(null, "", path);
 const noValueReads = () => expect(calls.some((c) => c.url.includes("/value"))).toBe(false);
+/** The dialog that adds one, taking it from a Secret there is. Whoever may not set values gets that alone. */
+const existing = async () => {
+  const box = await screen.findByRole("dialog", { name: "Add secret variable" });
+  await within(box).findByLabelText("Secret");
+  return box;
+};
 const sentPut = () => JSON.parse(calls.find((c) => c.init.method === "PUT")!.init.body as string);
 
 beforeEach(() => {
@@ -121,19 +127,21 @@ describe("secret variables on the Component", () => {
     goTo("/applications/app1/components/c1/edit");
     mockFetch(routes, (_url, init) => (init.method === "PUT" ? json(200, comp) : undefined));
     render(<App />);
-    // The secret files' editor has a Secret picker of its own (spec 036).
-    const vars = await screen.findByRole("group", { name: "Secret variables" });
-    await within(vars).findByRole("option", { name: "shared" });
-    expect(within(vars).queryByRole("option", { name: "elsewhere" })).toBeNull();
-    const add = screen.getByRole("button", { name: "Add secret variable" });
-    fireEvent.change(within(vars).getByLabelText("Secret"), { target: { value: "s3" } });
-    fireEvent.change(within(vars).getByLabelText("Key"), { target: { value: "token" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Add secret variable" }));
+    const box = await existing();
+    await within(box).findByRole("option", { name: "shared" });
+    expect(within(box).queryByRole("option", { name: "elsewhere" })).toBeNull();
+    fireEvent.change(within(box).getByLabelText("Secret"), { target: { value: "s3" } });
+    expect(within(box).getByLabelText<HTMLInputElement>("Key").value).toBe("value");
+    fireEvent.change(within(box).getByLabelText("Key"), { target: { value: "token" } });
     // A dependency's variable is refused before it's added.
-    fireEvent.change(screen.getByLabelText("Variable"), { target: { value: "API_URL" } });
-    fireEvent.click(add);
+    fireEvent.change(within(box).getByLabelText("Variable"), { target: { value: "API_URL" } });
+    fireEvent.click(within(box).getByRole("button", { name: "Add" }));
     expect(await screen.findByText(/API_URL is a dependency's address variable/)).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Variable"), { target: { value: "API_TOKEN" } });
-    fireEvent.click(add);
+    fireEvent.change(within(box).getByLabelText("Variable"), { target: { value: "API_TOKEN" } });
+    // Nothing is sent until the app's own form is.
+    expect(box.querySelector("pre")).toBeNull();
+    fireEvent.click(within(box).getByRole("button", { name: "Add" }));
     expect(await screen.findByRole("button", { name: "Remove secret variable API_TOKEN from this form" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Remove secret variable DB_PASSWORD from this form" }));
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
@@ -141,6 +149,25 @@ describe("secret variables on the Component", () => {
     const body = sentPut();
     expect(body.spec.secretEnv).toEqual([{ env: "API_TOKEN", secret: "s3", key: "token" }]);
     expect(body.spec.dependencies).toEqual(comp.spec.dependencies);
+    noValueReads();
+  });
+
+  it("edits one in place: its name, its secret and its key", async () => {
+    goTo("/applications/app1/components/c1/edit");
+    mockFetch(routes, (_url, init) => (init.method === "PUT" ? json(200, comp) : undefined));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit secret variable DB_PASSWORD" }));
+    const box = await screen.findByRole("dialog", { name: "Edit DB_PASSWORD" });
+    // Its own name isn't taken by itself, and its value isn't asked for.
+    expect(within(box).queryByLabelText("Value")).toBeNull();
+    expect(within(box).getByLabelText<HTMLSelectElement>("Secret").value).toBe("s1");
+    expect(within(box).getByLabelText<HTMLInputElement>("Key").value).toBe("password");
+    fireEvent.change(within(box).getByLabelText("Variable"), { target: { value: "DB_PASS" } });
+    fireEvent.click(within(box).getByRole("button", { name: "Done" }));
+    expect(await screen.findByRole("button", { name: "Edit secret variable DB_PASS" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(calls.some((c) => c.init.method === "PUT")).toBe(true));
+    expect(sentPut().spec.secretEnv).toEqual([{ env: "DB_PASS", secret: "s1", key: "password" }]);
     noValueReads();
   });
 
@@ -160,13 +187,15 @@ describe("secret variables on a Deployment", () => {
     goTo("/applications/app1/components/c1/deployments/d2/configure");
     mockFetch(routes, (_url, init) => (init.method === "PUT" ? json(200, stgDeploy) : undefined));
     render(<App />);
-    const vars = await screen.findByRole("group", { name: "Secret variables for staging" });
+    await screen.findByRole("group", { name: "Secret variables for staging" });
     expect(await screen.findByText(/Everywhere it has DB_PASSWORD/)).toBeTruthy();
-    await within(vars).findByRole("option", { name: "db" });
-    fireEvent.change(within(vars).getByLabelText("Secret"), { target: { value: "s1" } });
-    fireEvent.change(within(vars).getByLabelText("Key"), { target: { value: "staging-password" } });
-    fireEvent.change(screen.getByLabelText("Variable"), { target: { value: "DB_PASSWORD" } });
     fireEvent.click(screen.getByRole("button", { name: "Add secret variable" }));
+    const box = await existing();
+    await within(box).findByRole("option", { name: "db" });
+    fireEvent.change(within(box).getByLabelText("Secret"), { target: { value: "s1" } });
+    fireEvent.change(within(box).getByLabelText("Key"), { target: { value: "staging-password" } });
+    fireEvent.change(within(box).getByLabelText("Variable"), { target: { value: "DB_PASSWORD" } });
+    fireEvent.click(within(box).getByRole("button", { name: "Add" }));
     await screen.findByRole("button", { name: "Remove secret variable DB_PASSWORD from this form" });
 
     fireEvent.change(screen.getByDisplayValue("MODE"), { target: { value: "DB_PASSWORD" } });
