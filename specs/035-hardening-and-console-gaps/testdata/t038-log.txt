@@ -148,3 +148,40 @@
 07:31:36 PASS delete a Project with all in it (0 s)
 07:32:23 PASS nothing of them is left in the cluster ([])
 07:32:23 failures: none
+07:39:06 PASS a new install waits for setup ({'state': 'notSetUp', 'version': 'preview-20261228-b167eaa'})
+07:39:28 PASS the restore starts
+07:41:36 PASS serendipd exited with 75 and systemd started it paused (150 s)
+07:42:21 PASS the administrator's password is the one from before
+07:46:44 PASS the platform is installed, and resumed (457 s)
+07:46:44 failures: none
+07:48:16 PASS the oldest app is Ready (55 s)
+07:48:16 PASS the newer app is Ready (0 s)
+07:53:33 PASS the app built from source is Ready (316 s)
+07:53:33 PASS answers at the same address: https://env-039dce5bd1-openchoreo-control-plane.192-0-2-10.sslip.io/cmp-a89192988a-http
+07:53:33 PASS answers at the same address: https://development-web-t024-7b4a.192-0-2-10.sslip.io/
+07:53:33 PASS answers at the same address: https://development-web-t024-1525.192-0-2-10.sslip.io/
+07:53:33 PASS answers at the same address: https://development-web-sample-daa7.192-0-2-10.sslip.io/
+07:53:33 PASS the same authority, so devices still trust it
+07:53:33 PASS the same domain ({'domainSource': 'addressName', 'domain': '192-0-2-10.sslip.io', 'certificateSource': 'internalCA'})
+07:53:33 PASS the protection is as it was (0 s): enforce, {'observedGeneration': 2, 'inCluster': 'enforce', 'conditions': [{'type': 'Protected', 'status': 'True', 'reason': 'Enforced', 'message': "the cluster refuses changes to the platform's objects that aren't Serendip's. A cluster administrator can still remove this", 'lastTransitionTime': '2026-12-28T07:46:44.705728256Z'}, {'type': 'Identity', 'status': 'True', 'reason': 'OwnName', 'message': 'the cluster knows Serendip as serendip:control-plane', 'lastTransitionTime': '2026-12-28T07:46:44.705728256Z'}, {'type': 'PlatformAPIClosed', 'status': 'True', 'reason': 'Closed', 'message': "the cluster's network policies let no other pod reach the platform's own API. Whether its network enforces them isn't checked", 'lastTransitionTime': '2026-12-28T07:46:44.705728256Z'}]}
+07:53:33 PASS a change is refused: Error from server (Forbidden): components.openchoreo.dev "cmp-a89192988a" is forbidden: ValidatingAdmissionPolicy 'serendip-platform-objects' with binding 'serendip-platform-objects' denied request: Serendip manages this object. C
+07:53:33 PASS Serendip is in the cluster under its own name (serendip:control-plane)
+07:53:33 failures: none
+07:59:23 Projects back: 5 ['t024-7b4a', 't024-1525', 'sample-daa7', 'wrong-93c4', 'two-175e']
+07:59:23 PASS delete a Project with all in it (0 s)
+07:59:23 PASS delete a Project with all in it (0 s)
+07:59:23 PASS delete a Project with all in it (0 s)
+07:59:23 PASS delete a Project with all in it (0 s)
+07:59:23 PASS delete a Project with all in it (0 s)
+08:00:07 PASS nothing of them is left in the cluster ([])
+08:00:07 the policy: (204, None)
+08:00:07 the vault: (409, {'title': 'resource in use', 'status': 409, 'detail': "store: resource is in use: the vault holds 1 backups, which couldn't be restored without it", 'instance': '01a2bba9-f5be-7701-bc43-a8c399835b6e'})
+08:00:07 a secret: (409, {'title': 'resource in use', 'status': 409, 'detail': 'store: resource is in use: Secret 01a2bb82-0afc-76cb-aa78-a3f59ec51f26 is used by BackupVault t024; remove that use first', 'instance': '01a2bba9-f5c7-7d91-af3a-da136edfbb95'})
+08:00:07 a secret: (409, {'title': 'resource in use', 'status': 409, 'detail': 'store: resource is in use: Secret 01a2bb82-0b1d-7b9e-a8c6-7a58a350a4fe is used by BackupVault t024; remove that use first', 'instance': '01a2bba9-f5cd-7060-b1f9-1a5cdb414cc7'})
+08:00:07 a secret: (409, {'title': 'resource in use', 'status': 409, 'detail': 'store: resource is in use: Secret 01a2bb82-0b49-78bf-9503-946051c286de is used by BackupVault t024; remove that use first', 'instance': '01a2bba9-f5d1-7605-9e23-a4512be4af5d'})
+08:00:07 left: 0 Projects, 1 vaults, 3 secrets, policy 404
+08:00:38 the vault: (204, None)
+08:00:38 a secret: (204, None)
+08:00:38 a secret: (204, None)
+08:00:38 a secret: (204, None)
+08:00:38 failures: none

@@ -564,7 +564,7 @@ Added 2026-12-27, before T019 (spec item 47, criterion 34; plan decision 21).
   (with T038: the dev cluster has no domain); all Go and console tests; a second
   pass writes nothing.
 
-**Built** (2026-12-27; open until the HTTPS check on the L480):
+**Done as** (2026-12-27; its HTTPS check on the L480 passed in T038):
 - **The user's sample,** built from their folder link, opens at
   `web-development.localhost:30080` and shows its page: its script and stylesheet
   answer 200 (404 before). First app to a working page: 28 s, image already there.
@@ -606,8 +606,7 @@ Added 2026-12-27, before T019 (spec item 48, criterion 35; plan decision 22).
 - **Verify:** criterion 35 on the dev cluster; all Go and console tests; with T038,
   that the API server reaches pods on the L480 (Cilium).
 
-**Built** (2026-12-27; open until the L480 shows its API server reaches pods, and that
-a refusal reads the same through K3s's tunnel):
+**Done as** (2026-12-27; on the L480 in T038, which had to teach it how K3s words a refusal):
 - **The user's sample with its port left empty:** the build read 80 from the image, and
   the page opened with its script and stylesheet. 311 s from the form, nearly all of it
   the build.
@@ -1346,6 +1345,29 @@ systemd container with `install.sh`'s own K3s, deleted after.
 - **Files:** `testdata/t038-*`.
 - **Verify:** each criterion's evidence; memory and CPU against T001's baseline, with
   a risk entry if over 10 MiB or 1%.
+
+**Done as** (2026-12-28; `t038-live.py` on the L480 itself, `t038-root.sh` for the user's root steps; `t038-log.txt`,
+`t038-root.txt`, `t038-refused.txt`, `t038-pages.txt`):
+- **Upgrade** by `operations.md`'s steps, from spec 034's build: 9 s. An app from before wasn't touched, has a new
+  address and answers at the old one. The protection started by warning; then an Owner turned enforcing on.
+- **Criterion 7:** 11 kinds of direct change refused, reading works. **8:** the app's life, a build, a package removed
+  and installed, the domain changed and back (the same authority), a platform backup. Then **the machine was wiped,
+  installed again and restored** through the setup API: 7 min 37 s to the resume, the apps back at the same addresses,
+  the authority, domain, password and protection as they were. The app built from source took 6 min more to be built again.
+- **Criterion 9:** with Serendip stopped, refused, and the apps answered; after a restart of the machine the apps
+  answered in 74 s and everything installed was ready in about 2.5 minutes. **11:** break-glass (b) and the way back.
+- **Criterion 14:** the CLI's terminal over HTTPS, signed in as a person; nothing typed is in the store or the log.
+- **Criteria 34 and 35:** the React sample with its port left empty opens over HTTPS, two apps called `web` have two
+  addresses, a deleted app's address is gone; a wrong port is said after 49 s and cleared 8 s after it's put right.
+- **Criterion 28:** 131 page loads over HTTPS, p95 888 ms to the data (a few single ones up to 1.6 s); a click reacts in
+  9 ms at p95. **6** was measured on the L480 in T021, and not again.
+- **Criterion 32:** idle 35.7 to 38.0 MiB, and 0.52% to 0.60% of one core: no risk entry needed. Before, it had run for two
+  days; after, for half an hour, on the restored store.
+- **Found and fixed:** "Nothing answers on port N" never showed on K3s, whose tunnel words a refusal its own way (RP-344);
+  *Protection*'s list took 3 to 4 s, now 70 ms (RP-357); `install.sh` started on a machine still booting and stopped halfway.
+  The last fix has unit tests only.
+- **Not walked:** the wizard's pages for the restore (its API was used), and the terminal's page in a browser on the L480 (T033 did
+  it over HTTPS on kind).
 
 ### T039: Reviews, the journeys, and closing
 

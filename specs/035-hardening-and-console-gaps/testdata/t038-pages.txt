@@ -1,0 +1,10 @@
+# Spec 035 T038: every page of the console on the L480 over HTTPS, from the desktop, 2026-12-28 (pages.mjs; ms until its data was in)
+
+== the build before (preview-20261226-7cb8224), its own pages, once
+51 pages, p50 21 p95 582 max 1235
+
+== preview-20261228-b167eaa, three rounds (each round's slowest pages)
+r1 43 p50 133 p95 888 max 1176 [('/projects/{project}/alerts', 1052), ('ions/{app}/components/{comp}', 888), ('{app}/components/{comp}/logs', 1176)] errors [] long ['/settings/domain'] sideways []
+r2 44 p50 105 p95 930 max 1625 [('/projects/{project}/alerts', 1625), ('ect}/applications/{app}/logs', 930), ('p}/components/{comp}/network', 1011)] errors [] long ['/settings/domain'] sideways []
+r3 44 p50 97 p95 745 max 996 [('ect}/applications/{app}/logs', 782), ('{app}/components/{comp}/logs', 745), ('ponents/{comp}/configuration', 996)] errors [] long ['/settings/domain'] sideways []
+all 131 p50 105 p95 888

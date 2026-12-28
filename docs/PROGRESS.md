@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-28 (spec 034 merged, PR #645; cleaned up; spec 035 done up to T037)
+Last updated: 2026-12-28 (spec 034 merged, PR #645; cleaned up; spec 035 done up to T038)
 
 ## Current phase
 
@@ -31,7 +31,7 @@ Project and an app, alerts, incidents and approvals, costs, delivery, secrets, v
 access control, the platform's pages and settings, the setup wizard and sign-in); each task's "Done as" note in `tasks.md` says what differs.
 **T018 is done** (short texts everywhere, a check that keeps them so, the
 journeys walked by clicks, the user's try on 2026-12-27; #664). T040 (#686) and
-T041 (#687) are built and stay open until T038's checks on the L480.
+T041 (#687) are done too, with T038's checks on the L480.
 - **From the try so far:** pasted folder links are split (done, `e724457`).
   **T040, an address for each app** (`<environment>-<app>-<project>.<domain>`, RP-342), is
   built and runs on the dev server; open until its HTTPS check on the L480
@@ -112,7 +112,10 @@ T041 (#687) are built and stay open until T038's checks on the L480.
   secret*, *Edit template*. The user's dev server gets them with `scripts/dev-up.ps1 -Restart -BuildUI`.
 - **T037, notes and risks,** is done (#683): internet exposure waits for spec 039 in every note, RP-257 accepted for
   good, RP-362 new, the architecture docs name the console's pages as they are now.
-- **NEXT:** T038 on the L480 (the user runs the root steps), then T039. The CLI's terminal over HTTPS is left for T038 on the L480.
+- **T038, the live check on the L480,** is done (#684; T040 #686 and T041 #687 with it): upgrade, protection, break-glass, a restart,
+  the terminal over HTTPS, and a wipe with a restore. Its "Done as" has the numbers and three fixes. `preview-20261228-b167eaa` runs there.
+- **NEXT:** T039: `go-reviewer`, `contract-guardian`, `/security-review` and an accessibility pass over the whole change;
+  the user walks the Must journeys; `verification.md`; the PR.
 - **Done from the second try:** the address form above (one label: the `*.<domain>`
   certificate covers one level only), and adding an environment from Promote or a
   Project's *More* menu, since the user had one environment and couldn't promote.
@@ -174,12 +177,7 @@ PASS and "T022's reviews".
   from before is in `~\.serendip-t018\before-spec034` (older ones beside
   it). `dev-up.ps1` under Windows PowerShell 5.1 can stop at its first
   API-server probe while the node starts: run it again.
-- **The L480:** runs T019's build (`7cb8224`), without T021's HSTS fix or
-  T022's fixes: give it the merged build when convenient (not urgent). Its
-  admin password (it reached a chat in T019) waits for spec 039's
-  supported change, hardening S12 (decided 2026-12-26: ThunderID's admin
-  console isn't routed, so it can't be used on an HTTPS install; the risk
-  is LAN and Tailscale only).
+- **The L480's admin password** (it reached a chat in spec 034's T019) waits for spec 039's supported change, hardening S12.
 - **Epic bodies** go through a checked file, never a pipe (spec 034's in
   `D:\t034\gh\`, with `close_task.sh`).
 
@@ -280,27 +278,13 @@ open a PR (`gh auth switch -u Yasindu007`), then back.
   overwrite `~/.ssh/id_ed25519`). The user will buy 2+ real nodes for the
   final run with the L480 (T028); desktop/Zenbook VMs are the fallback.
   Oracle: no Arm capacity, abandoned.
-- **L480 state (2026-12-26, reinstalled from scratch for spec 034's
-  criterion 1):** a fresh install by `install.sh` of
-  `preview-20261226-7cb8224` (built from spec-034 at `7cb8224` with
-  `--base-url http://127.0.0.1:18099`; the assets in `~/t034/dist`), set up
-  through the wizard: default providers, the packages
-  `openchoreo-observability-plane`, `openchoreo-tracing`,
-  `openchoreo-workflow-plane`, `secretfiles`; HTTPS on
-  `192-168-1-22.sslip.io` (the LAN address) with the internal CA (root
-  SHA-256 `80746411…3772e9ff`, trusted in the desktop's user store);
-  administrator `admin` (password in the Secret
-  `serendip-identity/serendip-identity-admin` and in
-  `D:\t034\t019\work-install\admin-password.txt`); currency set, no backup,
-  no Projects, no agent channel. The old install (adopted, spec 033's
-  release then spec 034's builds, the demo apps, t029, the service keys,
-  `lab.serendipinfra.com` on Let's Encrypt) is gone: its `~/.serendip`
-  (store, OpenBao's keys, binaries) and units are in
-  `~/old-serendip-2026-12-26-t034-reinstall`, its agent's state in
-  `/root/t034-agent-backup-reinstall`; older backups stay in
-  `~/old-serendip-*`. The `lab` and `*.lab` records still name the
-  Tailscale address. `~/.kube/config` is a copy of serendipd's
-  (`/var/lib/serendip/kubeconfig`); K3s's `kubectl` needs `KUBECONFIG` set.
+- **L480 state (2026-12-28, wiped and restored in spec 035's T038):** `preview-20261228-b167eaa` by `install.sh`, the store restored
+  from a platform backup: default providers, the packages `openchoreo-observability-plane`, `openchoreo-tracing`,
+  `openchoreo-workflow-plane`, `secretfiles`; HTTPS on `192-168-1-22.sslip.io` with the same internal CA (root SHA-256
+  `80746411…3772e9ff`, trusted in the desktop's user store); protection enforcing; administrator `admin`, same password (the
+  Secret `serendip-identity/serendip-identity-admin`, `D:\t034\t019\work-install\admin-password.txt`). No Projects, no
+  backup, no agent channel. Stores from before: `/var/lib/serendip.removed-20261228-073519` and `/var/lib/serendip.before-*`
+  (root's, with old OpenBao keys), older ones in `~/old-serendip-*`. `~/.kube/config` is K3s's own administrator, not Serendip.
 - **Kind state:** the currency is EUR, with no expenses or budgets.
 - **Drive D: is 93% full** (3.7 GB free on 2026-12-25; a full `go test`
   filled it and failed). `D:\t033\gocache` holds 8.2 GB of build cache.
@@ -386,8 +370,8 @@ auth login`).
   and sleep disabled, 4 GB swap. `sudo` needs the user's password, so
   **the user runs every root step**.
 - **K3s** v1.36.4+k3s1 with Cilium 1.20.5, installed by `install.sh`
-  (`serendip-agent bootstrap --cni cilium`) on 2026-12-26. Kubeconfig:
-  `KUBECONFIG=~/.kube/config` (a copy of serendipd's).
+  (`serendip-agent bootstrap --cni cilium`) on 2026-12-28. Kubeconfig:
+  `KUBECONFIG=~/.kube/config` (K3s's own administrator).
 - **`serendipd`:** install.sh's layout since 2026-12-26: the service
   `serendipd.service` as `serendip`, the binaries in `/usr/local/bin`, the
   store and OpenBao's keys in `/var/lib/serendip`, settings in
