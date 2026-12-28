@@ -120,6 +120,8 @@ T041 (#687) are done too, with T038's checks on the L480.
   build). Then T039. After 035 and before 039: a new spec "People and
   sign-in" (Google and GitHub for people already added, People and Groups pages, private access to ThunderID's console,
   privacy and terms links, S12), tried on a private staging cluster in Google Cloud with a real domain.
+- **Roadmap additions (the user, 2026-12-28)** are in `docs/roadmap-after-ga.md`: platform updates before GA, "Make permanent" with the
+  Terraform provider, items 8 to 13 (edge, networks, VMs, SKS, other clouds, SRE; order proposed), and what opening serendipinfra.com needs.
 - **NEXT:** T039: `go-reviewer`, `contract-guardian`, `/security-review` and an accessibility pass over the whole change;
   the user walks the Must journeys; `verification.md`; the PR.
 - **Done from the second try:** the address form above (one label: the `*.<domain>`

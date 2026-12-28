@@ -11,6 +11,39 @@ identity, 032 Storage for apps (volumes, backups, optional Longhorn), 033 Setup 
 console gaps; then a code clean-up and spec 039, the pre-GA tightening
 (its list: `docs/hardening-backlog.md`); then v1 GA.
 
+**Added by the user on 2026-12-28:** platform updates (before GA, just
+below), "Make permanent" and pipelines (in item 1), and the
+infrastructure items 8 to 13. The order of 8 to 13 is proposed, not
+decided, and so are the tools named in them.
+
+## Before GA: platform updates
+
+**What.** An **Updates** page (and API, CLI and MCP) that moves Serendip
+and what it installs (ThunderID, OpenChoreo, OpenBao, kgateway, Cilium,
+K3s, the packages) to newer versions. Azure analogue: AKS cluster
+upgrades and planned maintenance. Before GA because people who run
+Serendip themselves need security updates they can apply safely. It gets
+its own spec.
+
+- **Only tested sets.** Each Serendip release names the versions tested
+  together. The page never offers whatever upstream released last. A
+  security fix in a component is a new Serendip release, soon.
+- **The order of an update:** what changes and what it interrupts, a
+  person's approval, a platform backup, the update one component at a
+  time, health checks after each. A failed check stops it and says so.
+- **The way back is the backup** (spec 038). A Helm rollback isn't
+  promised: a component's database may have moved on.
+- **Settings survive** when they were made through Serendip, because
+  they are desired state and applied again. Edits made around it
+  (`kubectl`, Helm) aren't promised; ADR 0035 refuses most of them.
+- **Tests, for every release:** a fresh install; an upgrade from each
+  supported version with real data and changed settings; an update cut
+  short; a restore. They lower the risk of a breaking change and don't
+  remove it.
+- **Several nodes:** one at a time, drained first, control plane first.
+- It depends on signed, versioned releases, which are planned for after
+  GA today: its spec has to pull that part forward.
+
 ## Decisions (the user, 2026-12-13)
 
 1. **Apps use standard drivers and open protocols**: S3, PostgreSQL,
@@ -120,6 +153,26 @@ Each resource's docs name its `azurerm` analogue, where there is one.
   `serendipd`, in CI.
 - **Versioning.** Semver from the first release, which matches when
   Serendip's own releases start (after GA).
+
+**"Make permanent"** (the user, 2026-12-28; a second step, once the
+provider is out). Someone changes or creates a resource in the console
+and wants the code to keep it.
+- **What Terraform sees without it:** a change to a resource it manages
+  shows as a diff, and the next `apply` undoes it. A resource made only
+  in the console shows nothing at all until it's imported.
+- **What it does:** writes the HCL, with an `import` block for a new
+  resource, and opens a **pull request** on the Project's connected
+  repository. It never pushes to the main branch: the team that owns the
+  code reviews and merges. Its own permission, so an SRE team can hold it.
+- **Hard part:** changing code people wrote (modules, variables, loops).
+  First version: new resources in files of their own, and simple literal
+  values. Anything else gets the diff to apply by hand, and says so.
+- **Until it's merged** the resource is marked "not in code".
+
+**Pipelines.** Examples for GitHub Actions and GitLab: `plan` on a pull
+request, `apply` after the merge, a nightly drift check. Serendip builds
+no pipeline engine (constitution 10). They sign in with federated
+credentials (`docs/PRD.md`, "User-assigned identities"), not a stored key.
 
 **Open for its spec:** whether to write an OpenAPI description of
 Serendip's API first (none exists today) and generate part of the
@@ -248,6 +301,106 @@ because it never serves production.
 - **Status:** says plainly "emulator: no authentication, dev/test only".
   The package uses item 2's on-demand mode.
 
+## Infrastructure: items 8 to 13 (added 2026-12-28, order proposed)
+
+The aim (the user): what an SRE team expects from a cloud. The resource
+and role shapes come from Azure, with floci-az's lists of properties and
+OpenStack's services (Neutron, Octavia, Nova, Magnum) as references.
+OpenStack itself isn't adopted: it's a second platform with its own
+identity, database and message queue, far over Serendip's size.
+
+These need more than one small laptop. Each spec measures its engine,
+says which profiles can have it, and doesn't offer it elsewhere
+(constitution 4 and 6). They follow "The pattern every new capability
+follows" above.
+
+### 8. The edge: load balancers and firewall
+
+- **Azure analogues:** Load Balancer, Public IP, Application Gateway with
+  WAF, Azure Firewall, DDoS protection, DNS zones.
+- **Load balancer and public IPs.** Candidates: Cilium's own (address
+  pools with L2 announcements or BGP; Cilium is already here), MetalLB,
+  and a cloud's load balancer on rented machines.
+- **Firewall.** Three layers: the machine (RP-167), the cluster (network
+  policy, spec 025), and what leaves it (rules by name and address).
+- **WAF and rate limits** at the gateway. Candidate: Coraza with the
+  OWASP rules, or a CDN's (Cloudflare) as the `external` provider.
+- **DNS records** written by Serendip. Candidate: external-dns.
+- **DDoS:** Serendip can't absorb a large one. That needs a provider in
+  front, and the docs say so.
+
+### 9. Virtual networks
+
+- **Azure analogues:** Virtual Network, subnets, network security groups,
+  route tables, peering, NAT Gateway, Private Link, VPN Gateway, Bastion,
+  Network Watcher.
+- Projects are isolated already (spec 025). This adds networks people
+  define, needed once there are VMs and clusters to put in them.
+- **Candidates:** Kube-OVN (VPCs and subnets, near to Neutron's model)
+  against Cilium plus Multus; WireGuard for the VPN. Running Kube-OVN
+  means settling how it lives with Cilium, so a proof of concept is first.
+- `resource-model.md` keeps the Network resource open for this spec.
+
+### 10. Virtual machines
+
+- **Azure analogue:** Virtual Machines, disks, images, snapshots, scale
+  sets.
+- **Engine:** KubeVirt. Harvester, the design docs' choice, is a whole
+  operating system for a cluster of its own; KubeVirt alone can run on
+  the machines there are. The spec compares them again. Serendip builds
+  no hypervisor (PRD, non-goals).
+- **Needs** hardware virtualization on the machines, and replicated
+  storage for a VM to move between them.
+
+### 11. SKS: managed Kubernetes clusters
+
+- **Azure analogue:** AKS: a cluster, its node pools, versions and
+  upgrades, and a kubeconfig that follows Serendip's roles.
+- **Candidates:** Cluster API over item 10's VMs (clusters with machines
+  of their own); Kamaji (control planes as pods); vCluster (light, shares
+  the machines, weaker isolation, so for dev and test).
+- **Needs** items 8, 9 and 10.
+
+### 12. Resources in other clouds, and Crossplane
+
+- **What:** a database, a bucket or a VM in AWS, Azure or GCP, made and
+  seen in Serendip like a local one.
+- **Crossplane or OpenTofu is decided here,** by a proof of concept that
+  measures both. `capability-model.md` names Crossplane as the default,
+  but no ADR decides it and it was never measured. For Serendip's own
+  resources it isn't needed: Serendip's reconciler already does that job.
+- Crossplane keeps reconciling and brings many clouds' APIs, for its
+  controllers' memory. OpenTofu runs only when asked, and needs its state
+  stored and its drift checked.
+
+### 13. What an SRE team asks for next
+
+Each is placed when its need is clear: autoscaling (Components, then
+nodes), SLOs with error budgets, maintenance windows, runbooks (PRD),
+on-call schedules, a second site and disaster recovery, quotas and
+budgets, single sign-on from a company's directory, audit export to a
+SIEM, shared images and a registry.
+
+## Opening Serendip to the internet (serendipinfra.com)
+
+Nothing is opened to the public before this list is done. Hosting other
+people's workloads is Serendip Cloud: that also needs the PRD change and
+the ADR on tenant isolation, metering and billing first (PRD, "Open
+decisions").
+
+- **Before it's reachable:** spec 039 done, above all the threat model
+  (S11), limits on failed sign-ins (S1) and the exposure check (S9); a
+  machine firewall (RP-167); the updates above; MFA for administrators.
+- **At the edge:** a load balancer or CDN with a WAF and DDoS protection;
+  only 443 open (80 to redirect); the Kubernetes API, SSH and ThunderID's
+  console on a private network only.
+- **Running it:** backups off the machines with a restore tried, alerts
+  that reach a person, a status page, someone on call.
+- **For the public:** privacy policy, terms, a security contact
+  (`security.txt`), and an outside penetration test.
+- **First step:** the private staging cluster in Google Cloud, with the
+  real domain and test data only.
+
 ## Later, not placed in this order
 
 - **Resource Graph-style queries:** floci-az's KQL subset is about 2,600
@@ -282,6 +435,7 @@ with their actions and data actions) and `providers.json`.
 
 ## Rejected
 
+- **OpenStack as an engine.** See items 8 to 13: a reference only.
 - **Porting floci's engines to Go.** That's a database engine of our own
   (constitution 10), and immature.
 - **ARM compatibility.** It would mean tracking a large, changing API
