@@ -1393,6 +1393,10 @@ Added 2026-12-28, before T039 (spec item 60; plan decision 32).
 - **Verify:** console tests; in a real browser each choice holds after a reload and over the computer's setting; the
   terminal and the charts follow it; the contrast check.
 
+**Built** (2026-12-28): every choice holds after a reload with no light frame first, and over the computer's setting
+(`testdata/t052-signin.mjs`); the charts and the terminal's screen follow it. The terminal's screen was tried on its own:
+no environment on the dev cluster allows terminals.
+
 ### T052: One sign-in page
 
 Added 2026-12-28, before T039 (spec item 61; plan decision 33). **Starts when the user accepts `signin-mockup.html`.**
@@ -1402,6 +1406,11 @@ Added 2026-12-28, before T039 (spec item 61; plan decision 33). **Starts when th
 - **Files:** `providers/identity/thunderid/`, `api/console.go`, `ui/src/screens/SignIn.tsx`, `docs/architecture/identity.md`.
 - **Verify:** provider and console tests; in a real browser: sign in, sign out, an ended session back to its page, a
   failed one without a loop, light and dark, 390 px, by keyboard; the CLI's sign-in still works.
+
+**Built** (2026-12-28): `testdata/t052-signin.mjs`, 14 of 14 on the dev cluster, with the new console in front of the running
+server; the CLI signs in. The design was written by the live test through `serendipd`'s own code; a start of the new
+`serendipd` itself comes with the next `dev-up.ps1 -Restart -BuildUI`. An ended session is covered by the console's test.
+Contract-guardian's finding (an operator's own design was written over at each start) is fixed and tested.
 
 ### T039: Reviews, the journeys, and closing
 

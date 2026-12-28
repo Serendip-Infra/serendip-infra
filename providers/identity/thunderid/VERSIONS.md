@@ -175,4 +175,20 @@ Any of these may change in a minor release; re-verify them on an upgrade.
   `serendip-t018`).
 - The ThunderID mark and slogan on the page's left side are ThunderID's
   own branding (Gate's static assets and runtime config), not the
-  application's.
+  application's. An application with a theme or a layout that isn't empty
+  shows neither (1.0.4, below).
+
+## The sign-in page's design (verified on 1.0.4, 2026-12-28)
+
+- `/design/themes` and `/design/layouts`: `GET` lists them, `POST` creates one
+  and answers its `id`, `PUT /{id}` replaces it. An application uses them
+  through its top-level `themeId` and `layoutId`.
+- `GET /design/resolve?type=APP&id=<application>` answers without
+  credentials, with the theme's and layout's content; 404 when the
+  application has neither.
+- A layout's `head.stylesheets` takes inline CSS, which the page adds
+  under its CSP nonce. Keys it doesn't know are kept and answered.
+- `POST /i18n/languages/{language}/translations/ns/{namespace}/keys/{key}`
+  sets a text for every application, over the one there (an upsert, read
+  in the source).
+- The page follows the computer's light or dark; its own button overrides it.

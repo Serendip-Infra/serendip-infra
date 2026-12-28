@@ -13,7 +13,7 @@ import { platformRestorePath, resumedEvent } from "./lib/platformbackup";
 import { certificateTrouble, troubleSentence } from "./lib/certificateBanner";
 import { opens, Routes } from "./routes";
 import { NotFound } from "./screens/common";
-import { SignIn } from "./screens/SignIn";
+import { SignInFailed, ToSignIn } from "./screens/SignIn";
 import { lazyNamed } from "./lib/lazy";
 import type { SetupStateView } from "./api/setup";
 import { wizardState } from "./lib/setupState";
@@ -72,9 +72,10 @@ export function App() {
     );
   }
 
-  if (path === "/signin" || session.kind === "signedOut") {
-    return <SignIn returnTo={path === "/signin" ? (query.get("return") ?? "/") : returnTo} error={path === "/signin" ? query.get("error") : null} ended={session.kind === "signedOut" && session.ended} />;
-  }
+  // The one sign-in page is the identity provider's (spec 035 item 61). Only a sign-in that failed stops here first, so it can't go round.
+  const failed = path === "/signin" ? query.get("error") : null;
+  if (failed) return <SignInFailed error={failed} />;
+  if (path === "/signin" || session.kind === "signedOut") return <ToSignIn returnTo={path === "/signin" ? (query.get("return") ?? "/") : returnTo} />;
   if (session.kind === "checking") return <LoadingState what="your session" />;
   if (session.kind === "error") {
     return (

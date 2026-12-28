@@ -478,6 +478,16 @@ func ensureDelegateClient(ctx context.Context, base string, hc *http.Client, tok
 	doc := delegateClientDocument()
 	delete(doc, "resource_type")
 	delete(doc, "id")
+	// Its sign-in page is the serendip client's (design.go).
+	var app map[string]any
+	if err := callJSON(ctx, hc, http.MethodGet, base+"/applications/"+clientAppID, token, nil, &app); err != nil {
+		return fmt.Errorf("thunderid: read the %s client: %w", ClientID, err)
+	}
+	for _, key := range []string{"themeId", "layoutId"} {
+		if id, _ := app[key].(string); id != "" {
+			doc[key] = id
+		}
+	}
 	err := callJSON(ctx, hc, http.MethodPost, base+"/applications", token, doc, nil)
 	// A conflict means it exists after all: on a list page not read, or
 	// created by a concurrent run.

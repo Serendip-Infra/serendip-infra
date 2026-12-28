@@ -13,6 +13,7 @@ import (
 	"os"
 	"slices"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -369,6 +370,31 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 		login.set(rp)
 		log.Printf("serendipd: console login enabled (callback %s, issuer %s)", console.callback, issuer)
 	}
+	// ensureSignInDesign gives the sign-in page Serendip's look, once per
+	// start (spec 035 plan decision 33). Sign-in works without it, so a
+	// failure is only logged, and tried again at most every five minutes.
+	var (
+		designMu sync.Mutex
+		designAt time.Time
+		designed bool
+	)
+	ensureSignInDesign := func(ctx context.Context, issuer string) {
+		designMu.Lock()
+		defer designMu.Unlock()
+		if designed || time.Since(designAt) < 5*time.Minute {
+			return
+		}
+		designAt = time.Now()
+		wrote, err := identityHTTPS.EnsureDesign(ctx, issuer)
+		if err != nil {
+			log.Printf("serendipd: the sign-in page keeps its old look for now: %v", err)
+			return
+		}
+		if wrote {
+			log.Print("serendipd: gave the identity provider's sign-in page Serendip's theme, layout and words")
+		}
+		designed = true
+	}
 	// useIssuer makes serendipd take issuer, once the provider serves it:
 	// the token verifier (tokens under another issuer are refused from
 	// here on, RP-306), the console's logins (over TLS under domain, ""
@@ -553,6 +579,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 				return err
 			}
 			identityHTTPS.SetUp(ctx, ep, issuer, domain)
+			ensureSignInDesign(ctx, issuer)
 			// The directory is optional: if a read fails, lookups fall back to
 			// principals seen at sign-in, and later calls retry. One read in
 			// the background reports whether it works, without holding up
@@ -572,7 +599,10 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 		},
 		identityFoundations: func(ctx context.Context, ep reconcile.GatewayEndpoint) error {
 			// Under the current issuer, which a switch may have moved.
-			return identityHTTPS.Foundations(ctx, ensureConsoleLogin)
+			return identityHTTPS.Foundations(ctx, func(ctx context.Context, issuer string) {
+				ensureConsoleLogin(ctx, issuer)
+				ensureSignInDesign(ctx, issuer)
+			})
 		},
 		gatewayFoundations: func(ctx context.Context) error {
 			// The CRDs are the gateway's foundation; ensuring them here

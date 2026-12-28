@@ -460,6 +460,15 @@ func (h *HTTPS) leftBehind(from, fromDomain, target, domain string) Redirects {
 // edit signs in under the first of issuers that works and registers add
 // and removes remove, one edit at a time.
 func (h *HTTPS) edit(ctx context.Context, issuers []string, add, remove Redirects) error {
+	return h.managing(ctx, issuers, func(hc *http.Client, token string) error {
+		return updateRedirects(ctx, h.base, hc, token, add, remove)
+	})
+}
+
+// managing signs in to the management API under the first of issuers that
+// works and runs do, one at a time: every change of a client reads it and
+// replaces it whole.
+func (h *HTTPS) managing(ctx context.Context, issuers []string, do func(hc *http.Client, token string) error) error {
 	select {
 	case h.editing <- struct{}{}:
 	case <-ctx.Done():
@@ -475,7 +484,7 @@ func (h *HTTPS) edit(ctx context.Context, issuers []string, add, remove Redirect
 	if err != nil {
 		return err
 	}
-	return updateRedirects(ctx, h.base, hc, token, add, remove)
+	return do(hc, token)
 }
 
 func (h *HTTPS) lock(ctx context.Context) error {

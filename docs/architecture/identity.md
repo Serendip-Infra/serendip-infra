@@ -488,6 +488,17 @@ subject (`actor_subject`).
   file. Existing installs run `serendip-identity-redirects` once, which
   adds any missing token attributes, Serendip's logo on the sign-in page
   (when the client has none) and, with `--public-url`, the console URIs.
+- **One sign-in page** (spec 035 item 61). The console goes straight to
+  ThunderID's form; its own page shows only why a sign-in failed, with
+  *Try again*, so a failure never goes round. At each start `serendipd`
+  checks, without credentials, that the form has Serendip's theme, layout
+  and words, and if not writes them through the management API to the
+  `serendip` and `serendip-mcp` clients. A `serendip` client whose layout
+  isn't Serendip's is the operator's own, and nothing is written then; a
+  copy of Serendip's layout needs its `serendip` key removed to count as
+  one. The two texts it sets (the title and the button) are ThunderID's
+  for every application, and are written again with a new design. The form follows the computer's light or dark, not
+  the console's own choice, which lives under another address.
 - **Known principals.** `serendipd` records each person and API key that
   authenticates, and each of a person's groups, at most once a minute per
   unchanged principal. This is what the console offers when assigning a

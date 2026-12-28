@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { leaveFor } from "../lib/leave";
 import { App } from "../App";
 import { usePoll } from "../hooks/usePoll";
 
@@ -25,7 +26,10 @@ function goTo(path: string) {
   window.history.replaceState(null, "", path);
 }
 
+vi.mock("../lib/leave", () => ({ leaveFor: vi.fn() }));
+
 beforeEach(() => {
+  vi.mocked(leaveFor).mockClear();
   goTo("/");
   vi.stubGlobal("scrollTo", () => {}); // jsdom doesn't implement it
 });
@@ -42,8 +46,7 @@ describe("session gate", () => {
     goTo("/applications/abc?tab=x");
     mockFetch(() => json(401, { title: "unauthorized", status: 401 }));
     render(<App />);
-    const link = await screen.findByRole("link", { name: "Sign in" });
-    expect(link.getAttribute("href")).toBe("/auth/login?return=" + encodeURIComponent("/applications/abc?tab=x"));
+    await vi.waitFor(() => expect(leaveFor).toHaveBeenCalledExactlyOnceWith("/auth/login?return=" + encodeURIComponent("/applications/abc?tab=x")));
   });
 
   it("shows the sign-in error by its fixed code only", async () => {
@@ -52,6 +55,9 @@ describe("session gate", () => {
     render(<App />);
     expect(await screen.findByText(/couldn't be verified/)).toBeTruthy();
     expect(document.body.innerHTML).not.toContain("<script>alert");
+    // It waits for the person, so a sign-in that fails each time can't go round.
+    expect(leaveFor).not.toHaveBeenCalled();
+    expect(screen.getByRole("link", { name: "Try again" }).getAttribute("href")).toBe("/auth/login?return=%2F");
   });
 
   it("sends every request with the CSRF header and no credentials in JS", async () => {
@@ -77,7 +83,7 @@ describe("session gate", () => {
     await screen.findByRole("heading", { level: 1, name: "One thing needs you" });
     ended = true;
     fireEvent.click(screen.getByRole("link", { name: "Templates" })); // one that has to ask
-    expect(await screen.findByText("Your session ended. Sign in again to continue.")).toBeTruthy();
+    await vi.waitFor(() => expect(leaveFor).toHaveBeenCalledWith(expect.stringContaining("/auth/login?return=%2F")));
   });
 });
 
