@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -52,15 +53,21 @@ func (f *fakeSecretsProvider) Delete(ctx context.Context, sec resource.Secret) e
 
 func newTestSecretMux(t *testing.T) (*http.ServeMux, *fakeSecretsProvider) {
 	t.Helper()
+	mux, provider, _ := newTestSecretMuxDB(t)
+	return mux, provider
+}
+
+func newTestSecretMuxDB(t *testing.T) (*http.ServeMux, *fakeSecretsProvider, *sql.DB) {
+	t.Helper()
 	db := newTestDB(t)
-	s := sqlite.NewStore[resource.SecretSpec, resource.SecretStatus](db, resource.KindSecret)
+	s := sqlite.NewStore[resource.SecretSpec, resource.SecretStatus](db, resource.KindSecret).SetResourceUniqueKey(resource.SecretKey)
 	provider := newFakeSecretsProvider()
 	r := reconcile.NewSecretReconciler(s, provider)
 	mux := http.NewServeMux()
 	api.NewSecretHandler(s, r, func(ctx context.Context, id string) error {
 		return sqlite.RecordRead(ctx, db, resource.KindSecret, id)
 	}).Register(mux)
-	return mux, provider
+	return mux, provider, db
 }
 
 func TestSecretHandler_Create_NoValueAnywhereInResponse(t *testing.T) {
@@ -142,4 +149,59 @@ func decodeID(t *testing.T, body []byte) string {
 		t.Fatalf("decoded secret has empty ID, body: %s", body)
 	}
 	return sec.Metadata.ID
+}
+
+// One place can't hold two Secrets of a name, whoever asks: the console, the
+// CLI and an assistant all come through here (RP-360).
+func TestSecretHandler_NameTaken(t *testing.T) {
+	mux, _, db := newTestSecretMuxDB(t)
+	in := func(project, name string) resource.Secret {
+		m := resource.Metadata{Name: name}
+		if project != "" {
+			m.OwnerRefs = []resource.OwnerRef{{Kind: resource.KindProject, ID: project}}
+		}
+		return resource.Secret{Metadata: m, Spec: resource.SecretSpec{Path: "x"}}
+	}
+	var last resource.Secret
+	for _, c := range []struct {
+		project, name string
+		want          int
+	}{
+		{"p1", "db", http.StatusCreated}, {"p1", "db", http.StatusConflict},
+		{"p2", "db", http.StatusCreated}, {"", "db", http.StatusCreated},
+		{"", "db", http.StatusConflict}, {"p1", "api", http.StatusCreated},
+	} {
+		w := doRequest(mux, http.MethodPost, "/v1/secrets", in(c.project, c.name))
+		if w.Code != c.want {
+			t.Fatalf("%q in %q: %d, want %d: %s", c.name, c.project, w.Code, c.want, w.Body)
+		}
+		if w.Code == http.StatusConflict {
+			if !strings.Contains(w.Body.String(), "already a Secret named") {
+				t.Errorf("the refusal doesn't say why: %s", w.Body)
+			}
+			continue
+		}
+		last = resource.Secret{}
+		if err := json.Unmarshal(w.Body.Bytes(), &last); err != nil {
+			t.Fatal(err)
+		}
+	}
+	last.Metadata.Name = "db"
+	if w := doRequest(mux, http.MethodPut, "/v1/secrets/"+last.Metadata.ID, last); w.Code != http.StatusConflict {
+		t.Errorf("renaming api to db: %d, want 409: %s", w.Code, w.Body)
+	}
+	// So is one from before names were unique, which has no key.
+	old, err := sqlite.NewStore[resource.SecretSpec, resource.SecretStatus](db, resource.KindSecret).Create(context.Background(), in("p1", "older"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	old.Metadata.Name = "db"
+	if w := doRequest(mux, http.MethodPut, "/v1/secrets/"+old.Metadata.ID, old); w.Code != http.StatusConflict {
+		t.Errorf("renaming an unkeyed one to db: %d, want 409: %s", w.Code, w.Body)
+	}
+	two := in("p3", "db")
+	two.Metadata.OwnerRefs = append(two.Metadata.OwnerRefs, resource.OwnerRef{Kind: resource.KindProject, ID: "p1"})
+	if w := doRequest(mux, http.MethodPost, "/v1/secrets", two); w.Code != http.StatusBadRequest {
+		t.Errorf("a Secret of two Projects: %d, want 400: %s", w.Code, w.Body)
+	}
 }

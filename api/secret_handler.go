@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"log"
 	"net/http"
 
@@ -29,6 +30,14 @@ type SecretHandler struct {
 	reconciler *reconcile.SecretReconciler
 	// recordRead writes the audit row of a value read.
 	recordRead func(ctx context.Context, id string) error
+	// byKey finds the Secret that holds a name (resource.SecretKey).
+	byKey func(ctx context.Context, key string) (resource.Secret, error)
+}
+
+// secretStore is a Secret store that keeps names unique.
+type secretStore interface {
+	store.Store[resource.SecretSpec, resource.SecretStatus]
+	GetByKey(ctx context.Context, key string) (resource.Secret, error)
 }
 
 // NewSecretHandler returns a handler for the Secret kind. Get and List
@@ -36,12 +45,13 @@ type SecretHandler struct {
 // to validate the path and keep it fixed (spec 017 T011). Delete is the
 // ordinary one: the delete's Approval records the Secret, and the
 // approval reconciler erases its value afterwards (spec 019).
-func NewSecretHandler(s store.Store[resource.SecretSpec, resource.SecretStatus], r *reconcile.SecretReconciler,
+func NewSecretHandler(s secretStore, r *reconcile.SecretReconciler,
 	recordRead func(ctx context.Context, id string) error) *SecretHandler {
 	return &SecretHandler{
 		ResourceHandler: NewResourceHandler[resource.SecretSpec, resource.SecretStatus](s, "secrets"),
 		reconciler:      r,
 		recordRead:      recordRead,
+		byKey:           s.GetByKey,
 	}
 }
 
@@ -59,6 +69,18 @@ func (h *SecretHandler) Register(mux Mux) {
 	mux.HandleFunc("GET /v1/secrets/{id}/value", h.ReadValue)
 }
 
+// secretOneOwner: a name is unique where its Secret belongs, so that must be
+// one place.
+const secretOneOwner = "metadata.ownerRefs: a Secret belongs to one Project or Application, or to the platform"
+
+// secretNameTaken says which name is taken, when that's what err is.
+func secretNameTaken(err error, sec resource.Secret) error {
+	if !errors.Is(err, store.ErrDuplicate) {
+		return err
+	}
+	return deployRefuse(http.StatusConflict, "already exists", "there's already a Secret named %q here; choose another name", sec.Metadata.Name)
+}
+
 // Create validates the path before storing the Secret.
 func (h *SecretHandler) Create(w http.ResponseWriter, r *http.Request) {
 	var sec resource.Secret
@@ -69,12 +91,16 @@ func (h *SecretHandler) Create(w http.ResponseWriter, r *http.Request) {
 		h.writeStoreError(w, r, err)
 		return
 	}
+	if len(sec.Metadata.OwnerRefs) > 1 {
+		h.writeError(w, r, http.StatusBadRequest, "validation failed", secretOneOwner)
+		return
+	}
 	// The server names a Secret: its ID is part of where its value is
 	// stored, so a client-chosen one could aim at another Secret's value.
 	sec.Metadata.ID = ""
 	created, err := h.store.Create(r.Context(), sec)
 	if err != nil {
-		h.writeStoreError(w, r, err)
+		h.writeStoreError(w, r, secretNameTaken(err, sec))
 		return
 	}
 	writeJSON(w, http.StatusCreated, created)
@@ -101,9 +127,25 @@ func (h *SecretHandler) Update(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, r, http.StatusBadRequest, "validation failed", "a Secret's path can't change; create a new Secret instead")
 		return
 	}
+	if len(sec.Metadata.OwnerRefs) > max(1, len(current.Metadata.OwnerRefs)) {
+		h.writeError(w, r, http.StatusBadRequest, "validation failed", secretOneOwner)
+		return
+	}
+	// The store refuses a rename onto a taken name, except of a duplicate
+	// from before names were unique, which has no key to clash.
+	if key := resource.SecretKey(sec); key != resource.SecretKey(current) {
+		other, err := h.byKey(r.Context(), key)
+		if err == nil && other.Metadata.ID != sec.Metadata.ID {
+			err = store.ErrDuplicate
+		}
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			h.writeStoreError(w, r, secretNameTaken(err, sec))
+			return
+		}
+	}
 	updated, err := h.store.Update(r.Context(), sec)
 	if err != nil {
-		h.writeStoreError(w, r, err)
+		h.writeStoreError(w, r, secretNameTaken(err, sec))
 		return
 	}
 	writeJSON(w, http.StatusOK, updated)

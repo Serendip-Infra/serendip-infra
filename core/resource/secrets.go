@@ -37,6 +37,21 @@ type SecretSpec struct {
 // MaxSecretPathLen bounds a Secret's path.
 const MaxSecretPathLen = 256
 
+// SecretKey is a Secret's unique key in the store: what it belongs to and
+// its name, so one place can't hold two of a name (RP-360). The platform's
+// own, which belong to nothing, share one place. One without a name has no
+// key.
+func SecretKey(s Resource[SecretSpec, SecretStatus]) string {
+	if s.Metadata.Name == "" {
+		return ""
+	}
+	owner := ""
+	if len(s.Metadata.OwnerRefs) > 0 {
+		owner = s.Metadata.OwnerRefs[0].ID
+	}
+	return owner + "/" + s.Metadata.Name
+}
+
 // ValidateSecretSpec checks a Secret's path: slash-separated segments, none
 // empty or "." or "..", and none of the characters that change a URL's
 // meaning (?, #, %). The path names the value within its own Secret only:

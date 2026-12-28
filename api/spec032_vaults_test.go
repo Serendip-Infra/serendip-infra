@@ -136,6 +136,14 @@ func TestSpec032_VaultKey(t *testing.T) {
 	if key == lost || v.Spec.EncryptionKeySecretID == first || v.Status.KeyConfirmed {
 		t.Fatalf("after a replacement: %+v", v)
 	}
+	// Its name was taken by the first key's Secret, so it got the next one.
+	var named resource.Secret
+	if err := json.Unmarshal(w.do("tok-owner", http.MethodGet, "/v1/secrets/"+v.Spec.EncryptionKeySecretID, nil).Body.Bytes(), &named); err != nil {
+		t.Fatal(err)
+	}
+	if want := v.Metadata.Name + "-backup-key-2"; named.Metadata.Name != want {
+		t.Errorf("the new key's Secret is named %q, want %q", named.Metadata.Name, want)
+	}
 	// The replaced key's Secret is untouched: it may be one someone brought.
 	if got := w.do("tok-owner", http.MethodGet, "/v1/secrets/"+first+"/value", nil); !strings.Contains(got.Body.String(), lost) {
 		t.Errorf("the first key's Secret: %s", got.Body)

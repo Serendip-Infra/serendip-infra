@@ -666,7 +666,7 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		channels:     channelStore,
 		smtp:         smtpStore,
 		heartbeats:   sqlite.NewStore[resource.HeartbeatSpec, resource.HeartbeatStatus](db, resource.KindHeartbeat).SetBus(bus).SetUniqueKey(resource.HeartbeatKey),
-		secrets:      sqlite.NewStore[resource.SecretSpec, resource.SecretStatus](db, resource.KindSecret),
+		secrets:      sqlite.NewStore[resource.SecretSpec, resource.SecretStatus](db, resource.KindSecret).SetResourceUniqueKey(resource.SecretKey),
 		notifier:     opts.notifier,
 		read:         opts.notifySecrets,
 		recordDenied: recordDeniedIn(db),
@@ -732,7 +732,7 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	// secretReconciler, not just a store.Store), and is skipped
 	// entirely when secretReconciler is nil (see this func's own doc
 	// comment).
-	secretStore := sqlite.NewStore[resource.SecretSpec, resource.SecretStatus](db, resource.KindSecret).SetBus(bus)
+	secretStore := sqlite.NewStore[resource.SecretSpec, resource.SecretStatus](db, resource.KindSecret).SetResourceUniqueKey(resource.SecretKey).SetBus(bus)
 	aiSettingsStore := sqlite.NewStore[resource.AISettingsSpec, resource.AISettingsStatus](db, resource.KindAISettings).SetBus(bus)
 	runSecretsFor := runSecrets{ids: func(ctx context.Context) ([]string, error) {
 		all, err := secretStore.List(ctx, store.ListOptions{})

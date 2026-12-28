@@ -112,18 +112,21 @@ describe("a new secret", () => {
     valueStaysPut();
   });
 
-  it("refuses a name the Project already has, and an empty value, before sending anything", async () => {
-    serve();
+  it("sends nothing without a value, and says at the name when the server has it already", async () => {
+    serve({ write: () => json(409, { title: "already exists", detail: "taken" }) });
     open("/projects/p1/secrets");
     await pressNew();
     const box = await dialog();
     type(box, "Name", "db");
     press(box, "Create secret");
     expect(await within(box).findByText("Enter the value.")).toBeTruthy();
+    expect(writes()).toEqual([]);
     type(box, "Value", typed);
     press(box, "Create secret");
     expect(await within(box).findByText("There's already a secret of this name here.")).toBeTruthy();
-    expect(writes()).toEqual([]);
+    expect(writes()).toEqual(["POST /v1/secrets"]);
+    type(box, "Name", "db2");
+    expect(within(box).queryByText("There's already a secret of this name here.")).toBeNull();
   });
 
   it("says when only its value failed, and then sends only the value again", async () => {

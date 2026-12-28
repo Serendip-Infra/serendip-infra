@@ -790,7 +790,7 @@ func registerKubernetesReconcilers(db *sql.DB, bus event.Bus, engine *reconcile.
 	builds reconcile.BuildProvider, authz *policy.Engine, revoke reconcile.RevokeIdentityFunc,
 ) (*reconcile.SecretReconciler, *reconcile.VolumeReconciler) {
 	volumes := sqlite.NewStore[resource.VolumeSpec, resource.VolumeStatus](db, resource.KindVolume).SetBus(bus).SetUniqueKey(resource.VolumeKey)
-	secretStore := sqlite.NewStore[resource.SecretSpec, resource.SecretStatus](db, resource.KindSecret).SetBus(bus)
+	secretStore := sqlite.NewStore[resource.SecretSpec, resource.SecretStatus](db, resource.KindSecret).SetResourceUniqueKey(resource.SecretKey).SetBus(bus)
 	secretReconciler := reconcile.NewSecretReconciler(secretStore, secrets)
 	// A value written reaches the Deployments whose secret variables or
 	// files use it without waiting for resync (spec 026 plan decision 4,

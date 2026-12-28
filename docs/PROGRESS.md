@@ -133,7 +133,7 @@ T041 (#687) are built and stay open until T038's checks on the L480.
   every page of the dev server with the built console and measures it.
   `testdata/t011-first-app.mjs --dist=` makes a Project and its first app
   through the forms, times it, and deletes them.
-- **Migrations:** 0021 release numbers (T006), 0022 app addresses (T040), 0023 cluster names (T042), 0024 activity, 0025 protection, 0026 terminal sessions.
+- **Migrations:** 0021 release numbers (T006), 0022 app addresses (T040), 0023 cluster names (T042), 0024 activity, 0025 protection, 0026 terminal sessions, 0027 secret names.
 After 035: 039 (pre-GA tightening, epic
 #643, `docs/hardening-backlog.md`; B3, P2, P3, P4 and P12 moved to 035).
 

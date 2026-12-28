@@ -849,6 +849,8 @@ spec 009's own Scope-OUT:
 - **Mode-`0600` file permission is unverified on this Windows dev
   machine** (NTFS has no POSIX bits) — needs a real Linux run to close
   out `bootstrap_test.go`'s `runtime.GOOS`-gated assertion for real.
+- **A Secret's name is unique where it belongs** (a Project, an Application, or the
+  platform's own): a second one, by creating or renaming, answers 409 (RP-360).
 - **A deleted Secret's value is erased after its record** (RP-005), in
   `docs/risk-register.md`. Writing a new Secret's value could answer 409
   after writing it (RP-014); spec 036 T010 fixed that with a retry.

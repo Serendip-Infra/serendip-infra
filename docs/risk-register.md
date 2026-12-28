@@ -380,6 +380,7 @@ purpose), **Closed** (fixed).
 | RP-357 | The report of direct changes goes by the name a tool gives itself | Honesty | Accepted | Spec 035 T028 |
 | RP-358 | A process can be made to outlive the terminal it was started from | Security (low) | Accepted | Spec 035 T030 |
 | RP-359 | A terminal whose network vanished can stay open on the server for up to 10 minutes | Security (low) | Accepted | Spec 035 T032 |
+| RP-360 | Two secrets in one place could have the same name | Behaviour (naming) | Closed | Spec 035 T034 |
 
 ---
 
@@ -8660,13 +8661,14 @@ The text below is the T013 record.
 - **Revisit when:** people run into the limit of two after losing their network. The CLI and the page send their
   size every 20 seconds, so its absence could end one sooner.
 
-## RP-360 — Two secrets of one Project can have the same name
+## RP-360 — Two secrets in one place could have the same name
 
-- **Kind:** limit. **Status:** Accepted, 2026-12-28 (spec 035 T034).
-- **What:** the API takes a second Secret with a name its Project already has; each has its own ID and value. The console
-  refuses it, from a list it reads just before creating, so only two people at the same moment, the CLI, the API or an
-  assistant can still make one.
-- **Kept small by:** apps refer to a Secret by ID, so neither can take the other's place. A person choosing from
-  a list sees the same name twice.
-- **Revisit when:** it confuses somebody. The store can enforce it as for Components (migration 0010), which has to
-  deal with the pairs that exist.
+- **Kind:** behaviour (naming). **Status:** Closed, 2026-12-28 (found in spec 035 T034, fixed the same day at the
+  user's word: the console and the API can't have two rules).
+- **What:** the API took a second Secret with a name its Project already had. Only the console refused it.
+- **Fix:** the store keeps names unique within a Project, an Application, and the platform's own (`resource.SecretKey`,
+  migration 0027), so the API, CLI, MCP and console all get the same 409. Of pairs that existed, the later one
+  is named in the log at the start and keeps working until someone renames or removes it. If the older one of such a
+  pair goes, the later one holds the name from its next write. A Secret belongs to one place: two owners answer 400.
+- **Azure:** Key Vault's names are unique in a vault too; there, setting a taken name makes a new version of that secret.
+  Here creating is refused, so nobody replaces a value by accident; replacing is its own action.

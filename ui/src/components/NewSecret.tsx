@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { apiFetch, apiList, isShown, NetworkError, type ApiError } from "../api/client";
+import { apiFetch, ApiError, isShown, NetworkError } from "../api/client";
 import type { Scope, Secret } from "../api/types";
 import { usePermissions, type Access } from "../hooks/usePermissions";
 import { Link } from "../lib/router";
@@ -37,11 +37,6 @@ export function NeedsOfficer({ scope }: { scope: Scope }) {
 /** The owner's ID and kind, or undefined for the platform's own. */
 export type SecretOwner = { kind: "Project" | "Application"; id: string } | undefined;
 
-const sameOwner = (s: Secret, owner: SecretOwner) => {
-  const o = s.metadata.ownerRefs?.[0];
-  return o?.kind === owner?.kind && o?.id === owner?.id;
-};
-
 /** No answer in time: whether it was done isn't known, so it isn't said to have failed. */
 const unsure = (err: unknown) => err instanceof NetworkError && !err.unreachable;
 
@@ -53,12 +48,12 @@ const unsure = (err: unknown) => err instanceof NetworkError && !err.unreachable
 export function NewSecret({ owner, withValue = true, onDone, onCancel }: { owner: SecretOwner; /** False for someone who may make one but not set values. */ withValue?: boolean; onDone: (made: Secret, keys: string[]) => void; onCancel: () => void }) {
   const [name, setName] = useState("");
   const [rows, setRows] = useState<ValueRow[]>(() => [valueRow(usualKey)]);
-  const [others, setOthers] = useState<Secret[]>([]);
+  const [taken, setTaken] = useState<string>();
   const [made, setMade] = useState<Secret>();
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<ReactNode>();
-  const nameError = made ? undefined : secretNameError(name.trim(), others);
+  const nameError = made ? undefined : (secretNameError(name.trim()) ?? (name.trim() === taken ? "There's already a secret of this name here." : undefined));
   const wrong = withValue ? valueErrors(rows) : {};
 
   const body = { metadata: { name: name.trim(), ...(owner ? { ownerRefs: [owner] } : {}) }, spec: { path: name.trim() } };
@@ -73,11 +68,6 @@ export function NewSecret({ owner, withValue = true, onDone, onCancel }: { owner
     let secret = made;
     try {
       if (!secret) {
-        // The server takes two of one name, and an answer that got lost may
-        // have made this one already: so the names are read now.
-        const now = (await apiList<Secret>("/v1/secrets")).filter((s) => sameOwner(s, owner));
-        setOthers(now);
-        if (secretNameError(name.trim(), now)) return setBusy(false);
         secret = await apiFetch<Secret>("POST", create.path, body);
         setMade(secret);
       }
@@ -85,7 +75,8 @@ export function NewSecret({ owner, withValue = true, onDone, onCancel }: { owner
       say(`${secret.metadata.name} created`);
       onDone(secret, rows.map((r) => r.key));
     } catch (err) {
-      if (isShown(err)) setFailure(secret ? <ValueFailed name={secret.metadata.name} error={err} /> : unsure(err) ? <Notice tone="danger">No answer came, so it may have been created. Look in Secrets.</Notice> : <FormFailure error={err} />);
+      if (!secret && err instanceof ApiError && err.status === 409) setTaken(name.trim());
+      else if (isShown(err)) setFailure(secret ? <ValueFailed name={secret.metadata.name} error={err} /> : unsure(err) ? <Notice tone="danger">No answer came, so it may have been created. Look in Secrets.</Notice> : <FormFailure error={err} />);
       setBusy(false);
     }
   }

@@ -1237,7 +1237,7 @@ systemd container with `install.sh`'s own K3s, deleted after.
 - **Two requests:** if only the value fails, the dialog says so and trying again sends only the value.
 - **Who may:** an Owner can't set values (ADR 0014). They can make a secret without one, and are told that a Secrets
   Officer sets it, with a link to Access control.
-- **The same name twice** is refused by the console only, from a list read just before (RP-360).
+- **The same name twice** is refused by the server, for every client (RP-360, migration 0027).
 - **Checked:** `newsecret.test.tsx`, and by clicks on the dev server (`testdata/t034-secrets.mjs`, `t034-log.txt`): 243
   requests recorded, none reads a value, the typed one is in the two that store it only, and the store had it exactly
   as typed. The Owner's view is in the tests only: the dev server's administrator has the role on values.

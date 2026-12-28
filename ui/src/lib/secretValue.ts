@@ -3,7 +3,6 @@
 // storage, a poll's cache, an error or the request shown. Nothing here reads
 // a value; the console never does (ui/CLAUDE.md).
 import type { ApiRequest } from "../components/ApiEquivalent";
-import type { Secret } from "../api/types";
 import { fileNameOK } from "./secretFiles";
 import { secretKeyOK } from "./secretEnv";
 
@@ -56,9 +55,5 @@ export function strayEnds(value: string): string | undefined {
   return "It starts or ends with a space or line break, which is kept.";
 }
 
-/** Why name can't be a new Secret's. others are those with the same owner. */
-export function secretNameError(name: string, others: Secret[]): string | undefined {
-  if (!fileNameOK(name)) return "Use letters, digits, '.', '_' and '-', not starting with '.'.";
-  if (others.some((s) => s.metadata.name === name)) return "There's already a secret of this name here.";
-  return undefined;
-}
+/** Why name can't be a new Secret's. Whether it's taken, the server says. */
+export const secretNameError = (name: string) => (fileNameOK(name) ? undefined : "Use letters, digits, '.', '_' and '-', not starting with '.'.");
