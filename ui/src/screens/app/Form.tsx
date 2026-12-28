@@ -246,7 +246,7 @@ export function Variables({ state, errors, update, projectId }: Fields & { proje
       <SecretEnvEditor
         idPrefix="comp-senv"
         legend="Secret variables"
-        hint="For passwords and tokens. A saved value is never shown."
+        hint="For passwords and tokens. Seeing a saved one takes your password."
         rows={state.secretEnv}
         onChange={(secretEnv) => update({ secretEnv })}
         taken={takenBySpec(state, [])}

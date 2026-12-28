@@ -1,9 +1,11 @@
 // Spec 035 T034, journey J5 by clicks on a running server: an Owner is told
 // which role sets a value; with it, a secret variable is given a value of several
 // lines on the app's Variables page, then replaced from the secret's page and from
-// there. A plain one gets another value in one environment (T053). Every request the
-// browser sends is recorded: none reads a value, and the typed one is only in
-// the three that store it (criterion 20). The Project it made is deleted again.
+// there. Its eye shows it after the password again (T054). A plain one gets
+// another value in one environment (T053), and removing the secret one offers
+// to delete its secret (T055). Every request the browser sends is recorded:
+// only the eye's reads a value, and the typed one is only in the three that
+// store it (criterion 20). The Project it made is deleted again.
 //   node t034-secrets.mjs <shotsDir> [--base=http://localhost:8088] [--dist=<built console>]
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -122,6 +124,21 @@ try {
   await stays("after adding");
   await shots("listed");
   check(JSON.stringify((await api("GET", `/v1/components/${comp}`)).spec.secretEnv) === JSON.stringify([{ env: "DB_PASSWORD", secret, key: "value" }]), "the app names it");
+  const value = `/v1/secrets/${secret}/value`;
+  const refused = await api("GET", value).then(() => "", (e) => e.message);
+  check(refused.includes("403") && refused.includes("confirm-sign-in") && !refused.includes(mark), "being signed in isn't enough to read it");
+  const eye = (word) => `document.querySelector('[aria-label="${word} the value of DB_PASSWORD"]')`;
+  await b.waitFor(`!!${eye("Show")}`, 15000);
+  await b.eval(`${eye("Show")}.click()`);
+  await b.waitFor(`document.body.innerText.includes("Enter your password again")`, 30000);
+  await b.shot(join(dir, "password-again.png"));
+  await thunderLogin(b);
+  await b.waitFor(`!!${eye("Hide")}`, 30000);
+  check((await b.eval(`${eye("Hide")}.parentElement.querySelector(".mono").textContent`)) === first, "the eye shows it after the password");
+  check((await b.eval(`location.pathname`)).endsWith("/variables") && !(await b.eval(`location.href + JSON.stringify({ ...sessionStorage, ...localStorage })`)).includes(mark), "back on the same page, with the value in no address or storage");
+  await shots("shown");
+  await b.eval(`${eye("Hide")}.click()`);
+  await stays("after hiding");
   check(JSON.stringify((await api("GET", `/v1/secrets/${secret}/value`)).data) === JSON.stringify({ value: first }), "the store has it exactly as typed, line breaks and spaces too");
 
   await b.goto(`${base}/projects/${project}/secrets/${secret}`);
@@ -165,10 +182,17 @@ try {
   await inDialog("Remove");
   await closed();
   check(!(await api("GET", `/v1/deployments/${dep}`)).spec.overrides?.env, "and it's removed again");
+  await more("DB_PASSWORD", "Remove");
+  await inDialog("Remove");
+  await b.waitFor(`[...document.querySelectorAll("dialog[open] button")].some((x) => x.innerText.trim() === "Delete secret" && !x.disabled)`, 15000);
+  await shots("leftover");
+  await inDialog("Delete secret");
+  await closed();
+  check(!(await api("GET", "/v1/secrets")).some((x) => x.metadata.id === secret), "removing the secret one deletes its secret, once asked");
 
   const holds = sent.filter((r) => r.url.includes(mark) || r.body.includes(mark)).map((r) => `${r.method} ${new URL(r.url).pathname}`);
   check(sent.length > 20, `${sent.length} requests of the console recorded`);
-  check(sent.every((r) => !(r.method === "GET" && /\/value(\?|$)/.test(r.url))), "none reads a value");
+  check(sent.filter((r) => r.method === "GET" && /\/value(\?|$)/.test(r.url)).length === 2, "only the eye reads a value: refused, then after the password");
   check(holds.length === 3 && holds.every((r) => r === `POST /v1/secrets/${secret}/value`), "the typed value is in the three that store it only");
   check(errors.length === 0, `no errors in the browser${errors.length ? ": " + errors.join(" | ") : ""}`);
 } catch (e) {

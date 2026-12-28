@@ -16,8 +16,10 @@ export class ApiError extends Error {
   readonly retryAfterSeconds: number | undefined;
   /** The problem's field-by-field list, when it gave one (spec 027). */
   readonly fieldErrors: FieldError[];
+  /** The problem's type, when it has a name of its own. */
+  readonly type: string | undefined;
 
-  constructor(status: number, title: string, detail?: string, requestId?: string, retryAfterSeconds?: number, fieldErrors: FieldError[] = []) {
+  constructor(status: number, title: string, detail?: string, requestId?: string, retryAfterSeconds?: number, fieldErrors: FieldError[] = [], type?: string) {
     super(detail ? `${title}: ${detail}` : title);
     this.status = status;
     this.title = title;
@@ -25,6 +27,7 @@ export class ApiError extends Error {
     this.requestId = requestId;
     this.retryAfterSeconds = retryAfterSeconds;
     this.fieldErrors = fieldErrors;
+    this.type = type;
   }
 }
 
@@ -173,6 +176,7 @@ async function send(
     typeof problem.instance === "string" ? problem.instance : (res.headers.get("X-Request-Id") ?? undefined),
     Number.isFinite(retry) && retry > 0 ? retry : undefined,
     Array.isArray(problem.errors) ? problem.errors.filter((e): e is FieldError => typeof e?.field === "string" && typeof e?.detail === "string") : [],
+    typeof problem.type === "string" ? problem.type : undefined,
   );
 }
 

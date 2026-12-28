@@ -340,6 +340,7 @@ func run() error {
 	if kube != nil {
 		webConsole.Login = kube.login.client
 		webConsole.TLSLogin = kube.tlsLogin.client
+		webConsole.Confirm, webConsole.TLSConfirm = kube.confirm.plain.client, kube.confirm.tls.client
 	}
 	var serverOpts []api.ServerOption
 	// Alerts (spec 024), built before the API so test sends share their

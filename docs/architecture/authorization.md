@@ -370,7 +370,7 @@ own RBAC for interactive runs.
 | `GET /v1/incidents/{id}/history` | `serendip/incidents/read` at the Incident |
 | `…/conversations`, their messages and turns | `…/investigations/read` or `/write`, then the owner check (404 for anyone else, an Owner at `/` included); `…/access` as for investigations; a turn's claim, renew, deltas, submit and release with `…/run` |
 | `GET /v1/ai`, `GET /v1/ai/connection` | `serendip/ai/connection/read` at `/` |
-| `PUT /v1/ai/connection`, `POST /v1/ai/connection/test` | `serendip/ai/connection/write` at `/`: Owner only (Contributor's NotActions) |
+| `PUT /v1/ai/connection`, `POST /v1/ai/connection/test` | `serendip/ai/connection/write` at `/`: Owner only (Contributor's NotActions). Naming the key's Secret, or changing the endpoint it's sent to, also needs `serendip/secrets/value/read` at it |
 | `GET`, `PUT /v1/ai/settings` | `serendip/ai/settings/read`, `/write` at `/`: the write Owner only |
 | `GET /v1/ai/work` | any caller; it answers only the jobs the caller may run |
 | `GET`, `PUT /v1/insights/settings` | `serendip/insightssettings/read`, `/write` at `/`: the write Owner only. A currency change is 409 while any Expense or Budget exists (spec 030) |
@@ -497,7 +497,7 @@ sent for approval), and every refusal is audited.
 | `GET /v1/platformbackup/policy`, `GET /v1/platformbackup/backups`, `…/{id}` | `serendip/platformbackups/policy/read`, `…/recoverypoints/read` (Reader) |
 | `PUT /v1/platformbackup/policy` | `…/policy/write`: Owner, a person only |
 | `DELETE /v1/platformbackup/policy` | `…/policy/delete`: Owner, a person only, with an Approval. The backups stay |
-| `POST …/policy/kit` | `…/policy/createKit/action`: Owner, a person only, plus `serendip/backupvaults/read` at the vault and `serendip/secrets/value/read` at each of its three Secrets. The kit is in this answer only |
+| `POST …/policy/kit` | `…/policy/createKit/action`: Owner, a person only, plus `serendip/backupvaults/read` at the vault and `serendip/secrets/value/read` at each of its three Secrets. The console's session also needs the password again (identity.md). The kit is in this answer only |
 | `POST …/policy/confirmkit` | `…/policy/confirmKit/action`: Owner, a person only |
 | `POST /v1/platformbackup/backups` | `…/recoverypoints/write`: Owner, a person only. The services' stop is an Approval decided by policy |
 | `DELETE /v1/platformbackup/backups/{id}` | `…/recoverypoints/delete`: Owner, a person only, with an Approval. It deletes the backup from the vault too |

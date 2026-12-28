@@ -113,7 +113,7 @@ export function SecretList({ project, application }: { project?: string | undefi
     <>
       <PageHeader
         title="Secrets"
-        meta="Values are never shown."
+        meta="Values several apps can use. An app's own are in its Variables."
         actions={
           <>
             <Guarded allowed={may.create} label="New secret" reason="Your roles here don't allow creating a secret.">
@@ -246,7 +246,7 @@ function SecretOverview({ s, list, project, onRenamed }: { s: Secret; list: stri
             <ValueStatus conditions={s.status.conditions} />
           </span>
         }
-        meta="The value is never shown."
+        meta="Its value shows in an app's Variables, after your password."
         actions={<Actions main={<button type="button" className={stored ? "button" : "button button--primary"} disabled={!canSet || (!uses.list && !uses.error)} onClick={() => setSetting(true)}>{set}</button>} more={[{ label: "Rename secret", onSelect: () => setRenaming(true), reason: canRename ? undefined : canRename === undefined ? "Checking your access…" : "Your roles here don't allow renaming this secret." }, { label: "Delete secret", danger: true, onSelect: () => setDeleting(true), reason: canDelete ? undefined : canDelete === undefined ? "Checking your access…" : "Your roles here don't allow deleting this secret." }]} />}
       />
       {canSet === false && <NeedsOfficer scope={{ kind: "Secret", id }} />}

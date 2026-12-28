@@ -14,8 +14,11 @@ rules: `ui/DESIGN.md`. Dependency decisions: ADR 0012.
   shows what will be removed and the request, and the server records the
   delete as an Approval. Removing a role assignment (spec 017) keeps its
   own confirmation; the server records an Approval for it too.
-- Secrets: the console sets values and never reads one: no `GET` of
-  `/v1/secrets/{id}/value`, ever (spec 035 T034). A typed value lives only
+- Secrets: only `components/SecretPeek` reads a value
+  (`GET /v1/secrets/{id}/value`), for its eye (spec 035 T054). It keeps it
+  in its own state for 30 seconds, never in a poll, storage or address; the
+  server wants the person's password again first (`lib/passwordAgain`,
+  also for the recovery kit, which holds three values). A typed value lives only
   in the state of `components/NewSecret`'s and `components/SecretItem`'s
   dialogs, and `screens/app/Variables`'s, until it's sent. It's in
   no address, storage, poll's cache or error, and "Same request through the

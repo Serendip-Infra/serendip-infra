@@ -104,7 +104,9 @@ type kubeWiring struct {
 	login  *lazyLogin
 	// tlsLogin is the console's login over TLS, under https://<domain>
 	// (spec 034 T012).
-	tlsLogin  *lazyLogin
+	tlsLogin *lazyLogin
+	// confirm has a person enter their password again (spec 035 T054).
+	confirm   *confirms
 	directory *lazyDirectory
 	// identityHTTPS is the identity provider's part of HTTPS (spec 034
 	// T012).
@@ -320,6 +322,9 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 	// identityHTTPS moves sign-in to https and back (spec 034 T012); set
 	// below, once useIssuer exists.
 	var identityHTTPS *thunderid.HTTPS
+	confirm := newConfirms(client, db, console.callback, func(ctx context.Context, issuer, callback string) (bool, error) {
+		return identityHTTPS.EnsureConfirm(ctx, issuer, callback)
+	})
 	// registerFailedAt is when registering the console's URIs last failed
 	// (UnixNano, 0 for never): a management sign-in through the
 	// port-forward, tried again at most once a minute.
@@ -449,11 +454,14 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 		ensureConsoleLogin(ctx, issuer)
 		if tlsRP == nil {
 			tlsLogin.clear()
+			confirm.serveTLS("")
 		} else {
 			tlsLogin.set(tlsRP)
+			confirm.serveTLS(tls.Callback)
 			log.Printf("serendipd: console login over TLS enabled (callback %s, issuer %s)", tls.Callback, issuer)
 		}
 		directory.set(thunderid.NewDirectory(client, issuer, identityDeployer.AdminUsername()))
+		confirm.follow(ctx, issuer)
 		return nil
 	}
 	identityHTTPS = thunderid.NewHTTPS(identityDeployer, thunderid.HTTPSOptions{
@@ -612,6 +620,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 			return identityHTTPS.Foundations(ctx, func(ctx context.Context, issuer string) {
 				ensureConsoleLogin(ctx, issuer)
 				ensureSignInDesign(ctx, issuer)
+				confirm.follow(ctx, issuer)
 			})
 		},
 		gatewayFoundations: func(ctx context.Context) error {
@@ -674,7 +683,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 		capTracing:           tracingHandle(registry, tracing, obsplane.NewTracing(client).UseNames(names.Of)),
 		capReplicatedStorage: packageHandle[claimMaker](registry, capReplicatedStorage, "longhorn", &storage.replicated, replicatedClaims),
 	})
-	return &kubeWiring{client: client, clusterIdentity: kubernetes.NewClusterIdentity(client, cfg, kubeconfigPath), deployments: deployments, platform: platform, volumes: volumeReconciler, secretReconciler: secretReconciler, secrets: secrets, secretEnvChanged: enqueueComponentDeployments(workloads, engine.Enqueue), cleaners: cleaners, packages: packages, builds: builds, observability: observability, runtime: runtime, terminals: terminals, schemas: schemas, platformView: platformView, authn: authn, login: login, tlsLogin: tlsLogin, directory: directory, identityHTTPS: identityHTTPS, plan: plan, adminSubject: thunderid.AdminSubject, firstAdmin: identityDeployer, certificates: certificates, gatewayHTTPS: gatewayHTTPS, consoleBackend: findConsole, gatewayAddresses: gwAddresses, keyPairs: kubeKeyPairs(client), apps: dataPlane, issuer: issuer,
+	return &kubeWiring{client: client, clusterIdentity: kubernetes.NewClusterIdentity(client, cfg, kubeconfigPath), deployments: deployments, platform: platform, volumes: volumeReconciler, secretReconciler: secretReconciler, secrets: secrets, secretEnvChanged: enqueueComponentDeployments(workloads, engine.Enqueue), cleaners: cleaners, packages: packages, builds: builds, observability: observability, runtime: runtime, terminals: terminals, schemas: schemas, platformView: platformView, authn: authn, login: login, tlsLogin: tlsLogin, confirm: confirm, directory: directory, identityHTTPS: identityHTTPS, plan: plan, adminSubject: thunderid.AdminSubject, firstAdmin: identityDeployer, certificates: certificates, gatewayHTTPS: gatewayHTTPS, consoleBackend: findConsole, gatewayAddresses: gwAddresses, keyPairs: kubeKeyPairs(client), apps: dataPlane, issuer: issuer,
 		clusterRanges: network.clusterRanges(client.ClusterRanges), network: network, tracing: tracing,
 		hardware: hardware, models: chatModels(client), costs: wireCostCollector(db, client, names, observability, rollupAfter), compute: compute, copies: replicatedClaims}, nil
 }

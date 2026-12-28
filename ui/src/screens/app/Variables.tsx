@@ -23,11 +23,13 @@ import { Link } from "../../lib/router";
 import { secretKeyOK } from "../../lib/secretEnv";
 import { shownValueRequest, usualKey, valueErrors, valueRow } from "../../lib/secretValue";
 import { ChangedMeanwhile, changed, gotBy, holderPath, mayBeBehind, nameProblem, reaches, saveVariable, variablesOf, type Held, type Variable, type VariablePlace } from "../../lib/variables";
+import { SecretPeek } from "../../components/SecretPeek";
+import { UnusedSecret } from "../../components/UnusedSecret";
 import { SecretFrom, useFormSecrets } from "../SecretEnv";
 import { appPath, environmentOf, useOverview } from "./data";
 
 /** What's open: a dialog for a new one (like another, in one environment), for one there is, or a question. */
-type Open = { kind: "add"; like?: Variable } | { kind: "edit" | "replace" | "remove"; v: Variable };
+type Open = { kind: "add"; like?: Variable } | { kind: "edit" | "replace" | "remove"; v: Variable } | { kind: "leftover"; v: Variable; secret: Secret };
 
 /**
  * AppVariables is everything an app gets as a variable, plain and secret
@@ -53,6 +55,11 @@ export function AppVariables({ project, appId, comp, env }: { project: string | 
   const maySecret = useMaySecret(project ? { kind: "Project", id: project } : {});
   const [open, setOpen] = useState<Open>();
   const [find, setFind] = useState("");
+
+  const secretOf = (v: Variable) => {
+    const held = v.held;
+    return held && "secret" in held ? secrets.known.find((s) => s.metadata.id === held.secret) : undefined;
+  };
 
   const failed = (o.data ? undefined : o.error) ?? (deps.data ? undefined : deps.error);
   if (failed || (project && !o.data) || !deps.data)
@@ -81,7 +88,7 @@ export function AppVariables({ project, appId, comp, env }: { project: string | 
   const items = (v: Variable): MenuItem[] => {
     const allowed = may(v.at);
     const reason = allowed ? undefined : allowed === undefined ? "Checking your access…" : "Your roles here don't allow changing it.";
-    const secret = v.held && "secret" in v.held ? secrets.known.find((s) => s.metadata.id === (v.held as { secret: string }).secret) : undefined;
+    const secret = secretOf(v);
     const free = v.at ? [] : places.filter((p) => !all.some((x) => x.name === v.name && x.at === p.id) && may(p.id));
     return [
       { label: "Edit", reason, onSelect: () => setOpen({ kind: "edit", v }) },
@@ -95,11 +102,15 @@ export function AppVariables({ project, appId, comp, env }: { project: string | 
     if (!open) return null;
     if (open.kind === "replace") {
       const held = open.v.held as { secret: string; key: string };
-      const secret = secrets.known.find((s) => s.metadata.id === held.secret);
+      const secret = secretOf(open.v);
       return secret && <ReplaceValue secret={secret} itemKey={held.key} onClose={close} />;
     }
+    if (open.kind === "leftover") return <UnusedSecret secret={open.secret} variable={open.v.name} app={name} onDone={close} />;
     if (open.kind === "remove") {
       const v = open.v;
+      const secret = secretOf(v);
+      // A version from before still asks for it.
+      const older = v.at ? [] : places.filter((p) => !p.follows);
       const keeps = v.at ? [] : places.filter((p) => all.some((x) => x.name === v.name && x.at === p.id));
       return (
         <ActionConfirm
@@ -110,14 +121,20 @@ export function AppVariables({ project, appId, comp, env }: { project: string | 
           busyLabel="Removing…"
           onDone={() => {
             say(`${v.name} removed`);
-            close();
+            if (secret && older.length === 0) setOpen({ kind: "leftover", v, secret });
+            else close();
           }}
           onCancel={close}
         >
           <p>{reaches(v.at, places)}</p>
           {v.at && all.some((x) => !x.at && x.name === v.name) && <p>There it gets the value for everywhere again.</p>}
           {keeps.length > 0 && <p>{keeps.map((p) => p.env.name).join(", ")} {keeps.length === 1 ? "keeps its" : "keep their"} own value.</p>}
-          {v.held && "secret" in v.held && <p>Its secret stays saved. {project && <Link to={projectPath(project, "secrets")}>Secrets</Link>} is where to delete it.</p>}
+          {secret && older.length > 0 && (
+            <p>
+              Its secret stays, as {older.map((p) => p.env.name).join(", ")} may still use it. Delete it later in {project ? <Link to={projectPath(project, "secrets")}>Secrets</Link> : "Secrets"}.
+            </p>
+          )}
+          {secret && older.length === 0 && <p>If nothing else uses its secret, you can delete that next.</p>}
         </ActionConfirm>
       );
     }
@@ -169,7 +186,7 @@ export function AppVariables({ project, appId, comp, env }: { project: string | 
                     {v.name}
                   </span>
                   <div>
-                    <Value v={v} known={secrets.known} address={o.data?.components.find((c) => c.id === v.addressOf)?.name} />
+                    <Value v={v} of={`${v.name}${v.at ? ` in ${placeName(v.at)}` : ""}`} known={secrets.known} address={o.data?.components.find((c) => c.id === v.addressOf)?.name} />
                   </div>
                   <div>{where(v)}</div>
                   {!v.addressOf && <More of={`${v.name}${v.at ? ` in ${placeName(v.at)}` : ""}`} items={items(v)} />}
@@ -179,9 +196,9 @@ export function AppVariables({ project, appId, comp, env }: { project: string | 
           )}
         </>
       )}
-      {project && all.some((v) => v.held && "secret" in v.held) && (
+      {project && (
         <p className="field-hint">
-          Saved secrets belong to the project. Add, rename or delete them in <Link to={projectPath(project, "secrets")}>Secrets</Link>.
+          Several apps need the same one? Save it in <Link to={projectPath(project, "secrets")}>Secrets</Link>.
         </p>
       )}
       {files > 0 && (
@@ -194,26 +211,28 @@ export function AppVariables({ project, appId, comp, env }: { project: string | 
   );
 }
 
-function Value({ v, known, address }: { v: Variable; known: Secret[]; address: string | undefined }) {
+function Value({ v, of, known, address }: { v: Variable; of: string; known: Secret[]; address: string | undefined }) {
   if (!v.held) return <span className="cell-detail">Set by Serendip: {address ? `${address}'s address` : "another app's address"}</span>;
-  if ("plain" in v.held) return v.held.plain === "" ? <span className="cell-detail">Empty</span> : <PlainValue name={v.name} value={v.held.plain} />;
+  if ("plain" in v.held) return v.held.plain === "" ? <span className="cell-detail">Empty</span> : <PlainValue of={of} value={v.held.plain} />;
   const { secret, key } = v.held;
+  // One typed here is just this variable's; only one from elsewhere says which.
+  const own = key === usualKey && known.some((s) => s.metadata.id === secret && s.metadata.name === v.name);
   return (
     <>
-      <span className="secret-dots" aria-hidden="true">
-        ••••••••
-      </span>
-      <span className="cell-detail">
-        Saved secret <SecretFrom id={secret} itemKey={key} known={known} />
-      </span>
+      <SecretPeek key={`${secret}/${key}`} of={of} secret={secret} itemKey={key} written={known.find((s) => s.metadata.id === secret)?.status.lastSyncedAt} />
+      {!own && (
+        <span className="cell-detail">
+          Saved secret <SecretFrom id={secret} itemKey={key} known={known} />
+        </span>
+      )}
     </>
   );
 }
 
 /** Dots until its eye is pressed, so nobody reads it over a shoulder. Whoever may read the app may see it. */
-function PlainValue({ name, value }: { name: string; value: string }) {
+function PlainValue({ of, value }: { of: string; value: string }) {
   const [open, setOpen] = useState(false);
-  const label = `${open ? "Hide" : "Show"} the value of ${name}`;
+  const label = `${open ? "Hide" : "Show"} the value of ${of}`;
   return (
     <span className="plain-value">
       {open ? (
@@ -374,7 +393,7 @@ function VariableDialog({
           {!likeSecret && (
             <label className="checkbox">
               <input type="checkbox" checked={secretly} disabled={fixed || (!mayMake && !secretly)} onChange={(e) => setSecretly(e.target.checked)} />
-              Secret: nobody can see it here once it's saved
+              Secret: seeing it later takes your password
             </label>
           )}
           {!project ? <p className="field-hint">An app in no project can only use a saved secret.</p> : maySecret.create === false ? <p className="field-hint">Your roles here don't allow creating a secret.</p> : maySecret.setValue === false && <NeedsOfficer scope={{ kind: "Project", id: project }} />}

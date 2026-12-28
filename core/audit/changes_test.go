@@ -117,7 +117,8 @@ var docs = map[resource.Kind][]any{
 		ValidUntil  string `json:"validUntil"`
 	}{}},
 	KindSignInPage: {struct {
-		Design string `json:"design"`
+		Design        string `json:"design"`
+		PasswordAgain string `json:"passwordAgain"`
 	}{}},
 }
 

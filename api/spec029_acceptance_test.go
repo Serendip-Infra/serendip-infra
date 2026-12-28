@@ -411,6 +411,20 @@ func TestAI_ConnectionIsOwnersOnly(t *testing.T) {
 	if st.Tier != "tooSmall" || !st.RunnerConnected || st.Hint == "" {
 		t.Errorf("status: %+v", st)
 	}
+
+	// An Owner who can't read the key can't send it to another endpoint
+	// either (spec 035 T054), but may change the rest.
+	keyed := func(baseURL, model string) map[string]any {
+		return map[string]any{"spec": map[string]any{"enabled": true, "baseURL": baseURL, "model": model, "apiKeySecret": w.secret}}
+	}
+	w.send(t, "tok-owner", http.MethodPut, "/v1/ai/connection", keyed("http://a.test/v1", "m"), http.StatusOK)
+	w.send(t, "tok-owner", http.MethodPost, "/v1/authorization/roleAssignments",
+		assignment(resource.PrincipalPerson, "sub-rootcontrib", policy.OwnerRoleID, resource.RootScope), http.StatusCreated)
+	w.send(t, "tok-rootcontrib", http.MethodPut, "/v1/ai/connection", keyed("http://b.test/v1", "m"), http.StatusForbidden)
+	w.send(t, "tok-rootcontrib", http.MethodPut, "/v1/ai/connection", keyed("http://a.test/v1", "m2"), http.StatusOK)
+	if w.secret == "" {
+		t.Error("no secret to name")
+	}
 }
 
 // The watchers' poll answers the pending investigations the caller may

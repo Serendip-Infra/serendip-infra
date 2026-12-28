@@ -267,6 +267,10 @@
     may log, return or persist a token or a raw session ID.
   - Refresh is serialised per session (`ensureFresh`); keep it that way
     (rotated refresh tokens are single-use).
+  - A secret's value goes to a session only within 5 minutes of its person
+    entering their password again (`confirm.go`, spec 035 T054): a new route
+    that answers with a value calls `refuseUnconfirmed` first. The proof
+    comes from `identity.Confirmer`, never from a sign-in.
   - Login routes (`/auth/*`) live on the outer mux beside the console's
     static files, outside `AuthMiddleware`.
 - Hardening applies to every client (`hardening.go`): server timeouts,

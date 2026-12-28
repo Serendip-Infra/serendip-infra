@@ -1,6 +1,9 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App";
+import { shownFor } from "../../components/SecretPeek";
+import { leave } from "../../lib/passwordAgain";
+import { forgetShared } from "../../api/shared";
 import { gotBy, mayBeBehind, nameProblem, reaches, variablesOf, withVariable, type Variable } from "../../lib/variables";
 import { overviewOf } from "../../test-overview";
 
@@ -98,6 +101,103 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe("a saved secret's eye", () => {
+  const value = "/v1/secrets/s2/value";
+  const locked = () => json(403, { type: "urn:serendip:problem:confirm-sign-in", title: "sign in again to see this", detail: "Your password wasn't confirmed. Try again." });
+  /** Answers the value's GET with each of these in turn. */
+  const answers = (...list: Array<() => Response>) => {
+    const inner = fetch as unknown as (url: string, init: RequestInit) => Promise<Response>;
+    vi.stubGlobal("fetch", (url: string, init: RequestInit) => (url === value && (init.method ?? "GET") === "GET" ? (calls.push({ url, method: "GET", body: undefined }), Promise.resolve(list.shift()!())) : inner(url, init)));
+  };
+  const plain = () => json(200, { data: { value: "hunter2" } });
+  const eye = () => screen.findByRole("button", { name: "Show the value of MAIL_KEY" });
+  const went = vi.spyOn(leave, "to").mockImplementation(() => {});
+  beforeEach(() => {
+    forgetShared();
+    sessionStorage.clear();
+    went.mockClear();
+  });
+
+  it("asks for the password, then shows the value for 30 seconds and keeps it nowhere", async () => {
+    serve();
+    answers(locked, plain);
+    await open();
+    fireEvent.click(await eye());
+    await waitFor(() => expect(went).toHaveBeenCalledTimes(1));
+    expect(went.mock.calls[0]![0]).toBe(`/auth/confirm?return=${encodeURIComponent(page)}`);
+    // Back from the password page.
+    cleanup();
+    await open();
+    expect(await screen.findByText("hunter2")).toBeTruthy();
+    expect(JSON.stringify({ ...sessionStorage, ...localStorage })).not.toContain("hunter2");
+    expect(sessionStorage).toHaveLength(0);
+    expect(window.location.href).not.toContain("hunter2");
+    fireEvent.click(screen.getByRole("button", { name: "Hide the value of MAIL_KEY" }));
+    expect(screen.queryByText("hunter2")).toBeNull();
+    // Opening the page again shows nothing by itself.
+    cleanup();
+    await open();
+    await eye();
+    expect(calls.filter((c) => c.url === value)).toHaveLength(2);
+  });
+
+  it("forgets a trip that was given up", async () => {
+    serve();
+    answers(locked);
+    await open();
+    fireEvent.click(await eye());
+    await waitFor(() => expect(went).toHaveBeenCalled());
+    // Back on the page as it was, the eye works.
+    await waitFor(async () => expect(((await eye()) as HTMLButtonElement).disabled).toBe(false));
+    cleanup();
+    const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 6 * 60_000);
+    try {
+      await open();
+      await eye();
+      expect(calls.filter((c) => c.url === value)).toHaveLength(1);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it("hides it by itself", async () => {
+    serve();
+    answers(plain);
+    await open();
+    const button = await eye();
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(button);
+      await vi.waitFor(() => expect(screen.getByText("hunter2")).toBeTruthy());
+      act(() => void vi.advanceTimersByTime(shownFor - 1000));
+      expect(screen.queryByText("hunter2")).toBeTruthy();
+      act(() => void vi.advanceTimersByTime(1000));
+      expect(screen.queryByText("hunter2")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("says when the password wasn't confirmed, and doesn't go round in circles", async () => {
+    serve();
+    answers(locked, locked);
+    await open();
+    fireEvent.click(await eye());
+    await waitFor(() => expect(went).toHaveBeenCalledTimes(1));
+    cleanup();
+    await open();
+    expect((await screen.findByRole("alert")).textContent).toBe("Your password wasn't confirmed. Try again.");
+    expect(went).toHaveBeenCalledTimes(1);
+  });
+
+  it("is only there for someone whose role lets them see it", async () => {
+    serve({ permissions: [{ actions: ["*"] }] });
+    await open();
+    await screen.findByRole("button", { name: "Show the value of LOG_LEVEL in development" });
+    expect(screen.queryByRole("button", { name: "Show the value of MAIL_KEY" })).toBeNull();
+  });
+});
+
 describe("the Variables page", () => {
   it("lists plain and secret ones together, with where each is for, and reads no value", async () => {
     serve();
@@ -110,7 +210,7 @@ describe("the Variables page", () => {
         "EMPTYEmptyEverywhere",
         "LOG_LEVELEverywhere else",
         "LOG_LEVELOnly development",
-        "MAIL_KEYSaved secret MAIL_KEYEverywhere",
+        "MAIL_KEYEverywhere",
       ]),
     );
     expect(screen.queryByRole("button", { name: "More for API_URL" })).toBeNull();
@@ -130,7 +230,7 @@ describe("the Variables page", () => {
   it("shows what an environment really gets, and says when it may run an older version", async () => {
     serve();
     await open(`${page}?env=e2`);
-    expect(rows()).toEqual(["API_URLSet by Serendip: api's addressEverywhere", "DB_PASSWORDSaved secret dbKey productionOnly production", "EMPTYEmptyEverywhere", "LOG_LEVELEverywhere", "MAIL_KEYSaved secret MAIL_KEYEverywhere"]);
+    expect(rows()).toEqual(["API_URLSet by Serendip: api's addressEverywhere", "DB_PASSWORDSaved secret dbKey productionOnly production", "EMPTYEmptyEverywhere", "LOG_LEVELEverywhere", "MAIL_KEYEverywhere"]);
     expect(screen.getByText(/production may run an older version/)).toBeTruthy();
   });
 
@@ -259,10 +359,30 @@ describe("the Variables page", () => {
     await open();
     const box = await choose("DB_PASSWORD", "Remove");
     expect(within(box).getByText("production keeps its own value.")).toBeTruthy();
-    expect(within(box).getByText(/Its secret stays saved/)).toBeTruthy();
+    // Production runs an older version, which still asks for it.
+    expect(within(box).getByText(/Its secret stays, as production may still use it/)).toBeTruthy();
     press(box, "Remove");
     await closed();
     expect(sentPut().spec.secretEnv).toEqual([{ env: "MAIL_KEY", secret: "s2", key: "value" }]);
+  });
+
+  it("offers to delete the secret of a removed one, only when nothing else uses it", async () => {
+    let uses: unknown[] = [];
+    serve({ gets: (url) => (url === "/v1/graph/Secret/s1/dependents" ? uses : undefined) });
+    await open();
+    press(await choose("DB_PASSWORD in production", "Remove"), "Remove");
+    const box = await screen.findByRole("dialog", { name: "Delete secret db?" });
+    expect(within(box).getByText("DB_PASSWORD is gone from web. Nothing else you can see uses its secret.")).toBeTruthy();
+    expect(writes()).toEqual(["PUT /v1/deployments/d2"]);
+    await waitFor(() => expect(within(box).getByRole<HTMLButtonElement>("button", { name: "Delete secret" }).disabled).toBe(false));
+    press(box, "Delete secret");
+    await closed();
+    expect(writes()).toEqual(["PUT /v1/deployments/d2", "DELETE /v1/secrets/s1"]);
+    uses = [{ Kind: "Component", ID: "c1" }];
+    press(await choose("DB_PASSWORD in production", "Remove"), "Remove");
+    await waitFor(() => expect(calls.filter((c) => c.url.endsWith("/dependents"))).toHaveLength(2));
+    await closed();
+    expect(writes()).toHaveLength(3);
   });
 
   it("is only to read for someone who can't change the app", async () => {

@@ -544,7 +544,25 @@ Names may change in the tasks; what they may do doesn't.
 - **When a change arrives is said beside *Where*:** one for everywhere makes a new version, which restarts the environments
   that follow the newest and reaches the others by promotion. One environment's own value restarts only that one.
 - **One kind per name:** what's plain everywhere can't be secret in one environment, nor the other way, as the server rules.
-- **Not here:** showing a saved secret after a fresh sign-in. It changes criterion 20, so it needs its own decision.
+- **Not here:** showing a saved secret after a fresh sign-in. It changes criterion 20: decision 35.
+
+**35. The password again** (T054, item 63).
+- **The server decides.** `GET /v1/secrets/{id}/value` with the console's session answers 403 with a problem type of its own until
+  that session's person has signed in again within 5 minutes. A bearer token is as before: it isn't a browser left open.
+- **A second sign-in application, `serendip-confirm`, with its own flow:** ask for the password, check it, done.
+  ThunderID 1.0.4 ignores `prompt=login` and `max_age`, and calls a sign-in it reused fresh (`auth_time`), so the flow is what makes it proof. It's
+  made at startup like the sign-in page's look (decision 33), then looked at each hour and put back if someone changed it. Its ID token must be for that application, name the
+  session's person and be from now; its tokens go no further, and it gets no refresh token.
+- **The value** is in the eye's own state for 30 seconds. On the trip to the password page the browser remembers which eye, never a value.
+- **The recovery kit** takes the password too: it's the only other answer with stored values in it (both reviews' check).
+- **Not covered:** having the server use a value elsewhere (RP-367).
+- **Rejected:** `prompt=login` on the ordinary sign-in (it would stop being proof, unseen, the day that flow
+  reuses sign-ins); our own password form (decision 33). A passkey comes with "People and sign-in".
+
+**36. A variable's own secret** (T055, items 64 and 65).
+- **No new model:** a secret is still the project's, and "its own" is one with the variable's name and the usual key.
+- **After removing,** the usual delete dialog opens for the secret, which records an Approval, only when nothing the person can see depends on it and
+  every environment runs the newest version: an older one still asks for it.
 
 ## What is not done
 

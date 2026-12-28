@@ -148,7 +148,7 @@ var shownFields = map[resource.Kind][]string{
 	KindAgentChannel:      {},
 	KindNetworkVisibility: {},
 	KindClusterCredential: {"certificate", "validFrom", "validUntil"},
-	KindSignInPage:        {"design"},
+	KindSignInPage:        {"design", "passwordAgain"},
 }
 
 // Kinds only audit rows have: what they're about isn't a resource.

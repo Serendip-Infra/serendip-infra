@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, apiFetch, apiList } from "../api/client";
 import type {
   AvailabilityAnswer,
@@ -48,6 +48,7 @@ import {
   secondsText,
   stopText,
 } from "../lib/platformbackup";
+import { askPassword, backFor, needsPassword } from "../lib/passwordAgain";
 import { Link, navigate } from "../lib/router";
 import { putSpec } from "../lib/specWrite";
 import { formatAge } from "../lib/time";
@@ -342,6 +343,8 @@ export function PolicyForm({ policy, vaults, points, inline = false, onDone, onC
   );
 }
 
+const kitPressed = "recovery-kit";
+
 /** KitSection makes the recovery kit, shows it once, and takes the person's word that they saved it. */
 export function KitSection({ policy, state, access, now, onChanged }: { policy: PlatformBackupPolicy; state: ReturnType<typeof kitState>; access: Access; now: Date; onChanged: () => void }) {
   const [making, setMaking] = useState(false);
@@ -351,6 +354,26 @@ export function KitSection({ policy, state, access, now, onChanged }: { policy: 
   const w = kitWords[state];
   const confirmPath = `${policyPath}/confirmkit`;
   const k = policy.status.kit;
+  const back = useRef(false);
+  // Back from the password page, the dialog is open again: making the kit is
+  // recorded, so the person presses it themselves.
+  useEffect(() => {
+    if (backFor(kitPressed)) setMaking((back.current = true));
+  }, []);
+
+  /** The kit holds the values of three secrets, so it takes the password again (spec 035 T054). */
+  async function make(): Promise<RecoveryKitCreated> {
+    try {
+      return await apiFetch<RecoveryKitCreated>("POST", `${policyPath}/kit`);
+    } catch (err) {
+      // Just back from there: the answer says why it wasn't enough.
+      const again = back.current;
+      back.current = false;
+      if (!needsPassword(err) || again) throw err;
+      askPassword(kitPressed);
+      throw new DOMException("on the way to the password page", "AbortError");
+    }
+  }
 
   async function copy() {
     try {
@@ -399,6 +422,7 @@ export function KitSection({ policy, state, access, now, onChanged }: { policy: 
         <ActionConfirm<RecoveryKitCreated>
           label="Make recovery kit"
           request={{ method: "POST", path: `${policyPath}/kit` }}
+          send={make}
           confirm="Show the kit"
           busyLabel="Making…"
           refusals
@@ -411,7 +435,7 @@ export function KitSection({ policy, state, access, now, onChanged }: { policy: 
           }}
           onCancel={() => setMaking(false)}
         >
-          <p>It's shown once. Have your password manager ready, or a file that isn't on this machine.</p>
+          <p>It's shown once, after your password. Have your password manager ready, or a file on another machine.</p>
         </ActionConfirm>
       )}
       {kit && (

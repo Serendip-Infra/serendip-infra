@@ -58,6 +58,11 @@ type session struct {
 
 	// lastSeen is guarded by Sessions.mu, not lock.
 	lastSeen time.Time
+	// confirmed is when its person last proved again it's them, zero for
+	// never (confirm.go). Guarded by Sessions.mu.
+	confirmed time.Time
+	// confirmFailed is why the last try to do so didn't work, "" for none.
+	confirmFailed string
 }
 
 // NewSessions returns an empty table.

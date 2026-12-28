@@ -547,7 +547,8 @@ reimplementation), plus:
 
 ```
 POST   /v1/secrets/{id}/value   -> SecretReconciler.WriteValue
-GET    /v1/secrets/{id}/value   -> SecretReconciler.ReadValue
+GET    /v1/secrets/{id}/value   -> SecretReconciler.ReadValue (the console: after the
+                                   password again, identity.md)
 DELETE /v1/secrets/{id}         -> the generic delete (spec 019; see "Deleting a Secret")
 ```
 

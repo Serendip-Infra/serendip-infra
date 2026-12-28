@@ -373,6 +373,10 @@ func (h *platformBackupsHandler) kitNow(ctx context.Context, p resource.Platform
 // createKit makes the recovery kit and answers with it, once. Serendip
 // notes when, and for whom, never what.
 func (h *platformBackupsHandler) createKit(w http.ResponseWriter, r *http.Request) {
+	// The kit holds three secrets' values.
+	if refuseUnconfirmed(w, r) {
+		return
+	}
 	kind := resource.KindPlatformBackupPolicy
 	h.mu.Lock()
 	defer h.mu.Unlock()

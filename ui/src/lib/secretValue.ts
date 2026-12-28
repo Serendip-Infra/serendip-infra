@@ -1,7 +1,7 @@
 // What's typed to become a Secret's value (spec 035 T034). It lives in the
 // form's state until it's sent, and goes nowhere else: not in an address,
-// storage, a poll's cache, an error or the request shown. Nothing here reads
-// a value; the console never does (ui/CLAUDE.md).
+// storage, a poll's cache, an error or the request shown. Only
+// components/SecretPeek reads one (ui/CLAUDE.md).
 import type { ApiRequest } from "../components/ApiEquivalent";
 import { fileNameOK } from "./secretFiles";
 import { secretKeyOK } from "./secretEnv";

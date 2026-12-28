@@ -74,6 +74,8 @@ export function needs(l: Lists): Need[] {
 
   const backup = l.availability?.platformBackup;
   if (backup?.status === "False") out.push({ key: "backup", kind: "warn", title: "Serendip's own backup needs you", detail: backup.message, to: "/backup", rank: 1 });
+  // Before it says False there may be no schedule at all: nothing would bring the platform back.
+  else if (backup && !backup.lastGood) out.push({ key: "backup", kind: "warn", title: "Serendip has never been backed up", detail: "If this machine fails, Serendip can't be brought back.", to: "/backup", rank: 2 });
 
   const trouble = certificateTrouble(l.certificates);
   if (trouble) out.push({ key: "certificates", kind: trouble.worst === "expiring" ? "warn" : "error", title: trouble.worst === "expired" ? "A certificate expired" : "A certificate is about to end", detail: troubleSentence(trouble), to: "/settings/domain", rank: trouble.worst === "expiring" ? 1 : 0 });

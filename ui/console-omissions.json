@@ -31,10 +31,6 @@
     ]
   },
   {
-    "reason": "The console sets secret values and never reads one (spec 035 item 25). The CLI does, for those with the role.",
-    "operations": ["GET /v1/secrets/{id}/value"]
-  },
-  {
     "reason": "Organizations, teams, sites and clusters: nothing in the console uses them yet (spec 035's non-goals).",
     "operations": [
       "DELETE /v1/clusters/{id}",

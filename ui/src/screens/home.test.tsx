@@ -100,6 +100,13 @@ describe("Home", () => {
     expect(main().getByRole("link", { name: "0 of 1 healthy" })).toBeTruthy();
   });
 
+  it("says when Serendip was never backed up", async () => {
+    docs["/v1/availability"] = { layers: [], environment: "single-instance", platformBackup: { status: "Unknown", reason: "NeverBackedUp", message: "never backed up" } };
+    render(<App />);
+    await title("One thing needs you");
+    expect(main().getByRole("link", { name: /never been backed up/ }).getAttribute("href")).toBe("/backup");
+  });
+
   it("says when the server has no cluster", async () => {
     docs["/v1/readiness"] = {};
     render(<App />);

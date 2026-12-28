@@ -133,7 +133,7 @@ func hasDesign(ctx context.Context, base string, hc *http.Client) (bool, error) 
 }
 
 // writeDesign writes the theme, the layout and the texts, then has the
-// serendip and serendip-mcp clients use them. It answers false, and writes
+// serendip, serendip-mcp and serendip-confirm clients use them. It answers false, and writes
 // nothing, when the page is an operator's copy of Serendip's: the copy has
 // its mark, so only its handle tells.
 func writeDesign(ctx context.Context, base string, hc *http.Client, token string) (bool, error) {
@@ -184,8 +184,8 @@ func putAllDesign(ctx context.Context, base string, hc *http.Client, token strin
 		return fmt.Errorf("thunderid: list applications: %w", err)
 	}
 	for _, a := range list.Applications {
-		if a.ClientID != DelegateClientID {
-			continue // its ID differs where it was added to an older install
+		if a.ClientID != DelegateClientID && a.ClientID != ConfirmClientID {
+			continue // their IDs differ where they were added to an install
 		}
 		if err := useDesign(ctx, base, hc, token, a.ID, theme, layout); err != nil {
 			return err

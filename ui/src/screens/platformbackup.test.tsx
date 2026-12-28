@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
+import { leave } from "../lib/passwordAgain";
 import { kitState, lastStop, pointBytes, stopText, healthWords, initialChoice } from "../lib/platformbackup";
 import type { PlatformBackupPolicy, PlatformRecoveryPoint } from "../api/types";
 
@@ -156,6 +157,30 @@ describe("Serendip's own backup", () => {
     await waitFor(() => expect(sent("POST")).toEqual({ url: "/v1/platformbackup/policy/confirmkit", body: { lastCharacters: "ABCD-EFGH" } }));
     await waitFor(() => expect(screen.queryByRole("group", { name: "The recovery kit" })).toBeNull());
     for (const box of document.querySelectorAll(".api-eq")) expect(box.textContent).not.toContain("ABCD-EFGH");
+  });
+
+  it("asks for the password before the kit, and opens the dialog again after", async () => {
+    sessionStorage.clear();
+    const went = vi.spyOn(leave, "to").mockImplementation(() => {});
+    mockFetch({ "/v1/platformbackup/policy": policy(), "/v1/backupvaults": [vault] }, (url) =>
+      url === "/v1/platformbackup/policy/kit" ? json(403, { type: "urn:serendip:problem:confirm-sign-in", title: "confirm", detail: "Your password wasn't confirmed." }) : undefined,
+    );
+    open("/platform/backup");
+    fireEvent.click(await enabled("Make recovery kit"));
+    fireEvent.click(await enabled("Show the kit"));
+    await waitFor(() => expect(went).toHaveBeenCalledWith("/auth/confirm?return=%2Fbackup"));
+    // Not left busy: the browser's Back may show this page as it was.
+    await enabled("Show the kit");
+    cleanup();
+    open("/platform/backup");
+    await enabled("Show the kit");
+    expect(calls.filter((c) => c.url.endsWith("/kit"))).toHaveLength(1);
+    expect(sessionStorage).toHaveLength(0);
+    // It wasn't enough: the reason, not the password page over and over.
+    fireEvent.click(await enabled("Show the kit"));
+    await screen.findByText(/wasn't confirmed/);
+    expect(went).toHaveBeenCalledTimes(1);
+    went.mockRestore();
   });
 
   it("lists backups with their stop and size, and asks before a backup with the measured outage", async () => {

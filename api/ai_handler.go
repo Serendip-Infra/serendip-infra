@@ -261,7 +261,9 @@ func (h *aiHandler) putConnection(w http.ResponseWriter, r *http.Request) {
 		writeStoreErr(w, r, err)
 		return
 	}
-	if spec.APIKeySecret != "" && spec.APIKeySecret != cur.Spec.APIKeySecret {
+	// Another endpoint is given the key too, so changing it needs as much as
+	// naming the key.
+	if spec.APIKeySecret != "" && (spec.APIKeySecret != cur.Spec.APIKeySecret || spec.BaseURL != cur.Spec.BaseURL) {
 		at := resource.Scope{Kind: resource.KindSecret, ID: spec.APIKeySecret}
 		ok, err := allowedAt(ctx, secretValueRead, at)
 		if err != nil {

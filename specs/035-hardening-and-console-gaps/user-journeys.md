@@ -135,12 +135,13 @@ shows it's too much, with the user's agreement.
 ### J5. A password the app needs (Must)
 
 > As a developer, I want to store a password and give it to my app without anyone
-> seeing it, including in the console.
+> seeing it who shouldn't.
 
 - **Today:** the Secret and its value are made with the CLI, then named in the
   Component's form.
 - **New:** in the app's settings, *Variables* → *Add variable* → its name and
-  value, *Secret* ticked, or a saved one → saved; it can be replaced, never shown.
+  value, *Secret* ticked, or a saved one → saved; it can be replaced, and seen after
+  your password again (T054).
 - **QA:** the person may write the app but not Secrets; the value has several
   lines; the save fails halfway (nothing half-made is used); the same name twice;
   the browser offering to remember the value.

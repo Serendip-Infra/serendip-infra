@@ -1427,6 +1427,24 @@ running server. An open dialog took its own variable for a duplicate once the pa
 From the user's try: plain values are dots until their eye is pressed, and the page says which saved secret a variable
 uses and where saved secrets are kept.
 
+### T054: See a saved secret, after the password again
+
+Added 2026-12-28, before T039 (spec item 63, criterion 20 changed; plan decision 35).
+
+- **Do:** the server's check on the console's value reads; the `serendip-confirm` application and its flow; the eye in Variables.
+- **Files:** `api/confirm.go`, `api/console.go`, `core/identity`, `providers/identity/oidc`, `providers/identity/thunderid/confirm.go`,
+  `cmd/serendipd/confirm.go`, `ui/src/components/SecretPeek.tsx`.
+- **Verify:** Go and console tests; `contract-guardian` and a security review; the password asked for each time on the real
+  ThunderID; `testdata/t034-secrets.mjs` on the dev cluster.
+
+### T055: Variables alone is enough, and Home's backup warning
+
+Added 2026-12-28, before T039 (spec items 64 and 65; plan decision 36).
+
+- **Do:** hide which saved secret a variable uses when it's its own; offer to delete it with the variable; say on Home that Serendip was never backed up.
+- **Files:** `ui/src/screens/app/Variables.tsx`, `ui/src/components/UnusedSecret.tsx`, `ui/src/lib/attention.ts`.
+- **Verify:** console tests; `testdata/t034-secrets.mjs` on the dev cluster.
+
 ### T039: Reviews, the journeys, and closing
 
 - **Do:** `go-reviewer`, `contract-guardian`, `/security-review` and an

@@ -172,8 +172,12 @@ func (h *SecretHandler) WriteValue(w http.ResponseWriter, r *http.Request) {
 }
 
 // ReadValue answers with the value only once its audit row is written: a
-// read nobody could trace isn't given (spec 035 plan decision 9).
+// read nobody could trace isn't given (spec 035 plan decision 9). The
+// console's person proves first that it's still them (decision 35).
 func (h *SecretHandler) ReadValue(w http.ResponseWriter, r *http.Request) {
+	if refuseUnconfirmed(w, r) {
+		return
+	}
 	id := r.PathValue("id")
 	data, err := h.reconciler.ReadValue(r.Context(), id)
 	if err != nil {

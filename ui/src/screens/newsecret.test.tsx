@@ -254,7 +254,7 @@ describe("a secret file from an app's form", () => {
     open("/applications/app1/components/c1/edit");
     fireEvent.click(await screen.findByRole("button", { name: "Replace the value of secret file ca.pem" }));
     await screen.findByLabelText("Key 2"); // it reads what uses the secret first
-    const box = screen.getByRole("dialog", { name: "Replace the value of db" });
+    const box = await screen.findByRole("dialog", { name: "Replace the value of db" });
     expect([1, 2].map((n) => within(box).getByLabelText<HTMLInputElement>(`Key ${n}`).value)).toEqual(["user", "password"]);
     type(box, "Value 1", typed);
     type(box, "Value 2", typed);

@@ -154,8 +154,8 @@ Azure analogues:
 
 24. **Each row of the table in Problem 4 becomes possible in the console**,
     under the same permissions, confirmations and approvals as the API.
-25. **Secret values are write-only in the console:** a person can set one, and
-    the console still never reads or shows one.
+25. **A person can set a secret's value in the console.** It shows one only as
+    item 63 allows (until 2026-12-28: never).
 26. **The list of what the console leaves out is kept, with reasons,** and a
     check fails when a new API operation is in neither the console nor the list.
 
@@ -434,7 +434,16 @@ React app opened as a blank page: RP-342)
       links. They're a spec of their own, "People and sign-in", after this one.
 62. **An app's variables are one list on a page of their own** (added 2026-12-28, from the user's walk of J5; the
     user accepted `variables-mockup.html`). Plain and secret ones together, each with its value or dots, and where it's
-    for: everywhere, or one environment. One *Add variable*, one dialog, saved at once. A saved secret still isn't shown.
+    for: everywhere, or one environment. One *Add variable*, one dialog, saved at once.
+63. **A saved secret can be seen, after the person's password again** (added 2026-12-28: the user asked for an eye, as
+    Vercel has; Azure's analogue is Key Vault's *Show Secret Value*). Its eye in Variables asks the person to enter
+    their password again, unless they did in the last 5 minutes, then shows the value for 30 seconds. Only for
+    someone whose role lets them read secret values, which an Owner's alone doesn't, and each look is in Activity first.
+    The recovery kit, which holds three secrets' values, takes the password too.
+64. **Variables is the only page an app's secrets need** (added 2026-12-28, as Vercel and Netlify do it). A secret typed there is
+    just that variable; which saved secret it uses shows only when that has another name. Removing it offers to delete
+    its secret when nothing else uses it. A project's Secrets are for what several apps use.
+65. **Home warns while Serendip was never backed up** (added 2026-12-28).
 
 ## A constitution question to settle
 
@@ -462,7 +471,7 @@ will record it. If you disagree, part C comes out and the rest stands.
   changes to item 44's. No API change is needed for part F, and any the
   plan finds goes to the CLI and MCP too (constitution 7).
 - **Console, CLI, MCP:** as above. The console's rule against calling the Secret
-  value route changes to "never reads".
+  value route changes to "only for the eye" (item 63).
 
 ## Acceptance criteria
 
@@ -516,8 +525,10 @@ will record it. If you disagree, part C comes out and the rest stands.
 **Console**
 19. Each piece of work in Problem 4 is done in the console by someone with the
     permission, and is unavailable, with the reason, to someone without it.
-20. No console request reads a Secret value, and a typed value appears in no
-    URL, stored state or "Same request through the API" box.
+20. The console reads a Secret value only for item 63's eye, and the server gives
+    it none, in a recovery kit either, unless that session's person entered their password in the last 5
+    minutes. No value, typed or shown, appears in a URL, stored state or
+    "Same request through the API" box. (Until 2026-12-28: it read none.)
 21. The check in item 26 fails for an unlisted new operation, and passes on the
     finished spec.
 

@@ -12,7 +12,7 @@ import { scrollable } from "../lib/scrollable";
 // Secret variables (spec 026) on the Component and Deployment forms: a
 // table of what's named (variable, Secret, key), and a dialog that adds or
 // edits one (components/SecretItem), where a value is typed. No value is
-// ever read (ui/CLAUDE.md).
+// read here (ui/CLAUDE.md).
 
 const secretPath = (id: string) => `/secrets/${encodeURIComponent(id)}`;
 

@@ -173,39 +173,45 @@ func (v *Verifier) Authenticate(ctx context.Context, raw string) (identity.Princ
 // matching "nonce" claim. Unlike Authenticate it doesn't require client_id,
 // which ID tokens don't carry. It returns the subject.
 func (v *Verifier) verifyIDToken(ctx context.Context, raw, nonce string) (string, error) {
+	c, err := v.idClaims(ctx, raw, nonce)
+	return c.Sub, err
+}
+
+// idClaims is verifyIDToken, answering every claim read.
+func (v *Verifier) idClaims(ctx context.Context, raw, nonce string) (claims, error) {
 	t, err := parseToken(raw)
 	if err != nil {
-		return "", invalid(err.Error())
+		return claims{}, invalid(err.Error())
 	}
 	alg, ok := algorithms[t.header.Alg]
 	if !ok {
-		return "", invalid(fmt.Sprintf("algorithm %q not accepted", t.header.Alg))
+		return claims{}, invalid(fmt.Sprintf("algorithm %q not accepted", t.header.Alg))
 	}
 	if err := v.verify(ctx, t, alg); err != nil {
-		return "", err
+		return claims{}, err
 	}
 	dec := json.NewDecoder(bytes.NewReader(t.payload))
 	dec.UseNumber()
 	var c claims
 	if err := dec.Decode(&c); err != nil {
-		return "", invalid("claims: " + err.Error())
+		return claims{}, invalid("claims: " + err.Error())
 	}
 	if err := v.checkTimes(c); err != nil {
-		return "", err
+		return claims{}, err
 	}
 	if c.Iss != v.cfg.Issuer {
-		return "", invalid(fmt.Sprintf("issuer %q", c.Iss))
+		return claims{}, invalid(fmt.Sprintf("issuer %q", c.Iss))
 	}
 	if !audienceContains(c.Aud, v.cfg.Audience) {
-		return "", invalid("audience")
+		return claims{}, invalid("audience")
 	}
 	if c.Sub == "" {
-		return "", invalid("no sub")
+		return claims{}, invalid("no sub")
 	}
 	if nonce != "" && c.Nonce != nonce {
-		return "", invalid("nonce mismatch")
+		return claims{}, invalid("nonce mismatch")
 	}
-	return c.Sub, nil
+	return c, nil
 }
 
 // verify finds the key t names and checks its signature, fetching keys
@@ -364,6 +370,7 @@ type claims struct {
 	PreferredUsername string          `json:"preferred_username"`
 	Email             string          `json:"email"`
 	Nonce             string          `json:"nonce"`
+	AuthTime          *json.Number    `json:"auth_time"`
 }
 
 func (v *Verifier) checkClaims(payload []byte) (identity.Principal, error) {

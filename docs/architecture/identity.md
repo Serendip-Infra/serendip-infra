@@ -468,6 +468,33 @@ cookie would then cross a network in clear.
 - **Sign-in and sign-out are logged with the actor** but aren't audit
   records yet. The audit log covers mutations.
 
+### The password again (spec 035 plan decision 35)
+
+Before the console is given a secret's value, the person at it enters their
+password again. `GET /v1/secrets/{id}/value` with the session cookie answers
+403, type `urn:serendip:problem:confirm-sign-in`, unless they did within the
+last 5 minutes. API keys and bearer tokens are as before. The recovery kit
+(`POST /v1/platformbackup/policy/kit`), which holds three values, needs the same.
+
+- `GET /auth/confirm?return=<path>` sends the signed-in browser to the
+  provider, and `/auth/callback` finishes it. The browser then goes back to
+  the path whatever happened; the next read says whether it worked, and why
+  not. Another app's page, under the same domain, can't send it there.
+- The proof is an ID token for the client **`serendip-confirm`**, with the
+  nonce of this try, an `auth_time` from now (a minute either way for the
+  clocks) and the session's own subject. It counts for that session alone.
+- That client has a sign-in flow of its own, which only asks for the password
+  and checks it. ThunderID 1.0.4 ignores `prompt=login` and `max_age`, and
+  gives a sign-in it reused a fresh `auth_time`, so **a step that can reuse a
+  sign-in must never be added to this flow.** `serendipd` makes the client and
+  the flow if they're missing, and puts them back if someone changed them: at
+  startup and each hour (an entry in Activity, `SignInPage`). While it can't
+  look, the console shows no value. It
+  registers the callback of each address the console has, and takes a given-up
+  domain's off again. It gets no refresh token, and `serendipd` refuses its
+  access token everywhere.
+- Until the client is there the console shows no value; nothing else waits for it.
+
 ## Subjects and groups (spec 017)
 
 Authorization identifies a person by their **subject** (`sub`), which
@@ -496,7 +523,7 @@ subject (`actor_subject`).
   `serendip` and `serendip-mcp` clients. A `serendip` client whose layout
   isn't Serendip's is the operator's own, a copy of Serendip's too, and
   nothing is written then. Each writing has an entry in Activity
-  (`SignInPage`). The two texts it sets (the title and the button) are ThunderID's
+  (`SignInPage`). The `serendip-confirm` client's page looks the same. The two texts it sets (the title and the button) are ThunderID's
   for every application, and are written again with a new design. The form follows the computer's light or dark, not
   the console's own choice, which lives under another address.
 - **Known principals.** `serendipd` records each person and API key that

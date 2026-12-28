@@ -35,6 +35,10 @@ const (
 	// grant too (spec 021 T004); a token from signing in to it directly is
 	// refused by serendipd.
 	DelegateClientID = "serendip-mcp"
+	// ConfirmClientID is the public client a person proves again through
+	// that it's them (spec 035 plan decision 35, confirm.go). serendipd
+	// takes nothing from it as a sign-in.
+	ConfirmClientID = "serendip-confirm"
 	// DelegatedTokenLifetime is how long an exchanged token lasts, in
 	// seconds: how long an assistant outlives its person's sign-out at most.
 	DelegatedTokenLifetime = 300

@@ -39,6 +39,12 @@ func RecordSignInPage(ctx context.Context, db *sql.DB, design string) error {
 	return recordOutside(ctx, db, audit.KindSignInPage, map[string]string{"design": design}, false)
 }
 
+// RecordConfirmClient writes the audit row for the sign-in client people
+// enter their password again through, now sending them back to callback.
+func RecordConfirmClient(ctx context.Context, db *sql.DB, callback string) error {
+	return recordOutside(ctx, db, audit.KindSignInPage, map[string]string{"passwordAgain": callback}, false)
+}
+
 // recordOutside writes the audit row of a change made outside the store to
 // the platform's one thing of kind. once leaves out a row that says what the
 // last one did.

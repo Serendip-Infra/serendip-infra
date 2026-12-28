@@ -387,6 +387,7 @@ purpose), **Closed** (fixed).
 | RP-364 | Several sign-ins of one person in the same second can fail | Behaviour | Accepted | Spec 035 T039 |
 | RP-365 | The protection's rules don't go by which application platform is chosen | Limit | Accepted | Spec 035 T039 review |
 | RP-366 | A new version that fails after its first 10 seconds still replaces the working one | Availability | Accepted | Spec 035 T039, 2026-12-28 |
+| RP-367 | Asking for the password again guards a secret's value, not every way to it | Security | Accepted | Spec 035 T054, 2026-12-28 |
 
 ---
 
@@ -8752,3 +8753,14 @@ The text below is the T013 record.
 - **Why accepted:** the usual crash, at the start, is caught, and *Roll back* is one click. Asking the app needs a check that
   fits every app: a wrong one would keep good versions from starting.
 - **Revisit when:** apps get health checks of their own (Azure Container Apps checks the port by default).
+
+## RP-367 — Asking for the password again guards a secret's value, not every way to it
+
+- **Kind:** security. **Status:** Accepted, 2026-12-28 (spec 035 T054).
+- **What:** the console's session gets a secret's value only within 5 minutes of its person's password. Someone with a stolen session,
+  or at a console left open, can still do the rest that person may: give the secret to an app they control, open a
+  terminal where the app has it, or name it as the key of an AI connection or alert channel at an address of theirs. For those 5 minutes the session alone is enough. A sign-in of the CLI, and an API key,
+  read values with no password again. It rests on `serendip-confirm`'s own flow, which an administrator of ThunderID could change: `serendipd` puts it back within the hour.
+- **Why accepted:** it closes the easy way, a click that leaves nothing changed. The others leave a changed app or setting in Activity, or a recorded
+  terminal, and terminals are off until an Owner allows them. Azure Key Vault doesn't ask again at all.
+- **Revisit when:** "People and sign-in" brings passkeys: ask before a terminal too (RP-362).

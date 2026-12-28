@@ -341,6 +341,8 @@ export interface SessionInfo {
 
 /** RFC 7807 problem+json, as api/problem.go writes it. */
 export interface Problem {
+  /** A name for the kind of problem, where a client acts on it. */
+  type?: string;
   title: string;
   status: number;
   detail?: string;
