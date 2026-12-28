@@ -17,8 +17,12 @@ import (
 )
 
 const (
-	// confirmRetry is how long after a failed try the next one comes.
-	confirmRetry = time.Minute
+	// confirmRetry is how long after a first failed try the next one comes,
+	// twice as long each time up to confirmRetryMax. The first is soon:
+	// ThunderID refuses one of two sign-ins of the administrator in the same
+	// second, and at startup others sign in too.
+	confirmRetry    = 5 * time.Second
+	confirmRetryMax = time.Minute
 	// confirmRecheck is how often the provider's side is looked at again.
 	confirmRecheck = time.Hour
 	// confirmTimeout bounds one try.
@@ -49,6 +53,8 @@ type confirms struct {
 	// record notes in Activity what was written for a callback.
 	record func(ctx context.Context, callback string) error
 	now    func() time.Time
+	// after calls f once d has passed: time.AfterFunc.
+	after func(d time.Duration, f func())
 
 	plain, tls confirmListener
 
@@ -62,9 +68,16 @@ type confirms struct {
 // by confirms.mu.
 type confirmListener struct {
 	lazyConfirmer
-	callback            string // "" for none
-	checkedAt, failedAt time.Time
-	unrecorded          bool // written, but not in Activity yet
+	callback           string // "" for none
+	checkedAt, retryAt time.Time
+	retryIn            time.Duration // the wait after the last failure, 0 for none
+	unrecorded         bool          // written, but not in Activity yet
+}
+
+// afresh forgets what was made, and when.
+func (l *confirmListener) afresh() {
+	l.clear()
+	l.checkedAt, l.retryAt, l.retryIn = time.Time{}, time.Time{}, 0
 }
 
 // serveTLS says which callback the console has over TLS, "" for none.
@@ -72,8 +85,8 @@ func (c *confirms) serveTLS(callback string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if callback != c.tls.callback {
-		c.tls.clear()
-		c.tls.callback, c.tls.checkedAt, c.tls.failedAt = callback, time.Time{}, time.Time{}
+		c.tls.afresh()
+		c.tls.callback = callback
 	}
 }
 
@@ -85,16 +98,20 @@ func (c *confirms) follow(ctx context.Context, issuer string) {
 	if issuer != c.issuer {
 		c.issuer = issuer
 		for _, l := range []*confirmListener{&c.plain, &c.tls} {
-			l.clear()
-			l.checkedAt, l.failedAt = time.Time{}, time.Time{}
+			l.afresh()
 		}
 	}
+	c.startLocked(context.WithoutCancel(ctx))
+}
+
+// startLocked has a pass run, now or after the one that runs.
+func (c *confirms) startLocked(ctx context.Context) {
 	if c.busy {
 		c.again = true
 		return
 	}
 	c.busy = true
-	go c.work(context.WithoutCancel(ctx))
+	go c.work(ctx)
 }
 
 func (c *confirms) work(ctx context.Context) {
@@ -114,15 +131,15 @@ func (c *confirms) work(ctx context.Context) {
 
 // ready makes l's Confirmer, or looks again at the provider's side of it. If
 // that can't be done l has none: what it rests on isn't known.
-func (c *confirms) ready(ctx context.Context, l *confirmListener) {
+func (c *confirms) ready(base context.Context, l *confirmListener) {
 	c.mu.Lock()
 	issuer, callback, now := c.issuer, l.callback, c.now()
-	skip := callback == "" || issuer == "" || now.Sub(l.failedAt) < confirmRetry || (now.Sub(l.checkedAt) < confirmRecheck && !l.unrecorded)
+	skip := callback == "" || issuer == "" || now.Before(l.retryAt) || (now.Sub(l.checkedAt) < confirmRecheck && !l.unrecorded)
 	c.mu.Unlock()
 	if skip {
 		return
 	}
-	ctx, cancel := context.WithTimeout(ctx, confirmTimeout)
+	ctx, cancel := context.WithTimeout(base, confirmTimeout)
 	defer cancel()
 	made, wrote, err := c.make(ctx, issuer, callback)
 
@@ -133,15 +150,21 @@ func (c *confirms) ready(ctx context.Context, l *confirmListener) {
 	}
 	if err != nil {
 		l.clear()
-		l.checkedAt, l.failedAt = time.Time{}, c.now()
-		log.Printf("serendipd: the console can't show secrets' values yet: %v", err)
+		l.retryIn = min(max(2*l.retryIn, confirmRetry), confirmRetryMax)
+		l.checkedAt, l.retryAt = time.Time{}, c.now().Add(l.retryIn)
+		log.Printf("serendipd: the console can't show secrets' values yet, trying again in %s: %v", l.retryIn, err)
+		c.after(l.retryIn, func() {
+			c.mu.Lock()
+			defer c.mu.Unlock()
+			c.startLocked(base)
+		})
 		return
 	}
 	if l.checkedAt.IsZero() {
 		log.Printf("serendipd: entering the password again enabled (callback %s, issuer %s)", callback, issuer)
 	}
 	l.set(made)
-	l.checkedAt, l.failedAt = c.now(), time.Time{}
+	l.checkedAt, l.retryAt, l.retryIn = c.now(), time.Time{}, 0
 	if l.unrecorded = l.unrecorded || wrote; l.unrecorded {
 		if err := c.record(ctx, callback); err != nil {
 			log.Printf("serendipd: the password-again sign-in isn't in Activity yet: %v", err)
@@ -154,7 +177,7 @@ func (c *confirms) ready(ctx context.Context, l *confirmListener) {
 // newConfirms is confirms over ThunderID; ensure is its
 // thunderid.HTTPS.EnsureConfirm.
 func newConfirms(client *kubernetes.Client, db *sql.DB, callback string, ensure func(ctx context.Context, issuer, callback string) (bool, error)) *confirms {
-	c := &confirms{now: time.Now, plain: confirmListener{callback: callback}}
+	c := &confirms{now: time.Now, after: func(d time.Duration, f func()) { time.AfterFunc(d, f) }, plain: confirmListener{callback: callback}}
 	c.record = func(ctx context.Context, callback string) error {
 		return sqlite.RecordConfirmClient(audit.WithInterface(audit.WithActor(ctx, reconcile.ActorName), reconcile.InterfaceName), db, callback)
 	}

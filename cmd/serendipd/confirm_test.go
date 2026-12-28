@@ -29,21 +29,29 @@ func TestConfirms(t *testing.T) {
 		recorded = append(recorded, callback)
 		return recordErr
 	}
-	step := func(what, issuer string, wantAsked []string, plain, tls bool) {
+	// What it asked to have run later, and when.
+	var later []func()
+	var waits []time.Duration
+	c.after = func(d time.Duration, f func()) { later, waits = append(later, f), append(waits, d) }
+	settle := func() {
 		t.Helper()
-		asked = nil
-		c.follow(t.Context(), issuer)
 		for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
 			c.mu.Lock()
 			busy := c.busy
 			c.mu.Unlock()
 			if !busy {
-				break
+				return
 			}
 			if time.Now().After(deadline) {
 				t.Fatal("still busy")
 			}
 		}
+	}
+	step := func(what, issuer string, wantAsked []string, plain, tls bool) {
+		t.Helper()
+		asked = nil
+		c.follow(t.Context(), issuer)
+		settle()
 		if !slices.Equal(asked, wantAsked) || (c.plain.client() != nil) != plain || (c.tls.client() != nil) != tls {
 			t.Errorf("%s: asked %q, want %q; plain %v, tls %v", what, asked, wantAsked, c.plain.client() != nil, c.tls.client() != nil)
 		}
@@ -67,4 +75,22 @@ func TestConfirms(t *testing.T) {
 	c.serveTLS("")
 	now = now.Add(confirmRetry)
 	step("the domain given up", "b", nil, true, false)
+
+	// It tries again by itself, less and less often, until it works.
+	later, waits, fails["plain"] = nil, nil, true
+	step("down", "c", []string{"c plain"}, false, false)
+	for range 5 {
+		now = now.Add(waits[len(waits)-1])
+		later[len(later)-1]()
+		settle()
+	}
+	if want := []time.Duration{5 * time.Second, 10 * time.Second, 20 * time.Second, 40 * time.Second, time.Minute, time.Minute}; !slices.Equal(waits, want) {
+		t.Errorf("waits %v, want %v", waits, want)
+	}
+	now, fails["plain"] = now.Add(time.Minute), false
+	later[len(later)-1]()
+	settle()
+	if c.plain.client() == nil || len(waits) != 6 {
+		t.Errorf("up again: %v, waits %v", c.plain.client(), waits)
+	}
 }
