@@ -50,6 +50,8 @@ func parseSystemdStatus(output []byte, cmdErr error) (ok bool, warning string, e
 		return true, "", nil
 	case "degraded":
 		return true, "systemd reports \"degraded\" (some unrelated unit failed) -- k3s may still install and run fine, but worth investigating separately", nil
+	case "initializing", "starting":
+		return false, "", fmt.Errorf("bootstrap: this machine is still starting (systemd says %q): run it again in a minute", status)
 	default:
 		if cmdErr != nil {
 			return false, "", fmt.Errorf("bootstrap: systemctl is-system-running failed unexpectedly (output %q): %w", status, cmdErr)

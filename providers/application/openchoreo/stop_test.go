@@ -19,8 +19,8 @@ func TestStopAndStartApp(t *testing.T) {
 	api, p := volumeWorld(t)
 	ctx := context.Background()
 	comp, env := stopTarget()
-	path := namespacedPath("releasebindings") + "/" + deploymentBindingName(testCompID, testEnvID)
-	api.put(path, kubernetes.Object{Metadata: kubernetes.ObjectMeta{Name: deploymentBindingName(testCompID, testEnvID)},
+	path := namespacedPath("releasebindings") + "/" + objectNames{}.deploymentBindingName(testCompID, testEnvID)
+	api.put(path, kubernetes.Object{Metadata: kubernetes.ObjectMeta{Name: objectNames{}.deploymentBindingName(testCompID, testEnvID)},
 		Spec: mustJSON(map[string]any{"releaseName": "r1", "componentTypeEnvironmentConfigs": map[string]any{"replicas": 1, "imagePullPolicy": "Always"}})})
 	config := func() map[string]any {
 		var s struct {

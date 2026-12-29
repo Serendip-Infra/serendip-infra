@@ -2,7 +2,7 @@
 // Application's (core/reconcile/application.go). Nothing is inferred beyond
 // what a Condition says; a stage with no Condition behind it yet is
 // "pending", never "done".
-import type { Application, Component, Condition } from "../api/types";
+import type { Application, Component, Condition, OverviewDeployment } from "../api/types";
 import type { Stage, StageState } from "../components/ReconciliationPath";
 import { conditionKind, findCondition } from "../components/Status";
 
@@ -48,3 +48,24 @@ export function componentStages(component: Component, app: Application | undefin
 
   return stages;
 }
+
+/** An app's first way to running in an environment, from what the platform says. */
+export function firstRunStages(component: Component, d: OverviewDeployment, failed: boolean): Stage[] {
+  const stages: Stage[] = [{ label: "Created", state: "done" }];
+  const runs = conditionKind(d.ready ?? undefined) === "ok";
+  let built = true;
+  if (component.spec.source) {
+    const c = findCondition(component.status.conditions, "Built");
+    built = runs || c?.status === "True";
+    stages.push({ label: "Building", state: built ? "done" : buildFailed(component) ? "failed" : "active" });
+  }
+  stages.push({ label: "Starting", state: runs ? "done" : !built ? "pending" : failed ? "failed" : "active" });
+  stages.push({ label: "Running", state: runs ? "done" : "pending" });
+  return stages;
+}
+
+/** Whether it has no image because its last build ended without one (core/reconcile/componentbuild.go). */
+export const buildFailed = (component: Component) => {
+  const c = findCondition(component.status.conditions, "Built");
+  return c?.status === "False" && (c.message ?? "").startsWith("the last build, ");
+};

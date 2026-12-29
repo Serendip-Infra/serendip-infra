@@ -21,7 +21,7 @@ import (
 // agentChannelKind and agentChannelPlain name the closing in the audit
 // log. The channel isn't a resource.
 const (
-	agentChannelKind  = "AgentChannel"
+	agentChannelKind  = string(audit.KindAgentChannel)
 	agentChannelPlain = "plainHTTP"
 )
 

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import type { Incident } from "../api/types";
 import { closesWithoutResolving, countByStatus, fieldChangeText, incidentsOf, matchesStatus, needsPostmortem, nextSteps, resolveRequest, timelineText } from "../lib/incidents";
+import { overviewOf } from "../test-overview";
 
 // Spec 028 T010: the Incidents page, an Incident's page (take, resolve,
 // close, reopen, edit, Alerts, the postmortem, comments, the timeline),
@@ -56,6 +57,13 @@ async function enabled(name: string, within_: HTMLElement = document.body): Prom
   });
   return b!;
 }
+/** Something under the page's More, once the caller's roles are known. */
+async function fromMore(name: string) {
+  fireEvent.click(await screen.findByRole("button", { name: "More" }));
+  const item = await screen.findByRole("menuitem", { name });
+  await waitFor(() => expect(item.getAttribute("aria-disabled")).toBeNull());
+  fireEvent.click(item);
+}
 const sent = (method: string, url: string) => calls.find((c) => c.method === method && c.url === url);
 
 const goTo = (path: string) => window.history.replaceState(null, "", path);
@@ -99,12 +107,14 @@ function incident(over: { spec?: Partial<Incident["spec"]>; status?: Partial<Inc
 }
 const resolvedAlert = { ...incAlert, state: "resolved", resolvedAt: at };
 
-const base = {
+const base: Record<string, unknown> = {
   "/v1/session": { actor: "person:pat", method: "session" },
   "/v1/readiness": { observability: { ready: true, reason: "Ready", since: at } },
   "/v1/applications/app1": app,
   "/v1/applications": [app],
   "/v1/components/c1": web,
+  "/v1/environments/e1": env,
+  "/v1/alertrules/r1": { metadata: meta("r1", "web-memory", "AlertRule"), spec: { condition: { type: "restarts", restarts: { above: 3, windowMinutes: 5 } }, severity: "critical", summary: "web restarts" }, status: { active: true } },
   "/v1/components": [web],
   "/v1/environments": [env],
   "/v1/projects/p1": project,
@@ -144,8 +154,9 @@ describe("the incidents page", () => {
     goTo("/incidents");
     mockFetch({ ...base, "/v1/incidents?limit=500": list });
     render(<App />);
-    expect(await screen.findByRole("link", { name: "INC-7: web is out of memory" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "INC-6: api is slow" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "web is out of memory" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "api is slow" })).toBeTruthy();
+    expect(screen.getByText("INC-7, high severity, shop")).toBeTruthy();
     expect(screen.queryByText(/disk noise/)).toBeNull();
     const status = screen.getByLabelText("Status") as HTMLSelectElement;
     expect([...status.options].map((o) => o.text)).toEqual(["Open (2)", "New (1)", "Active (1)", "Resolved (0)", "Closed (1)", "Any (3)"]);
@@ -156,7 +167,43 @@ describe("the incidents page", () => {
     goTo("/incidents?severity=high&owner=me");
     mockFetch({ ...base, "/v1/incidents?severity=high&owner=person%3Apat&limit=500": [list[0]] });
     render(<App />);
-    expect(await screen.findByRole("link", { name: "INC-7: web is out of memory" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "web is out of memory" })).toBeTruthy();
+  });
+
+  it("opens one beside the list, to take it or to go to its page", async () => {
+    goTo("/incidents");
+    mockFetch({ ...detail(incident()), "/v1/incidents?limit=500": list });
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "web is out of memory" }));
+    const panel = await screen.findByRole("complementary", { name: "Incident" });
+    expect(within(panel).getByText("Nobody yet")).toBeTruthy();
+    expect(within(panel).getByRole("link", { name: "Open incident" }).getAttribute("href")).toBe("/incidents/i1");
+    expect(within(within(panel).getByRole("list", { name: "Its alerts" })).getByRole("link").getAttribute("href")).toBe("/alerts/a1");
+    fireEvent.click(await enabled("Take it", panel));
+    await waitFor(() => expect(sent("POST", "/v1/incidents/i1/status")?.body).toEqual({ take: true }));
+  });
+
+  it("lists a Project's own, and opens one there without asking which Project", async () => {
+    goTo("/projects/p1/incidents");
+    mockFetch({ ...detail(incident()), "/v1/projects/p1/overview": overviewOf(project, [env], [app], [], []), "/v1/incidents?ownerId=p1&limit=500": [list[0]], "POST /v1/incidents": incident() });
+    render(<App />);
+    expect(await screen.findByRole("button", { name: "web is out of memory" })).toBeTruthy();
+    fireEvent.click(await enabled("New incident"));
+    const form = screen.getByRole("form", { name: "New incident" });
+    expect(within(form).queryByLabelText("Project")).toBeNull();
+    fireEvent.change(within(form).getByLabelText("Title"), { target: { value: "checkout fails" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Open incident" }));
+    await waitFor(() => expect(sent("POST", "/v1/incidents")?.body).toMatchObject({ metadata: { ownerRefs: [{ kind: "Project", id: "p1" }] } }));
+  });
+
+  it("lists the ones that affect an application, on its own page", async () => {
+    goTo("/projects/p1/applications/app1/incidents");
+    const other = { ...incident({ spec: { title: "not this one" } }), metadata: meta("i9", "INC-9", "Incident"), status: { ...incident().status, number: 9, alerts: [], affected: [{ kind: "Application", id: "app9" }] } };
+    mockFetch({ ...base, "/v1/projects/p1/overview": overviewOf(project, [env], [app], [], []), "/v1/incidents?ownerId=p1&limit=500": [incident(), other] });
+    render(<App />);
+    expect(await screen.findByRole("button", { name: "web is out of memory" })).toBeTruthy();
+    expect(screen.queryByText("not this one")).toBeNull();
+    expect((screen.getByLabelText("Status") as HTMLSelectElement).options[0]!.text).toBe("Open (1)");
   });
 
   it("opens one by hand in a Project", async () => {
@@ -196,7 +243,7 @@ describe("an incident's page", () => {
     goTo("/incidents/i1");
     mockFetch(detail(incident()));
     render(<App />);
-    fireEvent.click(await enabled("Take"));
+    fireEvent.click(await enabled("Take it"));
     await waitFor(() => expect(sent("POST", "/v1/incidents/i1/status")).toBeTruthy());
     expect(sent("POST", "/v1/incidents/i1/status")!.body).toEqual({ take: true });
   });
@@ -207,10 +254,10 @@ describe("an incident's page", () => {
     render(<App />);
     fireEvent.click(await enabled("Resolve"));
     const form = screen.getByRole("form", { name: "Resolve INC-7" });
-    expect(within(form).getByText(/An Alert is still firing/)).toBeTruthy();
+    expect(within(form).getByText(/An alert is still firing/)).toBeTruthy();
     fireEvent.change(within(form).getByLabelText("What stopped the impact"), { target: { value: "raised the memory limit" } });
     fireEvent.click(within(form).getByRole("button", { name: "Resolve" }));
-    expect(within(form).getByText(/say why it's resolved anyway/)).toBeTruthy();
+    expect(within(form).getByText(/Say why it's resolved anyway/)).toBeTruthy();
     expect(sent("POST", "/v1/incidents/i1/status")).toBeUndefined();
     fireEvent.change(within(form).getByLabelText("Why resolve while it fires"), { target: { value: "the alert lags by 5 minutes" } });
     fireEvent.click(within(form).getByRole("button", { name: "Resolve" }));
@@ -253,7 +300,7 @@ describe("an incident's page", () => {
     goTo("/incidents/i1");
     mockFetch(detail(incident({ spec: { status: "active" } })));
     render(<App />);
-    fireEvent.click(await enabled("Close"));
+    await fromMore("Close without resolving");
     const form = screen.getByRole("form", { name: "Close INC-7" });
     const opts = [...(within(form).getByLabelText("Classification") as HTMLSelectElement).options].map((o) => o.value);
     expect(opts).toEqual(["benignPositive", "falsePositive"]);
@@ -277,7 +324,9 @@ describe("an incident's page", () => {
     expect(body.spec.status).toBe("closed");
     expect(body.spec.classification).toBe("truePositive");
     expect(body.spec.postmortem).toEqual({ summary: "web ran out of memory", rootCause: "a cache without a bound", actions: [{ text: "bound the cache" }] });
-    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    expect(screen.queryByRole("menuitem", { name: "Edit" })).toBeNull();
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
     fireEvent.click(await enabled("Reopen"));
     fireEvent.click(within(screen.getByRole("form", { name: "Reopen INC-7" })).getByRole("button", { name: "Reopen" }));
     await waitFor(() => expect(sent("POST", "/v1/incidents/i1/status")).toBeTruthy());
@@ -288,7 +337,7 @@ describe("an incident's page", () => {
     goTo("/incidents/i1");
     mockFetch(detail(incident({ spec: { status: "active", owner: "person:pat" } })));
     render(<App />);
-    fireEvent.click(await enabled("Edit"));
+    await fromMore("Edit");
     const form = screen.getByRole("form", { name: "Edit INC-7" });
     fireEvent.change(within(form).getByLabelText("Severity"), { target: { value: "medium" } });
     fireEvent.click(within(form).getByRole("button", { name: "Save" }));
@@ -317,7 +366,7 @@ describe("an incident's page", () => {
     goTo("/incidents/i1");
     mockFetch(detail(incident({ spec: { status: "active" } })));
     render(<App />);
-    const affected = (await screen.findByRole("heading", { name: "Affected resources" })).closest("section")!;
+    const affected = (await screen.findByText("What it affects (3)")).closest("details")!;
     expect(await within(affected).findByRole("link", { name: "Component web" })).toBeTruthy();
     expect(within(affected).getByRole("link", { name: "Application storefront" }).getAttribute("href")).toBe("/applications/app1");
     expect(await within(affected).findByText("Component c2")).toBeTruthy();
@@ -354,7 +403,8 @@ describe("an incident's page", () => {
     render(<App />);
     await enabled("Resolve");
     expect(await screen.findByLabelText("Add a comment")).toBeTruthy();
-    await waitFor(() => expect(screen.getAllByText("Your roles here don't allow deleting incidents.")).toHaveLength(1));
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    expect(await screen.findByText("Your roles here don't allow deleting incidents.")).toBeTruthy();
     expect(screen.getByText("Your roles here don't allow deleting comments.")).toBeTruthy();
   });
 
@@ -370,9 +420,9 @@ describe("an incident's page", () => {
     goTo("/incidents/i1");
     mockFetch({ ...detail(incident({ spec: { status: "closed", classification: "falsePositive" } })), "DELETE /v1/incidents/i1?cascade=true": new Response(null, { status: 204, headers: { "Serendip-Approval-Id": "ap1" } }), "/v1/approvals/ap1": approval });
     render(<App />);
-    fireEvent.click(await enabled("Delete"));
-    const confirm = screen.getByRole("group", { name: "Confirm deleting INC-7" });
-    expect(within(confirm).getByText(/Its Alerts stay/)).toBeTruthy();
+    await fromMore("Delete incident");
+    const confirm = screen.getByRole("dialog", { name: /^Delete [\w ]+ INC-7\?$/ });
+    expect(within(confirm).getByText(/Its alerts stay/)).toBeTruthy();
     fireEvent.click(await enabled("Delete incident", confirm));
     await waitFor(() => expect(sent("DELETE", "/v1/incidents/i1?cascade=true")).toBeTruthy());
     await waitFor(() => expect(window.location.pathname).toBe("/approvals/ap1"));
@@ -408,11 +458,11 @@ describe("links to incidents", () => {
   it("a Component's overview lists the incidents affecting it", async () => {
     goTo("/applications/app1/components/c1");
     const other = { ...incident({ spec: { title: "not this one" } }), metadata: meta("i9", "INC-9", "Incident"), status: { ...incident().status, number: 9, alerts: [], affected: [{ kind: "Component", id: "c9" }] } };
-    mockFetch({ ...base, "/v1/incidents?ownerId=p1&limit=500": [incident(), other] });
+    mockFetch({ ...base, "/v1/projects/p1/overview": overviewOf(project, [env], [app], [], []), "/v1/incidents?ownerId=p1&limit=500": [incident(), other] });
     render(<App />);
-    const section = (await screen.findByRole("heading", { name: "Incidents" })).closest("section")!;
-    expect(await within(section).findByRole("link", { name: "INC-7: web is out of memory" })).toBeTruthy();
-    expect(within(section).queryByText(/not this one/)).toBeNull();
+    const link = await screen.findByRole("link", { name: /web is out of memory.*INC-7/ });
+    expect(link.getAttribute("href")).toBe("/incidents/i1");
+    expect(screen.queryByText(/not this one/)).toBeNull();
   });
 });
 
@@ -424,7 +474,7 @@ describe("the rule form's incident settings", () => {
   };
 
   it("keeps them on edit, and checks the window", async () => {
-    goTo("/applications/app1/components/c1?tab=observability");
+    goTo("/projects/p1/applications/app1/components/c1/alerts");
     mockFetch({
       ...base,
       "/v1/packages": { packages: [{ provider: "openchoreo-observability-plane", capability: "observability", available: true }] },

@@ -74,6 +74,9 @@ type Console struct {
 	// plan decision 10), or nil while sign-in there isn't ready. Nil is
 	// never ready.
 	TLSLogin func() identity.LoginClient
+	// Confirm and TLSConfirm, for the two listeners as Login and TLSLogin
+	// are, have a signed-in person prove again that it's them (confirm.go).
+	Confirm, TLSConfirm func() identity.Confirmer
 	// Sessions holds the logged-in browsers.
 	Sessions *Sessions
 	// Now is the clock; defaults to time.Now. For tests.
@@ -99,6 +102,9 @@ type pendingLogin struct {
 	nonce    string
 	ret      string
 	created  time.Time
+	// confirms is the session whose person is proving again that it's
+	// them (confirm.go); nil for a sign-in.
+	confirms *session
 }
 
 // ParseOrigin validates the console's public origin. It must be an
@@ -211,6 +217,12 @@ func (c *Console) init(authn identity.Authenticator) {
 	if c.TLSLogin == nil {
 		c.TLSLogin = func() identity.LoginClient { return nil }
 	}
+	if c.Confirm == nil {
+		c.Confirm = func() identity.Confirmer { return nil }
+	}
+	if c.TLSConfirm == nil {
+		c.TLSConfirm = func() identity.Confirmer { return nil }
+	}
 }
 
 // loginFor is the login client for r's listener: the provider sends the
@@ -227,6 +239,7 @@ func (c *Console) loginFor(r *http.Request) identity.LoginClient {
 // outside AuthMiddleware).
 func (c *Console) register(top *http.ServeMux) {
 	top.Handle("GET /auth/login", c.browserRoute(c.limited(http.HandlerFunc(c.login))))
+	top.Handle("GET /auth/confirm", c.browserRoute(c.limited(http.HandlerFunc(c.confirm))))
 	top.Handle("GET /auth/callback", c.browserRoute(c.limited(http.HandlerFunc(c.callback))))
 	top.Handle("POST /auth/logout", c.browserRoute(http.HandlerFunc(c.logout)))
 	top.Handle("/", c.browserRoute(c.Handler))
@@ -282,6 +295,14 @@ func (c *Console) login(w http.ResponseWriter, r *http.Request) {
 		c.signinError(w, r, "provider_unavailable")
 		return
 	}
+	c.sendToProvider(w, r, pendingLogin{ret: safeReturn(r.URL.Query().Get("return"))}, lc.AuthCodeURL,
+		func() { c.signinError(w, r, "provider_unavailable") })
+}
+
+// sendToProvider remembers p until its callback and sends the browser to the
+// address authURL makes for it, or calls unavailable when there's none.
+func (c *Console) sendToProvider(w http.ResponseWriter, r *http.Request, p pendingLogin,
+	authURL func(ctx context.Context, state, nonce, codeChallenge string) (string, error), unavailable func()) {
 	state, err1 := newSecret()
 	nonce, err2 := newSecret()
 	verifier, err3 := newSecret()
@@ -292,13 +313,14 @@ func (c *Console) login(w http.ResponseWriter, r *http.Request) {
 	sum := sha256.Sum256([]byte(verifier))
 	ctx, cancel := context.WithTimeout(r.Context(), providerCallTimeout)
 	defer cancel()
-	target, err := lc.AuthCodeURL(ctx, state, nonce, base64.RawURLEncoding.EncodeToString(sum[:]))
+	target, err := authURL(ctx, state, nonce, base64.RawURLEncoding.EncodeToString(sum[:]))
 	if err != nil {
 		log.Printf("api: login start failed (request %s): %v", audit.RequestIDFrom(r.Context()), err)
-		c.signinError(w, r, "provider_unavailable")
+		unavailable()
 		return
 	}
-	c.putPending(state, pendingLogin{verifier: verifier, nonce: nonce, ret: safeReturn(r.URL.Query().Get("return")), created: c.now()})
+	p.verifier, p.nonce, p.created = verifier, nonce, c.now()
+	c.putPending(state, p)
 	name, path := loginCookieFor(r)
 	http.SetCookie(w, &http.Cookie{Name: name, Value: state, Path: path, MaxAge: int(pendingLoginTTL.Seconds()),
 		HttpOnly: true, Secure: c.secure(r), SameSite: http.SameSiteLaxMode})
@@ -323,6 +345,11 @@ func (c *Console) callback(w http.ResponseWriter, r *http.Request) {
 	p, ok := c.takePending(state)
 	if !ok {
 		c.signinError(w, r, "expired")
+		return
+	}
+	if p.confirms != nil {
+		c.finishConfirm(r, p, q.Get("code"))
+		http.Redirect(w, r, p.ret, http.StatusSeeOther)
 		return
 	}
 	if q.Get("error") != "" {
@@ -485,7 +512,11 @@ func (c *Console) authenticateCookie(w http.ResponseWriter, r *http.Request, id 
 	if !c.csrfOK(w, r) {
 		return identity.Principal{}, nil, false
 	}
-	sess := c.Sessions.lookup(id)
+	find := c.Sessions.lookup
+	if keepsItself(r.URL.Path) {
+		find = c.Sessions.find
+	}
+	sess := find(id)
 	if sess == nil {
 		WriteProblem(w, http.StatusUnauthorized, "unauthorized", "the session has ended; sign in again", reqID)
 		return identity.Principal{}, nil, false
@@ -506,7 +537,7 @@ func (c *Console) authenticateCookie(w http.ResponseWriter, r *http.Request, id 
 		WriteProblem(w, http.StatusServiceUnavailable, "identity provider not ready", "the session can't be renewed right now; retry later", reqID)
 		return identity.Principal{}, nil, false
 	}
-	return p, context.WithValue(r.Context(), sessionContextKey{}, sess), true
+	return p, c.withConfirmed(context.WithValue(r.Context(), sessionContextKey{}, sess), sess), true
 }
 
 // ensureFresh returns sess's principal, first renewing its access token if

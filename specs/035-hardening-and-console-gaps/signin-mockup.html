@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup: sign-in and theme</title>
+<style>
+:root{color-scheme:light;
+  --surface-page: #ffffff;
+  --surface-raised: #ffffff;
+  --surface-sunken: #f5f7f9;
+  --surface-hover: #e9edf2;
+  --text: #17202b;
+  --text-muted: #566273;
+  --border: #e2e6eb;
+  --border-strong: #848f9e;
+  --accent: #1f5fbf;
+  --accent-hover: #174a94;
+  --accent-text: #ffffff;
+  --focus: #1f5fbf;
+  --selection: #dbe7fa;
+  --shadow: #17202b24;
+  --backdrop: #0b10178c;
+
+  --menu-bg: #eef1f5;
+  --menu-hover: #e1e6ed;
+  --menu-active: #ffffff;
+  --menu-text: #505c6c;
+  --menu-text-strong: #17202b;
+
+  --ok: #1d6b3a;
+  --ok-mark: #2a8a55;
+  --progress: #1f5fbf;
+  --warn-text: #5f4300;
+  --warn-bg: #fcf3df;
+  --danger: #b3261e;
+  --danger-bg: #fdeeec;
+  --danger-text: #ffffff;
+  --unknown: #566273;
+
+  
+  --chart-series: #2a78d6;}
+:root[data-theme="dark"]{
+  color-scheme: dark;
+  --surface-page: #161c23;
+  --surface-raised: #161c23;
+  --surface-sunken: #1d242c;
+  --surface-hover: #262f39;
+  --text: #e6ebf0;
+  --text-muted: #9ba8b6;
+  --border: #2a333d;
+  --border-strong: #6b7786;
+  --accent: #7aa9f7;
+  --accent-hover: #a3c4fa;
+  --accent-text: #0d1117;
+  --focus: #7aa9f7;
+  --selection: #22344f;
+  --shadow: #00000099;
+  --backdrop: #000000a6;
+
+  --menu-bg: #0e1318;
+  --menu-hover: #1c242d;
+  --menu-active: #1d252e;
+  --menu-text: #9ba8b6;
+  --menu-text-strong: #ffffff;
+
+  --ok: #6cc48d;
+  --ok-mark: #4cb87a;
+  --progress: #7aa9f7;
+  --warn-text: #e9c46a;
+  --warn-bg: #33290f;
+  --danger: #ff9c93;
+  --danger-bg: #3a1d1b;
+  --danger-text: #2a0b08;
+  --unknown: #9ba8b6;
+
+  --chart-series: #3987e5;}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;flex-direction:column;font:15px/1.5 "IBM Plex Sans",system-ui,sans-serif;color:var(--text);background:var(--surface-page)}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.kit{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:8px 16px;background:#17202b;color:#e6ebf0;font-size:13px}
+.kit button{background:none;border:1px solid #6b7786;border-radius:8px;padding:3px 10px;color:inherit;cursor:pointer}
+.kit button[aria-pressed=true]{background:#7aa9f7;border-color:#7aa9f7;color:#0d1117}
+.kit span{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+[data-page]{display:none;flex:1}
+body[data-at=signin] [data-page=signin],body[data-at=error] [data-page=error]{display:grid}
+body[data-at=console] [data-page=console]{display:flex}
+.centre{place-items:center;padding:32px 16px;background:var(--surface-sunken)}
+.card{width:100%;max-width:400px;padding:32px;background:var(--surface-raised);border:1px solid var(--border);border-radius:12px;display:flex;flex-direction:column;gap:20px}
+.brand{display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center}
+.brand svg{width:44px;height:44px}
+h1{margin:0;font-size:22px;font-weight:600;letter-spacing:-.01em}
+label{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:500}
+input{padding:10px 12px;border:1px solid var(--border-strong);border-radius:8px;background:var(--surface-page);font-weight:400}
+.pw{position:relative;display:flex}.pw input{flex:1;padding-right:64px}
+.pw button{position:absolute;right:4px;top:4px;bottom:4px;border:0;background:none;color:var(--text-muted);font-size:13px;padding:0 10px;cursor:pointer}
+.btn{display:flex;align-items:center;justify-content:center;gap:10px;min-height:42px;padding:9px 16px;border-radius:8px;border:1px solid var(--border-strong);background:var(--surface-raised);cursor:pointer;font-weight:500}
+.btn:hover{background:var(--surface-hover)}
+.btn.main{background:var(--accent);border-color:var(--accent);color:var(--accent-text)}.btn.main:hover{background:var(--accent-hover)}
+.btn svg{width:18px;height:18px;flex:none}
+form,.others{display:flex;flex-direction:column;gap:16px}.others{gap:10px}
+.or{display:flex;align-items:center;gap:12px;color:var(--text-muted);font-size:13px}.or:before,.or:after{content:"";flex:1;border-top:1px solid var(--border)}
+.links{display:flex;justify-content:center;gap:16px;font-size:13px}.links a{color:var(--text-muted)}
+.later{display:none}body.with-later .later{display:flex}
+.notice{padding:12px;border-radius:8px;background:var(--danger-bg);color:var(--danger);font-size:14px}
+.side{width:236px;flex:none;background:var(--menu-bg);color:var(--menu-text);display:flex;flex-direction:column;padding:16px 12px;position:relative}
+.side b{display:flex;gap:8px;align-items:center;color:var(--menu-text-strong);padding:0 8px 16px;font-weight:600}.side b svg{width:18px;height:18px}
+.side a{padding:7px 10px;border-radius:8px;color:inherit;text-decoration:none}.side a.on{background:var(--menu-active);color:var(--menu-text-strong);font-weight:500}
+.me{margin-top:auto;display:flex;align-items:center;gap:10px;width:100%;padding:8px;border:0;border-radius:8px;background:none;color:var(--menu-text-strong);cursor:pointer;text-align:left}.me:hover{background:var(--menu-hover)}
+.me i{width:28px;height:28px;border-radius:50%;background:var(--accent);color:var(--accent-text);display:grid;place-items:center;font-style:normal;font-size:13px;font-weight:600}
+.pop{position:absolute;left:12px;bottom:64px;width:240px;padding:8px;background:var(--surface-raised);color:var(--text);border:1px solid var(--border);border-radius:12px;box-shadow:0 8px 24px var(--shadow)}
+.pop[hidden]{display:none}
+.pop p{margin:4px 8px 8px;font-size:13px;color:var(--text-muted)}
+.seg{display:flex;border:1px solid var(--border-strong);border-radius:8px;overflow:hidden;margin:0 4px 8px}
+.seg button{flex:1;border:0;background:none;padding:7px 4px;font-size:14px;cursor:pointer}.seg button+button{border-left:1px solid var(--border)}
+.seg button[aria-pressed=true]{background:var(--selection);color:var(--accent);font-weight:600}
+.out{width:100%;text-align:left;border:0;border-top:1px solid var(--border);background:none;padding:10px 8px 6px;cursor:pointer}
+.work{flex:1;padding:32px;min-width:0}.work h1{font-size:26px;margin-bottom:20px}
+.row{display:flex;justify-content:space-between;gap:16px;padding:14px 0;border-top:1px solid var(--border)}.row em{font-style:normal;color:var(--ok)}
+@media(max-width:640px){.side{width:176px}.work{padding:20px}.pop{width:220px}}
+</style>
+</head>
+<body data-at="signin">
+<div class="kit"><strong>Mockup</strong>
+<span>Page <button data-go="signin">Sign in</button><button data-go="error">Something went wrong</button><button data-go="console">Console</button></span>
+<span>Your computer is set to <button data-sys="light">Light</button><button data-sys="dark">Dark</button></span>
+<span><button data-later>With Google, GitHub and policy links (later spec)</button></span></div>
+
+<main class="centre" data-page="signin"><div class="card">
+<div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#1f5fbf"/><g transform="translate(4 4)" stroke="#fff" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></g></svg><h1>Sign in to Serendip</h1></div>
+<form><label>Username<input autocomplete="off" required></label>
+<label>Password<span class="pw"><input type="password" autocomplete="off" required><button type="button" data-show>Show</button></span></label>
+<button class="btn main">Sign in</button></form>
+<div class="or later">or</div>
+<div class="others later"><button class="btn" data-go="console"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>Continue with Google</button>
+<button class="btn" data-go="console"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>Continue with GitHub</button></div>
+<div class="links later"><a href="#">Privacy</a><a href="#">Terms</a></div>
+</div></main>
+
+<main class="centre" data-page="error"><div class="card"><div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#1f5fbf"/><g transform="translate(4 4)" stroke="#fff" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></g></svg><h1>You're not signed in</h1></div>
+<div class="notice">That sign-in took too long or was already used.</div><button class="btn main" data-go="signin">Try again</button></div></main>
+
+<div data-page="console"><nav class="side"><b><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></svg>Serendip</b><a class="on" href="#">Home</a><a href="#">Projects</a><a href="#">Alerts</a><a href="#">Settings</a>
+<div class="pop" hidden><p>Theme</p><div class="seg"><button data-theme-set="system">System</button><button data-theme-set="light">Light</button><button data-theme-set="dark">Dark</button></div><button class="out" data-go="signin">Sign out</button></div>
+<button class="me" aria-expanded="false"><i>A</i>admin</button></nav>
+<main class="work"><h1>Projects</h1><div class="row"><span>shop</span><em>Running</em></div><div class="row"><span>website</span><em>Running</em></div></main></div>
+
+<script>
+const d=document,$=(s)=>[...d.querySelectorAll(s)];let sys="light",choice="system";
+function paint(){const at=d.body.dataset.at;d.documentElement.dataset.theme=at==="signin"||choice==="system"?sys:choice;
+$("[data-sys]").forEach(b=>b.ariaPressed=b.dataset.sys===sys);$(".kit [data-go]").forEach(b=>b.ariaPressed=b.dataset.go===at);
+$("[data-theme-set]").forEach(b=>b.ariaPressed=b.dataset.themeSet===choice);$("[data-later]")[0].ariaPressed=d.body.classList.contains("with-later")}
+function menu(o){$(".pop")[0].hidden=!o;$(".me")[0].ariaExpanded=o}
+d.addEventListener("click",e=>{const b=e.target.closest("button,a");if(!e.target.closest(".pop,.me"))menu(false);if(!b)return;if(b.matches("a"))e.preventDefault();
+if(b.dataset.go){d.body.dataset.at=b.dataset.go;menu(false)}if(b.dataset.sys)sys=b.dataset.sys;if(b.dataset.themeSet)choice=b.dataset.themeSet;
+if("later"in b.dataset)d.body.classList.toggle("with-later");if("show"in b.dataset){const i=b.previousSibling;i.type=i.type==="password"?"text":"password";b.textContent=i.type==="password"?"Show":"Hide"}
+if(b.matches(".me"))menu($(".pop")[0].hidden);paint()});
+d.querySelector("form").addEventListener("submit",e=>{e.preventDefault();d.body.dataset.at="console";paint()});paint();
+</script></body></html>

@@ -203,7 +203,7 @@ permission.
 The CLI's `serendip templates …` and `serendip template-versions …`
 commands and their MCP tools come from the catalogue
 (`../cli-and-mcp.md`). The console has a gallery at
-`/applications/templates`, a template's page, and create-from with
+`/templates`, a template's page, and create-from with
 preview (`ui/src/screens/Templates.tsx`).
 
 ## Costs and limits

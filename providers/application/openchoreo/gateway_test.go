@@ -111,7 +111,7 @@ func deployedExposed(t *testing.T, o routeOpt) (reconcile.Reachability, *fakeAPI
 		}),
 	})
 	api.put(nsItem("componentreleases", "rel-1"), kubernetes.Object{
-		Spec: mustJSON(map[string]any{"workload": desiredWorkload(projectName(testAppID), componentName(testCompID), exposedSpec)}),
+		Spec: mustJSON(map[string]any{"workload": objectNames{}.desiredWorkload(projectName(testAppID), componentName(testCompID), exposedSpec)}),
 	})
 	prbStatus := map[string]any{"namespace": testCellNamespace}
 	if o.noCellNamespace {
@@ -154,7 +154,7 @@ func observe(t *testing.T, api *fakeAPI) reconcile.Reachability {
 	t.Helper()
 	p := NewProvider(newTestKubeClient(t, api.handler(t)), testGateway)
 	binding := api.objects[nsItem("releasebindings", releaseBindingName(testCompID))]
-	reach, err := p.observeReachability(context.Background(), projectReleaseBindingName(testAppID), testComp(exposedSpec), binding, exposedPorts(exposedSpec))
+	reach, err := p.observeReachability(context.Background(), projectReleaseBindingName(testAppID), testComp(exposedSpec), binding, exposedPorts(exposedSpec), nil)
 	if err != nil {
 		t.Fatalf("observeReachability() = %v", err)
 	}

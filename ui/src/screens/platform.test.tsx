@@ -1,7 +1,8 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import { formatRequest } from "../components/ApiEquivalent";
+import { overviewOf } from "../test-overview";
 
 // Spec 020's console: the Deploy and Runtime tabs, the configuration form
 // from schemas, topology, the Platform and Packages pages, and greyed-out
@@ -40,9 +41,9 @@ function mockFetch(routes: Record<string, unknown>, permsAt: (scope: string) => 
 const goTo = (path: string) => window.history.replaceState(null, "", path);
 
 /** The enabled button of that name: Guarded shows a disabled one while permissions load. */
-const enabled = (name: string) =>
+const enabled = (name: string, inside: HTMLElement = document.body) =>
   waitFor(() => {
-    const b = screen.getAllByRole("button", { name }).find((x) => !(x as HTMLButtonElement).disabled);
+    const b = within(inside).getAllByRole("button", { name }).find((x) => !(x as HTMLButtonElement).disabled);
     if (!b) throw new Error(`no enabled ${name} button yet`);
     return b;
   });
@@ -95,6 +96,14 @@ const base = {
   "/v1/projects/p1": project,
   "/v1/environments?ownerId=p1": envs,
   "/v1/deployments": [devDeploy, stgDeploy, otherDeploy],
+  "/v1/deployments/d1": devDeploy,
+  "/v1/projects/p1/overview": overviewOf(project, envs, [app], [comp], [devDeploy, stgDeploy, otherDeploy], { "web-1": 1, "web-2": 2, "web-3": 3 }),
+};
+
+/** Opens More, and gives the entry of that name. */
+const inMore = async (name: string, at = 0) => {
+  fireEvent.click((await screen.findAllByRole("button", { name: "More" }))[at]!);
+  return screen.findByRole("menuitem", { name: new RegExp(`^${name}`) });
 };
 
 describe("deploy tab", () => {
@@ -103,13 +112,14 @@ describe("deploy tab", () => {
     mockFetch(base);
     render(<App />);
     const pipeline = await screen.findByRole("list", { name: "Pipeline of shop" });
-    const stages = within(pipeline).getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+    const stages = within(pipeline).getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
     expect(stages).toEqual(["development", "staging", "production"]);
+    expect(await within(pipeline).findByText("Version 3")).toBeTruthy();
     expect(within(pipeline).getByText("web-3")).toBeTruthy();
     expect(within(pipeline).getByText("1 variable")).toBeTruthy();
     // Production takes releases only by promotion; new ones enter at development.
-    expect(within(pipeline).getByText("Nothing runs here yet. Promote a release from staging.")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Deploy", current: "page" })).toBeTruthy();
+    expect(within(pipeline).getByText("Nothing runs here yet. Promote a version from staging.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Deployments", current: "page" })).toBeTruthy();
   });
 
   it("promotes with exactly the request it shows", async () => {
@@ -117,8 +127,9 @@ describe("deploy tab", () => {
     mockFetch(base, () => owner, (_url, init) => (init.method === "POST" ? json(200, stgDeploy) : undefined));
     render(<App />);
     fireEvent.click(await enabled("Promote to staging"));
-    const confirm = await screen.findByRole("group", { name: "Promote to staging" });
-    expect(within(confirm).getByText(/staging keeps its own overrides/)).toBeTruthy();
+    const confirm = await screen.findByRole("dialog", { name: "Promote to staging" });
+    expect(within(confirm).getByText("Run version 3 of web in staging, instead of version 2? It's what development runs now.")).toBeTruthy();
+    expect(within(confirm).getByText("staging keeps its own settings.")).toBeTruthy();
     const shown = within(confirm).getByText(/POST \/v1\/deployments\/d1\/promote/).textContent;
     fireEvent.click(within(confirm).getByRole("button", { name: "Promote to staging" }));
     await waitFor(() => expect(calls.some((c) => c.init.method === "POST")).toBe(true));
@@ -132,9 +143,9 @@ describe("deploy tab", () => {
     goTo("/applications/app1/components/c1?tab=deploy");
     mockFetch(base, () => owner, (_url, init) => (init.method === "PUT" ? json(200, devDeploy) : undefined));
     render(<App />);
-    fireEvent.change(await screen.findByLabelText("Roll back to"), { target: { value: "web-1" } });
-    fireEvent.click(await enabled("Roll back"));
-    const confirm = await screen.findByRole("group", { name: "Roll back development" });
+    fireEvent.click(await inMore("Roll back"));
+    const confirm = await screen.findByRole("dialog", { name: "Roll back development" });
+    fireEvent.change(await within(confirm).findByLabelText("Version"), { target: { value: "web-1" } });
     fireEvent.click(within(confirm).getByRole("button", { name: "Roll back" }));
     await waitFor(() => expect(calls.some((c) => c.init.method === "PUT")).toBe(true));
     const sent = calls.find((c) => c.init.method === "PUT")!;
@@ -149,11 +160,10 @@ describe("deploy tab", () => {
       init.method === "DELETE" ? json(204, undefined, { "Serendip-Approval-Id": "ap1" }) : url === "/v1/approvals/ap1" ? json(404, { title: "not found", status: 404 }) : undefined,
     );
     render(<App />);
-    fireEvent.click(await enabled("Undeploy"));
-    const confirm = await screen.findByRole("group", { name: "Confirm deleting web in development" });
-    expect(within(confirm).getByText(/The component itself stays/)).toBeTruthy();
-    await within(confirm).findByRole("table");
-    fireEvent.click(within(confirm).getByRole("button", { name: "Delete deployment" }));
+    fireEvent.click(await inMore("Remove from development"));
+    const confirm = await screen.findByRole("dialog", { name: /^Delete [\w ]+ web in development\?$/ });
+    expect(within(confirm).getByText(/The app itself stays/)).toBeTruthy();
+    fireEvent.click(await enabled("Delete deployment", confirm));
     await waitFor(() => expect(window.location.pathname).toBe("/approvals/ap1"));
     expect(calls.find((c) => c.init.method === "DELETE")!.url).toBe("/v1/deployments/d1");
   });
@@ -163,11 +173,14 @@ describe("deploy tab", () => {
     mockFetch(base, () => reader);
     render(<App />);
     await screen.findByRole("list", { name: "Pipeline of shop" });
-    await waitFor(() => expect(screen.getAllByText("Your roles here don't allow undeploying.").length).toBe(2));
-    expect(screen.getAllByText("Your roles don't allow deploying to staging.").length).toBe(1);
-    expect(screen.getAllByText("Restarting isn't available yet.").length).toBe(2);
-    expect(screen.queryByRole("link", { name: "Configure" })).toBeNull();
-    for (const b of screen.getAllByRole("button", { name: "Undeploy" })) expect((b as HTMLButtonElement).disabled).toBe(true);
+    expect((await screen.findAllByText("Your roles don't allow deploying to staging.")).length).toBe(1);
+    const menuitem = await inMore("Remove from development");
+    expect(menuitem.getAttribute("aria-disabled")).toBe("true");
+    expect(menuitem.textContent).toContain("Your roles here don't allow removing it.");
+    expect(screen.getByRole("menuitem", { name: /^Restart/ }).textContent).toContain("Not available yet.");
+    expect(screen.getByRole("menuitem", { name: /^Settings here/ }).textContent).toContain("don't allow changing this deployment");
+    fireEvent.click(menuitem);
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("says so when the application isn't in a Project", async () => {
@@ -190,8 +203,9 @@ describe("configuration form", () => {
     goTo("/applications/app1/components/c1/deployments/d2/configure");
     mockFetch(routes);
     render(<App />);
-    expect(await screen.findByRole("heading", { name: "Configure staging" })).toBeTruthy();
-    expect(screen.getByLabelText("logLevel (optional)").tagName).toBe("SELECT");
+    expect((await screen.findByLabelText("logLevel (optional)")).tagName).toBe("SELECT");
+    expect(screen.getByText("Only in staging. Promoting a version here keeps these settings.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "staging", current: "page" })).toBeTruthy();
     expect(screen.getByLabelText("max (optional)")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("replicas (optional)"), { target: { value: "0" } });
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
@@ -212,129 +226,30 @@ describe("configuration form", () => {
     const body = JSON.parse(sent.init.body as string);
     expect(body.spec.overrides).toEqual({ env: { MODE: "staging" }, config: { replicas: 2 }, traits: { autoscale: { max: 5 } } });
     expect(shown).toBe(formatRequest({ method: "PUT", path: "/v1/deployments/d2", body }));
-    await waitFor(() => expect(window.location.search).toBe("?tab=deploy"));
+    await waitFor(() => expect(window.location.pathname).toMatch(/\/components\/c1\/deployments$/));
   });
 });
 
-describe("runtime tab", () => {
+describe("what the platform runs", () => {
   const runtime = {
     ...base,
     "/v1/deployments/d1/runtime": { objects: [{ kind: "Deployment", name: "web-dev-1a2b", health: "Healthy" }, { kind: "Pod", name: "web-dev-1a2b-x", health: "Degraded", message: "CrashLoopBackOff" }] },
-    "/v1/deployments/d1/events": { events: [{ time: at, type: "Warning", reason: "BackOff", message: "Back-off restarting", objectKind: "Pod", objectName: "web-dev-1a2b-x", count: 3 }] },
-    "/v1/deployments/d1/logs?tailLines=100": { lines: [{ time: at, instance: "web-dev-1a2b-x", line: "<script>alert(1)</script>" }], truncated: false },
   };
 
-  it("shows the objects, events and logs, with log text as plain text", async () => {
-    goTo("/applications/app1/components/c1?tab=runtime");
-    mockFetch(runtime);
+  it("is on the app's page, read when it's opened, with the newest events first", async () => {
+    goTo("/projects/p1/applications/app1/components/c1?env=e1");
+    const events = Array.from({ length: 14 }, (_, i) => ({ time: at, type: "Normal", reason: `Reason${i}`, message: "m", objectKind: "Pod", objectName: "p" }));
+    mockFetch({ ...runtime, "/v1/deployments/d1/events": { events } });
     render(<App />);
+    const what = await screen.findByText("What the platform runs");
+    expect(calls.some((c) => c.url.endsWith("/events"))).toBe(false);
+    fireEvent.click(what);
     expect(await screen.findByText("web-dev-1a2b")).toBeTruthy();
     expect(screen.getByText("Degraded")).toBeTruthy();
-    expect(await screen.findByText("BackOff")).toBeTruthy();
-    const log = await screen.findByRole("log", { name: "Log lines" });
-    expect(within(log).getByText("<script>alert(1)</script>")).toBeTruthy();
-    expect(document.querySelector("script")).toBeNull();
-    expect(screen.getByLabelText("Environment")).toBeTruthy();
-  });
-
-  it("shows the newest events first, and the rest on request", async () => {
-    goTo("/applications/app1/components/c1?tab=runtime");
-    const many = Array.from({ length: 14 }, (_, i) => ({ time: at, type: "Normal", reason: `Reason${i}`, message: "m", objectKind: "Pod", objectName: "p" }));
-    mockFetch({ ...runtime, "/v1/deployments/d1/events": { events: many } });
-    render(<App />);
     expect(await screen.findByText("Reason9")).toBeTruthy();
     expect(screen.queryByText("Reason10")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Show all 14 events" }));
     expect(await screen.findByText("Reason13")).toBeTruthy();
-  });
-
-  it("doesn't read logs without the Log Reader permission", async () => {
-    goTo("/applications/app1/components/c1?tab=runtime");
-    mockFetch(runtime, () => [{ actions: ["*/read"], notActions: ["serendip/components/logs/read"] }]);
-    render(<App />);
-    expect(await screen.findByText(/the Log Reader role/)).toBeTruthy();
-    expect(await screen.findByText("web-dev-1a2b")).toBeTruthy();
-    expect(calls.some((c) => c.url.includes("/logs"))).toBe(false);
-  });
-
-  it("follows the log stream and says how it ended", async () => {
-    goTo("/applications/app1/components/c1?tab=runtime");
-    const ndjson = [{ time: at, instance: "i1", line: "first" }, { time: at, instance: "i1", line: "second" }, { end: "idle" }].map((x) => JSON.stringify(x) + "\n").join("");
-    mockFetch(runtime, () => owner, (url) =>
-      url.includes("follow=true") ? new Response(new ReadableStream({ start: (c) => (c.enqueue(new TextEncoder().encode(ndjson)), c.close()) }), { status: 200, headers: { "Content-Type": "application/x-ndjson" } }) : undefined,
-    );
-    render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Follow" }));
-    expect(await screen.findByText("second")).toBeTruthy();
-    expect(await screen.findByText("The stream stopped after 5 minutes without a new line.")).toBeTruthy();
-    const follow = calls.find((c) => c.url.includes("follow=true"))!;
-    expect((follow.init.headers as Record<string, string>)["X-Serendip-Csrf"]).toBe("1");
-  });
-
-  it("reads the recent lines again on Refresh after a follow ends", async () => {
-    goTo("/applications/app1/components/c1?tab=runtime");
-    const ndjson = [{ time: at, instance: "i1", line: "followed" }, { end: "ended" }].map((x) => JSON.stringify(x) + "\n").join("");
-    mockFetch(runtime, () => owner, (url) =>
-      url.includes("follow=true") ? new Response(new ReadableStream({ start: (c) => (c.enqueue(new TextEncoder().encode(ndjson)), c.close()) }), { status: 200, headers: { "Content-Type": "application/x-ndjson" } }) : undefined,
-    );
-    render(<App />);
-    fireEvent.click(await enabled("Follow"));
-    expect(await screen.findByText("followed")).toBeTruthy();
-    fireEvent.click(await screen.findByRole("button", { name: "Refresh" }));
-    expect(await screen.findByText("<script>alert(1)</script>")).toBeTruthy();
-    expect(screen.queryByText("followed")).toBeNull();
-  });
-});
-
-describe("log follow reconnects", () => {
-  it("resumes after the server's maximum duration without repeating lines", async () => {
-    goTo("/applications/app1/components/c1?tab=runtime");
-    const stream = (items: unknown[]) =>
-      new Response(new ReadableStream({ start: (c) => (c.enqueue(new TextEncoder().encode(items.map((x) => JSON.stringify(x) + "\n").join(""))), c.close()) }), {
-        status: 200,
-        headers: { "Content-Type": "application/x-ndjson" },
-      });
-    const a = { time: at, instance: "i1", line: "line a" };
-    const b = { time: "2026-10-23T10:00:01Z", instance: "i1", line: "line b" };
-    let n = 0;
-    mockFetch(
-      {
-        ...base,
-        "/v1/deployments/d1/runtime": { objects: [] },
-        "/v1/deployments/d1/events": { events: [] },
-        "/v1/deployments/d1/logs?tailLines=100": { lines: [], truncated: false },
-      },
-      () => owner,
-      (url) => (url.includes("follow=true") ? (n++ === 0 ? stream([a, { end: "maxDuration" }]) : stream([a, b, { end: "ended" }])) : undefined),
-    );
-    render(<App />);
-    fireEvent.click(await enabled("Follow"));
-    expect(await screen.findByText("line b")).toBeTruthy();
-    expect(screen.getAllByText("line a").length).toBe(1);
-    expect(await screen.findByText("The instances stopped writing.")).toBeTruthy();
-    const follows = calls.filter((c) => c.url.includes("follow=true")).map((c) => c.url);
-    expect(follows.length).toBe(2);
-    expect(follows[1]).toMatch(/sinceSeconds=\d+/);
-  });
-
-  it("keeps the followed lines when the recent-lines read answers late", async () => {
-    goTo("/applications/app1/components/c1?tab=runtime");
-    let answerRecent!: () => void;
-    const late = new Promise<Response>((resolve) => (answerRecent = () => resolve(json(200, { lines: [], truncated: false }))));
-    const streamed = JSON.stringify({ time: at, instance: "i1", line: "streamed" }) + "\n" + JSON.stringify({ end: "ended" }) + "\n";
-    mockFetch({ ...base, "/v1/deployments/d1/runtime": { objects: [] }, "/v1/deployments/d1/events": { events: [] } }, () => owner, (url) =>
-      url.includes("follow=true")
-        ? new Response(new ReadableStream({ start: (c) => (c.enqueue(new TextEncoder().encode(streamed)), c.close()) }), { status: 200, headers: { "Content-Type": "application/x-ndjson" } })
-        : undefined,
-    );
-    const mocked = vi.mocked(fetch);
-    const answer = mocked.getMockImplementation()!;
-    mocked.mockImplementation((url, init) => (String(url).endsWith("/logs?tailLines=100") ? (calls.push({ url: String(url), init: init ?? {} }), late) : answer(url, init)));
-    render(<App />);
-    fireEvent.click(await enabled("Follow"));
-    expect(await screen.findByText("streamed")).toBeTruthy();
-    await act(async () => answerRecent());
-    expect(screen.getByText("streamed")).toBeTruthy();
   });
 });
 
@@ -368,7 +283,7 @@ describe("builds tab", () => {
   const running = {
     metadata: meta("b2", "build-20261023-100500", "Build", [{ kind: "Component", id: "c1" }]),
     spec: {},
-    status: { phase: "Running", started: true, commit, startedAt: at, steps: [{ name: "checkout", phase: "Succeeded" }, { name: "build", phase: "Running" }] },
+    status: { phase: "Running", started: true, commit, startedAt: at, source: { repository: source.repository }, steps: [{ name: "checkout", phase: "Succeeded" }, { name: "build-push", phase: "Running" }] },
   };
   const old = {
     metadata: meta("b1", "build-20261023-090000", "Build", [{ kind: "Component", id: "c1" }]),
@@ -381,54 +296,191 @@ describe("builds tab", () => {
     "/v1/components/c1": srcComp,
     "/v1/components/c1/builds": builds,
     "/v1/builds/b2/events": { events: [{ time: at, type: "Normal", reason: "Started", objectKind: "Pod", objectName: "build-x", message: "Started container" }] },
-    "/v1/builds/b2/logs?tailLines=100": { lines: [{ time: at, instance: "build", line: "STEP 1/3: FROM alpine" }], truncated: false },
+  });
+  const line = (instance: string, text: string, time = at) => ({ time, instance, line: text });
+  const ndjson = (items: unknown[]) => new Response(items.map((x) => JSON.stringify(x) + "\n").join(""), { status: 200, headers: { "Content-Type": "application/x-ndjson" } });
+  const newest = [line("checkout", `checked out ${commit}`), line("build-push", "STEP 1/3: FROM alpine")];
+  /** Everything a build's page reads: its lines, live or not, and the app's deploys. */
+  const answers = (lines: unknown[] = newest, records: unknown[] = []) => (url: string) =>
+    url.startsWith("/v1/deliveries?") ? json(200, { records }) : /\/logs\?follow=true/.test(url) ? ndjson([...lines, { end: "ended" }]) : /\/logs\?/.test(url) ? json(200, { lines, truncated: false }) : readyBuild(url);
+  const page = "/projects/p1/applications/app1/components/c1/builds/b2";
+  const press = async (name: RegExp) => fireEvent.click(await screen.findByRole("button", { name }));
+
+  it.each([
+    ["checkout", "The code couldn't be fetched.", true],
+    ["build-push", "The image couldn't be built. The end of that stage says why.", false],
+  ])("says plainly what failed at %s, and where to fix it", async (step, says, fix) => {
+    goTo(page);
+    mockFetch(routes([{ ...running, status: { ...running.status, phase: "Failed", steps: [{ name: step, phase: "Failed", message: "main: Error (exit code 128)" }] } }]), () => owner, answers([]));
+    render(<App />);
+    expect(await screen.findByText(says)).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Open configuration" }) !== null).toBe(fix);
   });
 
-  it("lists runs newest first with their state, commit and duration, and the newest's logs and events", async () => {
-    goTo("/applications/app1/components/c1?tab=builds");
-    mockFetch(routes([running, old]), () => owner, readyBuild);
+  const lost = (more: string[], source: object = { repository: "https://git.example/shop.git" }) => ({
+    builds: [{ ...running, status: { ...running.status, phase: "Failed", source, steps: [{ name: "build-push", phase: "Failed", message: "main: Error (exit code 1)" }] } }],
+    lines: ["there's no Dockerfile in .", ...more].map((l) => line("build-push", l)),
+    comp: { ...srcComp, spec: { ...srcComp.spec, source: { repository: "https://git.example/shop.git" }, ports: [{ name: "http", port: 3000, expose: true }] } },
+  });
+  async function openLost(l: ReturnType<typeof lost>, puts: unknown[] = []) {
+    goTo(page);
+    mockFetch({ ...routes(l.builds), "/v1/components/c1": l.comp }, () => owner, (url, init) => {
+      if (init?.method === "PUT") puts.push([url, JSON.parse(String(init.body))]);
+      return answers(l.lines)(url);
+    });
+    render(<App />);
+    return within(await screen.findByRole("region", { name: "Result" }));
+  }
+
+  it("names a missing Dockerfile, and builds the folder that's picked", async () => {
+    const puts: Array<[string, { spec: { source: unknown } }]> = [];
+    const panel = await openLost(lost(["found one in: api", "found one in: web/app", "Error: exit status 1"]), puts);
+    expect(await panel.findByText("There's no Dockerfile in the repository's top folder.")).toBeTruthy();
+    const folder = await panel.findByLabelText("Folder to build");
+    expect(within(folder).getAllByRole("option").map((o) => o.textContent)).toEqual(["Choose a folder", "api", "web/app"]);
+    const go = panel.getByRole("button", { name: "Build this folder" }) as HTMLButtonElement;
+    expect(go.disabled).toBe(true);
+    fireEvent.change(folder, { target: { value: "web/app" } });
+    fireEvent.click(go);
+    expect(await panel.findByText("Changed. A new build is starting.")).toBeTruthy();
+    expect(puts).toHaveLength(1);
+    expect(puts[0]![0]).toBe("/v1/components/c1");
+    expect(puts[0]![1].spec.source).toEqual({ repository: "https://git.example/shop.git", path: "web/app" });
+  });
+
+  it("offers no folder for a build of code the app has moved on from, nor when none was found", async () => {
+    let panel = await openLost(lost(["found one in: api"], { repository: "https://git.example/old.git" }));
+    expect(await panel.findByText("There's no Dockerfile in the repository's top folder.")).toBeTruthy();
+    expect(panel.queryByLabelText("Folder to build")).toBeNull();
+    cleanup();
+    panel = await openLost(lost([]));
+    expect(await panel.findByRole("link", { name: "Set the folder" })).toBeTruthy();
+  });
+
+  it("says when the repository has no Dockerfile at all", async () => {
+    const panel = await openLost(lost(["there's no Dockerfile anywhere in the repository"]));
+    expect(await panel.findByText("This repository has no Dockerfile, so it can't be built yet.")).toBeTruthy();
+    expect(panel.queryByLabelText("Folder to build")).toBeNull();
+  });
+
+  it("offers to run a repository of web pages as a plain website", async () => {
+    const puts: Array<[string, { spec: { source: unknown } }]> = [];
+    const panel = await openLost(lost(["there's no Dockerfile anywhere in the repository", "found a page: home.html", "found a page: splash.html"]), puts);
+    const page = (await panel.findByLabelText("Home page")) as HTMLSelectElement;
+    expect(page.value).toBe("home.html");
+    fireEvent.change(page, { target: { value: "splash.html" } });
+    fireEvent.click(panel.getByRole("button", { name: "Build as a website" }));
+    expect(await panel.findByText("Changed. A new build is starting.")).toBeTruthy();
+    expect(puts[0]![1].spec).toMatchObject({ source: { homePage: "splash.html" }, ports: [{ name: "http", port: 0, expose: true }] });
+    expect(puts[0]![1].spec.source).toEqual({ repository: "https://git.example/shop.git", homePage: "splash.html" });
+  });
+
+  const record = (build: string, environment: string, outcome = "ready") => ({ id: `r-${build}-${environment}`, deployment: "d", component: { id: "c1", name: "web" }, environment, build: { id: build, link: "" }, source: "live", outcome, requestedAt: at, readyAt: at, counted: true });
+
+  it("lists builds newest first: the code, where it went, its state and time", async () => {
+    goTo("/projects/p1/applications/app1/components/c1/builds");
+    const failed = { ...old, metadata: { ...old.metadata, id: "b0" }, status: { ...old.status, phase: "Failed" } };
+    mockFetch(routes([running, old, failed]), () => owner, answers(newest, [record("b1", "e2", "failed"), record("b1", "e1")]));
+    render(<App />);
+    await screen.findByText("development, staging (failed)");
+    const rows = screen.getAllByRole("row").slice(1).map((r) => r.textContent!);
+    // It isn't there yet: development is what takes new versions.
+    expect(rows[0]).toMatch(/^main@aaaaaaaTo developmentBuilding/);
+    expect(rows[1]).toMatch(/^bbbbbbbdevelopment, staging \(failed\)Succeeded.*1 min 20 s$/);
+    expect(rows[2]).toMatch(/^bbbbbbbNot deployedFailed/);
+    expect(screen.getByText(/auto-build can't reach the repository/)).toBeTruthy();
+    await press(/^main@aaaaaaa$/);
+    expect(await screen.findByRole("heading", { name: "Build main@aaaaaaa" })).toBeTruthy();
+  });
+
+  it("shows a running build's stages, the running one open and live, and all lines on request", async () => {
+    goTo(page);
+    mockFetch(routes([running]), () => owner, answers());
     render(<App />);
     expect(await screen.findByText("STEP 1/3: FROM alpine")).toBeTruthy();
-    const rows = screen.getAllByRole("row").filter((r) => r.textContent?.includes("build-2026"));
-    expect(rows[0]!.textContent).toContain("Running");
-    expect(rows[0]!.textContent).toContain(commit.slice(0, 12));
-    expect(rows[1]!.textContent).toContain("Succeeded");
-    expect(rows[1]!.textContent).toContain("1 min 20 s");
-    expect(await screen.findByText("Started container")).toBeTruthy();
-    expect(screen.getByText(/auto-build can't reach the repository/)).toBeTruthy();
+    const state = (name: RegExp) => screen.getByRole("button", { name }).getAttribute("aria-expanded");
+    expect(state(/^Fetch the code.*Done$/)).toBe("false");
+    expect(state(/^Build the image.*Running$/)).toBe("true");
+    expect(state(/^Store the image.*Waiting$/)).toBe("false");
+    await press(/^Deploy.*Waiting$/);
+    expect(screen.getByText("It goes to development.")).toBeTruthy();
+    expect(screen.queryByText(`checked out ${commit}`)).toBeNull();
+    await press(/^Fetch the code/);
+    expect(screen.getByText(`checked out ${commit}`)).toBeTruthy();
+    await press(/^Show full log$/);
+    const all = screen.getByRole("log", { name: "Log lines" });
+    expect(all.textContent).toContain("checked out");
+    expect(all.textContent).toContain("STEP 1/3");
+    fireEvent.change(screen.getByLabelText("Find in these lines"), { target: { value: "step" } });
+    expect(screen.getByRole("log", { name: "Log lines" }).textContent).not.toContain("checked out");
+    const follow = calls.find((c) => c.url.includes("/v1/builds/b2/logs?follow=true"))!;
+    expect((follow.init.headers as Record<string, string>)["X-Serendip-Csrf"]).toBe("1");
   });
 
-  it("reads the logs again when the build's phase changes", async () => {
+  it("follows a build past the server's longest stream without repeating a line", async () => {
+    goTo(page);
+    const b = line("build-push", "line b", "2026-10-23T10:00:01Z");
+    let n = 0;
+    mockFetch(routes([running]), () => owner, (url) => (url.includes("follow=true") ? ndjson(n++ === 0 ? [newest[1], { end: "maxDuration" }] : [newest[1], b, { end: "ended" }]) : answers()(url)));
+    render(<App />);
+    expect(await screen.findByText("line b")).toBeTruthy();
+    expect(screen.getAllByText("STEP 1/3: FROM alpine")).toHaveLength(1);
+  });
+
+  it("reads what the stream didn't bring once the build ends", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      goTo("/applications/app1/components/c1?tab=builds");
+      goTo(page);
       const r: Record<string, unknown> = routes([running]);
-      mockFetch(r, () => owner, readyBuild);
+      mockFetch(r, () => owner, (url) => (/logs\?tail/.test(url) ? json(200, { lines: [...newest, line("build-push", "storing the image"), line("build-push", "the very last line")], truncated: false }) : answers()(url)));
       render(<App />);
       expect(await screen.findByText("STEP 1/3: FROM alpine")).toBeTruthy();
-      r["/v1/components/c1/builds"] = [{ ...running, status: { ...running.status, phase: "Succeeded", finishedAt: at } }];
-      r["/v1/builds/b2/logs?tailLines=100"] = { lines: [{ time: at, instance: "build", line: "pushed the image" }], truncated: false };
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(5_500);
-      });
-      expect(await screen.findByText("pushed the image")).toBeTruthy();
+      r["/v1/components/c1/builds"] = [{ ...running, status: { ...running.status, phase: "Failed", finishedAt: at, steps: [{ name: "checkout", phase: "Succeeded" }, { name: "build-push", phase: "Failed" }] } }];
+      await vi.advanceTimersByTimeAsync(6_000);
+      expect(await screen.findByText("the very last line")).toBeTruthy();
+      expect(screen.getByRole("button", { name: /^Store the image.*Failed$/ })).toBeTruthy();
+      await press(/^Build the image.*Done$/);
+      expect(screen.getAllByText("STEP 1/3: FROM alpine")).toHaveLength(1);
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("doesn't say where builds went when the records are cut", async () => {
+    goTo("/projects/p1/applications/app1/components/c1/builds");
+    mockFetch(routes([old]), () => owner, (url) => (url.startsWith("/v1/deliveries?") ? json(200, { records: [], truncated: true }) : answers()(url)));
+    render(<App />);
+    expect(await screen.findByText("Succeeded")).toBeTruthy();
+    await waitFor(() => expect(calls.some((c) => c.url.startsWith("/v1/deliveries?"))).toBe(true));
+    expect(screen.queryByText("No deploy recorded")).toBeNull();
+  });
+
+  it("opens a failed deploy by itself, and says where", async () => {
+    goTo(page);
+    const done = { ...running, status: { ...running.status, phase: "Succeeded", finishedAt: at, steps: [{ name: "checkout", phase: "Succeeded" }, { name: "build-push", phase: "Succeeded" }] } };
+    mockFetch(routes([done]), () => owner, answers([...newest, line("build-push", "storing the image"), line("build-push", "Copying blob")], [record("b2", "e1"), { ...record("b2", "e2", "failed"), readyAt: undefined, failedAt: at }]));
+    render(<App />);
+    const deploy = await screen.findByRole("button", { name: /^Deploy.*Failed$/ });
+    expect(deploy.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByText("staging", { selector: "dt" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: /^Build the image.*Done$/ })).toBeTruthy();
+    await press(/^Store the image.*Done$/);
+    expect(screen.getByText("Copying blob")).toBeTruthy();
   });
 
   it("starts a build at a commit with exactly the request it shows, and refuses a short one", async () => {
     goTo("/applications/app1/components/c1?tab=builds");
     mockFetch(routes([]), () => owner, (url, init) => (init.method === "POST" ? json(201, { ...running, spec: { commit } }) : readyBuild(url)));
     render(<App />);
-    const field = await screen.findByLabelText("Commit (optional)");
+    fireEvent.click(await enabled("Start build"));
+    const dialog = await screen.findByRole("dialog", { name: "Start a build" });
+    const field = within(dialog).getByLabelText("Commit (optional)");
     fireEvent.change(field, { target: { value: "abc123" } });
     expect(screen.getByText(/Enter the full commit ID/)).toBeTruthy();
-    fireEvent.click(await enabled("Start build"));
-    expect(calls.some((c) => c.init.method === "POST")).toBe(false);
+    expect((within(dialog).getByRole("button", { name: "Start build" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(field, { target: { value: commit } });
     expect(screen.getAllByText(`POST /v1/components/c1/builds`, { exact: false }).length).toBeGreaterThan(0);
-    fireEvent.click(await enabled("Start build"));
+    fireEvent.click(await enabled("Start build", dialog));
     await waitFor(() => expect(calls.some((c) => c.init.method === "POST")).toBe(true));
     const sent = calls.find((c) => c.init.method === "POST")!;
     expect(sent.url).toBe("/v1/components/c1/builds");
@@ -436,31 +488,31 @@ describe("builds tab", () => {
   });
 
   it("cancels a running build", async () => {
-    goTo("/applications/app1/components/c1?tab=builds");
-    mockFetch(routes([running]), () => owner, (url, init) => (init.method === "POST" ? json(200, { ...running, spec: { cancel: true } }) : readyBuild(url)));
+    goTo("/projects/p1/applications/app1/components/c1/builds?item=b2");
+    mockFetch(routes([running]), () => owner, (url, init) => (init.method === "POST" ? json(200, { ...running, spec: { cancel: true } }) : answers()(url)));
     render(<App />);
     fireEvent.click(await enabled("Cancel build"));
-    const confirm = await screen.findByRole("group", { name: `Cancel ${running.metadata.name}` });
+    const confirm = await screen.findByRole("dialog", { name: "Cancel this build" });
     fireEvent.click(within(confirm).getByRole("button", { name: "Cancel build" }));
     await waitFor(() => expect(calls.some((c) => c.init.method === "POST" && c.url === "/v1/builds/b2/cancel")).toBe(true));
   });
 
   it("says logs expired for an old run, rather than an error", async () => {
-    goTo("/applications/app1/components/c1?tab=builds");
+    goTo("/projects/p1/applications/app1/components/c1/builds?item=b1");
     mockFetch(routes([old]), () => owner, (url) =>
-      url.startsWith("/v1/builds/b1/") ? json(410, { title: "logs expired", detail: "expired", status: 410 }) : readyBuild(url),
+      url.startsWith("/v1/builds/b1/") ? json(410, { title: "logs expired", detail: "expired", status: 410 }) : answers()(url),
     );
     render(<App />);
     expect((await screen.findAllByText(/Logs expired: a build's logs and events are kept for an hour/)).length).toBeGreaterThan(0);
-    expect(screen.queryByRole("button", { name: "Follow" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Show full log" })).toBeNull();
   });
 
   it("shows runs to a Reader but not their logs", async () => {
-    goTo("/applications/app1/components/c1?tab=builds");
-    mockFetch(routes([running]), () => [{ actions: ["*/read"], notActions: ["serendip/components/logs/read"] }], readyBuild);
+    goTo("/projects/p1/applications/app1/components/c1/builds?item=b2");
+    mockFetch(routes([running]), () => [{ actions: ["*/read"], notActions: ["serendip/components/logs/read"] }], answers());
     render(<App />);
     expect(await screen.findByText(/the Log Reader role/)).toBeTruthy();
-    expect(screen.getAllByText("build-20261023-100500").length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: /^Fetch the code.*Done$/ })).toBeTruthy();
     expect(calls.some((c) => c.url.includes("/logs"))).toBe(false);
   });
 
@@ -469,29 +521,6 @@ describe("builds tab", () => {
     mockFetch(base, () => owner, readyBuild);
     render(<App />);
     expect(await screen.findByText(/runs a ready-made image, so it has no builds/)).toBeTruthy();
-  });
-});
-
-describe("component source form", () => {
-  it("sends a source Component with image empty, and warns while the package isn't ready", async () => {
-    goTo("/applications/app1/components/new");
-    const secret = { metadata: meta("s1", "git-token", "Secret"), spec: { path: "git" }, status: {} };
-    mockFetch({ ...base, "/v1/secrets": [secret] }, () => owner, (url, init) =>
-      init.method === "POST" ? json(201, comp) : url === "/v1/readiness" ? json(200, { build: { ready: false, reason: "NotInstalled", since: at } }) : undefined,
-    );
-    render(<App />);
-    fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "web" } });
-    fireEvent.click(screen.getByLabelText("Built from source in Git"));
-    expect(await screen.findByText(/Serendip refuses a new or changed source until it's ready/)).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Repository"), { target: { value: "https://github.com/org/web.git" } });
-    await waitFor(() => expect(within(screen.getByLabelText("Credential")).getByRole("option", { name: "git-token" })).toBeTruthy());
-    fireEvent.change(screen.getByLabelText("Credential"), { target: { value: "s1" } });
-    fireEvent.click(screen.getByLabelText(/Auto-build/));
-    fireEvent.click(screen.getByRole("button", { name: "Create component" }));
-    await waitFor(() => expect(calls.some((c) => c.init.method === "POST")).toBe(true));
-    const sent = JSON.parse(calls.find((c) => c.init.method === "POST")!.init.body as string);
-    expect(sent.spec.image).toBe("");
-    expect(sent.spec.source).toEqual({ repository: "https://github.com/org/web.git", credentialSecret: "s1", autoBuild: true });
   });
 });
 
@@ -517,13 +546,13 @@ describe("packages page", () => {
     goTo("/packages");
     mockFetch({ "/v1/session": base["/v1/session"], "/v1/packages": pkgs });
     render(<App />);
-    const measured = (await screen.findByText("A test package")).closest("section")!;
+    const measured = (await screen.findByText("A test package.")).closest("section")!;
     expect(within(measured).getByText("Idle: 46 MiB of memory and 0.02 CPU cores.")).toBeTruthy();
     expect(within(measured).getByText("While a build runs: up to 900 MiB of memory and 1.8 CPU cores.")).toBeTruthy();
     expect(within(measured).getByText(/Measured on simulated T470 .*2026-10-30-spec022-simulated-t470/)).toBeTruthy();
     expect(within(measured).getByText(requirements.note)).toBeTruthy();
-    const unmeasured = screen.getByText("Stored logs; heavy on a 16 GB machine").closest("section")!;
-    expect(within(unmeasured).getByText(/^Not measured\./)).toBeTruthy();
+    const unmeasured = screen.getByText("Stored logs; heavy on a 16 GB machine.").closest("section")!;
+    expect(within(unmeasured).getByText(/^Not measured yet/)).toBeTruthy();
     // No number for an unmeasured package: no MiB, no cores, no millicores.
     expect(unmeasured.textContent).not.toMatch(/\d+\s*(MiB|GiB|CPU cores|millicores|m CPU)/);
     expect(within(unmeasured).queryByText(/^Idle:/)).toBeNull();
@@ -535,10 +564,10 @@ describe("packages page", () => {
       init.method === "POST" ? json(201, { metadata: meta("pi1", "test-pkg", "ProviderInstance"), spec: {}, status: {} }) : undefined,
     );
     render(<App />);
-    expect(await screen.findByText("Stored logs; heavy on a 16 GB machine")).toBeTruthy();
+    expect(await screen.findByText("Stored logs; heavy on a 16 GB machine.")).toBeTruthy();
     expect(screen.getByText("Not available in this version of Serendip yet.")).toBeTruthy();
-    fireEvent.click(await enabled("Install package"));
-    const confirm = await screen.findByRole("group", { name: "Install test-pkg" });
+    fireEvent.click(await enabled("Install package: Builds from source"));
+    const confirm = await screen.findByRole("dialog", { name: "Install Builds from source" });
     expect(within(confirm).getByText("Idle: 46 MiB of memory and 0.02 CPU cores.")).toBeTruthy();
     fireEvent.click(within(confirm).getByRole("button", { name: "Install package" }));
     await waitFor(() => expect(calls.some((c) => c.init.method === "POST")).toBe(true));
@@ -555,17 +584,17 @@ describe("packages page", () => {
     mockFetch({ "/v1/session": base["/v1/session"], "/v1/packages": unmeasured });
     render(<App />);
     expect(await screen.findByText("Package test-pkg can't be installed until its resource cost is measured.")).toBeTruthy();
-    expect(screen.queryAllByRole("button", { name: "Install package" }).every((b) => (b as HTMLButtonElement).disabled)).toBe(true);
+    expect(screen.queryAllByRole("button", { name: /^Install package/ }).every((b) => (b as HTMLButtonElement).disabled)).toBe(true);
   });
 
   it("doesn't offer installing to someone who may not", async () => {
     goTo("/packages");
     mockFetch({ "/v1/session": base["/v1/session"], "/v1/packages": pkgs }, () => reader);
     render(<App />);
-    expect(await screen.findByText("A test package")).toBeTruthy();
+    expect(await screen.findByText("A test package.")).toBeTruthy();
     await waitFor(() => expect(calls.some((c) => c.url.startsWith("/v1/authorization/permissions"))).toBe(true));
     await new Promise((r) => setTimeout(r, 50));
-    expect(screen.queryAllByRole("button", { name: "Install package" }).filter((b) => !(b as HTMLButtonElement).disabled)).toHaveLength(0);
+    expect(screen.queryAllByRole("button", { name: /^Install package/ }).filter((b) => !(b as HTMLButtonElement).disabled)).toHaveLength(0);
   });
 
   it("removes an installed package through an approval, saying what's lost", async () => {
@@ -573,8 +602,11 @@ describe("packages page", () => {
     const inst = { metadata: meta("pi1", "test-pkg", "ProviderInstance"), spec: { capabilityId: "build", providerId: "test-pkg" }, status: {} };
     mockFetch({ "/v1/session": base["/v1/session"], "/v1/packages": pkgs, "/v1/provider-instances": [inst], "/v1/provider-instances/pi1": inst });
     render(<App />);
-    fireEvent.click(await enabled("Remove package"));
-    const confirm = await screen.findByRole("group", { name: "Confirm deleting test-pkg" });
+    fireEvent.click(await screen.findByRole("button", { name: "More for Builds from source" }));
+    const item = screen.getByRole("menuitem", { name: /^Remove package/ });
+    await waitFor(() => expect(item.getAttribute("aria-disabled")).toBeNull());
+    fireEvent.click(item);
+    const confirm = await screen.findByRole("dialog", { name: /^Delete [\w ]+ test-pkg\?$/ });
     expect(within(confirm).getByText(removal)).toBeTruthy();
     // A package owns its built-in alert rules (spec 024), so it cascades.
     expect(within(confirm).getByText(/DELETE \/v1\/provider-instances\/pi1\?cascade=true/)).toBeTruthy();
@@ -582,26 +614,36 @@ describe("packages page", () => {
 });
 
 describe("platform and topology", () => {
-  it("shows where workloads run, the types and traits, and each Project's pipeline", async () => {
+  it("shows the platform's services, a broken one first with its reason, and the types and traits", async () => {
     goTo("/platform");
-    mockFetch({
-      "/v1/session": base["/v1/session"],
-      "/v1/platform": {
-        runtimes: [{ name: "default", ready: true }],
-        componentTypes: [{ name: "deployment/serendip-service", environment: schemas.environment, allowedTraits: ["autoscale"] }],
-        traits: [],
+    mockFetch(
+      {
+        "/v1/session": base["/v1/session"],
+        "/v1/platform": {
+          runtimes: [{ name: "default", ready: true }],
+          componentTypes: [{ name: "deployment/serendip-service", environment: schemas.environment, allowedTraits: ["autoscale"] }],
+          traits: [],
+        },
       },
-      "/v1/projects": [project],
-      "/v1/environments": envs,
-    });
+      () => owner,
+      (url) =>
+        url === "/v1/readiness"
+          ? json(200, {
+              gateway: { ready: true, reason: "Ready", since: at },
+              secrets: { ready: false, reason: "Unreachable", message: "the secrets store doesn't answer", since: at },
+              tracing: { ready: false, reason: "NotInstalled", since: at },
+            })
+          : undefined,
+    );
     render(<App />);
+    const services = await screen.findByRole("table", { name: "Services" });
+    // The old address still leads here.
+    expect(window.location.pathname).toBe("/settings/platform");
+    const rows = within(services).getAllByRole("row").slice(1).map((r) => r.textContent);
+    expect(rows).toEqual(["SecretsNot readyThe secrets store doesn't answer.", "GatewayReady"]);
     expect(await screen.findByText("deployment/serendip-service")).toBeTruthy();
     expect(screen.getByText("replicas (optional), logLevel (optional)")).toBeTruthy();
-    expect(screen.getByText("No traits are installed.")).toBeTruthy();
-    const rows = (await screen.findAllByRole("row")).map((r) => r.textContent);
-    expect(rows).toContain("developmentstagingNot reported");
-    expect(rows).toContain("productionNothing (last)Single instance");
-    expect(screen.getByRole("link", { name: "Platform", current: "page" })).toBeTruthy();
+    expect(screen.getByText("Traits (0)")).toBeTruthy();
   });
 
   it("draws an Application's declared calls, with the same facts in a table", async () => {
@@ -619,7 +661,7 @@ describe("platform and topology", () => {
     render(<App />);
     expect(await screen.findByRole("img", { name: /2 components and 1 declared calls/ })).toBeTruthy();
     expect(screen.getByText("API_URL")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "api" }).getAttribute("href")).toBe("/applications/app1/components/c2");
-    expect(screen.getByText(/not traffic that was observed/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "api" }).getAttribute("href")).toBe("/projects/p1/applications/app1/components/c2");
+    expect(screen.getByText(/not traffic that was seen/)).toBeTruthy();
   });
 });

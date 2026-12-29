@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { apiFetch, apiList, apiPage } from "../api/client";
 import type { Approval, AvailabilityAnswer, InvitationCreated, JoinInvitation, NodeResource, TopologyPlan, Volume } from "../api/types";
 import { ActionConfirm } from "../components/ActionConfirm";
@@ -11,6 +11,9 @@ import { RequestError } from "../components/RequestError";
 import { PageHeader } from "../components/Shell";
 import { EmptyState, LoadingState, Notice } from "../components/States";
 import { StatusText } from "../components/Status";
+import { Expand, say } from "../components/Small";
+import { Actions } from "../components/Menu";
+import { Tabs } from "../components/Tabs";
 import { usePermissions, type Access } from "../hooks/usePermissions";
 import { usePoll, useNow } from "../hooks/usePoll";
 import {
@@ -24,6 +27,7 @@ import {
   isMember,
   isPast,
   joinChoices,
+  mayHaveAgent,
   nodeActions,
   phaseWords,
   channelWords,
@@ -33,21 +37,22 @@ import {
   recommendationText,
   removeRefusal,
   restoreHeading,
+  revokeRefusal,
   roleText,
   stepWords,
   type JoinChoice,
 } from "../lib/nodes";
 import { Link, navigate } from "../lib/router";
 import { formatAge } from "../lib/time";
-import { volumePath } from "../lib/volumes";
-import { UpdatedLine } from "./common";
+import { nodePath } from "../lib/addresses";
+import { capital, lossText, volumePath } from "../lib/volumes";
+import { scrollable } from "../lib/scrollable";
 
 // Spec 031 plan decision 16: the machines of the cluster. Joins, drains,
 // removes and plan applies are approval requests (or decisions on the
 // ones the server filed), never direct writes; the server checks each.
 
 const enc = encodeURIComponent;
-const nodePath = (id: string) => `/nodes/${enc(id)}`;
 const planPath = (id: string) => `/nodes/plans/${enc(id)}`;
 const noAccess = "Your roles at the platform don't allow this.";
 
@@ -74,109 +79,133 @@ export function approveRequest(choice: JoinChoice, nodeId: string, pending: Appr
   return { method: "POST", path: "/v1/approvals", body: { action: { verb: "join", target: { kind: "Node", id: nodeId }, role: choice.role, address: choice.address } } };
 }
 
-/** NodesPage: availability, join requests, the machines, invitations and plans. */
-export function NodesPage() {
+const tabs = [
+  { id: "machines", label: "Machines" },
+  { id: "availability", label: "If one fails" },
+  { id: "invitations", label: "Invitations" },
+  { id: "plans", label: "Plans" },
+];
+
+/** NodesPage: the machines, what losing one would stop, the invitations and the plans. */
+export function NodesPage({ tab }: { tab: string }) {
   const now = useNow();
   const nodes = usePoll((s) => apiList<NodeResource>("/v1/nodes", s), 10_000, "nodes");
   const access = usePermissions({});
-  const requests = nodes.data?.filter((n) => n.status.phase === "Requested") ?? [];
-  const machines = nodes.data?.filter((n) => n.status.phase !== "Requested" && !isPast(n)) ?? [];
-  const past = nodes.data?.filter(isPast) ?? [];
-  const members = nodes.data?.filter(isMember).length ?? 0;
+  const [creating, setCreating] = useState(false);
+  const [created, setCreated] = useState<InvitationCreated>();
+  const [made, setMade] = useState(0);
+  const current = tabs.some((t) => t.id === tab) ? tab : "machines";
 
   return (
     <>
-      <PageHeader crumbs={[{ label: "Platform", to: "/platform" }]} title="Nodes" meta={<UpdatedLine at={nodes.updatedAt} now={now} />} />
-      <p>
-        The machines in the cluster.{" "}
-        {nodes.data && (members <= 1 ? "One machine: nothing protects this install from losing it." : `${members} machines. What each layer survives is below.`)}
-      </p>
-
-      <section className="section" aria-labelledby="nodes-requests">
-        <h2 id="nodes-requests" className="section-title">
-          Join requests
-        </h2>
-        {nodes.error ? (
-          <RequestError error={nodes.error} what="join requests" />
-        ) : !nodes.data ? (
-          <LoadingState what="join requests" />
-        ) : requests.length === 0 ? (
-          <p className="state-body">No machine is asking to join. Create an invitation below and run its command on the new machine.</p>
-        ) : (
-          <JoinRequests nodes={requests} access={access} onChanged={nodes.refresh} />
-        )}
-      </section>
-
-      <section className="section" aria-labelledby="nodes-machines">
-        <h2 id="nodes-machines" className="section-title">
-          Machines
-        </h2>
-        {nodes.error ? (
-          <RequestError error={nodes.error} what="nodes" />
-        ) : !nodes.data ? (
-          <LoadingState what="nodes" />
-        ) : machines.length === 0 ? (
-          <EmptyState title="No machines registered">The machine Serendip runs on appears here once its agent reports.</EmptyState>
-        ) : (
-          <NodeTable nodes={machines} now={now} caption="Machines" />
-        )}
-        <ApiEquivalent request={{ method: "GET", path: "/v1/nodes" }} />
-      </section>
-
-      <AvailabilitySection now={now} />
-      <Invitations access={access} nodes={nodes.data} now={now} />
-      <Plans now={now} />
-
-      {past.length > 0 && (
-        <section className="section" aria-labelledby="nodes-past">
-          <h2 id="nodes-past" className="section-title">
-            Removed and rejected
-          </h2>
-          <p className="field-hint">Kept for history. Their agents' credentials are revoked.</p>
-          <NodeTable nodes={past} now={now} caption="Removed and rejected machines" />
-        </section>
+      <PageHeader
+        title="Nodes"
+        meta="The machines Serendip runs on."
+        actions={
+          <Guarded allowed={access.can(nodeActions.invitationWrite)} label="Add a machine" reason={noAccess}>
+            <button type="button" className="button button--primary" onClick={() => (setCreated(undefined), setCreating(true))}>
+              Add a machine
+            </button>
+          </Guarded>
+        }
+      />
+      <Tabs label="Node sections" base="/nodes" current={current} tabs={tabs} />
+      {creating && (
+        <InvitationForm
+          onCreated={(c) => {
+            setCreating(false);
+            setCreated(c);
+            setMade(made + 1);
+          }}
+          onCancel={() => setCreating(false)}
+        />
       )}
+      {created && <InvitationCode created={created} onDone={() => setCreated(undefined)} />}
+      {current === "machines" && <Machines nodes={nodes} access={access} now={now} />}
+      {current === "availability" && <AvailabilitySection now={now} />}
+      {current === "invitations" && <Invitations key={made} access={access} nodes={nodes.data} now={now} />}
+      {current === "plans" && <Plans now={now} />}
     </>
   );
 }
 
+function Machines({ nodes, access, now }: { nodes: ReturnType<typeof usePoll<NodeResource[]>>; access: Access; now: Date }) {
+  const plans = usePoll((s) => apiList<TopologyPlan>("/v1/topologyplans", s), 30_000, "plans-waiting");
+  if (nodes.error) return <RequestError error={nodes.error} what="nodes" />;
+  if (!nodes.data) return <LoadingState what="nodes" />;
+  const requests = nodes.data.filter((n) => n.status.phase === "Requested");
+  const machines = nodes.data.filter((n) => n.status.phase !== "Requested" && !isPast(n));
+  const past = nodes.data.filter(isPast);
+  const waiting = plans.data?.filter((p) => p.status.phase === "Proposed") ?? [];
+  return (
+    <>
+      {nodes.data.filter(isMember).length === 1 && (
+        <Notice>
+          <p>You have one machine, so nothing protects this install if it fails.</p>
+        </Notice>
+      )}
+      {waiting.map((p) => (
+        <Notice key={p.metadata.id}>
+          <p>
+            A plan waits for your approval: <Link to={planPath(p.metadata.id)}>{planGoalWord[p.spec.goal] ?? p.spec.goal}</Link>
+          </p>
+        </Notice>
+      ))}
+      {requests.length > 0 && (
+        <section className="section" aria-labelledby="nodes-requests">
+          <h2 id="nodes-requests" className="section-title">
+            Asking to join
+          </h2>
+          <JoinRequests nodes={requests} access={access} onChanged={nodes.refresh} />
+        </section>
+      )}
+      {machines.length === 0 ? (
+        <EmptyState title="No machines yet">The machine Serendip runs on appears here once its agent reports.</EmptyState>
+      ) : (
+        <NodeTable nodes={machines} now={now} caption="Machines" />
+      )}
+      {past.length > 0 && (
+        <Expand title={`Removed and rejected (${past.length})`}>
+          <NodeTable nodes={past} now={now} caption="Removed and rejected machines" />
+        </Expand>
+      )}
+      <ApiEquivalent request={{ method: "GET", path: "/v1/nodes" }} />
+    </>
+  );
+}
+
+/** What a machine's row says first: where it is in its life when that's news, otherwise its health. */
+function stateWords(n: NodeResource) {
+  return n.status.phase === "Joined" ? healthWords(n) : phaseWords(n);
+}
+
 function NodeTable({ nodes, now, caption }: { nodes: NodeResource[]; now: Date; caption: string }) {
   return (
-    <div className="table-wrap">
+    <div className="table-wrap" ref={scrollable}>
       <table className="table" aria-label={caption}>
         <thead>
           <tr>
-            <th scope="col">Name</th>
-            <th scope="col">Role</th>
+            <th scope="col">Machine</th>
             <th scope="col">State</th>
-            <th scope="col">Health</th>
-            <th scope="col">New pods</th>
             <th scope="col">Hardware</th>
-            <th scope="col">Agent channel</th>
             <th scope="col">Last heard from</th>
           </tr>
         </thead>
         <tbody>
           {nodes.map((n) => {
-            const p = phaseWords(n);
-            const h = healthWords(n);
+            const w = stateWords(n);
             const ch = channelWords(n);
             return (
               <tr key={n.metadata.id}>
                 <td>
                   <Link to={nodePath(n.metadata.id)}>{n.metadata.name}</Link>
-                  {n.status.primary && <span className="field-hint"> Primary</span>}
-                </td>
-                <td>{roleText(n.spec.role)}</td>
-                <td>
-                  <StatusText kind={p.kind}>{p.word}</StatusText>
+                  <span className="cell-detail">{n.status.primary ? "Runs Serendip" : roleText(n.spec.role)}</span>
                 </td>
                 <td>
-                  <StatusText kind={h.kind}>{h.word}</StatusText>
+                  <StatusText kind={w.kind}>{w.word}</StatusText>
+                  {isCordoned(n) && !isPast(n) && <span className="cell-detail">Takes no new apps</span>}
                 </td>
-                <td>{isCordoned(n) ? "Cordoned" : "Allowed"}</td>
                 <td>{hardwareText(n)}</td>
-                <td>{ch ? <StatusText kind={ch.kind}>{ch.word}</StatusText> : ""}</td>
                 <td>
                   {n.status.lastHeartbeat ? (
                     <time dateTime={n.status.lastHeartbeat} title={n.status.lastHeartbeat}>
@@ -185,6 +214,7 @@ function NodeTable({ nodes, now, caption }: { nodes: NodeResource[]; now: Date; 
                   ) : (
                     "Never"
                   )}
+                  {ch?.kind === "warn" && <span className="cell-detail">Over plain HTTP, not encrypted</span>}
                 </td>
               </tr>
             );
@@ -202,7 +232,7 @@ function JoinRequests({ nodes, access, onChanged }: { nodes: NodeResource[]; acc
   const pendingPlans = usePendingFiled("TopologyPlan");
   const pending = [...(pendingJoins.data ?? []), ...(pendingPlans.data ?? [])];
   return (
-    <ul className="plain-list" aria-label="Join requests">
+    <ul className="plain-list" aria-label="Asking to join">
       {nodes.map((n) => (
         <li key={n.metadata.id} className="panel rows">
           <JoinRequest node={n} access={access} pending={pendingJoins.data && pendingPlans.data ? pending : undefined} onChanged={onChanged} />
@@ -210,6 +240,10 @@ function JoinRequests({ nodes, access, onChanged }: { nodes: NodeResource[]; acc
       ))}
     </ul>
   );
+}
+
+function systemText(r: NodeResource["status"]["report"]): string {
+  return (r && [r.distribution ?? r.os, r.kernel && `kernel ${r.kernel}`, r.arch].filter(Boolean).join(", ")) || "Not reported";
 }
 
 /** One machine asking to join: its report, compatibility and the recommendation, with approve and reject. */
@@ -225,7 +259,8 @@ function JoinRequest({ node, access, pending, onChanged }: { node: NodeResource;
   const canReject = access.can(nodeActions.rejectJoin);
   // Approving waits for the approvals the server filed, so it decides
   // one of those rather than asking a second time.
-  const why = blocking.length > 0 ? `It can't join: ${blocking.join("; ")}` : choices.length === 0 ? "Waiting for the machine's report and the recommendation." : noAccess;
+  const why = blocking.length > 0 ? `It can't join: ${blocking.join("; ")}` : choices.length === 0 ? "Serendip is still reading the machine." : noAccess;
+  const passed = findings.filter((f) => f.ok);
   const rejectPath = `/v1/nodes/${node.metadata.id}/rejectJoin`;
 
   return (
@@ -239,24 +274,25 @@ function JoinRequest({ node, access, pending, onChanged }: { node: NodeResource;
       <KeyValueList
         items={[
           ["Hardware", hardwareText(node)],
-          ["System", r ? [r.distribution ?? r.os, r.kernel && `kernel ${r.kernel}`, r.arch].filter(Boolean).join(", ") || "Not reported" : "Not reported"],
-          ["Addresses", (r?.addresses ?? []).length > 0 ? <span className="mono">{r!.addresses!.join(", ")}</span> : "Not reported"],
-          ["Recommendation", recommendationText(node)],
+          ["Address", (r?.addresses ?? []).length > 0 ? <span className="mono">{r!.addresses!.join(", ")}</span> : "Not reported"],
+          ["Best role", recommendationText(node)],
         ]}
       />
-      {findings.length > 0 && (
+      {findings.length > passed.length && (
         <ul className="plain-list" aria-label={`${node.metadata.name}: compatibility`}>
-          {findings.map((f) => (
-            <li key={f.code}>
-              <StatusText kind={f.ok ? "ok" : f.blocking ? "error" : "warn"}>{f.ok ? "Passes" : f.blocking ? "Blocks the join" : "Warning"}</StatusText> {f.message}
-            </li>
-          ))}
+          {findings
+            .filter((f) => !f.ok)
+            .map((f) => (
+              <li key={f.code}>
+                <StatusText kind={f.blocking ? "error" : "warn"}>{f.blocking ? "Blocks the join" : "Warning"}</StatusText> {f.message}
+              </li>
+            ))}
         </ul>
       )}
       <div className="form-actions">
         {choices.map((c) => (
           <Guarded key={c.label} allowed={blocking.length > 0 ? false : pending === undefined ? undefined : c.kind === "plan" ? canPlan : canJoin} label={c.label} reason={why}>
-            <button type="button" className={c.kind === "plan" ? "button button--primary" : "button"} onClick={() => setOpen(c)} disabled={open !== undefined}>
+            <button type="button" className={c === choices[0] ? "button button--primary" : "button"} onClick={() => setOpen(c)} disabled={open !== undefined}>
               {c.label}
             </button>
           </Guarded>
@@ -266,12 +302,24 @@ function JoinRequest({ node, access, pending, onChanged }: { node: NodeResource;
             <span />
           </Guarded>
         )}
-        <Guarded allowed={canReject} label="Reject" reason="Only an Owner at the platform rejects a join.">
+        <Guarded allowed={canReject} label="Reject" reason="Only an Owner of the whole platform can reject it.">
           <button type="button" className="button" onClick={() => setOpen("reject")} disabled={open !== undefined}>
             Reject
           </button>
         </Guarded>
       </div>
+      <Expand title="Technical details">
+        <KeyValueList items={[["System", systemText(r)]]} />
+        {passed.length > 0 && (
+          <ul className="plain-list" aria-label={`${node.metadata.name}: checks it passed`}>
+            {passed.map((f) => (
+              <li key={f.code}>
+                <StatusText kind="ok">Passes</StatusText> {f.message}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Expand>
       {open !== undefined && open !== "reject" && (
         <ActionConfirm<Approval>
           label={open.label}
@@ -285,10 +333,10 @@ function JoinRequest({ node, access, pending, onChanged }: { node: NodeResource;
           <p>
             {open.kind === "plan" ? (
               <>
-                Approve the <Link to={planPath(open.planId)}>topology plan</Link>? Its steps run one at a time, each checked before the next; {node.metadata.name} joins the control plane as one of them.
+                {node.metadata.name} joins the control plane as part of <Link to={planPath(open.planId)}>a plan</Link>. Each step is checked before the next.
               </>
             ) : (
-              `Let ${node.metadata.name} join as ${roleText(open.role).toLowerCase()} on ${open.address}? Serendip installs the cluster on it and it takes workloads once it's ready.`
+              `${node.metadata.name} will join as ${roleText(open.role).toLowerCase()} on ${open.address}, and run apps once it's ready.`
             )}
           </p>
         </ActionConfirm>
@@ -303,8 +351,8 @@ function JoinRequest({ node, access, pending, onChanged }: { node: NodeResource;
           onDone={() => (setOpen(undefined), onChanged())}
           onCancel={() => setOpen(undefined)}
         >
-          <p>Reject {node.metadata.name}? Nothing is installed on it, and its agent's credential is refused from now on.</p>
-          <TextField id={`reject-${node.metadata.id}`} label="Comment" hint="Optional. Recorded with the decision." value={comment} maxLength={1024} onChange={(e) => setComment(e.target.value)} />
+          <p>Nothing is installed on {node.metadata.name}, and it needs a new invitation to ask again.</p>
+          <TextField id={`reject-${node.metadata.id}`} label="Comment" hint="Optional. Kept with the decision." value={comment} maxLength={1024} onChange={(e) => setComment(e.target.value)} />
         </ActionConfirm>
       )}
     </>
@@ -319,19 +367,18 @@ function JoinRequest({ node, access, pending, onChanged }: { node: NodeResource;
 function AvailabilitySection({ now }: { now: Date }) {
   const avail = usePoll((s) => apiFetch<AvailabilityAnswer>("GET", "/v1/availability", undefined, s), 600_000, "availability");
   return (
-    <section className="section" aria-labelledby="nodes-availability">
-      <div className="pipeline-head">
-        <h2 id="nodes-availability" className="section-title">
-          Availability
-        </h2>
-        <button type="button" className="button" onClick={avail.refresh} disabled={avail.loading}>
-          Read again
-        </button>
-      </div>
-      {avail.updatedAt && <p className="field-hint">Read from the cluster {formatAge(avail.updatedAt.toISOString(), now)}.</p>}
+    <>
       {avail.error ? <RequestError error={avail.error} what="availability" /> : !avail.data ? <LoadingState what="availability" /> : <LayerAvailability answer={avail.data} />}
+      {avail.updatedAt && (
+        <p className="field-hint">
+          Read {formatAge(avail.updatedAt.toISOString(), now)}.{" "}
+          <button type="button" className="link-button" onClick={avail.refresh} disabled={avail.loading}>
+            Read again
+          </button>
+        </p>
+      )}
       <ApiEquivalent request={{ method: "GET", path: "/v1/availability" }} />
-    </section>
+    </>
   );
 }
 
@@ -339,52 +386,27 @@ function AvailabilitySection({ now }: { now: Date }) {
 
 function Invitations({ access, nodes, now }: { access: Access; nodes: NodeResource[] | undefined; now: Date }) {
   const invitations = usePoll((s) => apiList<JoinInvitation>("/v1/joininvitations", s), 15_000, "invitations");
-  const [creating, setCreating] = useState(false);
-  const [created, setCreated] = useState<InvitationCreated>();
   const [revoking, setRevoking] = useState<string>();
-  const canCreate = access.can(nodeActions.invitationWrite);
   const canRevoke = access.can(nodeActions.invitationRevoke);
   const nodeName = (id: string) => nodes?.find((n) => n.metadata.id === id)?.metadata.name ?? id;
 
   return (
-    <section className="section" aria-labelledby="nodes-invitations">
-      <div className="pipeline-head">
-        <h2 id="nodes-invitations" className="section-title">
-          Invitations
-        </h2>
-        <Guarded allowed={canCreate} label="Create invitation" reason={noAccess}>
-          <button type="button" className="button" onClick={() => (setCreated(undefined), setCreating(true))} disabled={creating}>
-            Create invitation
-          </button>
-        </Guarded>
-      </div>
-      <p className="field-hint">An invitation lets one machine ask to join. Its code works once, until it expires; the join still waits for your approval.</p>
-      {creating && (
-        <InvitationForm
-          onCreated={(c) => {
-            setCreating(false);
-            setCreated(c);
-            invitations.refresh();
-          }}
-          onCancel={() => setCreating(false)}
-        />
-      )}
-      {created && <InvitationCode created={created} onDone={() => setCreated(undefined)} />}
+    <>
+      <p className="state-body">An invitation lets one machine ask to join. You still approve it.</p>
       {invitations.error ? (
         <RequestError error={invitations.error} what="invitations" />
       ) : !invitations.data ? (
         <LoadingState what="invitations" />
       ) : invitations.data.length === 0 ? (
-        <p className="state-body">No invitations yet.</p>
+        <EmptyState title="No invitations yet">Add a machine makes one.</EmptyState>
       ) : (
-        <div className="table-wrap">
+        <div className="table-wrap" ref={scrollable}>
           <table className="table" aria-label="Invitations">
             <thead>
               <tr>
-                <th scope="col">Name</th>
+                <th scope="col">Invitation</th>
                 <th scope="col">State</th>
                 <th scope="col">Expires</th>
-                <th scope="col">Note</th>
                 <th scope="col">Used by</th>
                 <th scope="col">
                   <span className="visually-hidden">Actions</span>
@@ -396,7 +418,10 @@ function Invitations({ access, nodes, now }: { access: Access; nodes: NodeResour
                 const w = invitationWords[i.status.phase] ?? { kind: "unknown" as const, word: i.status.phase };
                 return (
                   <tr key={i.metadata.id}>
-                    <td>{i.metadata.name}</td>
+                    <td>
+                      {i.metadata.name}
+                      {i.spec.note && <span className="cell-detail">{i.spec.note}</span>}
+                    </td>
                     <td>
                       <StatusText kind={w.kind}>{w.word}</StatusText>
                     </td>
@@ -405,12 +430,11 @@ function Invitations({ access, nodes, now }: { access: Access; nodes: NodeResour
                         {formatAge(i.spec.expiresAt, now)}
                       </time>
                     </td>
-                    <td>{i.spec.note ?? ""}</td>
                     <td>{i.status.usedBy ? <Link to={nodePath(i.status.usedBy)}>{nodeName(i.status.usedBy)}</Link> : ""}</td>
                     <td>
                       {i.status.phase === "Active" && (
                         <Guarded allowed={canRevoke} label="Revoke" reason={noAccess}>
-                          <button type="button" className="button" onClick={() => setRevoking(i.metadata.id)} disabled={revoking !== undefined}>
+                          <button type="button" className="link-button" aria-label={`Revoke ${i.metadata.name}`} onClick={() => setRevoking(i.metadata.id)}>
                             Revoke
                           </button>
                         </Guarded>
@@ -433,11 +457,11 @@ function Invitations({ access, nodes, now }: { access: Access; nodes: NodeResour
           onDone={() => (setRevoking(undefined), invitations.refresh())}
           onCancel={() => setRevoking(undefined)}
         >
-          <p>Revoke this invitation? Its code is refused from now on. A machine that already asked to join isn't affected.</p>
+          <p>Its code stops working. A machine that already asked to join isn't affected.</p>
         </ActionConfirm>
       )}
       <ApiEquivalent request={{ method: "GET", path: "/v1/joininvitations" }} />
-    </section>
+    </>
   );
 }
 
@@ -454,10 +478,11 @@ function InvitationForm({ onCreated, onCancel }: { onCreated: (c: InvitationCrea
   };
   const request: ApiRequest = { method: "POST", path: "/v1/joininvitations", body: { metadata: name.trim() ? { name: name.trim() } : {}, spec } };
   return (
-    <ActionConfirm<InvitationCreated> label="New invitation" request={request} confirm="Create invitation" busyLabel="Creating…" disabled={hoursError !== undefined} onDone={onCreated} onCancel={onCancel}>
-      <TextField id="inv-name" label="Name" hint="Optional. Lowercase letters, digits and hyphens; the server names it otherwise." value={name} maxLength={63} onChange={(e) => setName(e.target.value)} />
-      <TextField id="inv-hours" label="Valid for, hours" inputMode="numeric" value={hours} onChange={(e) => setHours(e.target.value)} {...(hoursError ? { error: hoursError } : {})} />
-      <TextField id="inv-note" label="Note" hint="Optional. Which machine it's for, for example." value={note} maxLength={256} onChange={(e) => setNote(e.target.value)} />
+    <ActionConfirm<InvitationCreated> label="Add a machine" request={request} confirm="Get the command" busyLabel="Creating…" disabled={hoursError !== undefined} onDone={onCreated} onCancel={onCancel}>
+      <p>Run the command you get on the new machine. It asks to join, and you approve it here.</p>
+      <TextField id="inv-note" label="Which machine is it for?" hint="Optional. A note for yourself." value={note} maxLength={256} onChange={(e) => setNote(e.target.value)} />
+      <TextField id="inv-name" label="Invitation name" hint="Optional. Lowercase letters, digits and hyphens." value={name} maxLength={63} onChange={(e) => setName(e.target.value)} />
+      <TextField id="inv-hours" label="Hours it works for" inputMode="numeric" value={hours} onChange={(e) => setHours(e.target.value)} {...(hoursError ? { error: hoursError } : {})} />
     </ActionConfirm>
   );
 }
@@ -480,11 +505,11 @@ function InvitationCode({ created, onDone }: { created: InvitationCreated; onDon
   return (
     <div className="panel rows" role="group" aria-label="The new invitation's command">
       <Notice>
-        <p>Shown only now: Serendip keeps only a hash of the code. Copy it before you close this.</p>
+        <p>Shown only now. Copy it before you close this.</p>
       </Notice>
       {created.command ? (
         <>
-          <p>Run this on the new machine, as root:</p>
+          <p>Run this on the new machine, as root. It then appears here, asking to join.</p>
           <pre className="text-block mono" translate="no">
             {created.command}
           </pre>
@@ -497,7 +522,7 @@ function InvitationCode({ created, onDone }: { created: InvitationCreated; onDon
           </pre>
         </>
       )}
-      <p className="field-hint">It expires {new Date(created.invitation.spec.expiresAt).toLocaleString()}.</p>
+      <p className="field-hint">It works once, until {new Date(created.invitation.spec.expiresAt).toLocaleString()}.</p>
       {copied === false && <p className="field-error">The browser didn't allow copying. Select the text and copy it.</p>}
       <div className="form-actions">
         <button type="button" className="button button--primary" onClick={copy}>
@@ -517,23 +542,20 @@ function Plans({ now }: { now: Date }) {
   const plans = usePoll((s) => apiList<TopologyPlan>("/v1/topologyplans", s), 15_000, "plans");
   const shown = (plans.data ?? []).slice().sort((a, b) => Date.parse(b.metadata.createdAt) - Date.parse(a.metadata.createdAt));
   return (
-    <section className="section" aria-labelledby="nodes-plans">
-      <h2 id="nodes-plans" className="section-title">
-        Topology plans
-      </h2>
-      <p className="field-hint">Serendip proposes a plan when the machines could do better together, such as three control-plane members for high availability. Nothing changes until a person approves it.</p>
+    <>
+      <p className="state-body">Changes Serendip suggests to how your machines work together. Nothing happens until you approve one.</p>
       {plans.error ? (
         <RequestError error={plans.error} what="plans" />
       ) : !plans.data ? (
         <LoadingState what="plans" />
       ) : shown.length === 0 ? (
-        <p className="state-body">No plans proposed.</p>
+        <EmptyState title="No plans">One appears here when your machines could work better together.</EmptyState>
       ) : (
-        <div className="table-wrap">
-          <table className="table" aria-label="Topology plans">
+        <div className="table-wrap" ref={scrollable}>
+          <table className="table" aria-label="Plans">
             <thead>
               <tr>
-                <th scope="col">Goal</th>
+                <th scope="col">Plan</th>
                 <th scope="col">State</th>
                 <th scope="col">Steps</th>
                 <th scope="col">Proposed</th>
@@ -564,7 +586,7 @@ function Plans({ now }: { now: Date }) {
         </div>
       )}
       <ApiEquivalent request={{ method: "GET", path: "/v1/topologyplans" }} />
-    </section>
+    </>
   );
 }
 
@@ -576,7 +598,7 @@ export function PlanDetail({ id }: { id: string }) {
   const pending = usePendingFiled("TopologyPlan", id);
   const access = usePermissions({});
   const [applying, setApplying] = useState(false);
-  if (plan.error) return <RequestError error={plan.error} what="plan" action={<Link to="/nodes">Back to nodes</Link>} />;
+  if (plan.error) return <RequestError error={plan.error} what="plan" action={<Link to="/nodes?tab=plans">Back to plans</Link>} />;
   if (!plan.data) return <LoadingState what="the plan" />;
   const p = plan.data;
   const w = planPhaseWords(p);
@@ -587,7 +609,7 @@ export function PlanDetail({ id }: { id: string }) {
   return (
     <>
       <PageHeader
-        crumbs={[{ label: "Nodes", to: "/nodes" }]}
+        crumbs={[{ label: "Nodes", to: "/nodes" }, { label: "Plans", to: "/nodes?tab=plans" }]}
         title={planGoalWord[p.spec.goal] ?? p.spec.goal}
         status={
           <span role="status">
@@ -603,7 +625,6 @@ export function PlanDetail({ id }: { id: string }) {
             </Guarded>
           )
         }
-        meta={<UpdatedLine at={plan.updatedAt} now={now} />}
       />
       {applying && p.status.phase === "Proposed" && (
         <ActionConfirm<Approval>
@@ -615,7 +636,7 @@ export function PlanDetail({ id }: { id: string }) {
           onDone={() => (setApplying(false), plan.refresh())}
           onCancel={() => setApplying(false)}
         >
-          <p>Run these {p.spec.steps.length} steps? They run one at a time; each is checked before the next, and a failed check stops the plan where it is, with the cluster's state said below.</p>
+          <p>Its {p.spec.steps.length} steps run one at a time, each checked before the next. A failed check stops the plan there.</p>
         </ActionConfirm>
       )}
       {failed && (
@@ -629,7 +650,7 @@ export function PlanDetail({ id }: { id: string }) {
           )}
         </Notice>
       )}
-      {p.status.phase === "Superseded" && <Notice>The machines changed after this plan was proposed, so it was replaced. It can't be approved.</Notice>}
+      {p.status.phase === "Superseded" && <Notice>Your machines changed since, so another plan replaced this one.</Notice>}
 
       <section className="section" aria-labelledby="plan-steps">
         <h2 id="plan-steps" className="section-title">
@@ -647,28 +668,26 @@ export function PlanDetail({ id }: { id: string }) {
                   </h3>
                   <StatusText kind={sw.kind}>{sw.word}</StatusText>
                 </div>
-                <KeyValueList
-                  items={[
-                    ["Why", st.why],
-                    ...(st.risk ? [["Risk", st.risk] as [string, string]] : []),
-                    ["Checked by", st.check],
-                    ...(sw.result?.startedAt ? [["Started", formatAge(sw.result.startedAt, now)] as [string, string]] : []),
-                    ...(sw.result?.finishedAt ? [["Finished", formatAge(sw.result.finishedAt, now)] as [string, string]] : []),
-                    ...(sw.result?.message ? [["Result", sw.result.message] as [string, string]] : []),
-                  ]}
-                />
+                <p>{st.why}</p>
+                {st.risk && (
+                  <Notice>
+                    <p>{st.risk}</p>
+                  </Notice>
+                )}
+                {sw.result?.message && <p>{sw.result.message}</p>}
+                <p className="field-hint">
+                  Checked by: {st.check}
+                  {sw.result?.finishedAt ? `. Finished ${formatAge(sw.result.finishedAt, now)}` : sw.result?.startedAt ? `. Started ${formatAge(sw.result.startedAt, now)}` : ""}
+                </p>
               </li>
             );
           })}
         </ol>
       </section>
 
-      <section className="section" aria-labelledby="plan-conditions">
-        <h2 id="plan-conditions" className="section-title">
-          Conditions
-        </h2>
+      <Expand title="Technical details">
         <ConditionsTable conditions={p.status.conditions} now={now} />
-      </section>
+      </Expand>
       <ApiEquivalent request={{ method: "GET", path: `/v1/topologyplans/${id}` }} />
     </>
   );
@@ -676,20 +695,25 @@ export function PlanDetail({ id }: { id: string }) {
 
 // ---- One Node ----
 
+/** The apps' volumes with a copy of their files on a machine. */
+const volumesOn = (all: Volume[], node: string | undefined) => (node ? all.filter((v) => v.spec.component && v.status.nodes?.includes(node)) : []);
+const onlyHere = (v: Volume) => (v.status.protection?.copies ?? 1) <= 1;
+const backedUp = (v: Volume) => (v.status.lastBackup ? `last backed up ${new Date(v.status.lastBackup).toLocaleString()}` : "never backed up");
+
 /** NodeAppVolumes names the apps whose only copy of their files is on the node, before a drain or remove is asked for (spec 032). */
 function NodeAppVolumes({ node, verb }: { node: string | undefined; verb: "drain" | "remove" }) {
   const volumes = usePoll((s) => apiList<Volume>("/v1/volumes", s), 30_000, "node-volumes");
   if (volumes.error) return <Notice>Which apps keep files on this machine couldn't be read: {volumes.error.message}</Notice>;
   if (!volumes.data) return <p className="field-hint">Looking for apps that keep files on this machine…</p>;
-  const here = node ? volumes.data.filter((v) => v.spec.component && v.status.nodes?.includes(node) && (v.status.protection?.copies ?? 1) <= 1) : [];
+  const here = volumesOn(volumes.data, node).filter(onlyHere);
   if (here.length === 0) return null;
   return (
-    <Notice>
-      <p>{verb === "remove" ? "These apps' files are on this machine only, and removing it loses them:" : "These apps' files are on this machine only, so they can't move off it:"}</p>
+    <Notice tone={verb === "remove" ? "danger" : "warn"}>
+      <p>{verb === "remove" ? "These files exist only on this machine. Removing it loses them:" : "These files exist only on this machine, so the apps using them stop:"}</p>
       <ul>
         {here.map((v) => (
           <li key={v.metadata.id}>
-            <Link to={volumePath(v.metadata.id)}>{v.metadata.name}</Link>, {v.status.lastBackup ? `last backed up ${new Date(v.status.lastBackup).toLocaleString()}` : "never backed up"}
+            <Link to={volumePath(v.metadata.id)}>{v.metadata.name}</Link>, {backedUp(v)}
           </li>
         ))}
       </ul>
@@ -697,7 +721,49 @@ function NodeAppVolumes({ node, verb }: { node: string | undefined; verb: "drain
   );
 }
 
-type NodeOpen = "cordon" | "uncordon" | "drain" | "remove";
+/** NodeVolumes: the apps' files a machine holds, and what losing it would mean for each. */
+export function NodeVolumes({ id }: { id: string }) {
+  const node = usePoll((s) => apiFetch<NodeResource>("GET", `/v1/nodes/${enc(id)}`, undefined, s), 30_000, `node-${id}`);
+  const volumes = usePoll((s) => apiList<Volume>("/v1/volumes", s), 30_000, "node-volumes");
+  const error = node.error ?? volumes.error;
+  if (error) return <RequestError error={error} what="volumes" action={<Link to="/nodes">Back to nodes</Link>} />;
+  if (!node.data || !volumes.data) return <LoadingState what="volumes" />;
+  const here = volumesOn(volumes.data, node.data.status.clusterName ?? node.data.metadata.name);
+  return (
+    <>
+      <PageHeader crumbs={[{ label: "Nodes", to: "/nodes" }, { label: node.data.metadata.name, to: nodePath(id) }]} title="Volumes" meta={`App files kept on ${node.data.metadata.name}.`} />
+      {here.length === 0 ? (
+        <EmptyState title="No app files here">Apps that keep files on this machine are listed here.</EmptyState>
+      ) : (
+        <div className="table-wrap" ref={scrollable}>
+          <table className="table" aria-label="Volumes on this machine">
+            <thead>
+              <tr>
+                <th scope="col">Volume</th>
+                <th scope="col">Backup</th>
+                <th scope="col">If this machine is lost</th>
+              </tr>
+            </thead>
+            <tbody>
+              {here.map((v) => (
+                <tr key={v.metadata.id}>
+                  <td>
+                    <Link to={volumePath(v.metadata.id)}>{v.metadata.name}</Link>
+                  </td>
+                  <td>{v.status.lastBackup ? <StatusText kind="ok">{capital(backedUp(v))}</StatusText> : <StatusText kind="warn">Never backed up</StatusText>}</td>
+                  <td>{lossText(v)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <ApiEquivalent request={{ method: "GET", path: "/v1/volumes" }} />
+    </>
+  );
+}
+
+type NodeOpen = "cordon" | "uncordon" | "drain" | "remove" | "revoke";
 
 /** NodeDetail: one machine, its report and conditions, with cordon, drain and remove. */
 export function NodeDetail({ id }: { id: string }) {
@@ -712,7 +778,7 @@ export function NodeDetail({ id }: { id: string }) {
   const n = node.data;
   const s = n.status;
   const r = s.report;
-  const p = phaseWords(n);
+  const w = stateWords(n);
   const h = healthWords(n);
   const joined = s.phase === "Joined";
   // A failed join leaves a Node only removal can clear (its message says
@@ -725,13 +791,9 @@ export function NodeDetail({ id }: { id: string }) {
   const acks = volumes.split(/[\s,]+/).filter(Boolean);
   const done = () => (setOpen(undefined), setReason(""), setVolumes(""), node.refresh());
   const toApproval = (a: Approval) => navigate(`/approvals/${enc(a.metadata.id)}`);
-  const removeButton = (
-    <Guarded allowed={refuseRemove ? false : access.can(nodeActions.remove)} label="Remove" reason={refuseRemove ?? noAccess}>
-      <button type="button" className="button" onClick={() => setOpen("remove")} disabled={open !== undefined}>
-        Remove
-      </button>
-    </Guarded>
-  );
+  const may = (what: string) => (access.can(what) ? undefined : access.can(what) === undefined ? "Checking your access…" : noAccess);
+  const system = systemText(r);
+  const channel = channelWords(n);
 
   return (
     <>
@@ -740,96 +802,105 @@ export function NodeDetail({ id }: { id: string }) {
         title={n.metadata.name}
         status={
           <span role="status">
-            <StatusText kind={p.kind}>{p.word}</StatusText>
+            <StatusText kind={w.kind}>{w.word}</StatusText>
           </span>
         }
+        meta={joined && h.kind !== "ok" ? h.detail : undefined}
         actions={
-          (joined && (
-            <>
-              {isCordoned(n) ? (
-                <Guarded allowed={access.can(nodeActions.uncordon)} label="Uncordon" reason={noAccess}>
-                  <button type="button" className="button" onClick={() => setOpen("uncordon")} disabled={open !== undefined}>
-                    Uncordon
-                  </button>
-                </Guarded>
-              ) : (
-                <Guarded allowed={access.can(nodeActions.cordon)} label="Cordon" reason={noAccess}>
-                  <button type="button" className="button" onClick={() => setOpen("cordon")} disabled={open !== undefined}>
-                    Cordon
-                  </button>
-                </Guarded>
-              )}
-              <Guarded allowed={refuseDrain ? false : access.can(nodeActions.drain)} label="Drain" reason={refuseDrain ?? noAccess}>
-                <button type="button" className="button" onClick={() => setOpen("drain")} disabled={open !== undefined}>
-                  Drain
-                </button>
-              </Guarded>
-              {removeButton}
-            </>
-          )) ||
-          (failed && removeButton)
+          <Actions
+            more={[
+              ...(joined
+                ? [
+                    isCordoned(n)
+                      ? { label: "Allow new apps", onSelect: () => setOpen("uncordon"), reason: may(nodeActions.uncordon) }
+                      : { label: "Take no new apps", onSelect: () => setOpen("cordon"), reason: may(nodeActions.cordon) },
+                    { label: "Move apps off", onSelect: () => setOpen("drain"), reason: refuseDrain ?? may(nodeActions.drain) },
+                  ]
+                : []),
+              ...(mayHaveAgent(n) && s.phase !== "Requested" ? [{ label: "Revoke credential", onSelect: () => setOpen("revoke"), reason: revokeRefusal(n) ?? may(nodeActions.revokeCredential) }] : []),
+              ...(joined || failed ? [{ label: "Remove machine", danger: true, onSelect: () => setOpen("remove"), reason: refuseRemove ?? may(nodeActions.remove) }] : []),
+            ]}
+          />
         }
-        meta={<UpdatedLine at={node.updatedAt} now={now} />}
       />
       {bundled && (
         <Notice>
           <p>
-            {bundled} <Link to="/nodes">See the plans</Link>
+            {bundled} <Link to="/nodes?tab=plans">See the plans</Link>
           </p>
         </Notice>
       )}
 
       {(open === "cordon" || open === "uncordon") && (
         <ActionConfirm<NodeResource>
-          label={open === "cordon" ? "Cordon" : "Uncordon"}
+          label={open === "cordon" ? "Take no new apps" : "Allow new apps"}
           request={{ method: "POST", path: `/v1/nodes/${id}/${open}` }}
-          confirm={open === "cordon" ? "Cordon" : "Uncordon"}
-          busyLabel={open === "cordon" ? "Cordoning…" : "Uncordoning…"}
+          confirm={open === "cordon" ? "Take no new apps" : "Allow new apps"}
+          busyLabel="Saving…"
           refusals
           onDone={done}
           onCancel={() => setOpen(undefined)}
         >
-          <p>{open === "cordon" ? `Stop new pods landing on ${n.metadata.name}? What runs there keeps running.` : `Let new pods land on ${n.metadata.name} again?`}</p>
+          <p>{open === "cordon" ? `Nothing new starts on ${n.metadata.name}. What runs there keeps running.` : `Apps can start on ${n.metadata.name} again.`}</p>
+        </ActionConfirm>
+      )}
+      {open === "revoke" && (
+        <ActionConfirm<{ revoked: boolean }>
+          label={`Revoke ${n.metadata.name}'s credential?`}
+          request={{ method: "POST", path: `/v1/nodes/${id}/revokeCredential` }}
+          confirm="Revoke credential"
+          busyLabel="Revoking…"
+          onDone={(a) => {
+            say(a.revoked ? "Credential revoked" : "It had no credential to revoke");
+            done();
+          }}
+          onCancel={() => setOpen(undefined)}
+        >
+          <p>Serendip stops listening to its agent at once. This can't be undone.</p>
+          <p>It stays in the cluster and can still be given apps. If someone got in, remove it too.</p>
+          <p>To manage it again: remove it, uninstall Serendip on it by hand, then join it again.</p>
         </ActionConfirm>
       )}
       {open === "drain" && (
         <ActionConfirm<Approval>
-          label="Drain"
+          label="Move apps off"
           request={{ method: "POST", path: "/v1/approvals", body: { action: { verb: "drain", target: { kind: "Node", id } }, ...why } }}
-          confirm="Request drain"
+          confirm="Move apps off"
           busyLabel="Requesting…"
           refusals
           onDone={toApproval}
           onCancel={() => setOpen(undefined)}
         >
           <NodeAppVolumes node={s.clusterName} verb="drain" />
-          <p>Move every pod off {n.metadata.name} and keep it cordoned? It's recorded as an approval, with the pods it moves; your roles may approve it at once.</p>
-          <TextField id="node-drain-reason" label="Reason" hint="Optional. Recorded with the approval." value={reason} maxLength={1024} onChange={(e) => setReason(e.target.value)} />
+          <p>
+            Everything on {n.metadata.name} moves to other machines, and nothing new starts there. You see what moves next.
+          </p>
+          <TextField id="node-drain-reason" label="Why" hint="Optional. Kept with the approval." value={reason} maxLength={1024} onChange={(e) => setReason(e.target.value)} />
         </ActionConfirm>
       )}
       {open === "remove" && (
         <ActionConfirm<Approval>
-          label="Remove"
+          label={`Remove ${n.metadata.name}`}
           request={{ method: "POST", path: "/v1/approvals", body: { action: { verb: "remove", target: { kind: "Node", id }, ...(acks.length > 0 ? { acknowledgeVolumes: acks } : {}) }, ...why } }}
-          confirm="Request removal"
+          confirm="Remove machine"
           busyLabel="Requesting…"
           refusals
           onDone={toApproval}
           onCancel={() => setOpen(undefined)}
         >
           <p>
-            Take {n.metadata.name} out of the cluster and uninstall the cluster from it? Copies of replicated volumes are made on other machines first, then its pods move. It's refused while it would lose the control plane's quorum, or data on a volume only this machine holds that you haven't named.
+            Its apps move first. Serendip refuses if that would stop the platform, or lose files you haven't accepted losing.
           </p>
           <NodeAppVolumes node={s.clusterName} verb="remove" />
           <TextField
             id="node-remove-volumes"
-            label="Volumes whose data you accept losing"
-            hint="Optional. Volume names, separated by spaces or commas. A refusal names any you missed."
+            label="Volumes you accept losing"
+            hint="Names, separated by spaces. If you miss one, you're told which."
             mono
             value={volumes}
             onChange={(e) => setVolumes(e.target.value)}
           />
-          <TextField id="node-remove-reason" label="Reason" hint="Optional. Recorded with the approval." value={reason} maxLength={1024} onChange={(e) => setReason(e.target.value)} />
+          <TextField id="node-remove-reason" label="Why" hint="Optional. Kept with the approval." value={reason} maxLength={1024} onChange={(e) => setReason(e.target.value)} />
         </ActionConfirm>
       )}
 
@@ -839,63 +910,54 @@ export function NodeDetail({ id }: { id: string }) {
         </section>
       )}
 
-      <div className="section-row">
-        <section className="section" aria-labelledby="node-facts">
-          <h2 id="node-facts" className="section-title">
-            In the cluster
-          </h2>
-          <KeyValueList
-            items={[
-              ["Role", `${roleText(n.spec.role)}${s.primary ? " (the primary: it runs Serendip's control plane)" : ""}`],
-              ["Health", h.detail ? `${h.word}: ${h.detail}` : h.word],
-              ["New pods", isCordoned(n) ? "Cordoned: none land here" : "Allowed"],
-              ["Address", n.spec.address ? <span className="mono">{n.spec.address}</span> : "Not set"],
-              ["Cluster name", s.clusterName ? <span className="mono">{s.clusterName}</span> : "Not in the cluster"],
-              ["Cluster version", s.clusterVersion ?? "Not reported"],
-              ...(s.datastore ? [["Datastore", s.datastore === "replicated" ? "Replicated (shared by control-plane members)" : "Embedded (this machine's own)"] as [string, string]] : []),
-              ["Agent", s.agentVersion ?? "Not reported"],
-              ...(channelWords(n) ? [["Agent channel", channelWords(n)!.detail] as [string, string]] : []),
-              ["Last heard from", s.lastHeartbeat ? formatAge(s.lastHeartbeat, now) : "Never"],
-            ]}
-          />
-        </section>
-        <section className="section" aria-labelledby="node-machine">
-          <h2 id="node-machine" className="section-title">
-            The machine
-          </h2>
-          <KeyValueList
-            items={[
-              ["Hardware", hardwareText(n)],
-              ["System", r ? [r.distribution ?? r.os, r.kernel && `kernel ${r.kernel}`, r.arch].filter(Boolean).join(", ") || "Not reported" : "Not reported"],
-              ["Host name", r?.hostname ?? "Not reported"],
-              ["Addresses", (r?.addresses ?? []).length > 0 ? <span className="mono">{r!.addresses!.join(", ")}</span> : "Not reported"],
-              ["Network", s.networkMbps ? `${s.networkMbps} Mb/s` : "Not reported"],
-            ]}
-          />
-        </section>
-      </div>
-
-      {(s.compatibility ?? []).length > 0 && s.phase !== "Requested" && (
-        <section className="section" aria-labelledby="node-compat">
-          <h2 id="node-compat" className="section-title">
-            Compatibility at join
-          </h2>
-          <ul className="plain-list">
-            {s.compatibility!.map((f) => (
+      <KeyValueList
+        items={[
+          ["Role", s.primary ? "Runs Serendip, and the cluster's control plane" : roleText(n.spec.role)],
+          ["New apps", isCordoned(n) ? "None start here" : "Can start here"],
+          ["Hardware", hardwareText(n)],
+          ["Address", n.spec.address ? <span className="mono">{n.spec.address}</span> : "Not set"],
+          ["Last heard from", s.lastHeartbeat ? formatAge(s.lastHeartbeat, now) : "Never"],
+          ...(channel?.kind === "warn" ? [["Connection", <StatusText kind="warn">{channel.detail}</StatusText>] as [string, ReactNode]] : []),
+        ]}
+      />
+      {(s.compatibility ?? []).some((f) => !f.ok) && s.phase !== "Requested" && (
+        <ul className="plain-list" aria-label="Problems found when it joined">
+          {s.compatibility!
+            .filter((f) => !f.ok)
+            .map((f) => (
               <li key={f.code}>
-                <StatusText kind={f.ok ? "ok" : f.blocking ? "error" : "warn"}>{f.ok ? "Passes" : f.blocking ? "Blocks" : "Warning"}</StatusText> {f.message}
+                <StatusText kind={f.blocking ? "error" : "warn"}>{f.message}</StatusText>
               </li>
             ))}
-          </ul>
-        </section>
+        </ul>
       )}
-
-      <section className="section" aria-labelledby="node-conditions">
-        <h2 id="node-conditions" className="section-title">
-          Conditions
-        </h2>
+      <Expand title="Technical details">
+        <KeyValueList
+          items={[
+            ["System", system],
+            ["Host name", r?.hostname ?? "Not reported"],
+            ["Addresses", (r?.addresses ?? []).length > 0 ? <span className="mono">{r!.addresses!.join(", ")}</span> : "Not reported"],
+            ["Network", s.networkMbps ? `${s.networkMbps} Mb/s` : "Not reported"],
+            ["Cluster name", s.clusterName ? <span className="mono">{s.clusterName}</span> : "Not in the cluster"],
+            ["Cluster version", s.clusterVersion ?? "Not reported"],
+            ...(s.datastore ? [["Datastore", s.datastore === "replicated" ? "Replicated (shared by control-plane members)" : "Embedded (this machine's own)"] as [string, string]] : []),
+            ["Agent", s.agentVersion ?? "Not reported"],
+            ...(channel?.kind === "ok" ? [["Agent channel", channel.detail] as [string, string]] : []),
+          ]}
+        />
+        {(s.compatibility ?? []).some((f) => f.ok) && s.phase !== "Requested" && (
+          <ul className="plain-list" aria-label="Checks it passed when it joined">
+            {s.compatibility!
+              .filter((f) => f.ok)
+              .map((f) => (
+                <li key={f.code}>
+                  <StatusText kind="ok">Passes</StatusText> {f.message}
+                </li>
+              ))}
+          </ul>
+        )}
         <ConditionsTable conditions={s.conditions} now={now} />
-      </section>
+      </Expand>
       <ApiEquivalent request={{ method: "GET", path: `/v1/nodes/${id}` }} />
     </>
   );

@@ -60,7 +60,7 @@ describe("nodes", () => {
 
   it("says the bundled ingress controller only on the primary, from the server's condition", () => {
     const present = [{ type: "BundledIngress", status: "True" as const, reason: "Present", lastTransitionTime: at }];
-    expect(bundledIngressNote(node({ primary: true, conditions: present }))).toMatch(/bundled ingress controller/);
+    expect(bundledIngressNote(node({ primary: true, conditions: present }))).toMatch(/ingress controller Serendip doesn't use/);
     expect(bundledIngressNote(node({ conditions: present }))).toBeUndefined();
     expect(bundledIngressNote(node({ primary: true, conditions: [{ ...present[0]!, status: "False" }] }))).toBeUndefined();
     expect(bundledIngressNote(node({ primary: true }))).toBeUndefined();

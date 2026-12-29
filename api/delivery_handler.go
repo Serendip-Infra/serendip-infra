@@ -169,6 +169,8 @@ type envChoice struct {
 	ID, Name string
 	// Chosen: the caller named it; otherwise it was defaulted.
 	Chosen bool
+	// Production: it's marked as such, and the caller may read it.
+	Production bool
 }
 
 // environment resolves the Environment for a Project's insights: the one
@@ -225,7 +227,7 @@ func (h *deliveryHandler) environment(ctx context.Context, project resource.Proj
 	if err != nil {
 		return c, err
 	}
-	c.Name = env.Metadata.Name
+	c.Name, c.Production = env.Metadata.Name, env.Spec.Production
 	return c, nil
 }
 
@@ -576,7 +578,7 @@ func (h *deliveryHandler) appInsight(ctx context.Context, l *lookups, appID stri
 	// Limitations (criterion 28), with this Application's own counts. From
 	// when the records are complete reads every record read, up to now.
 	from, partial := delivery.CompleteFrom(all)
-	v.Limitations = delivery.Limitations(delivery.LimitationInput{Environment: env.Name, Chosen: env.Chosen,
+	v.Limitations = delivery.Limitations(delivery.LimitationInput{Environment: env.Name, Chosen: env.Chosen, Production: env.Production,
 		WithoutCommit: len(lead.WithoutCommit), Partial: partial, CompleteFrom: from})
 	v.Limitations = append(v.Limitations, delivery.Limitation{Code: "counted", Text: countedNote},
 		delivery.Limitation{Code: "evidence", Text: evidenceNote})

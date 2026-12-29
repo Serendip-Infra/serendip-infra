@@ -65,6 +65,11 @@ kbd {
   font-size: var(--text-sm);
 }
 
+/* "26 min. ago" stays on one line, in a narrow column too. */
+time {
+  white-space: nowrap;
+}
+
 ::selection {
   background: var(--selection);
   color: var(--text);
@@ -85,7 +90,7 @@ kbd {
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    transition: none !important;
   }
 }
 

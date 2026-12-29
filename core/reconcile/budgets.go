@@ -203,18 +203,10 @@ type budgetFigures struct {
 }
 
 // budgetMonth analyses filter's month up to hour, the end of the last
-// closed hour, and its 28-day lookback (spec items 6 and 7).
-//
-//   - The spend is the month's actual: a lower bound when hours are
-//     missing.
-//   - The forecast's observed part leaves out the unobserved-hours line
-//     at "/" (the gaps' known expense cost): its estimated gaps replace
-//     that line, never add to it. The lookback's rate leaves it out too,
-//     as it's a rate per observed and priced hour.
+// closed hour, and its forecast (spec items 6 and 7). The spend is the
+// month's actual: a lower bound when hours are missing.
 func budgetMonth(ctx context.Context, src analysis.Source, base analysis.Query, filter store.CostFilter, hour time.Time, qs cost.QualitySettings) (budgetFigures, error) {
-	last := hour.Add(-time.Hour)
-	from := cost.MonthStart(last)
-	end := from.AddDate(0, 1, 0)
+	from := cost.MonthStart(hour.Add(-time.Hour))
 	q := base
 	q.Filter, q.GroupBy = filter, analysis.ByProject
 	q.From, q.To = from, hour
@@ -222,25 +214,11 @@ func budgetMonth(ctx context.Context, src analysis.Source, base analysis.Query, 
 	if err != nil {
 		return budgetFigures{}, fmt.Errorf("the month: %w", err)
 	}
-	q.From = hour.AddDate(0, 0, -cost.LookbackDays)
-	lookback, err := analysis.Analyze(ctx, src, q)
+	end, err := analysis.ForecastMonth(ctx, src, q, month, qs)
 	if err != nil {
-		return budgetFigures{}, fmt.Errorf("the lookback: %w", err)
+		return budgetFigures{}, err
 	}
-	observed := func(r analysis.Result) cost.Micro { return max(r.Money.Amount-r.Unobserved, 0) }
-	cov := cost.Coverage{Observed: month.Coverage.Priced, Elapsed: month.Coverage.Elapsed}
-	f := budgetFigures{
-		Month:   from.Format("2006-01"),
-		Spend:   month.Money.Amount,
-		Quality: cost.DataQuality(cov, lookback.Coverage.Priced, qs),
-	}
-	if f.Quality.Forecastable() {
-		if rate, ok := cost.Rate(observed(lookback), lookback.Coverage.Priced); ok {
-			p := cost.Forecast(observed(month), rate, cov.Gap(), end.Sub(hour))
-			f.Forecast = &p
-		}
-	}
-	return f, nil
+	return budgetFigures{Month: from.Format("2006-01"), Spend: month.Money.Amount, Quality: end.Quality, Forecast: end.Forecast}, nil
 }
 
 // apply writes a budget's status from its scope's figures, recording the

@@ -32,7 +32,9 @@ spikes on a throwaway kind cluster checked them (T001–T004, evidence in
 ### One platform domain `D`, from one of three sources
 
 - The console and API answer at `D` itself, sign-in at `identity.D`, and
-  apps at `<env>-<org>.D`. Nothing else is published.
+  apps at `<env>-<org>.D`. Nothing else is published. (Since spec 035 T040
+  each app also has a name of its own, `<environment>-<app>-<project>.D`, still one
+  label under `D`.)
 - **Domain sources:** `localhost` (today's behaviour, the value for every
   install until someone chooses), `addressName` (`<a-b-c-d>.sslip.io`, a
   name for an address of the primary Node, with no domain to buy), and
@@ -198,7 +200,7 @@ limited to one zone, and a CAA record naming the chosen CA.
 
 ## Revisit
 
-- Exposing the platform to the internet (after spec 035's hardening): then
+- Exposing the platform to the internet (after spec 039's hardening): then
   ACME over HTTP and a public address become options.
 - More than one node answering for `D`: failover for the names.
 - Routine domain changes (several domains, one per environment): then

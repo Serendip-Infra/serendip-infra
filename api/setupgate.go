@@ -48,7 +48,8 @@ func setupGateFor(pattern string, ru rule, g *reconcile.SetupGate, record dbForA
 		}
 		reqID := audit.RequestIDFrom(r.Context())
 		if record != nil {
-			if err := record(r.Context(), kind, r.PathValue("id"), "deny: not set up yet"); err != nil {
+			on, id := refusedOn(kind, ru, r)
+			if err := record(r.Context(), on, id, "deny: not set up yet"); err != nil {
 				log.Printf("api: audit a refused %s %s (request %s): %v", r.Method, r.URL.Path, reqID, err)
 			}
 		}

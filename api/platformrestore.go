@@ -75,7 +75,8 @@ func pauseGate(pattern string, ru rule, p *reconcile.Pause, record dbForAudit, n
 		}
 		reqID := audit.RequestIDFrom(r.Context())
 		if record != nil {
-			if err := record(r.Context(), kind, r.PathValue("id"), "deny: paused after a restore, until a person resumes"); err != nil {
+			on, id := refusedOn(kind, ru, r)
+			if err := record(r.Context(), on, id, "deny: paused after a restore, until a person resumes"); err != nil {
 				log.Printf("api: audit a refused %s %s (request %s): %v", r.Method, r.URL.Path, reqID, err)
 			}
 		}

@@ -76,6 +76,8 @@ type sourceState struct {
 	// "" means none yet, and waiting says why in plain words.
 	image   string
 	waiting string
+	// port is the port that image says it listens on, 0 when it doesn't.
+	port int32
 	// autoBuild is the AutoBuild condition to hold, nil for none.
 	autoBuild *resource.Condition
 	// built is the Built condition to hold, nil for none (an image
@@ -134,12 +136,12 @@ func (r *ComponentReconciler) source(ctx context.Context, comp resource.Componen
 	}
 	switch earlier := newestSucceeded(own); {
 	case newest != nil:
-		st.image = newest.Status.Image
+		st.image, st.port = newest.Status.Image, newest.Status.Port
 		st.built = built(resource.ConditionTrue, ReasonBuilt, fmt.Sprintf("running build %s's image of the current source", newest.Metadata.ID))
 	case earlier != nil:
 		// The current source isn't built yet, or its builds failed: what
 		// runs is still the earlier source's image, so that's what's said.
-		st.image = earlier.Status.Image
+		st.image, st.port = earlier.Status.Image, earlier.Status.Port
 		st.built = built(resource.ConditionFalse, ReasonWaitingForBuild, fmt.Sprintf("%s; still running build %s's image, of an earlier source", waitingMessage(*latest), earlier.Metadata.ID))
 	default:
 		st.waiting = waitingMessage(*latest)
@@ -326,15 +328,17 @@ func (r *ComponentReconciler) createBuild(ctx context.Context, comp resource.Com
 }
 
 // runnable is comp as a provider runs it: a source Component with its
-// built image in place of its source, since providers run images. ok is
-// false when it has none yet.
-func runnable(comp resource.Component, image string) (resource.Component, bool) {
+// built image in place of its source, since providers run images, and its
+// ports numbered by that image (port). ok is false when it has none yet.
+func runnable(comp resource.Component, image string, port int32) (resource.Component, bool) {
 	if comp.Spec.Source == nil {
 		return comp, true
 	}
 	if image == "" {
 		return comp, false
 	}
+	comp.Status.ImagePort = port
+	comp.Spec.Ports = resource.RunPorts(comp)
 	comp.Spec.Image, comp.Spec.Source = image, nil
 	return comp, true
 }

@@ -1,9 +1,10 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
-import { MetricChart, niceScale } from "../components/MetricChart";
+import { MetricChart, niceScale } from "../components/charts/MetricChart";
 import { diskWords } from "./Platform";
 import { mebibytes, millicores, splitUnavailable } from "./Observability";
+import { overviewOf } from "../test-overview";
 
 // Spec 023's console (T011): the Observability tab's metrics charts and
 // log search, an Application's log search with its omitted notice, and
@@ -71,6 +72,7 @@ const base = {
   "/v1/projects/p1": project,
   "/v1/environments?ownerId=p1": envs,
   "/v1/deployments": [dep],
+  "/v1/projects/p1/overview": overviewOf(project, envs, [app], [web, api], [dep]),
 };
 
 const minutes = (n: number) => Array.from({ length: n }, (_, i) => ({ time: new Date(Date.parse(at) + i * 60_000).toISOString(), value: 100 + i }));
@@ -132,60 +134,29 @@ describe("observability tab", () => {
     expect(Date.now() - Date.parse(from)).toBeGreaterThan(23 * 3600_000);
   });
 
-  it("searches stored lines by text, newest first, and pages to older ones with the same range", async () => {
-    goTo("/applications/app1/components/c1?tab=observability");
-    mockFetch(base, {
-      "/v1/deployments/d1/metrics": () => json(200, metrics),
-      "/v1/deployments/d1/logs/search": (url) => {
-        const q = new URL(`http://x${url}`).searchParams;
-        if (q.get("before") === "c2") return json(200, { lines: [line(1)] });
-        // An empty page with more behind it is read on, not shown as the end.
-        if (q.get("before") === "c1") return json(200, { lines: [], next: "c2" });
-        if (q.get("q") === "boom") return json(200, { lines: [line(3)], next: "c1" });
-        return json(200, { lines: [line(5)] });
-      },
-    });
-    render(<App />);
-    expect(await screen.findByText("line 5")).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Containing"), { target: { value: " boom " } });
-    fireEvent.click(screen.getByRole("button", { name: "Search" }));
-    expect(await screen.findByText("line 3")).toBeTruthy();
-    expect(screen.queryByText("line 5")).toBeNull();
-    fireEvent.click(await screen.findByRole("button", { name: "Show older lines" }));
-    expect(await screen.findByText("line 1")).toBeTruthy();
-    expect(screen.getByText("line 3")).toBeTruthy();
-    // No next: the search is over.
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Show older lines" })).toBeNull());
-    const searches = calls.filter((u) => u.includes("/logs/search?")).map((u) => new URL(`http://x${u}`).searchParams);
-    const boom = searches.filter((p) => p.get("q") === "boom");
-    expect(boom.length).toBe(3);
-    // Every page of one search has the same from and to.
-    expect(new Set(boom.map((p) => `${p.get("from")}|${p.get("to")}`)).size).toBe(1);
-    expect(boom.map((p) => p.get("before"))).toEqual([null, "c1", "c2"]);
-  });
-
   it("shows a Reader metrics but not logs", async () => {
     goTo("/applications/app1/components/c1?tab=observability");
     mockFetch(base, { "/v1/deployments/d1/metrics": () => json(200, metrics) }, reader);
     render(<App />);
     expect(await screen.findByText("CPU, millicores")).toBeTruthy();
-    expect(await screen.findByText(/needs its own permission \(the Log Reader role\)/)).toBeTruthy();
-    expect(calls.some((u) => u.includes("/logs/search"))).toBe(false);
+    cleanup();
+    goTo("/projects/p1/applications/app1/components/c1/logs");
+    render(<App />);
+    expect(await screen.findByText(/needs the Log Reader role/)).toBeTruthy();
+    expect(calls.some((u) => u.includes("/logs"))).toBe(false);
   });
 
-  it("says traces aren't available yet, without mocking them, beside the Alerts section", async () => {
-    goTo("/applications/app1/components/c1?tab=observability");
-    mockFetch(base, { "/v1/deployments/d1/metrics": () => json(200, metrics), "/v1/deployments/d1/logs/search": () => json(200, { lines: [] }) });
+  it("says traces aren't available yet, without mocking them", async () => {
+    goTo("/projects/p1/applications/app1/components/c1/traces");
+    mockFetch(base);
     render(<App />);
-    const later = (await screen.findByRole("heading", { name: "Traces" })).closest("section")!;
-    expect(within(later).getByText("Not available yet")).toBeTruthy();
-    expect(await screen.findByRole("heading", { name: "Alerts" })).toBeTruthy();
+    expect(await screen.findByText("Not available yet")).toBeTruthy();
   });
 });
 
 describe("application log search", () => {
   it("searches every component in the chosen Environment, naming each line's component, and says how many were left out", async () => {
-    goTo("/applications/app1");
+    goTo("/projects/p1/applications/app1/logs");
     mockFetch(base, {
       "/v1/applications/app1/logs/search": (url) =>
         new URL(`http://x${url}`).searchParams.get("environment") === "e2" ? json(200, { lines: [], omitted: 0 }) : json(200, { lines: [line(2, "c2"), line(1, "c1")], omitted: 2 }),
@@ -193,24 +164,24 @@ describe("application log search", () => {
     render(<App />);
     expect(await screen.findByText("line 2")).toBeTruthy();
     const log = screen.getByRole("log", { name: "Log search" });
-    expect(log.textContent).toContain("api web-7d9-abc");
-    expect(log.textContent).toContain("web web-7d9-abc");
-    expect(screen.getByText(/2 components' logs aren't searched/)).toBeTruthy();
+    expect(within(log).getByText("api").title).toBe("api web-7d9-abc");
+    expect(within(log).getByText("web").title).toBe("web web-7d9-abc");
+    expect(screen.getByText(/2 apps' logs aren't searched/)).toBeTruthy();
     expect(calls.find((u) => u.startsWith("/v1/applications/app1/logs/search?"))).toContain("environment=e1");
-    fireEvent.change(screen.getByLabelText("Environment"), { target: { value: "e2" } });
+    fireEvent.change(within(screen.getByRole("main")).getByLabelText("Environment"), { target: { value: "e2" } });
     expect(await screen.findByText("No log lines in this range.")).toBeTruthy();
     expect(screen.queryByText(/aren't searched/)).toBeNull();
   });
 
   it("explains a 403 as having no component's logs to read", async () => {
-    goTo("/applications/app1");
+    goTo("/projects/p1/applications/app1/logs");
     mockFetch(base, { "/v1/applications/app1/logs/search": () => json(403, { title: "forbidden", detail: "missing serendip/components/logs/read" }) });
     render(<App />);
-    expect(await screen.findByText(/Your roles don't allow reading the logs of any component in this Environment/)).toBeTruthy();
+    expect(await screen.findByText(/Your roles don't allow reading the logs of any app in this environment/)).toBeTruthy();
   });
 
   it("is greyed out, and sends nothing, while the package isn't ready", async () => {
-    goTo("/applications/app1");
+    goTo("/projects/p1/applications/app1/logs");
     mockFetch({ ...base, "/v1/readiness": { observability: { ready: false, reason: "Installing", since: at } } });
     render(<App />);
     expect(await screen.findByText(/is installing/)).toBeTruthy();
@@ -246,9 +217,9 @@ describe("packages: disk", () => {
       "/v1/packages": { packages: [{ provider: "openchoreo-observability-plane", capability: "observability", description: "Stored logs and metrics", available: true, installable: true, requirements, usage: { usedMiB: 412, capacityMiB: 8192, readAt: at } }] },
     });
     render(<App />);
-    const section = (await screen.findByText("Stored logs and metrics")).closest("section")!;
+    const section = (await screen.findByText("Stored logs and metrics.")).closest("section")!;
     expect(within(section).getByText("About 120 MiB a day, kept 3 days, at most 8,192 MiB.")).toBeTruthy();
-    expect(within(section).getByText(/^412 MiB of 8,192 MiB/)).toBeTruthy();
+    expect(within(section).getByText(/^Disk in use: 412 MiB of 8,192 MiB/)).toBeTruthy();
   });
 });
 

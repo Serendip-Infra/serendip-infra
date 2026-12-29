@@ -1,28 +1,31 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { apiFetch, apiPage, ApiError, isShown, type NetworkError } from "../api/client";
-import type { Approval, ApprovalActor, ApprovalVolume, SessionInfo } from "../api/types";
+import type { Approval, ApprovalActor, ApprovalRef, ApprovalVolume } from "../api/types";
 import { ApiEquivalent } from "../components/ApiEquivalent";
 import { ConditionsTable, KeyValueList } from "../components/Data";
-import { BlastRadius } from "../components/Delete";
+import { countOf, RemovedSummary, resourcePath, useRemoved } from "../components/Delete";
 import { TextField } from "../components/Field";
 import { Guarded } from "../components/Guarded";
-import { RequestError } from "../components/RequestError";
+import { FormFailure, RequestError } from "../components/RequestError";
 import { PageHeader } from "../components/Shell";
+import { ItemTable, openItem, SidePanel, WithPanel } from "../components/SidePanel";
+import { Expand, Initials, say } from "../components/Small";
 import { EmptyState, LoadingState, Notice } from "../components/States";
 import { findCondition, StatusText, type StatusKind } from "../components/Status";
 import { usePermissions } from "../hooks/usePermissions";
 import { usePoll, useNow } from "../hooks/usePoll";
+import { useSession } from "../hooks/useSession";
+import { who } from "../lib/incidents";
 import { nodeActions, roleText } from "../lib/nodes";
 import { action, permissionScope } from "../lib/permissions";
-import { Link } from "../lib/router";
+import { Link, useLocation } from "../lib/router";
 import { formatAge } from "../lib/time";
 import { backupPath, volumePath } from "../lib/volumes";
-import { FormFailure } from "../components/RequestError";
-import { UpdatedLine } from "./common";
 
 // Approvals (spec 019): every destructive action's record. Policy approves
 // what the requester's roles allow; the rest (today, agents' deletes) waits
-// here for a person allowed to do it themselves.
+// here for a person allowed to do it themselves. A request looks the same
+// beside the list and on its own page (spec 035 T012).
 
 const approvalPath = (id: string) => `/approvals/${encodeURIComponent(id)}`;
 
@@ -31,7 +34,7 @@ export function ApprovalStatusText({ a }: { a: Approval }) {
   const verified = findCondition(a.status.conditions, "Verified");
   const [kind, word]: [StatusKind, string] =
     a.status.phase === "Pending"
-      ? ["progress", "Waiting for a decision"]
+      ? ["progress", "Waiting"]
       : a.status.phase === "Approved"
         ? ["progress", "Approved, running"]
         : a.status.phase === "Executed"
@@ -48,7 +51,7 @@ export function ApprovalStatusText({ a }: { a: Approval }) {
   return <StatusText kind={kind}>{word}</StatusText>;
 }
 
-/** "Delete component web" ("and everything it owns" for a cascade), "Join node n2 as worker", "Apply topology plan …". */
+/** "Delete app web", "Join node n2 as worker", "Apply topology plan …". */
 export function actionText(a: Approval): string {
   const act = a.spec.action;
   const t = act.target;
@@ -65,7 +68,7 @@ export function actionText(a: Approval): string {
     case "restore":
       return `Restore a backup over volume ${name}`;
     default:
-      return `Delete ${(t.kind ?? "").toLowerCase()} ${name}${act.cascade ? " and everything it owns" : ""}`;
+      return `Delete ${countOf(t.kind ?? "", 1).slice(2)} ${name}`;
   }
 }
 
@@ -86,76 +89,62 @@ export function decideAction(a: Approval): string {
   }
 }
 
-/** What approving does, said before it's done. */
+/** What approving does, said before it's done. The server checks again as it carries it out. */
 function approveWords(a: Approval): string {
   switch (a.spec.action.verb) {
     case "join":
-      return `${actionText(a)}${a.spec.action.address ? ` on ${a.spec.action.address}` : ""}? Serendip installs the cluster on the machine once you approve.`;
+      return `The machine${a.spec.action.address ? ` at ${a.spec.action.address}` : ""} is set up and joins at once.`;
     case "drain":
-      return `${actionText(a)}? Its pods move to other machines, and it stays cordoned.`;
+      return "Its apps move to other machines, and it takes no new ones.";
     case "remove":
-      return `${actionText(a)}? It's checked again first; if anything changed that makes it unsafe, it fails and nothing is removed.`;
+      return "It's checked again first, and stays if removing it has become unsafe.";
     case "apply":
-      return `${actionText(a)}? Its steps run one at a time, each checked before the next.`;
+      return "Its steps run one at a time, each checked before the next.";
     case "restore":
-      return `${actionText(a)}? The backup is copied first, and only a complete copy replaces the volume's data. Anything written since the backup is lost.`;
+      return "The backup replaces the volume's data. Anything written since is lost.";
     default:
-      return `${actionText(a)}? Serendip carries it out at once if nothing changed since the request; if anything did, it fails and nothing is deleted.`;
+      return "It's deleted at once, and can't be undone.";
   }
 }
 
-/** An actor as people read it: "agent:am/a1" stays; "person:" is dropped. */
-const who = (actor: ApprovalActor | undefined) => (actor ? actor.actor.replace(/^person:/, "") : "");
+function rejectWords(a: Approval): string {
+  if (a.spec.action.verb === "join") return "Nothing is installed, and the machine needs a new invitation to ask again.";
+  return a.spec.action.verb === "delete" ? "Nothing is deleted. To go ahead later, it has to be asked for again." : "Nothing changes. To go ahead later, it has to be asked for again.";
+}
 
-function ApprovalRows({ items, now }: { items: Approval[]; now: Date }) {
+const isAgent = (actor: ApprovalActor) => actor.actor.startsWith("agent:");
+
+/** "am/helper, an AI agent, for pat". */
+function askedBy(actor: ApprovalActor, me: string | undefined): string {
+  if (actor.actor === me) return "You";
+  return [who(actor.actor), isAgent(actor) && "an AI agent", actor.sponsor && `for ${actor.sponsor}`].filter(Boolean).join(", ");
+}
+
+/** A time to come or gone by, in words, with the exact one on hover. */
+function Time({ at, now }: { at: string; now: Date }) {
   return (
-    <div className="table-wrap">
-      <table className="table">
-        <thead>
-          <tr>
-            <th scope="col">Action</th>
-            <th scope="col">Requested by</th>
-            <th scope="col">Reason</th>
-            <th scope="col">Status</th>
-            <th scope="col">Requested</th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((a) => (
-            <tr key={a.metadata.id}>
-              <td>
-                <Link to={approvalPath(a.metadata.id)}>{actionText(a)}</Link>
-              </td>
-              <td>
-                {who(a.status.requestedBy)}
-                {a.status.requestedBy.sponsor && <span className="field-hint"> Sponsor: {a.status.requestedBy.sponsor}</span>}
-              </td>
-              <td>{a.spec.reason ?? ""}</td>
-              <td>
-                <ApprovalStatusText a={a} />
-              </td>
-              <td>
-                <time dateTime={a.status.requestedAt} title={a.status.requestedAt}>
-                  {formatAge(a.status.requestedAt, now)}
-                </time>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <time dateTime={at} title={new Date(at).toLocaleString()}>
+      {formatAge(at, now)}
+    </time>
   );
 }
 
+const expired = (a: Approval, now: Date) => a.status.phase === "Expired" || (a.status.phase === "Pending" && a.status.expiresAt !== undefined && Date.parse(a.status.expiresAt) <= now.getTime());
+
 export function ApprovalList() {
   const now = useNow();
+  const item = useLocation().query.get("item") ?? undefined;
+  const actor = useSession().data?.actor;
   const pending = usePoll((s) => apiPage<Approval>("/v1/approvals?phase=Pending", s), 10_000, "approvals-pending");
   const recent = usePoll((s) => apiPage<Approval>("/v1/approvals?limit=50", s), 15_000, "approvals-recent");
   const [older, setOlder] = useState<{ items: Approval[]; next: string | undefined }>();
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [olderError, setOlderError] = useState<ApiError | NetworkError>();
   const next = older ? older.next : recent.data?.next;
+  const waiting = pending.data?.items ?? [];
   const decided = [...(recent.data?.items ?? []), ...(older?.items ?? [])].filter((a) => a.status.phase !== "Pending");
+  const listed = [...waiting, ...decided];
+  const at = listed.findIndex((a) => a.metadata.id === item);
 
   async function showOlder() {
     if (!next) return;
@@ -170,202 +159,278 @@ export function ApprovalList() {
     setLoadingOlder(false);
   }
 
+  const table = (caption: string, items: Approval[]) => (
+    <ItemTable
+      caption={caption}
+      headings={["Request", "State", "Asked"]}
+      current={item}
+      rows={items.map((a) => ({
+        id: a.metadata.id,
+        title: actionText(a),
+        detail: `By ${askedBy(a.status.requestedBy, actor).replace(/^You$/, "you")}`,
+        cells: [<ApprovalStatusText a={a} />, <Time at={a.status.requestedAt} now={now} />],
+      }))}
+    />
+  );
+
   return (
     <>
-      <PageHeader title="Approvals" meta={<UpdatedLine at={pending.updatedAt} now={now} />} />
-      <p className="state-body">Every delete, and every machine's join, drain or removal and every topology plan run, is recorded here. Your roles approve what they allow at once; requests that need a person wait below.</p>
+      <PageHeader title="Approvals" />
+      <WithPanel
+        panel={
+          item && (
+            <SidePanel label="Request" at={at} total={listed.length} onMove={(to) => openItem(listed[to]!.metadata.id)} onClose={() => openItem(undefined)} fullPage={approvalPath(item)}>
+              <ApprovalLook key={item} id={item} listed={listed[at]} onChanged={() => (pending.refresh(), recent.refresh())} />
+            </SidePanel>
+          )
+        }
+      >
+        <section className="section" aria-labelledby="approvals-pending">
+          <h2 id="approvals-pending" className="section-title">
+            Waiting
+          </h2>
+          {pending.error ? (
+            <RequestError error={pending.error} what="waiting requests" />
+          ) : !pending.data ? (
+            <LoadingState what="waiting requests" />
+          ) : waiting.length === 0 ? (
+            <EmptyState title="Nothing is waiting">Requests that need someone's yes show up here.</EmptyState>
+          ) : (
+            table("Waiting", waiting)
+          )}
+        </section>
 
-      <section className="section" aria-labelledby="approvals-pending">
-        <h2 id="approvals-pending" className="section-title">
-          Waiting for a decision
-        </h2>
-        {pending.error ? (
-          <RequestError error={pending.error} what="pending approvals" />
-        ) : !pending.data ? (
-          <LoadingState what="pending approvals" />
-        ) : pending.data.items.length === 0 ? (
-          <EmptyState title="Nothing is waiting">Requests that need a person to approve them appear here.</EmptyState>
-        ) : (
-          <ApprovalRows items={pending.data.items} now={now} />
-        )}
-      </section>
-
-      <section className="section" aria-labelledby="approvals-recent">
-        <h2 id="approvals-recent" className="section-title">
-          Decided
-        </h2>
-        {recent.error ? (
-          <RequestError error={recent.error} what="approvals" />
-        ) : !recent.data ? (
-          <LoadingState what="approvals" />
-        ) : decided.length === 0 ? (
-          <EmptyState title="No decided approvals you can see" />
-        ) : (
-          <ApprovalRows items={decided} now={now} />
-        )}
-        {olderError && <FormFailure error={olderError} />}
-        {next && (
-          <div className="form-actions">
-            <button type="button" className="button" onClick={showOlder} disabled={loadingOlder}>
-              {loadingOlder ? "Loading…" : "Show older"}
-            </button>
-          </div>
-        )}
-      </section>
+        <section className="section" aria-labelledby="approvals-recent">
+          <h2 id="approvals-recent" className="section-title">
+            Decided
+          </h2>
+          <p className="field-hint">Every delete is here, also those that someone's own roles allowed at once.</p>
+          {recent.error ? <RequestError error={recent.error} what="approvals" /> : !recent.data ? <LoadingState what="approvals" /> : decided.length === 0 ? <EmptyState title="None yet" /> : table("Decided", decided)}
+          {olderError && <FormFailure error={olderError} />}
+          {next && (
+            <div className="form-actions">
+              <button type="button" className="button" onClick={showOlder} disabled={loadingOlder}>
+                {loadingOlder ? "Loading…" : "Show older"}
+              </button>
+            </div>
+          )}
+        </section>
+      </WithPanel>
 
       <ApiEquivalent request={{ method: "GET", path: "/v1/approvals?phase=Pending" }} />
     </>
   );
 }
 
-export function ApprovalDetail({ id }: { id: string }) {
-  const now = useNow();
-  const approval = usePoll((s) => apiFetch<Approval>("GET", `/v1/approvals/${encodeURIComponent(id)}`, undefined, s), 3_000, `approval-${id}`);
-  const session = usePoll((s) => apiFetch<SessionInfo>("GET", "/v1/session", undefined, s), 300_000, "approval-session");
-  const target = approval.data?.spec.action.target ?? {};
-  const nodeVerb = approval.data !== undefined && approval.data.spec.action.verb !== "delete";
-  // Node verbs are decided at the platform; a delete or a restore at its target.
-  const canDelete = usePermissions(nodeVerb && approval.data?.spec.action.verb !== "restore" ? {} : permissionScope(target, approval.data?.status.ownerChain)).can(approval.data ? decideAction(approval.data) : action(target.kind ?? "", "delete"));
-  const [deciding, setDeciding] = useState<"approve" | "reject">();
+/** ApprovalLook is one request beside the list, with everything needed to decide it. */
+function ApprovalLook({ id, listed, onChanged }: { id: string; listed: Approval | undefined; onChanged: () => void }) {
+  const approval = useApproval(id);
+  const a = approval.data ?? listed;
+  if (approval.error && !approval.data) return <RequestError error={approval.error} what="request" />;
+  if (!a) return <LoadingState what="the request" />;
+  return (
+    <>
+      <h2 className="section-title">{actionText(a)}</h2>
+      <p role="status">
+        <ApprovalStatusText a={a} />
+      </p>
+      <ApprovalBody a={a} onChanged={() => (approval.refresh(), onChanged())} />
+    </>
+  );
+}
 
-  if (approval.error) return <RequestError error={approval.error} what="approval" action={<Link to="/approvals">Back to approvals</Link>} />;
+const useApproval = (id: string) => usePoll((s) => apiFetch<Approval>("GET", `/v1/approvals/${encodeURIComponent(id)}`, undefined, s), 3_000, `approval-${id}`);
+
+export function ApprovalDetail({ id }: { id: string }) {
+  const approval = useApproval(id);
+  if (approval.error) return <RequestError error={approval.error} what="approval" action={<Link to="/approvals">All approvals</Link>} />;
   if (!approval.data) return <LoadingState what="the approval" />;
   const a = approval.data;
-  const st = a.status;
-  const isRequester = session.data !== undefined && session.data.actor === st.requestedBy.actor;
-  // Offered only to someone who may decide: not the requester, and allowed
-  // the delete themselves (with a cascade, the server also checks below).
-  const mayDecide = session.data === undefined || canDelete === undefined ? undefined : !isRequester && canDelete;
-  const reason = isRequester ? "You asked for this, so someone else decides it." : nodeVerb ? "Deciding needs your roles to allow this yourself." : "Deciding needs your roles to allow this delete yourself.";
-  const d = st.decision;
-
   return (
     <>
       <PageHeader
-        crumbs={[{ label: "Approvals", to: "/approvals" }]}
         title={actionText(a)}
         status={
           <span role="status">
             <ApprovalStatusText a={a} />
           </span>
         }
-        actions={
-          st.phase === "Pending" && (
-            <>
-              <Guarded allowed={mayDecide} label="Approve" reason={reason}>
-                <button type="button" className="button button--primary" onClick={() => setDeciding("approve")} disabled={deciding !== undefined}>
-                  Approve
-                </button>
-              </Guarded>
-              <Guarded allowed={mayDecide} label="Reject" reason={reason}>
-                <button type="button" className="button" onClick={() => setDeciding("reject")} disabled={deciding !== undefined}>
-                  Reject
-                </button>
-              </Guarded>
-            </>
-          )
-        }
-        meta={<UpdatedLine at={approval.updatedAt} now={now} />}
+        meta={<Link to="/approvals">All approvals</Link>}
       />
+      <ApprovalBody a={a} onChanged={approval.refresh} />
+      <ApiEquivalent request={{ method: "GET", path: `/v1/approvals/${id}` }} />
+    </>
+  );
+}
 
-      {deciding && st.phase === "Pending" && (
+/** Where the target is, outermost first, by the names the reader may see. */
+function usePlaceOf(a: Approval): string {
+  const chain = (a.status.ownerChain ?? []).filter((o) => o.id && (o.kind === "Project" || o.kind === "Environment" || o.kind === "Application" || o.kind === "Component"));
+  const names = usePoll(
+    (s) =>
+      Promise.all(
+        chain.map((o) =>
+          apiFetch<{ metadata: { name: string } }>("GET", resourcePath(o.kind as "Project", o.id!), undefined, s)
+            .then((r) => r.metadata.name)
+            .catch(() => ""),
+        ),
+      ),
+    300_000,
+    `approval-place-${chain.map((o) => o.id).join("-")}`,
+  );
+  return (names.data ?? []).filter(Boolean).reverse().join(" / ");
+}
+
+/**
+ * What a waiting delete would remove now that its request didn't name. The
+ * server deletes nothing when they differ, so approving it could only fail.
+ */
+function useGrown(a: Approval): ApprovalRef[] {
+  const { target, verb } = a.spec.action;
+  const known = useRemoved({ kind: target.kind ?? "", id: target.id ?? "" }, verb === "delete" && a.status.phase === "Pending").refs ?? [];
+  const reviewed = new Set((a.status.blastRadius ?? []).map((r) => `${r.kind}/${r.id}`));
+  return known.slice(1).filter((r) => !reviewed.has(`${r.kind}/${r.id}`));
+}
+
+function ApprovalBody({ a, onChanged }: { a: Approval; onChanged: () => void }) {
+  const now = useNow();
+  const actor = useSession().data?.actor;
+  const act = a.spec.action;
+  const target = act.target;
+  const st = a.status;
+  // Node verbs are decided at the platform; a delete or a restore at its target.
+  const atTarget = act.verb === "delete" || act.verb === "restore";
+  const allowed = usePermissions(atTarget ? permissionScope(target, st.ownerChain) : {}).can(decideAction(a));
+  const place = usePlaceOf(a);
+  const grown = useGrown(a);
+  const [deciding, setDeciding] = useState<"approve" | "reject">();
+  const [conflict, setConflict] = useState<string>();
+  const late = expired(a, now);
+  const waiting = st.phase === "Pending" && !late;
+  const mine = actor === st.requestedBy.actor;
+  // Offered only to someone who may decide: not the requester, and allowed
+  // it themselves (with a cascade, the server also checks below).
+  const mayDecide = actor === undefined || allowed === undefined ? undefined : !mine && allowed;
+  const reason = mine ? "You asked for this, so someone else decides it." : "Only someone whose own roles allow this can decide it.";
+  const executed = findCondition(st.conditions, "Executed");
+  const unfinished = ["CleanedUp", "Verified"].map((t) => findCondition(st.conditions, t)).find((c) => c?.status === "False");
+  const others = (st.blastRadius ?? []).filter((r) => r.kind !== target.kind || r.id !== target.id);
+  const d = st.decision;
+  const done = () => (setDeciding(undefined), onChanged());
+
+  return (
+    <>
+      {conflict && <Notice>{st.phase === "Pending" ? conflict : "Someone else decided first."}</Notice>}
+      {st.phase === "Failed" && (
+        <Notice tone="danger">
+          <p className="text-block">{executed?.message ? sentence(executed.message) : "It wasn't carried out."}</p>
+        </Notice>
+      )}
+      {st.phase === "Executed" && unfinished?.message && (
+        <Notice>
+          <p>It's deleted, but not everything it left behind is cleaned up yet: {unfinished.message}. Serendip keeps trying.</p>
+        </Notice>
+      )}
+      {late && <p>Nobody decided in time, so nothing was done. It can be asked for again.</p>}
+      {waiting && grown.length > 0 && (
+        <Notice>
+          <p>It holds more now than when it was asked for, so approving would delete nothing. Reject it instead.</p>
+          <RemovedSummary refs={grown} caption="New since it was asked for" />
+        </Notice>
+      )}
+      {waiting && !deciding && (
+        <div className="form-actions">
+          <Guarded allowed={mayDecide} label="Approve" reason={reason}>
+            <button type="button" className="button button--primary" onClick={() => setDeciding("approve")} disabled={grown.length > 0}>
+              Approve
+            </button>
+            <button type="button" className="button" onClick={() => setDeciding("reject")}>
+              Reject
+            </button>
+          </Guarded>
+        </div>
+      )}
+      {deciding && waiting && (
         <Decide
           approval={a}
           verb={deciding}
           onDone={() => {
-            setDeciding(undefined);
-            approval.refresh();
+            say(deciding === "approve" ? "Approved" : "Rejected");
+            done();
+          }}
+          onConflict={(why) => {
+            setConflict(why);
+            done();
           }}
           onCancel={() => setDeciding(undefined)}
         />
       )}
 
-      <div className="section-row">
-        <section className="section" aria-labelledby="approval-request">
-          <h2 id="approval-request" className="section-title">
-            Request
-          </h2>
-          <KeyValueList
-            items={[
-              ["Requested by", who(st.requestedBy)],
-              ...(st.requestedBy.sponsor ? [["Sponsor", st.requestedBy.sponsor] as [string, React.ReactNode]] : []),
-              ["Reason", a.spec.reason || "None given"],
-              [
-                "Requested",
-                <time dateTime={st.requestedAt} title={st.requestedAt}>
-                  {formatAge(st.requestedAt, now)}
-                </time>,
-              ],
-              ...(st.expiresAt
-                ? [
-                    [
-                      "Expires",
-                      <time dateTime={st.expiresAt} title={st.expiresAt}>
-                        {st.expiresAt}
-                      </time>,
-                    ] as [string, React.ReactNode],
-                  ]
-                : []),
-              [
-                "Target",
-                <span className="mono" translate="no">
-                  {`${target.kind ?? ""} ${target.id ?? ""}`}
-                </span>,
-              ],
-            ]}
-          />
-        </section>
-        <section className="section" aria-labelledby="approval-decision">
-          <h2 id="approval-decision" className="section-title">
-            Decision
-          </h2>
-          {!d ? (
-            <p className="state-body">Not decided yet.</p>
-          ) : (
-            <KeyValueList
-              items={[
-                ["Decided by", d.byPolicy ? "Policy: the requester's roles allow it" : who(d.by)],
+      <KeyValueList
+        items={[
+          [
+            "Asked by",
+            <span className="actor">
+              <Initials name={who(st.requestedBy.actor)} kind={isAgent(st.requestedBy) ? "agent" : who(st.requestedBy.actor) === "Serendip" ? "serendip" : "person"} />
+              {askedBy(st.requestedBy, actor)}
+            </span>,
+          ],
+          ...(a.spec.reason ? [["Why", a.spec.reason] as [string, ReactNode]] : []),
+          ...(place ? [["Where", place] as [string, ReactNode]] : []),
+          ["Asked", <Time at={st.requestedAt} now={now} />],
+          ...(waiting && st.expiresAt ? [["Runs out", <Time at={st.expiresAt} now={now} />] as [string, ReactNode]] : []),
+          ...(d
+            ? [
                 [
-                  "When",
-                  <time dateTime={decidedAt(a)} title={decidedAt(a)}>
-                    {formatAge(decidedAt(a), now)}
-                  </time>,
-                ],
-                ...(d.comment ? [["Comment", d.comment] as [string, React.ReactNode]] : []),
-                ...(d.evidence ? [["Evidence", <span className="mono">{d.evidence}</span>] as [string, React.ReactNode]] : []),
-              ]}
-            />
-          )}
-        </section>
-      </div>
+                  "Decided",
+                  <>
+                    {d.byPolicy ? "At once: their own roles allow it" : `${st.phase === "Rejected" ? "Rejected" : "Approved"} by ${d.by?.actor === actor ? "you" : who(d.by?.actor)}`}
+                    {!d.byPolicy && (
+                      <>
+                        , <Time at={decidedAt(a)} now={now} />
+                      </>
+                    )}
+                    {d.comment && <span className="cell-detail">{d.comment}</span>}
+                  </>,
+                ] as [string, ReactNode],
+              ]
+            : []),
+        ]}
+      />
 
-      {nodeVerb ? (
+      {act.verb !== "delete" ? (
         <section className="section" aria-labelledby="approval-preview">
-          <h2 id="approval-preview" className="section-title">
+          <h2 id="approval-preview" className="subsection-title">
             What it does
           </h2>
           <PreviewView a={a} />
         </section>
-      ) : (
+      ) : others.length > 0 ? (
         <section className="section" aria-labelledby="approval-radius">
-          <h2 id="approval-radius" className="section-title">
-            {st.phase === "Executed" ? "What it removed" : "What it removes"}
+          <h2 id="approval-radius" className="subsection-title">
+            {st.phase === "Executed" ? "What went with it" : "What goes with it"}
           </h2>
-          {(st.blastRadius?.length ?? 0) === 0 ? <p className="state-body">Nothing recorded.</p> : <BlastRadius refs={st.blastRadius ?? []} caption="Resources this approval removes" />}
+          <RemovedSummary refs={others} caption="What goes with it" />
         </section>
+      ) : (
+        <p>{st.phase === "Executed" ? "Nothing else went with it." : "Nothing else goes with it."}</p>
       )}
 
-      <section className="section" aria-labelledby="approval-conditions">
-        <h2 id="approval-conditions" className="section-title">
-          Conditions
-        </h2>
+      <Expand title="Technical details">
+        <KeyValueList
+          items={[
+            ["Target", <span className="mono" translate="no">{`${target.kind ?? ""} ${target.id ?? ""}`}</span>],
+            ...(d?.evidence ? [["Allowed by", <span className="mono">{d.evidence}</span>] as [string, ReactNode]] : []),
+          ]}
+        />
         <ConditionsTable conditions={st.conditions} now={now} />
-      </section>
-
-      <ApiEquivalent request={{ method: "GET", path: `/v1/approvals/${id}` }} />
+      </Expand>
     </>
   );
 }
+
+/** A server's message as a sentence: it starts small and has no full stop. */
+const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1) + (/[.!?]$/.test(s) ? "" : ".");
 
 /** PreviewView: a node verb's or plan apply's effect as of the request (spec 031): never a guess for what couldn't be read. */
 function PreviewView({ a }: { a: Approval }) {
@@ -374,7 +439,7 @@ function PreviewView({ a }: { a: Approval }) {
   const target = act.target;
   if (act.verb === "restore") return <RestorePreview a={a} />;
   const link = target.kind === "TopologyPlan" ? `/nodes/plans/${encodeURIComponent(target.id ?? "")}` : `/nodes/${encodeURIComponent(target.id ?? "")}`;
-  const items: Array<[string, React.ReactNode]> = [[target.kind === "TopologyPlan" ? "Plan" : "Node", <Link to={link}>{st(a)}</Link>]];
+  const items: Array<[string, ReactNode]> = [[target.kind === "TopologyPlan" ? "Plan" : "Node", <Link to={link}>{st(a)}</Link>]];
   if (act.role) items.push(["Role", roleText(act.role)]);
   if (act.address) items.push(["Address", <span className="mono">{act.address}</span>]);
   if (p?.consequence) items.push(["Control plane", p.consequence]);
@@ -428,7 +493,7 @@ function AppVolume({ v }: { v: ApprovalVolume }) {
 /** RestorePreview: the backup a restore uses, and what's lost with the data it replaces (spec 032). */
 function RestorePreview({ a }: { a: Approval }) {
   const r = a.status.preview?.restore;
-  const items: Array<[string, React.ReactNode]> = [
+  const items: Array<[string, ReactNode]> = [
     ["Volume", <Link to={volumePath(a.spec.action.target.id ?? "")}>{st(a)}</Link>],
     ["Backup", <Link to={backupPath(a.spec.action.recoveryPoint ?? "")}>{r?.recoveryPoint.name ?? a.spec.action.recoveryPoint ?? ""}</Link>],
   ];
@@ -445,7 +510,7 @@ function RestorePreview({ a }: { a: Approval }) {
 const st = (a: Approval) => a.status.targetName ?? a.spec.action.target.id ?? "";
 
 /** Decide confirms an approve or reject, with an optional comment, and shows the request. */
-function Decide({ approval, verb, onDone, onCancel }: { approval: Approval; verb: "approve" | "reject"; onDone: () => void; onCancel: () => void }) {
+function Decide({ approval, verb, onDone, onConflict, onCancel }: { approval: Approval; verb: "approve" | "reject"; onDone: () => void; /** It was decided meanwhile, or ran out. */ onConflict: (why: string) => void; onCancel: () => void }) {
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<ApiError | NetworkError>();
@@ -459,6 +524,7 @@ function Decide({ approval, verb, onDone, onCancel }: { approval: Approval; verb
       await apiFetch<Approval>("POST", path, body);
       onDone();
     } catch (err) {
+      if (err instanceof ApiError && err.status === 409) return onConflict(sentence(err.detail ?? err.title));
       if (isShown(err)) setFailure(err);
       setBusy(false);
     }
@@ -466,22 +532,9 @@ function Decide({ approval, verb, onDone, onCancel }: { approval: Approval; verb
 
   return (
     <div className="panel" role="group" aria-label={verb === "approve" ? "Confirm approving" : "Confirm rejecting"}>
-      <p>
-        {verb === "approve"
-          ? approveWords(approval)
-          : approval.spec.action.verb === "join"
-            ? "Reject this request? Nothing is installed on the machine, and its agent's credential is refused from now on."
-            : `Reject this request? Nothing ${approval.spec.action.verb === "delete" ? "is deleted" : "changes"}, and it can't be approved later.`}
-      </p>
-      <TextField id="decision-comment" label="Comment" hint="Optional. Recorded with your decision." value={comment} onChange={(e) => setComment(e.target.value)} maxLength={1024} />
-      {failure &&
-        (failure instanceof ApiError && failure.status === 409 ? (
-          <Notice tone="danger">
-            <p>{failure.detail ?? failure.title}</p>
-          </Notice>
-        ) : (
-          <FormFailure error={failure} />
-        ))}
+      <p>{verb === "approve" ? approveWords(approval) : rejectWords(approval)}</p>
+      <TextField id="decision-comment" label="Comment" hint="Optional." value={comment} onChange={(e) => setComment(e.target.value)} maxLength={1024} />
+      {failure && <FormFailure error={failure} />}
       <div className="form-actions">
         <button type="button" className="button button--primary" onClick={submit} disabled={busy}>
           {busy ? (verb === "approve" ? "Approving…" : "Rejecting…") : verb === "approve" ? "Approve" : "Reject"}

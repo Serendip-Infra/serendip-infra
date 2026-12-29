@@ -44,7 +44,10 @@ was owned by one Environment; migration 0008 moved existing ones up.
   Serendip enforces it.
 - **Environment** — a deployment target within a Project (production,
   staging, ...); carries its own capability configuration (e.g. "this
-  Environment's Database is HA, that one isn't").
+  Environment's Database is HA, that one isn't"). `production: true` marks
+  it as production (spec 035 item 52): a person says so, and it only makes
+  it stand out. `terminals: true` lets people open a terminal in what runs
+  there (spec 035); only an Owner turns it on.
 - **Application** — a deployable unit a developer thinks in terms of.
   It's pure grouping: its only spec field is `createdFrom` (spec 027),
   set by the server when a template made it.
@@ -64,7 +67,8 @@ was owned by one Environment; migration 0008 moved existing ones up.
     delete. Detail: `templates.md`.
   - **Since spec 022 it has exactly one of `image` or `source`.**
     `source` is `repository` (HTTPS or SSH), `branch` (default `main`),
-    `path` (default `.`), `dockerfile` (default `Dockerfile`),
+    `path` (default `.`), `dockerfile` (default `Dockerfile`) or
+    `homePage` (a plain website, without a Dockerfile),
     `credentialSecret` (a Secret's ID) and `autoBuild`. Its values reach
     a build script, so `ValidateComponentSource` holds them to a plain,
     shell-inert grammar. It needs the build capability ready.

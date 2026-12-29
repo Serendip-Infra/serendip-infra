@@ -128,6 +128,7 @@ const page = (inc: unknown, invs: Investigation[], extra: Record<string, unknown
   "/v1/projects": [project],
   "/v1/applications": [app],
   "/v1/components": [web],
+  "/v1/projects/p1": project,
   "/v1/incidents/i1": inc,
   "/v1/incidents/i1/timeline": { incidentId: "i1", from: at, to: at, entries: [] },
   "/v1/incidents/i1/investigations": invs,
@@ -165,7 +166,7 @@ describe("the Investigation panel", () => {
     expect(card.textContent).toContain('"to": "e1"');
     fireEvent.click(await enabled("Apply", card));
     expect(sent("POST", "/v1/incidents/i1/investigations/inv1/recommendations/rec1/apply")).toBeUndefined();
-    const confirm = within(card).getByRole("group", { name: "Apply Promote the previous release back" });
+    const confirm = within(card).getByRole("dialog", { name: "Apply Promote the previous release back" });
     fireEvent.click(within(confirm).getByRole("button", { name: "Apply" }));
     await waitFor(() => expect(sent("POST", "/v1/incidents/i1/investigations/inv1/recommendations/rec1/apply")).toBeTruthy());
     await within(card).findByText(/answered 200/);
@@ -202,11 +203,11 @@ describe("the Investigation panel", () => {
     mockFetch(page(incident(), [], { "POST /v1/incidents/i1/investigations": diagnosis({ state: "pending" }) }), responder);
     goTo("/incidents/i1");
     render(<App />);
-    await screen.findByText(/Not investigated yet/);
+    await screen.findByText(/AI can read the logs/);
     fireEvent.click(await enabled("Investigate"));
     const form = screen.getByRole("form", { name: "Start an investigation" });
     fireEvent.change(within(form).getByLabelText("Notes for the investigation"), { target: { value: "It started after the 10:00 release." } });
-    fireEvent.click(within(form).getByLabelText(/With cluster access/));
+    fireEvent.click(within(form).getByLabelText(/Let it also read live state/));
     fireEvent.click(within(form).getByRole("button", { name: "Investigate" }));
     await waitFor(() => expect(sent("POST", "/v1/incidents/i1/investigations")?.body).toEqual({ notes: "It started after the 10:00 release.", access: "cluster" }));
   });
@@ -218,7 +219,7 @@ describe("the Investigation panel", () => {
     render(<App />);
     fireEvent.click(await enabled("Investigate"));
     const form = screen.getByRole("form", { name: "Start an investigation" });
-    await waitFor(() => expect(within(form).queryByLabelText(/With cluster access/)).toBeNull());
+    await waitFor(() => expect(within(form).queryByLabelText(/Let it also read live state/)).toBeNull());
   });
 
   it("offers Continue with cluster access when the server marked it, and cancels a running one", async () => {
@@ -234,7 +235,7 @@ describe("the Investigation panel", () => {
     await screen.findByText("There wasn't enough data to say.");
     expect(screen.getByRole("list", { name: "Cluster reads it was refused" }).textContent).toContain("Read 3");
     fireEvent.click(await enabled("Continue with cluster access"));
-    const group = screen.getByRole("group", { name: "Continue with cluster access" });
+    const group = screen.getByRole("dialog", { name: "Continue with cluster access" });
     expect(group.textContent).toContain('"level": "cluster"');
     fireEvent.click(within(group).getByRole("button", { name: "Continue with cluster access" }));
     await waitFor(() => expect(sent("POST", "/v1/incidents/i1/investigations/inv1/access")?.body).toEqual({ level: "cluster" }));
@@ -243,7 +244,7 @@ describe("the Investigation panel", () => {
     mockFetch(page(incident(), [diagnosis({ state: "running", report: undefined, finishedAt: undefined, validation: [] })]), responder);
     render(<App />);
     fireEvent.click(await enabled("Cancel investigation"));
-    const cancel = screen.getByRole("group", { name: "Cancel the investigation" });
+    const cancel = screen.getByRole("dialog", { name: "Cancel the investigation" });
     fireEvent.click(within(cancel).getByRole("button", { name: "Cancel investigation" }));
     await waitFor(() => expect(sent("POST", "/v1/incidents/i1/investigations/inv1/cancel")).toBeTruthy());
   });
@@ -269,7 +270,7 @@ describe("the postmortem draft", () => {
     goTo("/incidents/i1");
     render(<App />);
     fireEvent.click(await enabled("Draft with AI"));
-    const ask = screen.getByRole("group", { name: "Draft the postmortem with AI" });
+    const ask = screen.getByRole("dialog", { name: "Draft the postmortem with AI" });
     fireEvent.click(within(ask).getByRole("button", { name: "Draft with AI" }));
     await waitFor(() => expect(sent("POST", "/v1/incidents/i1/postmortem/draft")).toBeTruthy());
 
@@ -311,7 +312,7 @@ describe("the AI settings page", () => {
     render(<App />);
     await screen.findByText(/Too small for a local model/);
     expect(screen.getByText("pat's laptop")).toBeTruthy();
-    await screen.findByText(/no node has a GPU with 6 GiB free$/);
+    await screen.findByText(/^No: it needs a GPU with 6 GiB free/);
     expect(screen.getByRole("link", { name: "AI" }).getAttribute("aria-current")).toBe("page");
     fireEvent.click(await enabled("Edit masking"));
     const form = screen.getByRole("form", { name: "Masking" });

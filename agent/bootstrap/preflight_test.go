@@ -16,6 +16,7 @@ func TestParseSystemdStatus(t *testing.T) {
 	}{
 		{"running", "running\n", nil, true, false, false},
 		{"degraded", "degraded\n", &exec.ExitError{}, true, true, false},
+		{"still starting", "starting\n", &exec.ExitError{}, false, false, true},
 		{"offline", "offline\n", &exec.ExitError{}, false, false, true},
 		{"empty with real command error", "", &exec.ExitError{}, false, false, true},
 	}

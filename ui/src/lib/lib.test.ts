@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Application, Component, Condition } from "../api/types";
-import { emptySource, toSpec, validate, fromSpec, type ComponentFormState } from "./componentForm";
+import { changeRepository, emptySource, splitLink, toSource, toSpec, validate, fromSpec, type ComponentFormState } from "./componentForm";
 import { componentStages } from "./stages";
 import { topologySentence } from "./topology";
 
@@ -130,5 +130,65 @@ describe("topologySentence", () => {
     expect(topologySentence(1)).toMatch(/Single node/);
     expect(topologySentence(0)).toMatch(/Single node/);
     expect(topologySentence(3)).not.toMatch(/highly available|HA enabled/i);
+  });
+});
+
+describe("a link to a folder in a repository", () => {
+  const from = (repository: string) => toSource({ ...emptySource, repository });
+  it.each([
+    ["https://github.com/org/samples/tree/main/webapp", { repository: "https://github.com/org/samples", branch: "main", path: "webapp" }],
+    ["https://github.com/org/samples/tree/v2/a/b%20c/?tab=readme#top", { repository: "https://github.com/org/samples", branch: "v2", path: "a/b c" }],
+    ["https://github.com/org/samples/tree/dev", { repository: "https://github.com/org/samples", branch: "dev" }],
+    ["https://github.com/org/samples/blob/main/api/Dockerfile", { repository: "https://github.com/org/samples", branch: "main", path: "api" }],
+    ["https://github.com/org/samples/blob/main/api/Dockerfile.prod", { repository: "https://github.com/org/samples", branch: "main", path: "api", dockerfile: "Dockerfile.prod" }],
+    ["https://git.lan/group/sub/app/-/tree/main/web", { repository: "https://git.lan/group/sub/app", branch: "main", path: "web" }],
+    ["https://bitbucket.org/org/app/src/main/web/", { repository: "https://bitbucket.org/org/app", branch: "main", path: "web" }],
+    ["https://codeberg.org/org/app/src/branch/main/web", { repository: "https://codeberg.org/org/app", branch: "main", path: "web" }],
+  ])("splits %s", (link, want) => expect(from(link)).toEqual(want));
+
+  it.each(["https://github.com/org/tree.git", "https://github.com/tree/main", "https://git.lan/src/app.git", "git@github.com:org/app.git", ""])("leaves %s alone", (r) => {
+    const f = { ...emptySource, repository: r, branch: "dev", path: "web" };
+    expect(splitLink(f)).toBe(f);
+  });
+
+  it("opens split when one was stored, and is checked split", () => {
+    const s = fromSpec("web", { image: "", source: { repository: "https://github.com/org/samples/tree/main/webapp" } });
+    expect(s.source).toMatchObject({ repository: "https://github.com/org/samples", branch: "main", path: "webapp" });
+    expect(validate({ ...s, source: { ...emptySource, repository: "https://github.com/org/samples/tree/main/../x" } }, { creating: false }).path).toBeTruthy();
+  });
+});
+
+describe("a plain website", () => {
+  const site = { ...emptySource, repository: "https://github.com/me/site", dockerfile: "Old.Dockerfile" };
+  const form = (homePage: string): ComponentFormState => ({ ...fromSpec("site", { image: "", source: { repository: site.repository, homePage: "x.html" } }), source: { ...site, homePage } });
+
+  it("sends its home page, and never a Dockerfile", () => {
+    expect(form("").from).toBe("website");
+    expect(toSpec(form("home.html")).source).toEqual({ repository: site.repository, homePage: "home.html" });
+    expect(toSpec(form("")).source).toEqual({ repository: site.repository, homePage: "index.html" });
+    expect(toSpec({ ...form("home.html"), from: "source" }).source).toEqual({ repository: site.repository, dockerfile: "Old.Dockerfile" });
+  });
+
+  it.each([["pages/home.html", false], ["../home.html", true], ["a/.x.html", true], ["", false]])("checks the home page %s", (page, bad) => expect(Boolean(validate(form(page), { creating: false }).homePage)).toBe(bad));
+});
+
+describe("a changed repository", () => {
+  const old = { ...emptySource, repository: "https://github.com/org/samples", branch: "dev", path: "webapp", credentialSecret: "s1", autoBuild: true };
+
+  it("drops the other one's branch and folder, and gives them back with its address", () => {
+    const moved = changeRepository(old, "https://github.com/me/site", undefined);
+    expect(moved.source).toEqual({ ...old, repository: "https://github.com/me/site", branch: "", path: "" });
+    const on = changeRepository(moved.source, "https://github.com/me/site2", moved.dropped);
+    expect(on.dropped).toEqual(old);
+    expect(changeRepository(on.source, old.repository, on.dropped)).toEqual({ source: old, dropped: undefined });
+  });
+
+  it("keeps them for the same repository written another way", () => {
+    expect(changeRepository(old, "https://github.com/org/samples/", undefined)).toEqual({ source: { ...old, repository: "https://github.com/org/samples/" }, dropped: undefined });
+  });
+
+  it("takes a pasted link's own folder, even one of the same name", () => {
+    const got = changeRepository(old, "https://github.com/someone/else/tree/main/webapp", undefined);
+    expect(got).toEqual({ source: { ...old, repository: "https://github.com/someone/else", branch: "main", path: "webapp" }, dropped: undefined });
   });
 });

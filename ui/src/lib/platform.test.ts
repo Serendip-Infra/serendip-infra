@@ -63,6 +63,20 @@ describe("schema forms", () => {
     expect(schemaFields({ type: "string" })).toEqual([]);
   });
 
+  // B3: a name is one key, whatever is in it, and never reaches what every object inherits.
+  it("changes nothing outside the values, whatever a schema names", () => {
+    const s = (properties: object): JSONSchema => ({ type: "object", properties }) as JSONSchema;
+    const text = { type: "string" };
+    const hostile = s({ "__proto__.x": text, "constructor.prototype.y": text, a: s({ "__proto__.z": text }), ["__proto__"]: s({ w: text }), toString: text, "app.kubernetes.io/name": text });
+    const state = Object.fromEntries(schemaFields(hostile).map((f) => [f.path, "bad"]));
+    const { values, errors } = fromFormState(hostile, state);
+    expect(errors).toEqual({});
+    for (const k of ["x", "y", "z", "w"]) expect(k in {}).toBe(false);
+    expect(Object.keys(values).sort()).toEqual(["__proto__.x", "a", "app.kubernetes.io/name", "constructor.prototype.y", "toString"]);
+    expect(toFormState(hostile, values)).toEqual(state);
+    expect(toFormState(hostile, {})["toString"]).toBe("");
+  });
+
   it("round-trips stored values", () => {
     const stored = { replicas: 2, debug: false, resources: { limits: { cpu: "500m" } }, tags: ["a"] };
     const state = toFormState(schema, stored);

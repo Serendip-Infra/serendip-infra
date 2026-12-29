@@ -123,7 +123,7 @@ func (p *Provider) EnsureIdentity(ctx context.Context, comp resource.Component, 
 	if ns == "" {
 		return reconcile.PlatformIdentity{}, reconcile.ErrIdentityPending
 	}
-	sa := identityServiceAccountNameOf(componentName(comp.Metadata.ID))
+	sa := identityServiceAccountNameOf(p.componentName(comp.Metadata.ID))
 	err = p.client.ApplyRaw(ctx, serviceAccountsPath(ns)+"/"+sa, map[string]any{
 		"apiVersion": "v1", "kind": "ServiceAccount",
 		"metadata": kubernetes.ObjectMeta{Name: sa, Namespace: ns, Labels: identityLabels(d, identityServiceAcct)},
@@ -162,7 +162,7 @@ func (p *Provider) EnsureSecretFiles(ctx context.Context, comp resource.Componen
 	if err != nil {
 		return err
 	}
-	name := secretFilesClassNameOf(componentName(comp.Metadata.ID))
+	name := secretFilesClassNameOf(p.componentName(comp.Metadata.ID))
 	if files == nil {
 		if ns == "" {
 			return nil // no namespace, so no class
@@ -296,7 +296,7 @@ type identityFiles struct {
 // identityBindingConfig is what the component type is given for id: the
 // pods' ServiceAccount, token audience, CA, labels and variables, and the
 // secret-files volume when id has files.
-func identityBindingConfig(compID string, id *reconcile.PodIdentity) identityConfig {
+func identityBindingConfig(component string, id *reconcile.PodIdentity) identityConfig {
 	c := identityConfig{
 		ServiceAccount: id.Subject,
 		Audience:       id.SignIn.Audience,
@@ -308,7 +308,7 @@ func identityBindingConfig(compID string, id *reconcile.PodIdentity) identityCon
 		c.Labels = map[string]string{}
 	}
 	if id.Files != nil {
-		c.Files = identityFiles{SecretProviderClass: secretFilesClassNameOf(componentName(compID)), MountPath: id.Files.MountPath}
+		c.Files = identityFiles{SecretProviderClass: secretFilesClassNameOf(component), MountPath: id.Files.MountPath}
 	}
 	return c
 }

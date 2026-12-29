@@ -5,11 +5,15 @@ records how it is deployed.
 
 | What | Pinned | Where |
 |---|---|---|
-| ThunderID chart | `oci://ghcr.io/thunder-id/helm-charts/thunderid` `1.0.1` (digest `sha256:f54599dc3715fe054576c4a8351b7346f153205d17f6b553f82fab11c4536218`) | `values.go` (`Chart`, `ChartVersion`) |
-| ThunderID image | `ghcr.io/thunder-id/thunderid:1.0.1` | `values.go` (`ImageTag`) |
+| ThunderID chart | `oci://ghcr.io/thunder-id/helm-charts/thunderid` `1.0.4` (digest `sha256:923715c8d7bbd9650cd3deb8c7236bb0b772832c880b2e1c4f44aa61a950b581`) | `values.go` (`Chart`, `ChartVersion`) |
+| ThunderID image | `ghcr.io/thunder-id/thunderid:1.0.4` | `values.go` (`ImageTag`) |
 | Gateway API HTTPRoute | `gateway.networking.k8s.io/v1` | `route.go` |
 
-Bump the chart and image together: chart 1.0.1's `appVersion` is 1.0.1.
+Bump the chart and image together: chart 1.0.4's `appVersion` is 1.0.4.
+
+**1.0.1 to 1.0.4** (spec 035 T050, 2026-12-28), for GHSA-h4pq-w7fg-3843, GHSA-px55-g4c7-3v6v and GHSA-xw75-h8hg-5phh:
+the charts differ in version fields only, the shipped bootstrap defaults are identical, and no database script
+changed. A live upgrade kept the keys, tokens, sessions and accounts. The facts below were found on 1.0.1.
 
 ## Facts confirmed against chart and image 1.0.1 (spec 015 T001 spike)
 
@@ -171,4 +175,20 @@ Any of these may change in a minor release; re-verify them on an upgrade.
   `serendip-t018`).
 - The ThunderID mark and slogan on the page's left side are ThunderID's
   own branding (Gate's static assets and runtime config), not the
-  application's.
+  application's. An application with a theme or a layout that isn't empty
+  shows neither (1.0.4, below).
+
+## The sign-in page's design (verified on 1.0.4, 2026-12-28)
+
+- `/design/themes` and `/design/layouts`: `GET` lists them, `POST` creates one
+  and answers its `id`, `PUT /{id}` replaces it. An application uses them
+  through its top-level `themeId` and `layoutId`.
+- `GET /design/resolve?type=APP&id=<application>` answers without
+  credentials, with the theme's and layout's content; 404 when the
+  application has neither.
+- A layout's `head.stylesheets` takes inline CSS, which the page adds
+  under its CSP nonce. Keys it doesn't know are kept and answered.
+- `POST /i18n/languages/{language}/translations/ns/{namespace}/keys/{key}`
+  sets a text for every application, over the one there (an upsert, read
+  in the source).
+- The page follows the computer's light or dark; its own button overrides it.

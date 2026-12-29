@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Variables mockup</title>
+<!-- Mockup only: an app's variables on one page. Made-up data, nothing is sent. -->
+<style>
+:root{color-scheme:light dark;--page:light-dark(#fff,#161c23);--menu:light-dark(#eef1f5,#0e1318);--on:light-dark(#fff,#1d252e);--hover:light-dark(#f5f7f9,#1d242c);--text:light-dark(#17202b,#e6ebf0);--muted:light-dark(#566273,#9ba8b6);--line:light-dark(#e2e6eb,#2a333d);--strong:light-dark(#848f9e,#6b7786);--accent:light-dark(#1f5fbf,#7aa9f7);--on-accent:light-dark(#fff,#0d1117);--danger:light-dark(#b3261e,#ff9c93)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;display:grid;grid-template-columns:236px minmax(0,1fr);min-height:100vh;background:var(--menu);color:var(--text);font:15px/1.5 "IBM Plex Sans",system-ui,sans-serif}
+code{font:14px "IBM Plex Mono",ui-monospace,monospace;overflow-wrap:anywhere}
+nav{padding:20px 10px;color:var(--muted)}nav b{display:block;padding:0 10px 14px;color:var(--text)}nav label{display:block;padding:0 10px 14px;font-size:13px}nav span{display:block;padding:7px 10px;border-radius:8px}nav .on{background:var(--on);color:var(--text);font-weight:600}
+main{margin:10px 10px 10px 0;padding:28px 36px;background:var(--page);border-radius:12px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:24px;color:var(--muted)}.tabs span{padding:8px 10px}.tabs .on{color:var(--text);font-weight:600;border-bottom:2px solid var(--accent)}
+header{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center}h1{font-size:26px;margin:0}
+.muted,small{color:var(--muted);font-size:14px}p{margin:4px 0 18px}
+button,select,input,textarea{font:inherit;color:inherit;min-height:38px;border:1px solid var(--line);border-radius:8px;background:var(--page);padding:0 14px}
+input,select,textarea{border-color:var(--strong);width:100%;padding:0 12px}textarea{padding:8px 12px;min-height:76px}textarea.dots{-webkit-text-security:disc}
+button{cursor:pointer;font-weight:500}button:hover{background:var(--hover)}button.main{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.find{max-width:300px;margin-bottom:12px}
+ul{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:12px}
+li{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1.5fr) minmax(0,1fr) 44px;gap:4px 16px;align-items:center;padding:12px 8px 12px 16px;border-top:1px solid var(--line);position:relative}li:first-child{border:0}
+li small{display:block}.dotsv{letter-spacing:2px;color:var(--muted)}
+.more{border:0;width:40px;padding:0;font-size:20px}
+.menu{position:absolute;right:10px;top:50px;z-index:2;display:grid;background:var(--page);border:1px solid var(--line);border-radius:10px;padding:6px;box-shadow:0 8px 28px #0003}.menu button{border:0;text-align:start}.danger{color:var(--danger)}
+dialog{width:min(520px,calc(100% - 32px));border:0;border-radius:12px;padding:24px;background:var(--page);color:var(--text)}dialog::backdrop{background:#0b10178c}dialog h2{font-size:16px;margin:0 0 14px}
+form{display:grid;gap:14px}form>label{display:grid;gap:4px;font-weight:500}.check{display:flex!important;gap:8px;align-items:center;font-weight:400!important}.check input{width:auto;min-height:0}
+.end{display:flex;gap:8px;justify-content:flex-end}#err{color:var(--danger);font-size:14px;margin:0}
+#toast{position:fixed;bottom:22px;left:50%;translate:-50%;background:var(--text);color:var(--page);padding:10px 16px;border-radius:8px}#toast:empty{display:none}
+@media(max-width:720px){body{display:block}nav{display:none}main{margin:0;padding:20px 16px;border-radius:0}li{grid-template-columns:minmax(0,1fr) 44px}li>:nth-child(2),li>:nth-child(3){grid-column:1}li>.more{grid-row:1;grid-column:2}}
+</style>
+</head>
+<body>
+<nav><b>Serendip</b><label>Environment<select id="env"><option value="">All environments</option><option>development</option><option>production</option></select></label><span>Overview</span><span>Deployments</span><span>Logs</span><span>Metrics</span><span>Terminal</span><span class="on">Settings</span></nav>
+<main>
+<div class="tabs"><span>Configuration</span><span class="on">Variables</span><span>Volumes</span><span>Access control</span></div>
+<header><h1>Variables</h1><button class="main" id="add">Add variable</button></header>
+<p class="muted">What <b>web</b> gets when it starts. Changing one restarts it.</p>
+<input class="find" id="find" placeholder="Find a variable" aria-label="Find a variable">
+<ul id="list"></ul>
+<p class="muted" style="margin-top:20px">Mockup with made-up data. Nothing is sent.</p>
+</main>
+<dialog id="dlg"><h2 id="title"></h2><form id="form" novalidate>
+<label>Name<input id="name" autocomplete="off" spellcheck="false"></label>
+<label id="savedL">Value<select id="saved"><option value="">Type a new one</option><option value="db-main">Saved secret: db-main</option><option value="mail-key">Saved secret: mail-key</option></select></label>
+<label id="valueL"><span id="valueT">New value</span><textarea id="value" autocomplete="off" spellcheck="false"></textarea></label>
+<label class="check" id="secL"><input type="checkbox" id="sec"> Secret: nobody can see it once it's saved</label>
+<label>Where<select id="where"><option>Everywhere</option><option>Only development</option><option>Only production</option></select></label>
+<p id="err" role="alert"></p>
+<div class="end"><button type="button" id="cancel">Cancel</button><button class="main">Save</button></div></form></dialog>
+<div id="toast" role="status"></div>
+<script>
+{
+const $=(i)=>document.getElementById(i),el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e};
+let vars=[{n:"DB_PASSWORD",sec:1,from:"DB_PASSWORD",w:"Everywhere"},{n:"DB_PASSWORD",sec:1,from:"DB_PASSWORD-2",w:"Only production"},{n:"LOG_LEVEL",v:"info",w:"Everywhere"},{n:"LOG_LEVEL",v:"debug",w:"Only development"},{n:"MAIL_KEY",sec:1,from:"mail-key",w:"Everywhere"},{n:"API_URL",v:"http://api:8080",w:"Everywhere",auto:"api"}],now,t;
+const say=(m)=>{$("toast").textContent=m;clearTimeout(t);t=setTimeout(()=>$("toast").textContent="",3000)};
+const item=(x,f)=>{const b=el("button",x==="Remove"?"danger":"",x);b.onclick=f;return b};
+function draw(){
+  const env=$("env").value,q=$("find").value.toLowerCase();
+  // In one environment: what it really gets, its own value before the one for everywhere.
+  let rows=vars.filter((x)=>x.n.toLowerCase().includes(q)&&(!env||x.w==="Everywhere"||x.w==="Only "+env));
+  if(env)rows=rows.filter((x)=>x.w!=="Everywhere"||!rows.some((y)=>y.n===x.n&&y!==x));
+  rows.sort((a,b)=>a.n.localeCompare(b.n)||(a.w==="Everywhere"?-1:1));
+  $("list").replaceChildren(...rows.map((x)=>{
+    const li=el("li"),a=el("div"),b=el("div"),c=el("div");
+    a.append(el("code","",x.n));
+    if(x.sec){b.append(el("span","dotsv","••••••••"));if(x.from!==x.n)b.append(el("small","","Secret "+x.from))}else b.append(el("code","",x.v));
+    const own=x.w==="Everywhere"&&!env?vars.filter((y)=>y.n===x.n&&y!==x).map((y)=>y.w.slice(5)):[];
+    c.append(el("span","",own.length?"Everywhere else":x.w));
+    if(x.auto)c.append(el("small","","Set by Serendip: "+x.auto+"'s address"));
+    li.append(a,b,c);
+    if(!x.auto){const m=el("button","more","⋯");m.setAttribute("aria-label","More for "+x.n);m.onclick=(e)=>{e.stopPropagation();const open=li.querySelector(".menu");shut();if(open)return;const d=el("div","menu");d.append(item(x.sec?"Replace value":"Edit",()=>edit(x)),...(x.w==="Everywhere"?[item("Different value in one environment",()=>edit(undefined,x))]:[]),item("Remove",()=>{vars=vars.filter((y)=>y!==x);draw();say(x.n+" removed. web restarts.")}));li.append(d)};li.append(m)}
+    return li}));
+  if(!rows.length)$("list").append(el("li","","No variables."));
+}
+const shut=()=>document.querySelectorAll(".menu").forEach((m)=>m.remove());
+const kind=()=>{const s=$("saved").value!=="";$("valueL").hidden=s;$("valueL").style.display=s?"none":"";$("secL").style.setProperty("display",s||now?.sec?"none":"flex","important");$("value").className=$("sec").checked?"dots":""};
+function edit(x,like){shut();now=x;$("title").textContent=x?(x.sec?"Replace the value of ":"Edit ")+x.n:"Add variable";$("name").value=(x??like)?.n??"";$("saved").value="";$("sec").checked=!!(x??like)?.sec;$("value").value=x&&!x.sec?x.v:"";$("where").value=x?.w??(like?"Only production":"Everywhere");$("err").textContent="";kind();$("dlg").showModal()}
+$("add").onclick=()=>edit();$("cancel").onclick=()=>$("dlg").close();$("saved").onchange=$("sec").onchange=kind;$("env").onchange=$("find").oninput=draw;document.onclick=shut;
+$("form").onsubmit=(e)=>{e.preventDefault();const n=$("name").value.trim(),w=$("where").value,from=$("saved").value;
+  const bad=!/^[A-Za-z_]\w*$/.test(n)?"Use letters, digits and underscores in the name.":vars.some((y)=>y!==now&&y.n===n&&y.w===w)?n+" is already in the list for that place.":!from&&!$("value").value?"Enter the value.":"";
+  $("err").textContent=bad;if(bad)return;
+  const sec=from||$("sec").checked,row=sec?{n,w,sec:1,from:from||now?.from||n}:{n,w,v:$("value").value};
+  vars=now?vars.map((y)=>y===now?row:y):[...vars,row];$("dlg").close();draw();say(n+" saved. web restarts.")};
+draw();
+}
+</script>
+</body>
+</html>

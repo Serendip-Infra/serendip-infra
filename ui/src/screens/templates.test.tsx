@@ -1,6 +1,7 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
+import { overviewOf } from "../test-overview";
 import { sortErrors, splitParameters, templateRequest } from "../lib/template";
 
 // Spec 027: the template gallery, a template's page, creating from one
@@ -74,7 +75,8 @@ const routes = {
   [`/v1/templates/${T1}`]: tpl,
   [`/v1/templates/${T1}/versions`]: [version],
   "/v1/projects": [project],
-  "/v1/environments?ownerId=p1": [env],
+  "/v1/projects/p1": project,
+  "/v1/projects/p1/overview": overviewOf(project, [env], [], [], []),
   "/v1/secrets": [secret],
 };
 
@@ -107,11 +109,10 @@ describe("lib/template", () => {
 });
 
 describe("templates screens", () => {
-  it("lists the gallery, linked from Applications' empty state", async () => {
-    goTo("/applications");
+  it("lists the gallery", async () => {
+    goTo("/templates");
     mockFetch(routes);
     render(<App />);
-    fireEvent.click(await screen.findByRole("link", { name: "Start from a template" }));
     expect(await screen.findByRole("link", { name: "Service from source" })).toBeTruthy();
     expect(screen.getByText(/built in/)).toBeTruthy();
   });
@@ -125,13 +126,13 @@ describe("templates screens", () => {
     expect(screen.getByText("port: integer, default 8080")).toBeTruthy();
     expect(screen.getByText("credentialSecret: a Secret, optional")).toBeTruthy();
     expect(screen.getByText(/Needs the builds package/)).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Create from template" }).getAttribute("href")).toBe(`/applications/templates/${T1}/create`);
+    expect(screen.getByRole("link", { name: "Use template" }).getAttribute("href")).toBe(`/templates/${T1}/create`);
   });
 
   it("previews, shows the server's errors by field, then creates", async () => {
-    goTo(`/applications/templates/${T1}/create`);
+    goTo(`/applications/templates/${T1}/create`); // an old address: it asks which project
     let fail = true;
-    mockFetch({ ...routes, "/v1/readiness": { build: { ready: true } }, "/v1/applications/a1": { metadata: meta("a1", "shop", "Application"), spec: {}, status: {} } }, (url, init) => {
+    mockFetch({ ...routes, "/v1/readiness": { build: { ready: true } }, "/v1/applications/a1": { metadata: meta("a1", "shop", "Application", [{ kind: "Project", id: "p1" }]), spec: {}, status: {} } }, (url, init) => {
       if (init.method !== "POST") return undefined;
       if (url.endsWith("/preview") && fail) {
         return json(400, {
@@ -157,7 +158,10 @@ describe("templates screens", () => {
     render(<App />);
 
     // A required parameter left empty is caught before anything is sent.
-    fireEvent.change(await screen.findByLabelText("Application name"), { target: { value: "shop" } });
+    fireEvent.click(await screen.findByRole("link", { name: "shop" }));
+    await screen.findByLabelText("Repository");
+    expect(window.location.pathname + window.location.search).toBe(`/projects/p1/applications/new?template=${T1}`);
+    expect(within(screen.getByRole("main")).queryByLabelText("Project")).toBeNull();
     await waitFor(() => expect(calls.some((c) => c.url === "/v1/readiness")).toBe(true));
     expect(screen.queryByText(/needs the builds package/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Preview" }));
@@ -171,12 +175,10 @@ describe("templates screens", () => {
     expect(screen.getByText("required: the Project a new Application goes in")).toBeTruthy();
     expect(screen.getByText("components[service].ports[0]")).toBeTruthy();
     // Defaults are sent as shown.
-    expect(JSON.parse(posts()[0]!.init.body as string)).toEqual({ version: "1.0", parameters: { repository: "not a url", port: 8080 }, applicationName: "shop" });
+    expect(JSON.parse(posts()[0]!.init.body as string)).toEqual({ version: "1.0", parameters: { repository: "not a url", port: 8080 }, project: "p1", applicationName: "shop", environment: "e1" });
 
     fail = false;
     fireEvent.change(screen.getByLabelText("Repository"), { target: { value: "https://git.example/app.git" } });
-    fireEvent.change(screen.getByLabelText("Project"), { target: { value: "p1" } });
-    fireEvent.change(await screen.findByLabelText("Deploy to (optional)"), { target: { value: "e1" } });
     await screen.findByRole("option", { name: "git-cred" });
     fireEvent.change(screen.getByLabelText("Credential Secret (optional)"), { target: { value: "s1" } });
     fireEvent.click(screen.getByRole("button", { name: "Preview" }));
@@ -184,8 +186,8 @@ describe("templates screens", () => {
     expect(screen.getByText("built from https://git.example/app.git; ports http 8080 (exposed)")).toBeTruthy();
     expect(screen.getByText("to development, latest release")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Create" }));
-    await waitFor(() => expect(window.location.pathname).toBe("/applications/a1"));
+    fireEvent.click(screen.getByRole("button", { name: "Create and deploy" }));
+    await waitFor(() => expect(window.location.pathname).toBe("/projects/p1/applications/a1"));
     const sent = JSON.parse(posts().find((c) => c.url.endsWith("/create"))!.init.body as string);
     expect(sent).toEqual({
       version: "1.0",
@@ -197,28 +199,27 @@ describe("templates screens", () => {
   });
 
   it("shows a missing package's refusal as it is", async () => {
-    goTo(`/applications/templates/${T1}/create`);
+    goTo(`/projects/p1/applications/new?template=${T1}`);
     mockFetch(routes, (_url, init) =>
       init.method === "POST" ? json(409, { title: "package needed", status: 409, detail: "this template needs the builds package: it isn't installed" }) : undefined,
     );
     render(<App />);
     fireEvent.change(await screen.findByLabelText("Repository"), { target: { value: "https://git.example/app.git" } });
-    fireEvent.change(screen.getByLabelText("Application name"), { target: { value: "shop" } });
-    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create and deploy" }));
     expect(await screen.findByText("this template needs the builds package: it isn't installed")).toBeTruthy();
     expect(screen.getByText(/needs the builds package, which isn't ready here/)).toBeTruthy();
   });
 
   it("shows provenance on the Application page", async () => {
-    goTo("/applications/a1");
+    goTo("/projects/p1/applications/a1");
     const app = {
-      metadata: meta("a1", "shop", "Application"),
+      metadata: meta("a1", "shop", "Application", [{ kind: "Project", id: "p1" }]),
       spec: { createdFrom: { template: T1, templateName: "service-from-source", version: "1.0", versionId: "v1", by: "person:admin", at, parameters: { repository: "x" } } },
       status: ready,
     };
-    mockFetch({ "/v1/applications/a1": app });
+    mockFetch({ ...routes, "/v1/applications/a1": app });
     render(<App />);
     const link = await screen.findByRole("link", { name: /^Created from service-from-source 1\.0 by admin on / });
-    expect(link.getAttribute("href")).toBe(`/applications/templates/${T1}`);
+    expect(link.getAttribute("href")).toBe(`/templates/${T1}`);
   });
 });

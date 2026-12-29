@@ -28,6 +28,7 @@ type alertsHandler struct {
 	alerts store.Store[resource.AlertSpec, resource.AlertStatus]
 	rules  store.Store[resource.AlertRuleSpec, resource.AlertRuleStatus]
 	comps  store.Store[resource.ComponentSpec, resource.ComponentStatus]
+	apps   store.Store[resource.ApplicationSpec, resource.ApplicationStatus]
 	now    func() time.Time
 	// evaluated is a rule's live evaluation time; nil reads none.
 	evaluated func(id string) (time.Time, bool)
@@ -92,8 +93,8 @@ func (h *alertsHandler) readableAlerts(w http.ResponseWriter, r *http.Request, k
 }
 
 // list answers the caller's Alerts, newest first, filtered by
-// componentId, applicationId, environmentId, state or severity, at most
-// limit of them.
+// componentId, applicationId, projectId, environmentId, state or severity,
+// at most limit of them.
 func (h *alertsHandler) list(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	state, sev := q.Get("state"), resource.Severity(q.Get("severity"))
@@ -122,18 +123,28 @@ func (h *alertsHandler) list(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	appOf := map[string]string{}
-	app := q.Get("applicationId")
+	appOf, projectOf := map[string]string{}, map[string]string{}
+	app, project := q.Get("applicationId"), q.Get("projectId")
 	out := make([]resource.Alert, 0, len(alerts))
 	for _, a := range alerts {
-		if app != "" {
-			got, err := h.applicationOf(r.Context(), a.Spec.ComponentID, appOf)
+		if app != "" || project != "" {
+			gotApp, err := h.applicationOf(r.Context(), a.Spec.ComponentID, appOf)
 			if err != nil {
 				writeStoreErr(w, r, err)
 				return
 			}
-			if got != app {
+			if app != "" && gotApp != app {
 				continue
+			}
+			if project != "" {
+				gotProject, err := h.projectOf(r.Context(), gotApp, projectOf)
+				if err != nil {
+					writeStoreErr(w, r, err)
+					return
+				}
+				if gotProject != project {
+					continue
+				}
 			}
 		}
 		out = append(out, a)
@@ -164,6 +175,23 @@ func (h *alertsHandler) applicationOf(ctx context.Context, compID string, seen m
 	}
 	seen[compID] = owner(c.Metadata, resource.KindApplication)
 	return seen[compID], nil
+}
+
+// projectOf is an Application's Project, memoised in seen. An Application
+// that's gone, or in no Project, has none.
+func (h *alertsHandler) projectOf(ctx context.Context, appID string, seen map[string]string) (string, error) {
+	if appID == "" {
+		return "", nil
+	}
+	if p, ok := seen[appID]; ok {
+		return p, nil
+	}
+	a, err := h.apps.Get(ctx, appID)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return "", err
+	}
+	seen[appID] = owner(a.Metadata, resource.KindProject)
+	return seen[appID], nil
 }
 
 // alertSummary is the top bar's bell: the caller's firing Alerts by

@@ -2,8 +2,9 @@
 
 Status: **the list of what needs fixing before v1 GA.** It becomes **spec
 039, the pre-GA tightening** (epic #643), a separate spec after spec 035 (Hardening
-and console gaps). Spec 035's scope doesn't change (the user,
-2026-12-24). When 039 starts, these items feed its spec → plan → tasks as
+and console gaps). Spec 035 takes five console items from here, because its
+console overhaul rewrites the same files: B3, P2, P3, P4 and P12 (the user,
+2026-12-26). When 039 starts, these items feed its spec → plan → tasks as
 usual. Anything left out of 039 goes to the risk register with its
 reason. Nothing here is fixed earlier unless the user asks.
 
@@ -26,7 +27,7 @@ Size: S = under an hour, M = a task, L = a spec-sized piece.
 |---|---|---|---|---|
 | B1 | **A resync drops every ref past the queue's 256 slots.** `resyncAll` runs on the goroutine that drains `workCh` and sends with `default:`, so once 256 refs are queued the rest are skipped. A kind with more than 256 resources never resyncs its tail. Only an event wakes them | `core/reconcile/engine.go:87,169,210-229` | Collect the resync's refs into a pending set the loop works through (deduped), not the bounded channel | M |
 | B2 | **The Kubernetes client has no dial, TLS-handshake or response-header timeout.** One reconcile waits for its caller's context only. The engine is one goroutine, so a hung API server stalls every kind. The JWKS fetch goes through this client with no deadline and holds `fetchMu`, so sign-in can stall too | `providers/kubernetes/client.go:110`; `verifier.go:280` | Set `DialContext`, `TLSHandshakeTimeout` and `ResponseHeaderTimeout` on the Transport (not `Client.Timeout`, which would cut watches and log streams). Give the JWKS fetch its own deadline | S |
-| B3 | **Prototype pollution in the schema form.** The guard checks the whole property name, so a schema property `__proto__.x` passes. `set()` then splits on `.` and writes to `Object.prototype`. The schema comes from the server (a component type), so the reach is small | `ui/src/lib/schemaForm.ts:79,86-97` | Check every path segment in `get()`/`set()`, or reject names containing `.` | S |
+| B3 | **Fixed in spec 035 (T011, 2026-12-26).** **Prototype pollution in the schema form.** The guard checks the whole property name, so a schema property `__proto__.x` passes. `set()` then splits on `.` and writes to `Object.prototype`. The schema comes from the server (a component type), so the reach is small | `ui/src/lib/schemaForm.ts:79,86-97` | Check every path segment in `get()`/`set()`, or reject names containing `.` | S |
 | B4 | **Git-source SSRF.** A Component writer can name any https host or IP. serendipd fetches `/info/refs` from it with a client that has no address check, with a Secret's credentials attached if the caller can name one | `providers/build/openchoreo/builds.go:42`; `core/resource/build.go:160` | Reuse `core/notify`'s dial-time address guard | S |
 | B5 | **A malformed `SERENDIP_API_KEYS` entry is logged in clear.** For example, a key typed without `:actor` lands in the journal | `cmd/serendipd/main.go:795` | Log the entry's position, never its text | S |
 | B6 | **5xx answers can carry `err.Error()` text** (store or provider internals) | `api/graph_handler.go:62`, `api/registry_handler.go:67`, `api/handler.go:368`, `api/authorization_handler.go:615` | Use `writeStoreErr`'s pattern: a generic detail for 5xx, the error in the log with the request ID | S |
@@ -88,9 +89,9 @@ All in `.github/workflows/ci.yml` unless noted.
 | # | Finding | Proposal |
 |---|---|---|
 | P1 | **No compression.** The console's 176 KiB gzip budget is shipped uncompressed, and so is `/v1` JSON | Gzip at build time (Vite output plus the stdlib) and serve by `Accept-Encoding`. Brotli would need a dependency and an ADR |
-| P2 | **The console fires the same request several times**: `/v1/nodes` 3× on Alerts, `/v1/readiness` per `useOptional`, `/v1/session` again on Incidents | A shared in-flight cache in `usePoll` (no new dependency) |
-| P3 | **There's no ErrorBoundary.** After an upgrade, an open tab asks for an old lazy chunk, gets a 404, and the whole console goes blank | A boundary that offers a reload (and reloads once on a chunk-load error) |
-| P4 | **The log view renders up to 5,000 rows with `key={i}`**, so every new line re-renders all of them (`LogView.tsx:33`, `Runtime.tsx:197`) | Stable keys plus windowed rendering, or a lower rendered cap |
+| P2 | **Moved to spec 035 (2026-12-26, its item 45).** **The console fires the same request several times**: `/v1/nodes` 3× on Alerts, `/v1/readiness` per `useOptional`, `/v1/session` again on Incidents | A shared in-flight cache in `usePoll` (no new dependency) |
+| P3 | **Moved to spec 035 (2026-12-26, its item 45).** **There's no ErrorBoundary.** After an upgrade, an open tab asks for an old lazy chunk, gets a 404, and the whole console goes blank | A boundary that offers a reload (and reloads once on a chunk-load error) |
+| P4 | **Moved to spec 035 (2026-12-26, its item 45).** **The log view renders up to 5,000 rows with `key={i}`**, so every new line re-renders all of them (`LogView.tsx:33`, `Runtime.tsx:197`) | Stable keys plus windowed rendering, or a lower rendered cap |
 | P5 | **SQLite pragmas run with `Exec` on the pool**, so a replaced connection loses `busy_timeout` (`conn.go:27-31`) | Put the pragmas in the DSN (`_pragma=`), as bench-edge1 already does |
 | P6 | **`EverAssignedRole` runs `json_extract` over every RoleAssignment audit row**, and the audit log is never pruned (`principals.go:186-190`, RP-003). With one connection, a long read blocks every write | A derived table or an expression index |
 | P7 | **Each Build lists every Build** (`build.go:374,406`), which is O(n²) per resync. The resync lister decodes full rows to get IDs (`packages.go:424`). Cascade delete makes one query per node (`store.go:773`) | Index or batch them |
@@ -98,7 +99,7 @@ All in `.github/workflows/ci.yml` unless noted.
 | P9 | **Backoff without jitter:** the engine goes 2→8 s, the agent polls a fixed 30 s, and its report retries double (`engine.go:286-310`, `agent/run/loop.go:443-481`) | Add jitter, so a node pool's agents don't poll in step |
 | P10 | **HTTP shuts down last** (`main.go:531`), so writes after the engine stops wait for the next start's resync | Stop taking requests first |
 | P11 | **serendipd has no request log or levels** (`log.Printf`), no `/metrics` and no tracing | Belongs to the open "Serendip's own logging" item: `slog` plus a request log (method, path, status, duration, request ID), then opt-in metrics on loopback |
-| P12 | **Loading is the text "Loading X…"** (`States.tsx:34-39`), so a table's space jumps when the data arrives | A static skeleton (rows in the table's shape) in `LoadingState`, with no shimmer, so it keeps `ui/DESIGN.md`'s rule that only the spinner moves |
+| P12 | **Moved to spec 035 (2026-12-26, its item 45).** **Loading is the text "Loading X…"** (`States.tsx:34-39`), so a table's space jumps when the data arrives | A static skeleton (rows in the table's shape) in `LoadingState`, with no shimmer, so it keeps `ui/DESIGN.md`'s rule that only the spinner moves |
 
 ## 6. Later, on a trigger
 

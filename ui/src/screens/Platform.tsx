@@ -1,32 +1,37 @@
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { apiFetch, apiList } from "../api/client";
-import type { AvailabilityAnswer, Environment, JSONSchema, NetworkFacts, Package, PlatformComponent, PlatformView, Project, ProviderInstance, Readiness, Requirements } from "../api/types";
+import type { JSONSchema, NetworkFacts, Package, PlatformComponent, PlatformView, ProviderInstance, Readiness, Requirements } from "../api/types";
 import { ActionConfirm } from "../components/ActionConfirm";
 import { ApiEquivalent } from "../components/ApiEquivalent";
 import { KeyValueList } from "../components/Data";
 import { TextField } from "../components/Field";
 import { DeleteConfirm } from "../components/Delete";
+import { DialogForm } from "../components/DialogForm";
 import { Guarded } from "../components/Guarded";
+import { More } from "../components/Menu";
 import { RequestError } from "../components/RequestError";
 import { PageHeader } from "../components/Shell";
-import { EmptyState, LoadingState } from "../components/States";
-import { findCondition, ReadyStatus, StatusText } from "../components/Status";
+import { Expand } from "../components/Small";
+import { EmptyState, LoadingState, Notice } from "../components/States";
+import { StatusText } from "../components/Status";
 import { listPackages } from "../hooks/useOptional";
 import { usePermissions } from "../hooks/usePermissions";
 import { usePoll, useNow } from "../hooks/usePoll";
 import { availability, availabilityWords } from "../lib/health";
 import { action } from "../lib/permissions";
-import { orderEnvironments, promotionTargets } from "../lib/pipeline";
 import { Link, navigate } from "../lib/router";
-import { healthWords, platformBackupPath } from "../lib/platformbackup";
 import { schemaFields } from "../lib/schemaForm";
+import { packageLine, packageNames, sentence, serviceName } from "../lib/packages";
 import { fileRefresh, intervalShapeOK } from "../lib/secretFiles";
 import { formatAge } from "../lib/time";
 import { spaceText } from "../lib/volumes";
 import { notAvailableReason, unavailableFor } from "../lib/networking";
-import { Failure, UpdatedLine, useWrite } from "./common";
+import { Failure, useWrite } from "./common";
 import { NotAvailable } from "./Networking";
+import { DefaultProviders } from "./DefaultProviders";
 import { splitUnavailable } from "./Observability";
+import { SettingsTabs } from "./SettingsTabs";
+import { scrollable } from "../lib/scrollable";
 
 const enc = encodeURIComponent;
 
@@ -37,18 +42,15 @@ function settings(schema: JSONSchema | undefined): string {
   return fields.map((f) => `${f.path}${f.required ? "" : " (optional)"}`).join(", ");
 }
 
-function PlatformItems({ items, id, title, empty, traits }: { items: PlatformComponent[]; id: string; title: string; empty: string; traits: boolean }) {
+function PlatformItems({ items, title, empty, traits }: { items: PlatformComponent[]; title: string; empty: string; traits: boolean }) {
   return (
-    <section className="section" aria-labelledby={id}>
-      <h2 id={id} className="section-title">
-        {title}
-      </h2>
+    <Expand title={`${title} (${items.length})`}>
       {items.length === 0 ? (
-        <p className="state-body">{empty}</p>
+        <p>{empty}</p>
       ) : (
         items.map((t) => (
-          <div key={t.name} className="panel rows">
-            <h3 className="pipeline-name mono" translate="no">
+          <div key={t.name} className="rows">
+            <h3 className="subsection-title mono" translate="no">
               {t.name}
             </h3>
             {t.description && <p>{t.description}</p>}
@@ -62,7 +64,7 @@ function PlatformItems({ items, id, title, empty, traits }: { items: PlatformCom
           </div>
         ))
       )}
-    </section>
+    </Expand>
   );
 }
 
@@ -84,7 +86,7 @@ function NetworkLayer({ now }: { now: Date }) {
   return (
     <section className="section" aria-labelledby="pf-network">
       <h2 id="pf-network" className="section-title">
-        Network layer
+        Network
       </h2>
       {facts.error ? (
         notAvailableReason(facts.error) ? (
@@ -98,7 +100,7 @@ function NetworkLayer({ now }: { now: Date }) {
         <>
           <KeyValueList
             items={[
-              ["Network plugin (CNI)", f.plugin === "unknown" ? "Unknown: the cluster's network layer can't be told" : `${f.plugin}${f.version ? ` ${f.version}` : ""}`],
+              ["Network plugin", f.plugin === "unknown" ? "Unknown" : `${f.plugin}${f.version ? ` ${f.version}` : ""}`],
               [
                 "Network policies",
                 <>
@@ -127,7 +129,6 @@ function NetworkLayer({ now }: { now: Date }) {
                 })}
             </ul>
           )}
-          <p className="field-hint">Serendip reads the network layer; it doesn't install or change it. Moving a cluster to another network plugin is a reinstall.</p>
         </>
       )}
       <ApiEquivalent request={{ method: "GET", path: "/v1/networking" }} />
@@ -144,142 +145,92 @@ function NotAvailableInline({ why }: { why: string | undefined }) {
   );
 }
 
-/**
- * PlatformPage: the application platform, read-only (spec 020): where
- * workloads run, the component types and traits installed and what each
- * allows, and each Project's environments and pipeline.
- */
-/** OwnBackup: how Serendip's own backups are doing, from the platform's availability, and where to set them up (spec 038). */
-function OwnBackup({ now }: { now: Date }) {
-  const avail = usePoll((s) => apiFetch<AvailabilityAnswer>("GET", "/v1/availability", undefined, s), 60_000, "pf-health");
-  const h = avail.data?.platformBackup;
-  const w = healthWords(h);
+/** A service's name as people say it: "container-runtime" is "Container runtime". */
+
+/** The services Serendip needs, worst first: what Home's "isn't ready" leads to. */
+function Services() {
+  const readiness = usePoll((s) => apiFetch<Readiness>("GET", "/v1/readiness", undefined, s), 10_000, "pf-services");
+  if (readiness.error) return <RequestError error={readiness.error} what="the platform's services" />;
+  if (!readiness.data) return <LoadingState what="the platform's services" />;
+  const rows = Object.entries(readiness.data)
+    .map(([name, r]) => ({ name, r, state: availability(r) }))
+    .filter((x) => x.state !== "notInstalled" && x.state !== "unavailable")
+    .sort((a, b) => Number(a.r.ready) - Number(b.r.ready) || a.name.localeCompare(b.name));
+  if (rows.length === 0) return <EmptyState title="Serendip has no cluster">Only the API works. Set SERENDIP_KUBECONFIG to run apps.</EmptyState>;
   return (
-    <section className="section" aria-labelledby="pf-backup">
-      <div className="pipeline-head">
-        <h2 id="pf-backup" className="section-title">
-          Serendip's own backup
-        </h2>
-        {avail.data && <StatusText kind={w.kind}>{w.word}</StatusText>}
-      </div>
-      <p>
-        {h?.lastGood ? `Last good backup ${formatAge(h.lastGood, now)}.` : avail.data ? "Never backed up: if this machine is lost, its people, roles and Secrets go with it." : ""}{" "}
-        <Link to={platformBackupPath}>Serendip's own backup</Link>
-      </p>
-    </section>
+    <div className="table-wrap" ref={scrollable}>
+      <table className="table" aria-label="Services">
+        <thead>
+          <tr>
+            <th scope="col">Service</th>
+            <th scope="col">State</th>
+            <th scope="col">What it says</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(({ name, r, state }) => (
+            <tr key={name}>
+              <td>{serviceName(name)}</td>
+              <td>
+                <StatusText kind={availabilityWords[state].kind}>{availabilityWords[state].word}</StatusText>
+              </td>
+              <td>
+                {state === "notSetUp" ? (
+                  <>
+                    Optional. Connect a model in <Link to="/settings/ai">AI settings</Link>.
+                  </>
+                ) : state === "ready" || !r.message ? (
+                  ""
+                ) : (
+                  sentence(r.message)
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
+/** PlatformPage (Settings, Platform): the services, where apps run, the network, and the types and traits installed. Read-only. */
 export function PlatformPage() {
   const now = useNow();
   const platform = usePoll((s) => apiFetch<PlatformView>("GET", "/v1/platform", undefined, s), 30_000, "platform");
-  const projects = usePoll((s) => apiList<Project>("/v1/projects", s), 30_000, "platform-projects");
-  const envs = usePoll((s) => apiList<Environment>("/v1/environments", s), 30_000, "platform-envs");
-
+  const notReady = platform.data?.runtimes.filter((r) => !r.ready) ?? [];
   return (
     <>
-      <PageHeader title="Platform" meta={<UpdatedLine at={platform.updatedAt} now={now} />} />
-      {platform.error ? (
-        <RequestError error={platform.error} what="the platform" />
-      ) : !platform.data ? (
-        <LoadingState what="the platform" />
-      ) : (
-        <>
-          <section className="section" aria-labelledby="pf-runtimes">
-            <h2 id="pf-runtimes" className="section-title">
-              Where workloads run
-            </h2>
-            {platform.data.runtimes.length === 0 ? (
-              <p className="state-body">The platform reports nowhere to run workloads.</p>
-            ) : (
-              <div className="table-wrap">
-                <table className="table">
-                  <thead>
-                    <tr>
-                      <th scope="col">Name</th>
-                      <th scope="col">Status</th>
-                      <th scope="col">Message</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {platform.data.runtimes.map((r) => (
-                      <tr key={r.name}>
-                        <td className="mono" translate="no">
-                          {r.name}
-                        </td>
-                        <td>{r.ready ? <StatusText kind="ok">Ready</StatusText> : <StatusText kind="warn">Not ready</StatusText>}</td>
-                        <td>{r.message ?? ""}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
-          <PlatformItems items={platform.data.componentTypes} id="pf-types" title="Component types" empty="No component types are installed." traits={false} />
-          <PlatformItems items={platform.data.traits} id="pf-traits" title="Traits" empty="No traits are installed." traits />
-        </>
-      )}
-
-      <OwnBackup now={now} />
-
+      <PageHeader crumbs={[{ label: "Settings", to: "/settings/notifications" }]} title="Platform" />
+      <SettingsTabs current="platform" />
+      <Services />
       <NetworkLayer now={now} />
-
-      <section className="section" aria-labelledby="pf-projects">
-        <h2 id="pf-projects" className="section-title">
-          Projects and environments
+      <section className="section" aria-labelledby="pf-apps">
+        <h2 id="pf-apps" className="section-title">
+          Running apps
         </h2>
-        {projects.error ? (
-          <RequestError error={projects.error} what="projects" />
-        ) : envs.error ? (
-          <RequestError error={envs.error} what="environments" />
-        ) : !projects.data || !envs.data ? (
-          <LoadingState what="projects" />
-        ) : projects.data.length === 0 ? (
-          <p className="state-body">No projects yet.</p>
+        {platform.error ? (
+          <RequestError error={platform.error} what="the platform" />
+        ) : !platform.data ? (
+          <LoadingState what="the platform" />
         ) : (
-          projects.data.map((p) => {
-            const own = envs.data!.filter((e) => e.metadata.ownerRefs?.some((o) => o.kind === "Project" && o.id === p.metadata.id));
-            const names = new Map(own.map((e) => [e.metadata.id, e.metadata.name]));
-            return (
-              <div key={p.metadata.id} className="panel rows">
-                <div className="pipeline-head">
-                  <h3 className="pipeline-name">{p.metadata.name}</h3>
-                  <ReadyStatus conditions={p.status.conditions} />
-                </div>
-                {own.length === 0 ? (
-                  <p className="state-body">No environments.</p>
-                ) : (
-                  <div className="table-wrap">
-                    <table className="table">
-                      <thead>
-                        <tr>
-                          <th scope="col">Environment</th>
-                          <th scope="col">Promotes to</th>
-                          <th scope="col">Failure protection</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {orderEnvironments(p.spec.pipeline, own).map(({ env, inPipeline }) => {
-                          const to = promotionTargets(p.spec.pipeline, env.metadata.id).map((t) => names.get(t) ?? t);
-                          return (
-                            <tr key={env.metadata.id}>
-                              <td>{env.metadata.name}</td>
-                              <td>{!inPipeline ? "Not in the pipeline" : to.length > 0 ? to.join(", ") : "Nothing (last)"}</td>
-                              <td>
-                                {env.status.availability === "ha" ? "High availability" : env.status.availability === "single-instance" ? "Single instance" : "Not reported"}
-                                {findCondition(env.status.conditions, "HighlyAvailable")?.message && <span className="field-hint"> {findCondition(env.status.conditions, "HighlyAvailable")!.message}</span>}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </div>
-            );
-          })
+          <>
+            <KeyValueList
+              items={[
+                [
+                  "Where apps run",
+                  platform.data.runtimes.length === 0 ? (
+                    <StatusText kind="warn">Nowhere yet</StatusText>
+                  ) : notReady.length === 0 ? (
+                    <StatusText kind="ok">{platform.data.runtimes.map((r) => r.name).join(", ")}</StatusText>
+                  ) : (
+                    <StatusText kind="warn">{notReady.map((r) => `${r.name} isn't ready${r.message ? `: ${r.message}` : ""}`).join("; ")}</StatusText>
+                  ),
+                ],
+              ]}
+            />
+            <PlatformItems items={platform.data.componentTypes} title="App types" empty="None installed." traits={false} />
+            <PlatformItems items={platform.data.traits} title="Traits" empty="None installed." traits />
+          </>
         )}
       </section>
       <ApiEquivalent request={{ method: "GET", path: "/v1/platform" }} />
@@ -297,7 +248,7 @@ const cores = (m: number) => `${Number((m / 1000).toFixed(3))} CPU cores`;
  */
 export function costWords(pkg: Package): { idle: string; peak?: string; source?: string } {
   const r: Requirements | null | undefined = pkg.requirements;
-  if (!r) return { idle: "Not measured. Serendip states no number for a package until its cost has been measured on the reference machine." };
+  if (!r) return { idle: "Not measured yet, so there's no number to show." };
   const busy = pkg.capability === "build" ? "While a build runs" : "At its peak";
   return {
     idle: `Idle: ${r.idleMemoryMiB} MiB of memory and ${cores(r.idleCPUMillicores)}.`,
@@ -306,8 +257,6 @@ export function costWords(pkg: Package): { idle: string; peak?: string; source?:
   };
 }
 
-/** An API message as a sentence: capitalised, with a full stop. */
-const sentence = (m: string) => `${m.charAt(0).toUpperCase()}${m.slice(1)}${/[.!?]$/.test(m) ? "" : "."}`;
 
 /**
  * A package that keeps data (spec 023): what it writes to disk, from its
@@ -327,7 +276,10 @@ export function diskWords(pkg: Package, now: Date): { stated?: string; inUse?: s
   return out;
 }
 
-const genericRemoval = "Removing it uninstalls it and deletes what it stored. Features that need it are greyed out again.";
+const genericRemoval = "What it stored is deleted, and features that need it stop working.";
+
+/** A package's name as people say it; the rest go by their own. */
+const packageName = (pkg: Package) => packageNames[pkg.capability] ?? pkg.provider;
 
 type Open = { kind: "install"; pkg: Package } | { kind: "remove"; pkg: Package; instance: ProviderInstance } | { kind: "settings"; pkg: Package };
 
@@ -348,8 +300,8 @@ function settingsItems(pkg: Package, installed: boolean): Array<[string, React.R
       [
         "File refresh",
         r.enabled
-          ? `On: mounted files are read again every ${r.pollInterval}, so a changed value reaches them without a restart${note}.`
-          : `Off: a mounted file keeps its value until its pod restarts${note}.`,
+          ? `On: a changed value reaches mounted files within ${r.pollInterval}, plus about 90s${note}.`
+          : `Off: a mounted file keeps its value until its app restarts${note}.`,
       ],
     ];
   }
@@ -370,45 +322,43 @@ function FileRefreshForm({ pkg, onDone, onCancel }: { pkg: Package; onDone: () =
   const path = `/v1/packages/${enc(pkg.provider)}`;
   const body = { settings: { rotation: { enabled, pollInterval: interval.trim() } } };
   const intervalError = submitted && !intervalShapeOK(interval) ? "A whole number of seconds, minutes or hours, such as 90s, 2m or 1h." : undefined;
-  function submit(e: FormEvent) {
-    e.preventDefault();
+  function submit() {
     setSubmitted(true);
     if (!intervalShapeOK(interval)) return;
     void w.run("PUT", path, body, onDone);
   }
   return (
-    <form className="panel form" onSubmit={submit} noValidate aria-label={`Settings of ${pkg.provider}`}>
+    <DialogForm
+      title={`Settings of ${packageName(pkg)}`}
+      submit="Save settings"
+      busyLabel="Saving…"
+      busy={w.busy}
+      failure={w.failure && <Failure error={w.failure} what="The settings weren't saved." />}
+      request={{ method: "PUT", path, body }}
+      onSubmit={submit}
+      onCancel={onCancel}
+    >
       <div className="field">
         <label className="checkbox">
           <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} aria-describedby="refresh-hint" />
           Refresh mounted files
         </label>
         <span id="refresh-hint" className="field-hint">
-          Off, a mounted file keeps its value until its pod restarts.
+          Off, a mounted file keeps its value until its app restarts.
         </span>
       </div>
       <TextField
         id="refresh-interval"
         label="Read values again every"
         mono
-        hint="From 1m to 1h. A change reaches a file within the interval plus about 90s, the cluster's own refresh of the volume."
+        hint="From 1m to 1h. A change arrives within this, plus about 90s."
         value={interval}
         onChange={(e) => setInterval_(e.target.value)}
         disabled={!enabled}
         {...(intervalError ? { error: intervalError } : {})}
       />
-      <p className="field-hint">Saving applies it again: the package's pods on each node restart, no workload does, and files already mounted stay.</p>
-      {w.failure && <Failure error={w.failure} what="The settings weren't saved." />}
-      <div className="form-actions">
-        <button type="submit" className="button button--primary" disabled={w.busy}>
-          {w.busy ? "Saving…" : "Save settings"}
-        </button>
-        <button type="button" className="button" onClick={onCancel} disabled={w.busy}>
-          Cancel
-        </button>
-      </div>
-      <ApiEquivalent request={{ method: "PUT", path, body }} />
-    </form>
+      <p className="field-hint">No app restarts, and files already mounted stay.</p>
+    </DialogForm>
   );
 }
 
@@ -435,153 +385,195 @@ export function PackagesPage() {
     readiness.refresh();
   };
 
+  const all = packages.data ?? [];
+  const isInstalled = (p: Package) => instances.data?.some((i) => i.spec.providerId === p.provider) ?? false;
+  const groups = [
+    { title: "Installed", list: all.filter(isInstalled) },
+    { title: "Available", list: all.filter((p) => !isInstalled(p)) },
+  ].filter((g) => g.list.length > 0);
+  const o = open?.pkg;
+  const cost = o && costWords(o);
+  const disk = o && diskWords(o, now);
+
   return (
     <>
-      <PageHeader title="Packages" meta={<UpdatedLine at={packages.updatedAt} now={now} />} />
-      <p>Optional parts of the platform. Each is installed only when someone asks for it, and costs memory and CPU while it runs.</p>
+      <PageHeader title="Packages" meta="Optional parts of Serendip. Each uses memory and CPU while it's installed." />
       {packages.error ? (
         <RequestError error={packages.error} what="packages" />
-      ) : !packages.data ? (
+      ) : instances.error ? (
+        <RequestError error={instances.error} what="installed packages" />
+      ) : !packages.data || !instances.data ? (
         <LoadingState what="packages" />
-      ) : packages.data.length === 0 ? (
+      ) : all.length === 0 ? (
         <EmptyState title="No packages">This server offers no optional packages.</EmptyState>
       ) : (
-        packages.data.map((pkg) => {
-          const instance = instances.data?.find((i) => i.spec.providerId === pkg.provider);
-          const state = availability(readiness.data?.[pkg.capability]);
-          const { kind, word } = availabilityWords[state];
-          const body = { metadata: { name: pkg.provider }, spec: { capabilityId: pkg.capability, providerId: pkg.provider } };
-          const cost = costWords(pkg);
-          const disk = diskWords(pkg, now);
-          // Servers before spec 022 don't send installable: available alone decided.
-          const installable = pkg.installable ?? pkg.available;
-          return (
-            <section key={pkg.provider} className={pkg.available ? "section panel" : "section unavailable"} aria-labelledby={`pkg-${pkg.provider}`}>
-              <div className="pipeline-head">
-                <h2 id={`pkg-${pkg.provider}`} className="section-title mono" translate="no">
-                  {pkg.provider}
-                </h2>
-                <StatusText kind={kind}>{word}</StatusText>
-              </div>
-              <p>{pkg.description}</p>
-              <KeyValueList
-                items={[
-                  ["Provides", pkg.capability],
-                  [
-                    "Cost",
-                    <>
-                      <span>{cost.idle}</span>
-                      {cost.peak && (
-                        <>
-                          <br />
-                          <span>{cost.peak}</span>
-                        </>
-                      )}
-                    </>,
-                  ],
-                  ...(disk.stated ? [["Disk", disk.stated] as [string, string]] : []),
-                  ...(disk.inUse ? [["Disk in use", disk.inUse] as [string, string]] : []),
-                  ...(pkg.storage ? [["Space", spaceText(pkg.storage)] as [string, string]] : []),
-                  ...(pkg.storageError ? [["Space", `Couldn't be read: ${pkg.storageError}`] as [string, string]] : []),
-                  ...(pkg.storage?.warnings?.length
-                    ? [
-                        [
-                          "About your nodes",
-                          <ul>
-                            {pkg.storage.warnings.map((w) => (
-                              <li key={w}>{w}</li>
-                            ))}
-                          </ul>,
-                        ] as [string, React.ReactNode],
-                      ]
-                    : []),
-                  ...(cost.source ? [["Measured", cost.source] as [string, string]] : []),
-                  ...(pkg.requirements?.note ? [["How it fits", pkg.requirements.note] as [string, string]] : []),
-                  ...settingsItems(pkg, instance !== undefined),
-                  ...(usersWords(pkg) ? [["Used by", usersWords(pkg)!] as [string, string]] : []),
-                  ["Removing it", pkg.removal ?? genericRemoval],
-                  ...(readiness.data?.[pkg.capability]?.message ? [["Status", readiness.data[pkg.capability]!.message!] as [string, string]] : []),
-                ]}
+        groups.map((g) => (
+          <section key={g.title} className="section" aria-labelledby={`pkgs-${g.title}`}>
+            <h2 id={`pkgs-${g.title}`} className="section-title">
+              {g.title}
+            </h2>
+            {g.list.map((pkg) => (
+              <PackageRow
+                key={pkg.provider}
+                pkg={pkg}
+                now={now}
+                instance={instances.data!.find((i) => i.spec.providerId === pkg.provider)}
+                readiness={readiness.data?.[pkg.capability]}
+                canInstall={canInstall}
+                canRemove={canRemove}
+                onOpen={setOpen}
               />
-
-              {open?.pkg.provider === pkg.provider && open.kind === "install" && (
-                <ActionConfirm<ProviderInstance>
-                  label={`Install ${pkg.provider}`}
-                  request={{ method: "POST", path: "/v1/provider-instances", body }}
-                  confirm="Install package"
-                  busyLabel="Installing…"
-                  onDone={done}
-                  onCancel={() => setOpen(undefined)}
-                >
-                  <p>Install {pkg.provider} for the whole platform? It runs, and uses memory and CPU, until it's removed.</p>
-                  <p>{cost.idle}</p>
-                  {cost.peak && <p>{cost.peak}</p>}
-                  {disk.stated && <p>Disk: {disk.stated}</p>}
-                  {pkg.storage && <p>Space: {spaceText(pkg.storage)}</p>}
-                  {pkg.storage?.warnings?.map((w) => <p key={w}>{w}</p>)}
-                </ActionConfirm>
-              )}
-              {open?.pkg.provider === pkg.provider && open.kind === "remove" && (
-                <DeleteConfirm
-                  target={{ kind: "ProviderInstance", id: open.instance.metadata.id, name: pkg.provider }}
-                  cascade={true}
-                  noun="package"
-                  note={pkg.removal ?? genericRemoval}
-                  onDeleted={(approval) => (approval ? navigate(`/approvals/${enc(approval)}`) : done())}
-                  onCancel={() => setOpen(undefined)}
-                />
-              )}
-
-              {open?.pkg.provider === pkg.provider && open.kind === "settings" && (
-                <FileRefreshForm
-                  pkg={pkg}
-                  onDone={() => {
-                    setOpen(undefined);
-                    packages.refresh();
-                  }}
-                  onCancel={() => setOpen(undefined)}
-                />
-              )}
-
-              {!open && (
-                <div className="form-actions">
-                  {instance && fileRefresh(pkg.settings) && (
-                    <Guarded allowed={canInstall} label="Change settings" reason="Your roles don't allow changing packages.">
-                      <button type="button" className="button" onClick={() => setOpen({ kind: "settings", pkg })}>
-                        Change settings
-                      </button>
-                    </Guarded>
-                  )}
-                  {instance ? (
-                    <Guarded allowed={canRemove} label="Remove package" reason="Your roles don't allow removing packages.">
-                      <button type="button" className="button" onClick={() => setOpen({ kind: "remove", pkg, instance })}>
-                        Remove package
-                      </button>
-                    </Guarded>
-                  ) : !pkg.available ? (
-                    <Guarded allowed={false} label="Install package" reason="Not available in this version of Serendip yet.">
-                      {null}
-                    </Guarded>
-                  ) : !installable ? (
-                    <Guarded allowed={false} label="Install package" reason={sentence(pkg.notInstallable ?? "It can't be installed until its cost is measured")}>
-                      {null}
-                    </Guarded>
-                  ) : (
-                    // Installing creates a ProviderInstance: offered only
-                    // to those who may (ui/DESIGN.md).
-                    canInstall && (
-                      <button type="button" className="button button--primary" onClick={() => setOpen({ kind: "install", pkg })}>
-                        Install package
-                      </button>
-                    )
-                  )}
-                </div>
-              )}
-            </section>
-          );
-        })
+            ))}
+          </section>
+        ))
       )}
+      {open?.kind === "install" && (
+        <ActionConfirm<ProviderInstance>
+          label={`Install ${packageName(open.pkg)}`}
+          request={{ method: "POST", path: "/v1/provider-instances", body: { metadata: { name: open.pkg.provider }, spec: { capabilityId: open.pkg.capability, providerId: open.pkg.provider } } }}
+          confirm="Install package"
+          busyLabel="Installing…"
+          onDone={done}
+          onCancel={() => setOpen(undefined)}
+        >
+          <p>It's installed for the whole platform, and uses this until it's removed:</p>
+          <KeyValueList
+            items={[
+              ["Cost", <CostText cost={cost!} />],
+              ...(disk?.stated ? [["Disk", disk.stated] as [string, string]] : []),
+              ...(open.pkg.storage ? [["Space", spaceText(open.pkg.storage)] as [string, string]] : []),
+            ]}
+          />
+          {open.pkg.storage?.warnings?.map((w) => (
+            <Notice key={w}>
+              <p>{w}</p>
+            </Notice>
+          ))}
+        </ActionConfirm>
+      )}
+      {open?.kind === "remove" && (
+        <DeleteConfirm
+          target={{ kind: "ProviderInstance", id: open.instance.metadata.id, name: open.pkg.provider }}
+          cascade={true}
+          noun="package"
+          note={open.pkg.removal ?? genericRemoval}
+          onDeleted={(approval) => (approval ? navigate(`/approvals/${enc(approval)}`) : done())}
+          onCancel={() => setOpen(undefined)}
+        />
+      )}
+      {open?.kind === "settings" && (
+        <FileRefreshForm
+          pkg={open.pkg}
+          onDone={() => {
+            setOpen(undefined);
+            packages.refresh();
+          }}
+          onCancel={() => setOpen(undefined)}
+        />
+      )}
+      <DefaultProviders canChange={access.can(action("Capability", "write"))} />
       <ApiEquivalent request={{ method: "GET", path: "/v1/packages" }} />
     </>
+  );
+}
+
+function CostText({ cost }: { cost: ReturnType<typeof costWords> }) {
+  return (
+    <>
+      <span>{cost.idle}</span>
+      {cost.peak && (
+        <>
+          <br />
+          <span>{cost.peak}</span>
+        </>
+      )}
+    </>
+  );
+}
+
+/** One package: what it's for, what it costs and its one action. The rest opens in place. */
+function PackageRow({
+  pkg,
+  now,
+  instance,
+  readiness,
+  canInstall,
+  canRemove,
+  onOpen,
+}: {
+  pkg: Package;
+  now: Date;
+  instance: ProviderInstance | undefined;
+  readiness: Readiness[string] | undefined;
+  canInstall: boolean | undefined;
+  canRemove: boolean | undefined;
+  onOpen: (o: Open) => void;
+}) {
+  const { kind, word } = availabilityWords[availability(readiness)];
+  const cost = costWords(pkg);
+  const disk = diskWords(pkg, now);
+  // Servers before spec 022 don't send installable: available alone decided.
+  const installable = pkg.installable ?? pkg.available;
+  const why = !pkg.available ? "Not available in this version of Serendip yet." : !installable ? sentence(pkg.notInstallable ?? "It can't be installed until its cost is measured") : "Your roles don't allow installing packages.";
+  const users = usersWords(pkg);
+  return (
+    <section className="panel rows" aria-labelledby={`pkg-${pkg.provider}`}>
+      <div className="card-head">
+        <h3 id={`pkg-${pkg.provider}`} className="subsection-title">
+          {packageName(pkg)}
+        </h3>
+        {instance && <StatusText kind={kind}>{word}</StatusText>}
+        <div className="page-actions">
+          {instance ? (
+            <More
+              of={packageName(pkg)}
+              items={[
+                ...(fileRefresh(pkg.settings) ? [{ label: "Change settings", onSelect: () => onOpen({ kind: "settings", pkg }), reason: canInstall ? undefined : "Your roles don't allow changing packages." }] : []),
+                { label: "Remove package", danger: true, onSelect: () => onOpen({ kind: "remove", pkg, instance }), reason: canRemove ? undefined : "Your roles don't allow removing packages." },
+              ]}
+            />
+          ) : (
+            <Guarded allowed={pkg.available && installable ? canInstall : false} label="Install package" reason={why}>
+              <button type="button" className="button" aria-label={`Install package: ${packageName(pkg)}`} onClick={() => onOpen({ kind: "install", pkg })}>
+                Install package
+              </button>
+            </Guarded>
+          )}
+        </div>
+      </div>
+      <p>{packageLine(pkg.capability, pkg.description)}</p>
+      {instance && kind !== "ok" && readiness?.message && <p>{readiness.message}</p>}
+      <p className="field-hint">{cost.idle}</p>
+      {disk.inUse && <p className="field-hint">Disk in use: {disk.inUse}</p>}
+      <Expand title={`About ${packageName(pkg)}`}>
+        <KeyValueList
+          items={[
+            ["Package", <span className="mono">{pkg.provider}</span>],
+            ...(pkg.description && packageLine(pkg.capability, pkg.description) !== sentence(pkg.description) ? [["What it does", sentence(pkg.description)] as [string, string]] : []),
+            ...(cost.peak ? [["At its busiest", cost.peak] as [string, string]] : []),
+            ...(disk.stated ? [["Disk", disk.stated] as [string, string]] : []),
+            ...(pkg.storage ? [["Space", spaceText(pkg.storage)] as [string, string]] : []),
+            ...(pkg.storageError ? [["Space", `Couldn't be read: ${pkg.storageError}`] as [string, string]] : []),
+            ...(pkg.storage?.warnings?.length
+              ? [
+                  [
+                    "About your machines",
+                    <ul>
+                      {pkg.storage.warnings.map((w) => (
+                        <li key={w}>{w}</li>
+                      ))}
+                    </ul>,
+                  ] as [string, React.ReactNode],
+                ]
+              : []),
+            ...(pkg.requirements?.note ? [["How it fits", pkg.requirements.note] as [string, string]] : []),
+            ...settingsItems(pkg, instance !== undefined),
+            ...(users ? [["Used by", users] as [string, string]] : []),
+            ["Removing it", pkg.removal ?? genericRemoval],
+            ...(cost.source ? [["Measured", cost.source] as [string, string]] : []),
+          ]}
+        />
+      </Expand>
+    </section>
   );
 }

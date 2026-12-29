@@ -74,30 +74,11 @@ func EnsureClientRedirects(ctx context.Context, client *kubernetes.Client, redir
 // registered. No credential is sent, and nothing outlives the probe: an
 // unfinished authorize or logout simply expires.
 func redirectsAccepted(ctx context.Context, base string, hc *http.Client, redirectURI, postLogoutURI string) (bool, error) {
-	_, challenge, err := pkcePair()
-	if err != nil {
-		return false, err
-	}
-	q := url.Values{
-		"response_type": {"code"}, "client_id": {ClientID}, "redirect_uri": {redirectURI}, "scope": {"openid"},
-		"state": {"serendip-probe"}, "code_challenge": {challenge}, "code_challenge_method": {"S256"},
-	}
-	loc, status, err := probe(ctx, hc, base+"/oauth2/authorize?"+q.Encode())
-	if err != nil {
-		return false, fmt.Errorf("thunderid: check the console callback: %w", err)
-	}
-	switch {
-	case status == http.StatusFound && strings.Contains(loc, "/gate/signin"):
-	case status == http.StatusFound && strings.Contains(loc, "/gate/error"):
-		return false, nil
-	default:
-		return false, fmt.Errorf("thunderid: check the console callback: unexpected status %d", status)
-	}
-	if postLogoutURI == "" {
-		return true, nil
+	if ok, err := clientAccepts(ctx, base, hc, ClientID, redirectURI); err != nil || !ok || postLogoutURI == "" {
+		return ok, err
 	}
 	lq := url.Values{"client_id": {ClientID}, "post_logout_redirect_uri": {postLogoutURI}}
-	_, status, err = probe(ctx, hc, base+"/oauth2/logout?"+lq.Encode())
+	_, status, err := probe(ctx, hc, base+"/oauth2/logout?"+lq.Encode())
 	if err != nil {
 		return false, fmt.Errorf("thunderid: check the console's post-logout page: %w", err)
 	}
@@ -108,6 +89,31 @@ func redirectsAccepted(ctx context.Context, base string, hc *http.Client, redire
 		return false, nil
 	default:
 		return false, fmt.Errorf("thunderid: check the console's post-logout page: unexpected status %d", status)
+	}
+}
+
+// clientAccepts is redirectsAccepted's authorize half, for any client: one
+// that doesn't exist accepts nothing.
+func clientAccepts(ctx context.Context, base string, hc *http.Client, clientID, redirectURI string) (bool, error) {
+	_, challenge, err := pkcePair()
+	if err != nil {
+		return false, err
+	}
+	q := url.Values{
+		"response_type": {"code"}, "client_id": {clientID}, "redirect_uri": {redirectURI}, "scope": {"openid"},
+		"state": {"serendip-probe"}, "code_challenge": {challenge}, "code_challenge_method": {"S256"},
+	}
+	loc, status, err := probe(ctx, hc, base+"/oauth2/authorize?"+q.Encode())
+	if err != nil {
+		return false, fmt.Errorf("thunderid: check the console callback: %w", err)
+	}
+	switch {
+	case status == http.StatusFound && strings.Contains(loc, "/gate/signin"):
+		return true, nil
+	case status == http.StatusFound && strings.Contains(loc, "/gate/error"):
+		return false, nil
+	default:
+		return false, fmt.Errorf("thunderid: check the console callback: unexpected status %d", status)
 	}
 }
 
@@ -478,6 +484,10 @@ func ensureDelegateClient(ctx context.Context, base string, hc *http.Client, tok
 	doc := delegateClientDocument()
 	delete(doc, "resource_type")
 	delete(doc, "id")
+	// Its sign-in page is the serendip client's (design.go).
+	if err := copyDesign(ctx, base, hc, token, doc); err != nil {
+		return err
+	}
 	err := callJSON(ctx, hc, http.MethodPost, base+"/applications", token, doc, nil)
 	// A conflict means it exists after all: on a list page not read, or
 	// created by a concurrent run.
@@ -529,9 +539,12 @@ func (r Redirects) without(keep Redirects) Redirects {
 func updateRedirects(ctx context.Context, base string, hc *http.Client, token string, add, remove Redirects) error {
 	remove = remove.without(add)
 	if len(add.Console) > 0 || len(remove.Console) > 0 {
-		id, err := applicationID(ctx, base, hc, token, consoleClientID)
+		id, err := findApplication(ctx, base, hc, token, consoleClientID)
 		if err != nil {
 			return err
+		}
+		if id == "" {
+			return fmt.Errorf("thunderid: no application has client ID %q", consoleClientID)
 		}
 		if err := editClient(ctx, base, hc, token, id, consoleClientID, func(cfg map[string]any) bool {
 			changed := removeURI(cfg, "redirectUris", remove.Console)
@@ -545,6 +558,21 @@ func updateRedirects(ctx context.Context, base string, hc *http.Client, token st
 	}
 	if len(add.Callback)+len(add.PostLogout)+len(remove.Callback)+len(remove.PostLogout) == 0 {
 		return nil
+	}
+	// The confirming client sends people back to the same callback; what it
+	// needs added is EnsureConfirm's to add.
+	if len(remove.Callback) > 0 {
+		id, err := findApplication(ctx, base, hc, token, ConfirmClientID)
+		if err != nil {
+			return err
+		}
+		if id != "" {
+			if err := editClient(ctx, base, hc, token, id, ConfirmClientID, func(cfg map[string]any) bool {
+				return removeURI(cfg, "redirectUris", remove.Callback)
+			}); err != nil {
+				return err
+			}
+		}
 	}
 	return editClient(ctx, base, hc, token, clientAppID, ClientID, func(cfg map[string]any) bool {
 		changed := removeURI(cfg, "redirectUris", remove.Callback)
@@ -585,8 +613,10 @@ func editClient(ctx context.Context, base string, hc *http.Client, token, id, cl
 	return nil
 }
 
-// applicationID finds the application whose client ID is clientID.
-func applicationID(ctx context.Context, base string, hc *http.Client, token, clientID string) (string, error) {
+// findApplication answers the ID of the application whose client ID is
+// clientID, "" when there's none. ThunderID 1.0.4 lists every application at
+// once, whatever limit it's given.
+func findApplication(ctx context.Context, base string, hc *http.Client, token, clientID string) (string, error) {
 	var list struct {
 		Applications []struct {
 			ID       string `json:"id"`
@@ -601,5 +631,5 @@ func applicationID(ctx context.Context, base string, hc *http.Client, token, cli
 			return a.ID, nil
 		}
 	}
-	return "", fmt.Errorf("thunderid: no application has client ID %q", clientID)
+	return "", nil
 }

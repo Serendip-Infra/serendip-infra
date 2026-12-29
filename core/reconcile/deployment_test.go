@@ -27,6 +27,7 @@ type fakeDeployments struct {
 	pipelines  []resource.Project
 	envsGone   []string
 	pipesGone  []string
+	extras     reconcile.DeployExtras // the last call's
 }
 
 func (f *fakeDeployments) EnsureEnvironment(context.Context, resource.Environment) error { return nil }
@@ -48,11 +49,12 @@ func (f *fakeDeployments) Releases(context.Context, resource.Component) ([]recon
 func (f *fakeDeployments) CreateRelease(context.Context, resource.Component) (reconcile.Release, error) {
 	return reconcile.Release{}, nil
 }
-func (f *fakeDeployments) Deploy(_ context.Context, _ resource.Application, comp resource.Component, _ resource.Environment, d resource.Deployment, _ reconcile.DeployExtras) (reconcile.DeploymentObservation, error) {
+func (f *fakeDeployments) Deploy(_ context.Context, _ resource.Application, comp resource.Component, _ resource.Environment, d resource.Deployment, extras reconcile.DeployExtras) (reconcile.DeploymentObservation, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.deployed = append(f.deployed, d.Metadata.ID)
 	f.ran = append(f.ran, comp.Spec)
+	f.extras = extras
 	return f.obs, f.err
 }
 func (f *fakeDeployments) Undeploy(_ context.Context, d resource.Deployment) error {
@@ -158,21 +160,23 @@ func TestDeploymentReconciler_RunsAndRecordsTheRelease(t *testing.T) {
 	}
 	// Ready, but the platform hasn't rolled r3 out yet: r2 stays the
 	// running release, nothing joins the history, and it requeues.
-	version = got.Metadata.ResourceVersion
 	fake.obs = reconcile.DeploymentObservation{Release: "r3", Ready: true, RolloutPending: true, Reason: reconcile.ReasonDeployed, Endpoints: fake.obs.Endpoints}
 	checkRequeue(t, r.Reconcile(ctx, ref), true)
 	got, _ = s.deployments.Get(ctx, d.Metadata.ID)
-	if got.Status.Release != "r2" || !slices.Equal(got.Status.History, []string{"r1"}) {
-		t.Errorf("a pending rollout recorded as running: %+v", got.Status)
+	if got.Status.Release != "r2" || got.Status.RollingOut != "r3" || !slices.Equal(got.Status.History, []string{"r1"}) {
+		t.Errorf("a pending rollout recorded as running, or not as rolling out: %+v", got.Status)
 	}
-	if got.Metadata.ResourceVersion != version {
-		t.Error("a pending pass wrote the Deployment")
+	// It's written once, when the rollout starts, not on every pass.
+	version = got.Metadata.ResourceVersion
+	checkRequeue(t, r.Reconcile(ctx, ref), true)
+	if again, _ := s.deployments.Get(ctx, d.Metadata.ID); again.Metadata.ResourceVersion != version {
+		t.Error("a second pending pass wrote the Deployment")
 	}
 	// The pass that confirms it records r3, and r2 joins the history.
 	fake.obs.RolloutPending = false
 	checkRequeue(t, r.Reconcile(ctx, ref), false)
 	got, _ = s.deployments.Get(ctx, d.Metadata.ID)
-	if got.Status.Release != "r3" || !slices.Equal(got.Status.History, []string{"r2", "r1"}) {
+	if got.Status.Release != "r3" || got.Status.RollingOut != "" || !slices.Equal(got.Status.History, []string{"r2", "r1"}) {
 		t.Errorf("after the rollout is confirmed: %+v", got.Status)
 	}
 	// Not running: no endpoints, the release kept.
@@ -364,9 +368,48 @@ func TestCleanups(t *testing.T) {
 	if len(fake.undeployed) != 2 || fake.undeployed[0].Metadata.ID != "d1" || fake.undeployed[1].Metadata.ID != "d2" {
 		t.Errorf("undeployed %+v", fake.undeployed)
 	}
-	reconcile.EnvironmentCleanup(fake)(ctx, resource.ApprovalRef{ID: "e1"})
+	s := newDeployStores(t)
+	made := map[string]string{}
+	for _, name := range []string{"dev", "prod"} {
+		e, err := s.envs.Create(ctx, resource.Environment{Metadata: resource.Metadata{Name: name}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		made[name] = e.Metadata.ID
+	}
+	order := resource.Pipeline{Paths: []resource.PromotionPath{{From: made["dev"], To: []string{"e1"}}, {From: "e1", To: []string{made["prod"]}}}}
+	p, err := s.projects.Create(ctx, resource.Project{Metadata: resource.Metadata{Name: "shop"}, Spec: resource.ProjectSpec{Pipeline: order}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined := func(when string, version int64) {
+		t.Helper()
+		after, err := s.projects.Get(ctx, p.Metadata.ID)
+		if err != nil || !after.Spec.Pipeline.Allows(made["dev"], made["prod"]) || slices.Contains(after.Spec.Pipeline.Environments(), "e1") || after.Metadata.ResourceVersion != version {
+			t.Errorf("%s: the order is %+v at version %d, want version %d (%v)", when, after.Spec.Pipeline, after.Metadata.ResourceVersion, version, err)
+		}
+		p = after
+	}
+	for range 2 { // again after a failure: nothing more to do
+		if err := reconcile.EnvironmentCleanup(fake, s.projects, s.envs)(ctx, resource.ApprovalRef{ID: "e1"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	joined("after the clean-up", p.Metadata.ResourceVersion+1)
+	// One deleted before the clean-up did this is found by the reconciler.
+	p.Spec.Pipeline = order
+	if p, err = s.projects.Update(ctx, p); err != nil {
+		t.Fatal(err)
+	}
+	r := reconcile.NewProjectReconciler(s.projects, fake).DropDeletedStages(s.envs)
+	for range 2 {
+		if err := r.Reconcile(ctx, graph.ResourceRef{Kind: resource.KindProject, ID: p.Metadata.ID}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	joined("after a reconcile", p.Metadata.ResourceVersion+2) // the order, then its status
 	reconcile.PipelineCleanup(fake)(ctx, resource.ApprovalRef{ID: "p1"})
-	if !slices.Equal(fake.envsGone, []string{"e1"}) || !slices.Equal(fake.pipesGone, []string{"p1"}) {
+	if !slices.Equal(fake.envsGone, []string{"e1", "e1"}) || !slices.Equal(fake.pipesGone, []string{"p1"}) {
 		t.Errorf("environments %v, pipelines %v", fake.envsGone, fake.pipesGone)
 	}
 }

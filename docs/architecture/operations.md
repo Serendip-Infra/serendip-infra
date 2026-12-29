@@ -68,9 +68,49 @@ sudo sh install.sh
 | `/etc/systemd/system/serendipd.service` | The unit: runs as `serendip`, restarts on failure (exit 75 after a restore) |
 | `/var/lib/serendip/serendip.db` | The store |
 | `/var/lib/serendip/serendip.db.setup-code` | The setup code, 0600, until setup ends |
-| `/var/lib/serendip/kubeconfig` | A copy of K3s's, taken at each start (RP-295) |
+| `/var/lib/serendip/kubeconfig` | `serendipd`'s own, in Serendip's name (`provider-model.md`, "Who Serendip is in the cluster"): made or kept as root before each start, which waits up to a minute for K3s to answer. K3s's own is only read |
 | `/var/lib/serendip/secrets/` | OpenBao's keys |
 | `/usr/local/lib/serendip/bin/helm` | The `helm` `serendipd` runs |
+
+### Moving an install to another release
+
+`install.sh` refuses a machine that holds another release of it, so this is
+by hand. The binaries and the service's unit must change **together**: the
+unit runs `serendipd cluster-identity` as root before each start, and a
+`serendipd` from before spec 035 takes that for a start of the server.
+
+1. Download the other release's `install.sh`; `TAG` is its release tag.
+2. Stop, and keep what's there (the copy holds OpenBao's keys):
+   ```sh
+   sudo systemctl stop serendipd
+   sudo cp -a /var/lib/serendip /var/lib/serendip.before-$TAG
+   sudo mkdir -p /usr/local/lib/serendip.before-$TAG
+   sudo mv /usr/local/bin/serendipd /usr/local/bin/serendip /usr/local/bin/serendip-agent \
+     /usr/local/lib/serendip/bin/helm /usr/local/lib/serendip.before-$TAG/
+   ```
+3. Let the script put its own in place. It writes the unit too, and starts
+   `serendipd`; K3s and a changed env file stay as they are:
+   ```sh
+   sudo sed -i "s/^tag=.*/tag=$TAG/" /var/lib/serendip/.install
+   sudo sh install.sh
+   ```
+
+**To a release with spec 035 from one before it,** the first start replaces
+the copy of K3s's kubeconfig with Serendip's own. `journalctl -u serendipd`
+says `in the cluster as serendip:control-plane`. The cluster then warns about
+changes to the platform's objects that aren't Serendip's, and lets them
+through. To refuse them: `serendip protection set --mode enforce` (an Owner at
+`/`).
+
+**Back to a release from before spec 035,** two things first:
+- **It uses the administrator's credential,** which the protection of the
+  platform's objects refuses while it's enforced. Turn it to report first
+  (`serendip protection set --mode report`), and check: `sudo k3s kubectl get
+  validatingadmissionpolicybindings -o yaml` must show no `serendip-platform-…`
+  binding with `Deny`. The older release can't check this itself.
+- **It doesn't know the newer store,** and doesn't refuse it. Between steps 2
+  and 3 put back the copy of `/var/lib/serendip` made before the move
+  forward. What changed since is lost.
 
 ### 2. The setup code
 
@@ -102,12 +142,13 @@ Open `http://localhost:8088/` and give the code. The console's `/setup`:
    availability, no replicated storage, no VMs).
 2. **Start fresh, or restore** from a platform backup ("Recovering from a
    lost machine", 2a).
-3. **Each required capability** with its recommended provider and why, and
-   the alternatives from the catalogue (`provider-model.md`, "The catalogue
-   and setup"): built ones can be chosen, planned ones are shown as "not
-   available in this version". The CNI and cluster are shown as found.
-4. **Optional packages** with their measured cost and whether they fit;
-   those recommended that fit start ticked (the fit: RP-290).
+3. **Each required capability** with what runs it (`provider-model.md`, "The
+   catalogue and setup"). It's a choice only where this version has more than
+   one built provider; planned ones are listed under "Other choices, not
+   available here". The CNI and cluster are shown as found.
+4. **Optional packages** with their measured cost; those recommended that
+   fit start ticked (the fit: RP-290). What this machine can't run is under
+   "Not for this machine", with the reason.
 5. **The first administrator:** a username (3–32 of `a-z 0-9 . _ -`) and a
    password (12+ characters), or a generated one shown once
    (`identity.md`, "The first administrator").
@@ -148,14 +189,15 @@ only (`setup_get`): setup carries a password and the recovery kit.
 Every install starts on plain HTTP at `localhost`, and an upgrade never
 changes that. Choosing a domain `D` serves everything on 443: the console
 and API at `https://D`, sign-in at `https://identity.D`, apps at
-`https://<env>-<org>.D/<component>-<port>`. Port 80 only redirects. The
+`https://<environment>-<app>-<project>.D/`. Port 80 only redirects. The
 node's own `http://127.0.0.1:8088` stays, for recovery. Design:
 `gateway.md` and `identity.md` ("HTTPS"), ADR 0034, spec 034's plan.
 
 **Nothing inbound.** The records point at a private or Tailscale address,
 which the internet can't connect to, and ACME through DNS needs only
 outbound calls. Forward no router port and open no tunnel: reaching the
-platform from the internet waits for spec 035's hardening.
+platform from the internet waits for spec 039 (rate limits, a check of what a
+node exposes, a threat model; `../hardening-backlog.md`).
 
 ### Choosing a domain and certificates
 
@@ -349,6 +391,95 @@ agents that joined before spec 034 move to it by themselves: "Nodes",
 - **Console:** the wizard's "Domain and certificates" page, Settings ›
   Domain and certificates, the certificate banner, each Node's channel on
   the Nodes screen.
+
+## Protection of the platform's objects (spec 035, ADR 0035)
+
+The cluster itself refuses a change to the application platform's objects
+that isn't Serendip's, also while Serendip is stopped. A new install does so
+from the start. An upgraded one only warns until an Owner at `/` turns it on.
+
+- **To turn it on or off:** Settings › Protection, or `serendip protection set
+  --mode enforce|report`. It's applied within seconds.
+- **To see where it stands:** the same page, or `serendip protection show`:
+  what the cluster holds now, whether it knows Serendip by its own name, and
+  whether a network rule closes the platform's own API to other pods (not whether
+  the cluster's network enforces such rules).
+- **What was changed around Serendip:** the same page, or `serendip protection
+  changes`. It names the tool, not the person. A deletion, a change written over
+  since, and one by a tool that goes by a name the platform uses itself (`helm`,
+  for example) aren't in it (RP-357).
+- **What it's for:** mistakes and side doors. It doesn't stop a cluster
+  administrator, who can do what follows.
+
+### Break-glass
+
+For an administrator of the cluster, when the platform's objects must change
+and Serendip can't do it. (An Owner who is missing is another thing:
+`serendipd break-glass grant-owner`, in `authorization.md`.) On a machine that
+`install.sh` set up, `kubectl` is `sudo k3s kubectl`.
+
+**If Serendip still answers,** none of this is needed: make the change in
+Serendip, or let changes through for a while with `serendip protection set
+--mode report`.
+
+**(a) One fix, with the protection left on.** Make it in Serendip's name, by
+adding `--as serendip:control-plane` to the command. This shows whether that
+works, and changes nothing:
+
+```sh
+kubectl --as serendip:control-plane auth can-i update releasebindings.openchoreo.dev -n openchoreo-control-plane
+```
+
+`yes` means go on. `no` means that Serendip's rights in the cluster are gone:
+use (b). For example, to edit how an app runs in an environment (`kubectl get
+releasebindings.openchoreo.dev -A` lists them):
+
+```sh
+kubectl --as serendip:control-plane edit releasebindings.openchoreo.dev NAME -n openchoreo-control-plane
+```
+
+**(b) Everything open, while Serendip is broken for longer.** Stop Serendip
+first: while it runs, it puts the protection back within 30 seconds.
+
+```sh
+sudo systemctl stop serendipd
+kubectl delete validatingadmissionpolicybinding serendip-platform-objects serendip-platform-containers
+```
+
+Changes by any administrator now go through, a few seconds later and with no
+warning. The apps go on running.
+
+**The way back** is to start Serendip:
+
+```sh
+sudo systemctl start serendipd
+kubectl get validatingadmissionpolicybinding serendip-platform-objects serendip-platform-containers
+```
+
+Within a minute both are listed again, and `serendip protection show` says
+`"inCluster": "enforce"` (or `report`, if that's the setting). Then:
+
+- **Activity** has two entries for the cluster's protection, by Serendip: it was
+  missing, and it's back. They're from when Serendip came back. When it was
+  removed, and by whom, is recorded only if the cluster has an audit log turned
+  on, which `install.sh` doesn't do.
+- **Look at what was changed:** `serendip protection changes`.
+- **Make a change that should last in Serendip too.** Serendip writes its
+  objects again as it has them, so a fix made only in the cluster can be undone
+  at any time.
+
+**To remove the platform from a cluster for good,** delete the two bindings
+first, as in (b): the protection also refuses deleting the platform's
+Namespaces.
+
+### Where to use it
+
+- **API:** `GET` and `PUT /v1/platform/protection`, `GET
+  /v1/platform/protection/changes`.
+- **CLI and MCP:** `serendip protection show|set|changes`; MCP
+  `protection_show` and `protection_changes`. Agents and assistants can't change
+  it; an Owner's API key can.
+- **Console:** Settings › Protection.
 
 ## Incident lifecycle
 
@@ -608,8 +739,8 @@ must not run on the same machine (the guide).
   Authorization: `authorization.md` "Alerts and notifications".
 - **CLI and MCP:** `docs/cli-and-mcp.md` "Alerts and notifications".
   Channel, SMTP and heartbeat writes are CLI-only.
-- **Console:** Alerts on a Component's Observability tab and on an
-  Application, the bell in the top bar and `/alerts`, and Settings ›
+- **Console:** the Alerts page of a Project, an app group and an app,
+  the bell in the top bar and `/alerts`, and Settings ›
   Notifications (channels, SMTP servers, the heartbeat).
 
 ## Incidents (spec 028)
@@ -848,7 +979,7 @@ investigation on an issue.
 
 Design: `networking.md`, ADR 0023. What an operator does with it:
 
-- **Which CNI runs:** `serendip networking show` (or Platform › Network
+- **Which CNI runs:** `serendip networking show` (or Settings › Platform › Network
   layer) gives the plugin, version, policy enforcement and every reason
   something is unavailable, refreshed every 5 minutes.
 - **Changing a cluster's CNI is a reinstall.** K3s's CNI is fixed at
@@ -880,18 +1011,18 @@ Design: `networking.md`, ADR 0023. What an operator does with it:
   Envoy settings, request visibility is removed until they're back
   (RP-081). Re-check on every Cilium upgrade
   (`providers/networking/cilium/VERSIONS.md`).
-- **Flows** (`serendip flows <deployment>`, the Component's Networking
-  tab › Connections): drops first, with the policy reason. A dropped
+- **Flows** (`serendip flows <deployment>`, an app's **Network**
+  page): drops first, with the policy reason. A dropped
   connection between two Components usually means the platform's
   NetworkPolicy refuses it (a missing dependency). Records are per
   minute, not per packet, kept 3 days.
-- **Requests and traffic:** the Observability tab's HTTP requests block and
-  the topology diagram's traffic overlay. A Component without request
+- **Requests and traffic:** the HTTP requests on an app's **Metrics** page and
+  "Live traffic" on an app group's **Topology**. A Component without request
   metrics says why (TCP-only, a policy shape skipped, an `external`
   CNI).
-- **Traces:** install the `tracing` package (Platform › Packages), then
+- **Traces:** install the `tracing` package (Packages), then
   redeploy a Component to give it the OTLP endpoint (`serendip traces
-  list|show`, the Observability tab › Traces). Removing the package deletes
+  list|show`, an app's **Traces** page). Removing the package deletes
   the stored traces, through an Approval, and rolls each traced
   Component once.
 - **Disk:** flows and traces share the logs store's 5 GiB and its 3-day
@@ -923,7 +1054,8 @@ directions:
    `reencrypt_finished`, which didn't matter.
 
 The key is in `/var/lib/rancher/k3s/server/cred/`, so back it up with the
-datastore. A kind dev cluster always reads `unknown`.
+datastore. A kind dev cluster has no
+encryption configured, so it reads `off`.
 
 **Serendip follows it** (bug #403, fixed): `serendip secrets status`
 reads how the API server stores Secrets since it started (`secrets.md`),
@@ -936,7 +1068,7 @@ disable.
 Design: `application-platform.md`, "Secret variables".
 - **Check delivery** on the Deployment: `SecretEnvDelivered` and
   `status.secretEnvVersion` (`serendip deployments get <id>`, or the
-  console's Deploy tab). Messages name the variable, Secret and key.
+  app's **Deployments** page). Messages name the variable, Secret and key.
 - **Rotate** by writing the Secret's new value (`serendip secrets value
   set <id> --data -`, or `POST /v1/secrets/{id}/value`). Every Deployment using it rolls, one
   rolling restart each (RP-098). On a full node the surge pod can wait
@@ -970,7 +1102,8 @@ Design: `application-platform.md`, "Workload identity and secret files";
 ### Giving a Deployment access to a Secret
 
 1. **Turn its identity on:** `serendip deployments update <id> --identity
-   system-assigned`, or the Identity switch on the console's Deploy tab.
+   system-assigned`, or "Give it its own identity here" in the console (the
+   app's settings for one environment, under Advanced).
    The answer's `status.identity.principalId` is the workload's principal.
    The pods roll once.
 2. **Assign it a role,** as User Access Administrator or Owner at the
@@ -995,7 +1128,7 @@ application finds a Secret": the Secret's `providerPath` and the pod's
 
 ### Secret files
 
-- **Install the `secretfiles` package** first (Platform › Packages, or a
+- **Install the `secretfiles` package** first (Packages, or a
   ProviderInstance naming it). It costs about 35 MiB idle per node, 40
   MiB in use, measured on the L480.
 - **Name the files:** `serendip components update <id> --secret-file
@@ -1110,7 +1243,11 @@ DORA's metric definitions.
 - **What each scope sees:** `/` has the platform, unattributed, idle,
   unobserved-hours, shared and no-running-node lines and the expense
   categories; a Project, Application or Environment has only its own
-  Deployments, priced.
+  Deployments, priced. `component` narrows any of them to one Component.
+- **Parts over time** (spec 035): with `partDays`, every group, line and
+  category carries its own days, and they add up to each day exactly.
+  With `forecast`, this month's answer says what it comes to by its end,
+  by the same calculation as a budget's (`analysis.ForecastMonth`).
 - **Budgets:** after each hour closes, every Budget is analysed for its
   month: spend, data quality and a forecast (observed + estimated gaps
   + a straight-line projection). The status is written only on change.
@@ -1141,9 +1278,15 @@ DORA's metric definitions.
   `serendip cost expense`, `serendip cost settings`, `serendip budget`,
   `serendip deliveries`, `serendip insights delivery`). MCP reads cost
   and insights; it doesn't write expenses, budgets or settings.
-- **Console:** the Costs page (overview, nodes, expenses, budgets,
-  settings), a Project's Costs and Insights tabs, and the cost and
-  Insights cards on an Application page.
+- **Console:** Costs, platform-wide and in a Project, an Application and
+  an app: the month's total against its budget, spend building up, and
+  where it goes; choosing a part shows only that. Expenses, machines,
+  platform budgets and prices are one step from the platform's page; a
+  Project's budgets are in its Settings. Delivery, in a Project and an
+  Application: four figures for 4 weeks, 12 weeks or a year, a chart of the
+  one chosen, and the deploys behind it. It follows the environment switch;
+  with "All environments" it's the last stage. There is no platform-wide
+  page, as figures of different applications are never summed.
 
 ## Nodes (spec 031)
 
@@ -1552,7 +1695,7 @@ The primary runs `serendipd`, its store and the platform services
   node invite …`, `serendip plan …`, `serendip availability`). MCP reads
   nodes, invitations (never codes), plans and availability; its drains,
   removes and applies wait for a person.
-- **Console:** Platform › Nodes (join requests, machines, availability,
+- **Console:** Nodes (join requests, machines, availability,
   invitations, plans), a Node's and a plan's pages, and the node verbs
   on Approvals.
 
@@ -1663,9 +1806,9 @@ only after a newer good one.
 - **CLI and MCP:** `serendip platform-backup …` and `serendip
   platform-restore …` (`docs/cli-and-mcp.md`). MCP reads the policy, the
   backups and the review only.
-- **Console:** Platform › "Serendip's own backup" (`/platform/backup`), one backup's
+- **Console:** Backup (`/backup`), one backup's
   page, and, after a restore, the paused banner and the review
-  (`/platform/restore`).
+  (`/backup/restore`).
 - **The restore itself** runs through the setup wizard (spec 033: `POST
   /v1/setup/restore/look`, `POST /v1/setup/restore`, `GET
   /v1/setup/restore`, with the setup code) on a new install, or as
@@ -1703,7 +1846,7 @@ platform backup, see "Without a platform backup" at the end.
 
 **2a. Through the setup wizard** (spec 033). Open the console's `/setup`,
 give the setup code that `install.sh` printed (or `<store>.setup-code`), and
-choose "Restore from a platform backup". Give the recovery kit: the wizard
+choose "Restore from a backup". Give the recovery kit: the wizard
 shows the backups, the chosen one and, if it can't be restored here, why,
 with the same checks as the command below. It asks for the word `restore`,
 then shows the six steps as they run. The setup state is `restoring` until it
@@ -1725,15 +1868,20 @@ then `serendip setup restore status`.
   `restoring`: the wizard says a restore was cut short and asks for the kit
   to go on from the step it reached.
 
-**2b. On the machine, with `serendipd` stopped.** Run it as the user `serendipd` runs as, with the new cluster's kubeconfig
-(on K3s, a copy of `/etc/rancher/k3s/k3s.yaml` readable by that user), its
+**2b. On the machine, with `serendipd` stopped.** Run it as the user `serendipd` runs as, with `serendipd`'s own
+kubeconfig for the new cluster, its
 store's path and the Secrets service's keys' path (the defaults are `serendip.db` in the current
 folder and `/var/lib/serendip/secrets/openbao-init.json`, or
-`SERENDIP_DB_PATH` and `SERENDIP_OPENBAO_CREDENTIALS_PATH` when set):
+`SERENDIP_DB_PATH` and `SERENDIP_OPENBAO_CREDENTIALS_PATH` when set). An
+install made by `install.sh` has that kubeconfig from its first start
+(`/var/lib/serendip/kubeconfig`). Otherwise make it first, as root on K3s; with
+another one the restore works, and says it isn't Serendip's own:
 
 ```
+serendipd cluster-identity ensure --admin-kubeconfig /etc/rancher/k3s/k3s.yaml \
+  --kubeconfig ~/.serendip/kubeconfig --owner <serendipd's user>
 serendipd restore --kit kit.txt \
-  --kubeconfig ~/.kube/config \
+  --kubeconfig ~/.serendip/kubeconfig \
   --db ~/.serendip/serendip.db \
   --credentials ~/.serendip/secrets/openbao-init.json
 ```

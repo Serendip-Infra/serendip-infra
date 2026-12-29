@@ -74,7 +74,7 @@ func (p *Provider) UsageByWorkload(ctx context.Context, keys []reconcile.Workloa
 	}
 	byLabels := make(map[[2]string]reconcile.WorkloadKey, len(keys))
 	for _, k := range keys {
-		byLabels[[2]string{componentObjectName(k.ComponentID), environmentObjectName(k.EnvironmentID)}] = k
+		byLabels[[2]string{p.scopes.componentName(k.ComponentID), p.scopes.environmentName(k.EnvironmentID)}] = k
 	}
 	secs := int64(window / time.Second)
 	cpu, err := p.prometheus.vector(ctx, fmt.Sprintf(usageCPUQuery, secs), to)

@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
+import { overviewOf } from "../test-overview";
 
 // Spec 032 T013: volumes on the Component and Deployment forms and pages,
 // the Volumes pages (volumes, backups, vaults, policies, restores), and
@@ -113,6 +114,7 @@ const routes: Record<string, unknown> = {
   "/v1/components/c1/schemas": { environment: {}, traits: {} },
   "/v1/deployments": [dep],
   "/v1/deployments/d1": dep,
+  "/v1/projects/p1/overview": overviewOf(project, envs, [app], [comp], [dep]),
   "/v1/volumes": [vol, loose],
   "/v1/volumes/v1": vol,
   "/v1/volumes/v2": loose,
@@ -165,20 +167,29 @@ describe("volumes on the forms", () => {
 describe("volumes on the Component's pages", () => {
   it("lists each Environment's volume", async () => {
     mockFetch(routes);
-    open("/applications/app1/components/c1");
-    const t = await screen.findByRole("table", { name: "Each Environment's volumes" });
+    open("/projects/p1/applications/app1/components/c1/volumes");
+    const t = await screen.findByRole("table", { name: "Each environment's volumes" });
     expect(within(t).getByRole("link", { name: "data" }).getAttribute("href")).toBe("/volumes/v1");
     expect(await within(t).findByText("development")).toBeTruthy();
-    expect(within(t).getByText("None: the data is on one node")).toBeTruthy();
+    expect(within(t).getByText("Its files are lost")).toBeTruthy();
     expect(within(t).getByText("Never backed up")).toBeTruthy();
   });
 
   it("lists the volumes a Component's delete erases", async () => {
-    mockFetch({ ...routes, "/v1/graph/Component/c1/dependents": [{ Kind: "Deployment", ID: "d1" }, { Kind: "Volume", ID: "v1" }] });
-    open("/applications/app1/components/c1");
-    fireEvent.click(await enabled("Delete component"));
-    const panel = await screen.findByRole("group", { name: "Confirm deleting web" });
+    const api = { ...comp, metadata: meta("c2", "api", "Component", ["Application", "app1"]) };
+    mockFetch({
+      ...routes,
+      "/v1/graph/Component/c1/dependents": [{ Kind: "Deployment", ID: "d1" }, { Kind: "Volume", ID: "v1" }],
+      "/v1/components?ownerId=app1": [comp, api],
+      "/v1/components/c1/dependencies": { calls: [], calledBy: [{ from: "c2", to: "c1", port: 80, env: "WEB_URL" }] },
+    });
+    open("/projects/p1/applications/app1/components/c1/settings");
+    fireEvent.click(await enabled("Delete app"));
+    const panel = await screen.findByRole("dialog", { name: /^Delete [\w ]+ web\?$/ });
     expect(await within(panel).findByText("web-data")).toBeTruthy();
+    // J10-1: what no backup can bring back is named. J10-2: so is what calls it.
+    expect((await within(panel).findByText(/Never backed up: web-data/)).parentElement!.textContent).toBe("Never backed up: web-data. Its files can't be brought back.");
+    expect(await within(panel).findByText("api calls it, and will stop getting an answer.")).toBeTruthy();
     expect(within(panel).getByText(/The volume's files are erased/)).toBeTruthy();
   });
 
@@ -186,7 +197,8 @@ describe("volumes on the Component's pages", () => {
     mockFetch(routes);
     open("/applications/app1/components/c1?tab=deploy");
     expect(await screen.findByText("Volume data")).toBeTruthy();
-    fireEvent.click(await enabled("Undeploy"));
+    fireEvent.click((await screen.findAllByRole("button", { name: "More" }))[0]!);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Remove from development" }));
     expect(await screen.findByText(/so do its volumes there, with their files/)).toBeTruthy();
   });
 
@@ -198,16 +210,29 @@ describe("volumes on the Component's pages", () => {
 });
 
 describe("the Volumes page", () => {
-  it("is in the rail, and keeps unattached volumes apart", async () => {
-    mockFetch(routes);
+  it("keeps volumes not in use apart, and says which files exist only once", async () => {
+    mockFetch({ ...routes, "/v1/volumes": [{ ...vol, status: { ...vol.status, lastBackup: at } }, loose] });
     open("/volumes");
     const used = await screen.findByRole("table", { name: "Volumes in use" });
     expect(within(used).getByRole("link", { name: "data" })).toBeTruthy();
-    const un = screen.getByRole("table", { name: "Unattached volumes" });
+    expect(await within(used).findByText("web in development")).toBeTruthy();
+    const un = screen.getByRole("table", { name: "Volumes not in use" });
     expect(within(un).getByRole("link", { name: "old" }).getAttribute("href")).toBe("/volumes/v2");
-    const rail = screen.getByRole("navigation", { name: "Primary" });
-    expect(within(rail).getByRole("link", { name: "Volumes" }).getAttribute("aria-current")).toBe("page");
-    expect(within(rail).queryByText(/not available yet/)).toBeNull();
+    expect(screen.getByText(/old has never been backed up\. If their files are lost/)).toBeTruthy();
+  });
+
+  it("shows a Project's own, in one environment or all, and opens one inside it", async () => {
+    const elsewhere = { ...vol, metadata: meta("v8", "x", "Volume", ["Environment", "e8"]), spec: { ...vol.spec, environment: "e8", name: "elsewhere" } };
+    const staging = { ...vol, metadata: meta("v7", "y", "Volume", ["Environment", "e2"]), spec: { ...vol.spec, environment: "e2", name: "stagingdata" } };
+    mockFetch({ ...routes, "/v1/volumes": [vol, staging, elsewhere] });
+    open("/projects/p1/volumes");
+    expect(await screen.findByRole("link", { name: "stagingdata" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "data" }).getAttribute("href")).toBe("/projects/p1/volumes/v1");
+    expect(screen.queryByText("elsewhere")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Backup vaults" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Environment"), { target: { value: "e1" } });
+    await waitFor(() => expect(screen.queryByText("stagingdata")).toBeNull());
+    expect(await screen.findByRole("link", { name: "data" })).toBeTruthy();
   });
 
   it("lists backups, also of a volume that's gone", async () => {
@@ -223,10 +248,12 @@ describe("one volume", () => {
   it("backs up only once a person picks what happens to the app", async () => {
     mockFetch(routes, () => json(201, point("r1", {}, { phase: "Queued" })));
     open("/volumes/v1");
-    expect(await screen.findByText(/It isn't a limit/)).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Delete volume" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(await screen.findByText(/The size isn't a limit/)).toBeTruthy();
+    expect(window.location.pathname).toBe("/projects/p1/volumes/v1");
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    expect(screen.getByRole("menuitem", { name: /^Delete volume.*An app uses it/ }).getAttribute("aria-disabled")).toBe("true");
     fireEvent.click(await enabled("Back up now"));
-    const panel = await screen.findByRole("group", { name: "Back up now" });
+    const panel = await screen.findByRole("dialog", { name: "Back up now" });
     const go = within(panel).getByRole("button", { name: "Back up now" }) as HTMLButtonElement;
     await waitFor(() => expect((within(panel).getByLabelText("Backup vault") as HTMLSelectElement).value).toBe("b1"));
     expect(go.disabled).toBe(true);
@@ -245,13 +272,13 @@ describe("one volume", () => {
   it("recommends a schedule and applies it only when saved", async () => {
     mockFetch(routes, () => json(201, policy));
     open("/volumes/v1");
-    fireEvent.click(await enabled("Add backup policy"));
-    expect(await screen.findByText(/Recommended: every day at 02:30, keeping 7/)).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Save policy" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(await enabled("Back up on a schedule"));
+    expect(await screen.findByText(/Every day at 02:30, keeping 7, is recommended/)).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Save schedule" }) as HTMLButtonElement).disabled).toBe(true);
     choose("Time zone", "Europe/Amsterdam");
     fireEvent.click(screen.getByRole("radio", { name: /Keep the app running/ }));
     expect(sent("POST")).toBeUndefined();
-    fireEvent.click(await enabled("Save policy"));
+    fireEvent.click(await enabled("Save schedule"));
     await waitFor(() => expect(sent("POST")).toBeDefined());
     expect(sent("POST")).toEqual({
       url: "/v1/backuppolicies",
@@ -263,13 +290,13 @@ describe("one volume", () => {
     const scheduled = ["r1", "r2", "r3"].map((id) => point(id, { policy: "bp1" }));
     mockFetch({ ...routes, "/v1/backuppolicies": [policy], "/v1/recoverypoints?volume=v1": [...scheduled, point("r4")] }, () => json(200, policy));
     open("/volumes/v1");
-    expect(await screen.findByText("Next run")).toBeTruthy();
+    expect(await screen.findByText("Next")).toBeTruthy();
     expect(screen.getByText("Every day at 02:30 (UTC)")).toBeTruthy();
-    fireEvent.click(await enabled("Change policy"));
+    fireEvent.click(await enabled("Change schedule"));
     expect(screen.queryByText(/deletes the oldest/)).toBeNull();
     choose("Backups to keep", "1");
     expect(screen.getByText(/This volume has 3 scheduled backups. Keeping 1 deletes the oldest 2/)).toBeTruthy();
-    fireEvent.click(await enabled("Save policy"));
+    fireEvent.click(await enabled("Save schedule"));
     await waitFor(() => expect(sent("PUT")).toBeDefined());
     expect(sent("PUT")!.url).toBe("/v1/backuppolicies/bp1");
     expect(sent("PUT")!.body.spec).toEqual({ ...policy.spec, keep: 1 });
@@ -280,7 +307,9 @@ describe("one volume", () => {
     const asked = { metadata: meta("a1", "a1", "Approval"), spec: { action: { verb: "restore", target: { kind: "Volume", id: "v1" }, recoveryPoint: "r1" } }, status: { phase: "Pending", requestedBy: { actor: "person:pat" }, requestedAt: at } };
     mockFetch({ ...routes, "/v1/approvals/a1": asked, "/v1/recoverypoints": [point("r1"), point("r2", {}, { phase: "Failed" })] }, () => json(201, asked));
     open("/volumes/v1");
-    fireEvent.click(await enabled("Restore a backup"));
+    fireEvent.click(await screen.findByRole("button", { name: "More" }));
+    await waitFor(() => expect(screen.getByRole("menuitem", { name: /^Restore a backup/ }).getAttribute("aria-disabled")).toBeNull());
+    fireEvent.click(screen.getByRole("menuitem", { name: "Restore a backup" }));
     const select = (await screen.findByLabelText("Backup")) as HTMLSelectElement;
     expect(select.options).toHaveLength(2); // the failed one isn't offered
     fireEvent.change(select, { target: { value: "r1" } });
@@ -307,11 +336,11 @@ describe("one backup", () => {
     fireEvent.click(await enabled("Restore to a new volume"));
     // Where it came from has the volume already.
     expect(await screen.findByText(/has this volume in development already/)).toBeTruthy();
-    choose("Environment", "e2");
+    fireEvent.change(within(screen.getByRole("dialog")).getByLabelText("Environment"), { target: { value: "e2" } });
     expect(await screen.findByText(/isn't deployed to staging, so the restore waits until it is/)).toBeTruthy();
-    fireEvent.click(within(screen.getByRole("group", { name: "Restore to a new volume" })).getByRole("button", { name: "Restore to a new volume" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Restore to a new volume" })).getByRole("button", { name: "Restore to a new volume" }));
     await waitFor(() => expect(sent("POST")).toEqual({ url: "/v1/recoverypoints/r1/restore", body: { component: "c1", environment: "e2", name: "data" } }));
-    await waitFor(() => expect(window.location.pathname).toBe("/volumes/v3"));
+    await waitFor(() => expect(window.location.pathname).toBe("/projects/p1/volumes/v3"));
   });
 });
 
@@ -353,7 +382,7 @@ describe("backup vaults", () => {
     mockFetch({ ...routes, "/v1/recoverypoints/r9": p });
     open("/volumes/backups/r9");
     expect(await screen.findByText("lost / web, prod, volume data")).toBeTruthy();
-    expect(screen.getByText("Not known: the vault doesn't record whether the app stayed stopped")).toBeTruthy();
+    expect(screen.getByText("It isn't known whether the app was stopped")).toBeTruthy();
     expect(screen.getByText("Not recorded in the vault")).toBeTruthy();
   });
 
@@ -392,10 +421,12 @@ describe("backup vaults", () => {
     fireEvent.click(await enabled("Create encryption key"));
     fireEvent.click(await screen.findByRole("button", { name: "Show the key" }));
     expect(await screen.findByText(key)).toBeTruthy();
+    expect(screen.getByRole("group", { name: "Confirm the key is saved" })).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull(); // it would cover the key
     choose("The key's last characters", "FGH-IJKL");
     expect(document.body.textContent!.split("FGH-IJKL")).toHaveLength(2); // only in the key itself
     fireEvent.click(await enabled("Confirm it's saved"));
-    expect(await screen.findByText(/pat confirmed on/)).toBeTruthy();
+    expect(await screen.findByText(/pat saved it on/)).toBeTruthy();
     expect(sent("POST")).toEqual({ url: "/v1/backupvaults/b1/confirmkey", body: { lastCharacters: "FGH-IJKL" } });
     expect(document.body.textContent).not.toContain(key);
   });
@@ -404,7 +435,7 @@ describe("backup vaults", () => {
     mockFetch(routes, undefined, { "/": [{ actions: ["*/read"] }], "BackupVault/b1": [{ actions: ["*/read"] }] });
     open("/volumes/vaults/b1");
     expect(await screen.findByText("Only an Owner of the whole platform may change a backup vault.")).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Edit vault" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Edit" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
 
@@ -448,8 +479,11 @@ describe("approvals and nodes", () => {
     const node = { metadata: meta("n9", "t470", "Node"), spec: { role: "worker" }, status: { phase: "Joined", clusterName: "n1", conditions: [] } };
     mockFetch({ ...routes, "/v1/nodes/n9": node, "/v1/nodes": [node] });
     open("/nodes/n9");
-    fireEvent.click(await enabled("Remove"));
-    expect(await screen.findByText(/removing it loses them/)).toBeTruthy();
+    fireEvent.click(await enabled("More"));
+    const remove = screen.getByRole("menuitem", { name: /^Remove machine/ });
+    await waitFor(() => expect(remove.getAttribute("aria-disabled")).toBeNull());
+    fireEvent.click(remove);
+    expect(await screen.findByText(/Removing it loses them/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "web-data" }).getAttribute("href")).toBe("/volumes/v1");
   });
 });

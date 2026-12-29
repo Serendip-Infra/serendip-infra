@@ -22,7 +22,7 @@ export function healthKind(health: string): StatusKind {
 }
 
 /** Whether an optional capability (a package) can be used, and how to say it. */
-export type Availability = "ready" | "installing" | "removing" | "notReady" | "notInstalled" | "unavailable";
+export type Availability = "ready" | "installing" | "removing" | "notReady" | "notInstalled" | "notSetUp" | "unavailable";
 
 /**
  * An optional capability's state from GET /v1/readiness (spec 020
@@ -38,6 +38,8 @@ export function availability(r: CapabilityReadiness | undefined): Availability {
       return "removing";
     case "NotInstalled":
       return "notInstalled";
+    case "noRunner": // AI investigations: nobody connected a model or a watcher
+      return "notSetUp";
     case "Unavailable":
       return "unavailable";
     default:
@@ -51,5 +53,6 @@ export const availabilityWords: Record<Availability, { kind: StatusKind; word: s
   removing: { kind: "progress", word: "Removing" },
   notReady: { kind: "error", word: "Not ready" },
   notInstalled: { kind: "unknown", word: "Not installed" },
+  notSetUp: { kind: "unknown", word: "Not set up" },
   unavailable: { kind: "unknown", word: "Not available yet" },
 };

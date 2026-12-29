@@ -39,8 +39,8 @@ Since spec 020 (ADR 0019):
 | Serendip | OpenChoreo | Created by |
 |---|---|---|
 | `Project` (its `pipeline`) | `DeploymentPipeline` `pl-<h>` | Serendip provider |
-| `Environment` | `Environment` `env-<h>` on `DataPlane/default` | Serendip provider (on first deploy) |
-| `Application` | `Project` `app-<h>`, plus a `ProjectReleaseBinding` per Environment it runs in | Serendip provider |
+| `Environment` | `Environment` on `DataPlane/default` | Serendip provider (on first deploy) |
+| `Application` | `Project`, plus a `ProjectReleaseBinding` per Environment it runs in | Serendip provider |
 | `Component` | `Component` (`autoDeploy: false`, `componentType: deployment/serendip-service`) + `Workload` + a `ComponentRelease` per spec | Serendip provider |
 | `Deployment` | `ReleaseBinding` `<component>-<environment>` with the overrides | Serendip provider |
 | (none) | `RenderedRelease`; Deployment, Service, env ConfigMap, HTTPRoute, NetworkPolicy | OpenChoreo, into the (project, environment) data-plane namespace |
@@ -51,8 +51,8 @@ Environment and each Component auto-deployed there.
 Mapping is 1:1 Application to Project. Each (Project, Environment) pair gets
 its own data-plane "cell" namespace, made by the Application's
 `ProjectReleaseBinding` for that Environment (OpenChoreo names it like
-`dp-openchoreo-co-app-<hash>-env-<hash>-<hash>` and truncates long names
-itself, confirmed on a real cluster). Applications are isolated from each
+`dp-openchoreo-co-shop-12d7-production-0-<hash>`, cutting the Project's part to
+13 characters and the Environment's to 12). Applications are isolated from each
 other and from their other Environments, and deleting an Application is
 deleting one Project. Serendip's own
 `Organization`/`Team`/`Project` kinds are not mapped to anything yet.
@@ -122,12 +122,16 @@ an operator who also applied OpenChoreo's own getting-started sample.
 
 ### Names
 
-Cluster object names derive from the Serendip ID alone:
-`app-<h>` (Project), `cmp-<h>` (Component, Workload), with `<h>` the first 10
-hex chars of `sha256(ID)`. Two reasons. The reconciler's delete branch only
-has the ID (and a cascade delete of an Application emits one delete event per
-child Component). And the raw 36-char UUID plus the org namespace would blow
-past Kubernetes' 63-char namespace limit in OpenChoreo's cell-namespace name.
+Projects, Components and Environments are named after their Serendip resource:
+its name, cut to fit, and a code no other has (`web-12d7`; spec 035 item 51,
+plan decision 23). The name is given once, before the first write that uses it,
+and stored (`platform_name`, `sqlite.PlatformNames`): a delete only has the ID,
+and renaming the resource must not make a second object. It's never freed.
+
+What existed before that has no stored name and keeps the one derived from its
+ID: `app-<h>` (Project), `cmp-<h>` (Component, Workload) and `env-<h>`, with
+`<h>` the first 10 hex chars of `sha256(ID)`. Pipelines are `pl-<h>` always. Code
+asks `objectNames` (`names.go`) for a name, never the derived functions directly.
 `serendip.dev/id` and `serendip.dev/name` labels are for `kubectl` debugging
 only; nothing reads them back.
 
@@ -221,8 +225,20 @@ publication rules, the NetworkPolicy/proxy-label finding and the
 `externalURLs` finding are in `gateway.md`; OpenChoreo 1.3.1 reports
 `ReleaseBinding.status.endpoints[].externalURLs.http {scheme,host,port,path}`
 rather than `invokeURL`, so the provider assembles the URL from those parts.
+Since spec 035 T040 it then applies the app's own address, a second route
+beside OpenChoreo's, and reports that one (`gateway.md`, "Exposure and
+addressing"). It isn't in the component type, because a release keeps its
+type's copy and running apps would never get it.
 A Deployment of a Component with nothing exposed makes no extra API calls
 and has no endpoints.
+
+**Ports** (spec 035 T041). `ComponentPort.Port` 0, on one port of a Component built
+from source, is the port the built image exposes (`ComponentStatus.imagePort`, from
+the Build), else 8080; providers always get the number. Once a rollout is confirmed,
+the provider sends one `GET /` per open port to an instance through the API server.
+If the connection is refused for 30 s, the Deployment gets the condition `Answering`,
+`False`, `NothingListening`. The condition is absent otherwise, and `Ready` doesn't
+change.
 
 ### Gateway API CRDs prerequisite (real-cluster finding)
 
@@ -246,7 +262,16 @@ github.com; air-gapped installs need the manifest embedded or mirrored later.
 
 ### Observed rollout semantics
 
-During an image update the old Pod keeps serving. Since spec 020 the update
+During an image update the old Pod keeps serving until the new one has stayed up
+for 10 seconds (`minReadySeconds`). Without that, a version that crashes as it
+starts counted as ready in the instant it ran, and one of its restarts stopped the
+working version (spec 035 T039, seen after 20 minutes). An app with a volume is the
+exception: its old Pod stops first (`Recreate`), so nothing serves meanwhile.
+**Upgrade:** the type is part of a release, so on the first pass each Deployment that
+follows the latest gets a new release, with a new version number and the same code.
+The setting is outside the pod's template, so that restarts no pod by itself (one released
+before tracing does restart, for its trace variables). A pinned Deployment stays without it until it's
+moved to a newer release. What still gets through is RP-366. Since spec 020 the update
 makes a new release (the Component is `Released` within a second), and each
 Deployment that runs the latest moves onto it: it reads `Progressing` until its
 binding is `Ready` on the new release, then `Deployed`. A Deployment pinned to
@@ -295,6 +320,11 @@ in the console had no Project to deploy through.
   - **Elsewhere,** "the latest" is refused (name the release to promote),
     and a release must run now in an Environment that promotes there, or
     be one this Environment ran before (a rollback).
+  - **A deleted Environment** leaves the order (`Pipeline.Without`): what
+    promoted to it now promotes to what it promoted to. Deleting the first
+    is refused while several come right after it
+    (`sqlite.EnvironmentDeleteGuard`), so nobody's production becomes the
+    first by a guess. The clean-up does it, and the Project reconciler too.
   - **Keeping the release a Deployment already has** is always allowed,
     so editing overrides further along doesn't depend on what earlier
     Environments run now.
@@ -441,7 +471,8 @@ outlives a 10 s reconcile (RP-045):
 
 - **A Component has exactly one of `image` or `source`**
   (`repository`, `branch` = `main`, `path` = `.`, `dockerfile` =
-  `Dockerfile`, `credentialSecret`, `autoBuild`). Switching is allowed
+  `Dockerfile`, `credentialSecret`, `autoBuild`; or `homePage` in place of
+  `dockerfile`: a plain website, whose files are served as they are). Switching is allowed
   both ways. The values reach a build script, so
   `ValidateComponentSource` holds them to a shell-inert grammar.
 - **A `Build`** is owned by its Component. Spec: `commit` (empty for the
@@ -499,8 +530,8 @@ outlives a 10 s reconcile (RP-045):
   that never ran, 410 too; the
   capability not ready, 503 with its readiness.
 - **Every route is a CLI command and an MCP tool** (`builds_*`; follow is
-  CLI-only). The console has a Builds tab, the source fields on the
-  Component form, and the package's cost on the Packages page.
+  CLI-only). The console has a Builds page on an app, the source fields in
+  its Settings › Configuration, and the package's cost on the Packages page.
 
 ### Verification (spec 022)
 
@@ -613,9 +644,9 @@ In `openchoreo-observability-plane`, through a background package job:
   installing, removing or not ready. Reads aren't audited.
 - **Every route is a CLI command** (`serendip logs search`,
   `logs search-application`, `metrics`) and an MCP tool. The console
-  has an Observability tab on a Component (charts and a stored-log
-  search), a log search per Environment on an Application, and the disk
-  line on the Packages page (`ui/src/screens/Platform.tsx`).
+  has Metrics and Logs pages on an app, a log search per Environment on an
+  app group, and the disk line on the Packages page
+  (`ui/src/screens/Platform.tsx`).
 
 ### Verification (spec 023)
 
@@ -737,7 +768,7 @@ provider's `secretenv.go`.
   |---|---|---|
   | True | `Delivered` | the Secret and version are in place |
   | False | `SecretHasNoValue` | a named Secret has never been written |
-  | False | `SecretKeyNotFound` | the key isn't in the value |
+  | False | `SecretKeyNotFound` | the key isn't in the value. `value` also means the only part of a value that has one |
   | False | `SecretNotFound` | the Secret is gone |
   | False | `SecretEnvTooLarge` | names and values over 64 KiB |
   | False | `NeedsNewRelease` | the running release's type predates secret variables |
@@ -1036,6 +1067,82 @@ looks at the pods itself, and `Ready` says `StoppedForBackup`, then
 
 `specs/032-storage/tasks.md`, T006 and T009 (kind) and T018 (the L480: files
 survived a pod restart, a new release and a reboot).
+
+## Protection of the platform's objects (spec 035 T027)
+
+`providers/application/openchoreo/protection.go` (`reconcile.PlatformProtector`)
+and `core/reconcile/protection.go`. The cluster's API server itself refuses a
+change to the platform's objects that isn't Serendip's, so it holds while
+Serendip is stopped.
+
+- **The setting** is one row (`platform_protection`): `enforce` (a new install) or
+  `report` (an install from before the setting, until an Owner changes it).
+- **In the cluster** it's two ValidatingAdmissionPolicies, each with a binding of its
+  name: `serendip-platform-objects` (the platform's API group with its
+  subresources, and the NetworkPolicy that closes its API) and
+  `serendip-platform-containers` (deleting its Namespaces, apps' Namespaces and its CRDs).
+  `enforce` binds them with `Deny`, `report` with `Warn`; both add `Audit`.
+- **Who passes:** `serendip:control-plane`, the platform's own controllers, and
+  Kubernetes' clean-up. A package or platform version with a new writer needs a
+  line there: run spec 035's `testdata/t024-life.py` with `report` first.
+- **The reconciler** reads all four objects on every pass (30 s) and corrects what
+  differs, fields that somebody added included. It applies nothing until the cluster
+  says Serendip goes by its own name; under another one it only lifts a refusal,
+  when the setting is `report`.
+- **Status:** `inCluster` is what the cluster holds; `Protected` is True only while it
+  refuses; `Identity` says whose name Serendip goes by. A change of `inCluster` is an
+  Activity entry, so protection that was removed and put back leaves two.
+- **Its own API** (`apiclosed.go`): `PlatformAPIClosed` is True while NetworkPolicies let no other
+  pod reach it. The API's pods are found by what they run, not by the label the policy goes by, so
+  a relabelled pod, a missing policy, or another one that lets traffic in all turn it False. Whether the
+  network plugin enforces policies, and a plugin's own kinds of policy, it can't see.
+- **Direct changes** (`directchanges.go`, `GET /v1/platform/protection/changes`): the objects' `managedFields`,
+  read when asked, less Serendip's own tools and the platform's (`platformTools`). They
+  name a tool, by the name it gave itself, and not a person (RP-357). A platform version with a new
+  tool needs a line there: `testdata/t028-live.py`'s `none` finds it.
+- **After a restore** the setting is kept and its status is unknown until the resume.
+- **In the console:** Settings › Protection (`ui/src/screens/Protection.tsx`). Break-glass and the way back are in
+  `operations.md`; why it's built this way is ADR 0035.
+- **Not covered:** the Kubernetes objects the platform makes for apps, which it puts back
+  itself; and a cluster administrator, who can remove the bindings or act as Serendip.
+
+## Terminals in running apps (spec 035)
+
+`core/terminal` keeps the sessions; `providers/application/openchoreo/terminal.go` is the cluster side
+(`terminal.Opener`) and `sqlite.Terminals` the record. `api/terminal_handler.go` has the routes.
+- **May it be opened?** The person's permission, then the Environment's `terminals`, then an instance that runs.
+  The same check runs again every 30 seconds. One that can't be answered twice in a row ends the session.
+- **Limits:** 2 per person, 10 for the server, 10 minutes without typing (output doesn't count), 60 minutes in all.
+  A session nobody reads within 30 seconds ends, and so does one whose reader goes away. One that ended by itself
+  before its reader came (an image without a shell) can still be asked why for 30 seconds
+  (10 such at most).
+- **Where:** only in the Deployment's own pods, found by the platform's labels: another pod can't be named. The
+  container is the workload's (`main`) unless another is asked for.
+- **Ending it:** a closed connection leaves the shell running, so each shell has `SERENDIP_TERMINAL=<session>` in its
+  environment, and after every end a second command ends whatever carries it. Limits: RP-358.
+- **The record** is two Activity entries on the Deployment, start and end, both the person's. `terminal_sessions`
+  (migration 0026) holds only open ones: what's left there at a start is ended then, as "Serendip stopped".
+- **What's typed and shown** is in memory only, at most 1 MiB waiting; past that the container's output waits.
+- **The routes,** all under `/v1/deployments/{id}/terminals`, all needing the terminal permission:
+
+  | Route | Does |
+  |---|---|
+  | `GET` | the instances and containers one can be opened in, or why not |
+  | `POST` | opens one: `{"instance", "container", "cols", "rows"}`, all optional; answers its `id` |
+  | `GET …/{sid}/output` | NDJSON: `{"output": base64}` lines, then `{"end": reason, "message"}`. Without that last line, the connection broke |
+  | `POST …/{sid}/input` | `{"seq", "data": base64}`. `seq` counts from 1: overtaking requests are typed in order, one sent twice is typed once. With `"answer": true` the screen answered a program by itself, and it doesn't count as typing |
+  | `POST …/{sid}/size` | `{"seq", "cols", "rows"}`: the highest `seq` wins. It isn't typing |
+  | `POST …/{sid}/close` | ends it |
+
+- **Still signed in?** A console session is asked without renewing its idle time, and what an open terminal sends by
+  itself (its size, answers, reading the output) doesn't renew it either: only what's typed does. A token counts until it expires, and the
+  newest one a request brought is what's asked: the CLI sends its size every 20 seconds, so a renewed token arrives in
+  time. After `serendip logout` elsewhere the CLI ends its own terminal at the next of these; a token that was only
+  revoked still counts until it expires, as everywhere in the API.
+- **The console's page** (`ui/src/screens/app/Terminal.tsx`; `lib/shell.ts` has the requests, `lib/shellScreen.ts` the
+  screen) says what is recorded and what stays before it opens one, and asks for nothing when the person's roles don't
+  allow it. Leaving the page ends the terminal. ADR 0036 has the reasons for all of this.
+- **A stop** ends the open ones first (20 seconds at most), since the server waits for their streams.
 
 ## Deployment foundation (spec 010)
 

@@ -65,6 +65,9 @@ type Query struct {
 	MilliWatts map[string]int64
 	// Expenses are every expense, as priced.
 	Expenses []cost.Expense
+	// PartDays also gives each group, line and category its own days, so a
+	// caller can show one part of the total over time.
+	PartDays bool
 }
 
 // Root reports whether the query is at "/".
@@ -160,6 +163,9 @@ type Group struct {
 	NodeName string
 	Units    Units
 	Money    Money
+	// Days are its own days, with Query.PartDays: a day it has nothing on
+	// is left out.
+	Days []Day
 }
 
 // Line is a reserved line at "/": platform (with non-allocatable),
@@ -174,6 +180,74 @@ type Day struct {
 	Day    time.Time
 	Units  Units
 	Amount cost.Micro
+	// CPU and Memory are the parts of Amount priced by shares; the rest of
+	// it (unobserved hours, shared, no running node) is neither.
+	CPU, Memory cost.Micro
+}
+
+func (d *Day) add(r row, m Money) {
+	d.Units.add(r)
+	d.Amount += m.Amount
+	d.CPU += m.CPU
+	d.Memory += m.Memory
+}
+
+// The names of the lines at "/", in Result.LineDays.
+const (
+	LinePlatform        = "platform"
+	LineUnattributed    = "unattributed"
+	LineIdle            = "idle"
+	LineUnobservedHours = "unobservedHours"
+	LineShared          = "shared"
+	LineNoRunningNode   = "noRunningNode"
+)
+
+// partDays collects days by part: a group's key, a line or a category. A
+// nil one collects nothing.
+type partDays map[string]map[int64]*Day
+
+func (p partDays) at(part string, d int64) *Day {
+	if p == nil {
+		return &Day{}
+	}
+	days := p[part]
+	if days == nil {
+		days = map[int64]*Day{}
+		p[part] = days
+	}
+	day := days[d]
+	if day == nil {
+		day = &Day{Day: time.Unix(d*dayHours*hourSeconds, 0).UTC()}
+		days[d] = day
+	}
+	return day
+}
+
+// amount adds a cost that has no units; nothing for 0, so a part has no
+// empty days.
+func (p partDays) amount(part string, d int64, a cost.Micro) {
+	if a != 0 {
+		p.at(part, d).Amount += a
+	}
+}
+
+func (p partDays) sorted(part string) []Day {
+	var out []Day
+	for _, d := range slices.Sorted(maps.Keys(p[part])) {
+		out = append(out, *p[part][d])
+	}
+	return out
+}
+
+func (p partDays) all() map[string][]Day {
+	if p == nil {
+		return nil
+	}
+	out := map[string][]Day{}
+	for part := range p {
+		out[part] = p.sorted(part)
+	}
+	return out
 }
 
 // Coverage is the period's hours: elapsed, observed by samples, and
@@ -221,6 +295,8 @@ type Category struct {
 	// Amount is what its expenses add over the period: amortization for
 	// assets, never the purchase price.
 	Amount cost.Micro
+	// Days are its own days, with Query.PartDays.
+	Days []Day
 }
 
 // Result is an analysis.
@@ -228,6 +304,7 @@ type Result struct {
 	From, To time.Time
 	Root     bool
 	GroupBy  GroupBy
+	PartDays bool
 	// Units and Money are the scope's totals. At "/", Money is the total
 	// platform operating cost: every line below adds up to it exactly.
 	Units  Units
@@ -246,7 +323,11 @@ type Result struct {
 	// total (it's in no expense).
 	ElectricityEstimated cost.Micro
 	Days                 []Day
-	Coverage             Coverage
+	// LineDays are each line's days at "/", by name, and
+	// ElectricityEstimatedDays the estimate's; only with Query.PartDays.
+	LineDays                 map[string][]Day
+	ElectricityEstimatedDays []Day
+	Coverage                 Coverage
 	// HasExpenses is false with no expense at all: units only.
 	HasExpenses bool
 	// Priced is false when no node-hour in the period had compute
@@ -295,11 +376,15 @@ func Analyze(ctx context.Context, src Source, q Query) (Result, error) {
 		return Result{}, fmt.Errorf("analysis: groupBy node is only at /")
 	}
 	fromH, toH := floorDiv(q.From.Unix(), hourSeconds), floorDiv(q.To.Unix(), hourSeconds)
-	res := Result{Root: q.Root(), GroupBy: q.GroupBy, HasExpenses: len(q.Expenses) > 0}
+	res := Result{Root: q.Root(), GroupBy: q.GroupBy, PartDays: q.PartDays, HasExpenses: len(q.Expenses) > 0}
 	if toH <= fromH {
 		res.From, res.To = hourTime(fromH), hourTime(fromH)
-		finishCategories(&res, q)
+		finishCategories(&res, q, nil)
 		return res, nil
+	}
+	var groupDays, lineDays, categoryDays partDays
+	if q.PartDays {
+		groupDays, lineDays, categoryDays = partDays{}, partDays{}, partDays{}
 	}
 
 	// Days rolled up are read whole from their daily rows.
@@ -375,7 +460,6 @@ func Analyze(ctx context.Context, src Source, q Query) (Result, error) {
 	accs := map[nodeKey]*nodeAcc{}
 	unitHours := map[unit]int{}
 	dayShared := map[int64]cost.Micro{}
-	catAmount := map[cost.Category]cost.Micro{}
 	for h := fromH; h < toH; h++ {
 		u := unit{h, false}
 		if d := floorDiv(h, dayHours); rolled[d] {
@@ -383,11 +467,12 @@ func Analyze(ctx context.Context, src Source, q Query) (Result, error) {
 		}
 		unitHours[u]++
 		t := hourTime(h)
+		day := floorDiv(h, dayHours)
 		eh := cost.Electricity(t, infos, q.Settings, q.Expenses)
 		shared := eh.Unassigned
 		for _, e := range q.Expenses {
 			amt := cost.HourAmount(e, t)
-			catAmount[e.Category] += amt
+			categoryDays.amount(string(e.Category), day, amt)
 			if e.Category == cost.CategoryElectricity {
 				continue
 			}
@@ -396,7 +481,7 @@ func Analyze(ctx context.Context, src Source, q Query) (Result, error) {
 			}
 		}
 		res.Shared += shared
-		dayShared[floorDiv(h, dayHours)] += shared
+		dayShared[day] += shared
 		for i := range nodes {
 			n := &nodes[i]
 			elec := eh.Nodes[n.UID]
@@ -424,6 +509,7 @@ func Analyze(ctx context.Context, src Source, q Query) (Result, error) {
 			if elec.Source == cost.ElecEstimate && elec.Amount > 0 {
 				a.estimated = true
 				res.ElectricityEstimated += elec.Amount
+				categoryDays.amount(estimatedPart, day, elec.Amount)
 			}
 			n.Hardware += c.Hardware
 			n.Other += c.Other
@@ -509,6 +595,8 @@ func Analyze(ctx context.Context, src Source, q Query) (Result, error) {
 		d := dayOf(k.day())
 		if res.Root {
 			d.Amount += a.runCost - observed + a.goneCost
+			lineDays.amount(LineUnobservedHours, k.day(), a.runCost-observed)
+			lineDays.amount(LineNoRunningNode, k.day(), a.goneCost)
 		}
 
 		unpriced := a.pricedHours < unitHours[k.unit]
@@ -525,22 +613,21 @@ func Analyze(ctx context.Context, src Source, q Query) (Result, error) {
 			m.Amount = m.CPU + m.Memory
 			m.Unpriced = unpriced && (r.Shares.CPUMilli > 0 || r.Shares.MemoryBytes > 0)
 			given += m.Amount
-			d.Units.add(r)
-			d.Amount += m.Amount
+			d.add(r, m)
 			res.Units.add(r)
 			if res.Root {
 				line := ""
 				switch r.Holder {
 				case cost.HolderPlatform, cost.HolderNonAllocatable:
-					line = cost.HolderPlatform
+					line = LinePlatform
 					res.Platform.Units.add(r)
 					res.Platform.Money.Add(m)
 				case cost.HolderUnattributed:
-					line = r.Holder
+					line = LineUnattributed
 					res.Unattributed.Units.add(r)
 					res.Unattributed.Money.Add(m)
 				case cost.HolderIdle:
-					line = r.Holder
+					line = LineIdle
 					res.Idle.Units.add(r)
 					res.Idle.Money.Add(m)
 					idle = &res.Idle
@@ -551,12 +638,14 @@ func Analyze(ctx context.Context, src Source, q Query) (Result, error) {
 					n.Lines[line] = n.Lines[line].Add(cost.Quantities{CPUMilli: r.Shares.CPUMilli, MemoryBytes: r.Shares.MemoryBytes})
 				}
 				if line != "deployments" {
+					lineDays.at(line, k.day()).add(r, m)
 					continue
 				}
 			}
 			g := groupFor(groups, q.GroupBy, r, n)
 			g.Units.add(r)
 			g.Money.Add(m)
+			groupDays.at(g.Key, k.day()).add(r, m)
 			if r.Snapshot != nil && (g.Last == nil || r.Snapshot.ValidFrom >= g.Last.ValidFrom) {
 				g.Last = r.Snapshot
 			}
@@ -570,11 +659,13 @@ func Analyze(ctx context.Context, src Source, q Query) (Result, error) {
 			}
 			idle.Money.Amount += rest
 			d.Amount += rest
+			lineDays.amount(LineIdle, k.day(), rest)
 		}
 	}
 	for _, d := range slices.Sorted(maps.Keys(dayShared)) {
 		if res.Root && dayShared[d] != 0 {
 			dayOf(d).Amount += dayShared[d]
+			lineDays.amount(LineShared, d, dayShared[d])
 		}
 	}
 
@@ -592,6 +683,7 @@ func Analyze(ctx context.Context, src Source, q Query) (Result, error) {
 
 	for _, g := range groups {
 		res.Money.Add(g.Money)
+		g.Days = groupDays.sorted(g.Key)
 		res.Groups = append(res.Groups, *g)
 	}
 	// The costliest first; with nothing priced, the largest shares first.
@@ -613,6 +705,8 @@ func Analyze(ctx context.Context, src Source, q Query) (Result, error) {
 			res.Priced = res.Priced || n.PricedHours > 0
 		}
 		res.Nodes = nodes
+		res.LineDays = lineDays.all()
+		res.ElectricityEstimatedDays = categoryDays.sorted(estimatedPart)
 	} else {
 		// The platform's lines (shared infrastructure, unobserved hours,
 		// no running node) and estimated electricity's total are only at
@@ -625,13 +719,17 @@ func Analyze(ctx context.Context, src Source, q Query) (Result, error) {
 	for _, d := range slices.Sorted(maps.Keys(days)) {
 		res.Days = append(res.Days, *days[d])
 	}
-	finishCategories(&res, q)
+	finishCategories(&res, q, categoryDays)
 	return res, nil
 }
 
+// estimatedPart is estimated electricity among the categories' days: it's
+// in no expense, so in no category.
+const estimatedPart = "electricityEstimated"
+
 // finishCategories lists every category at "/", with "none recorded" as 0
 // records.
-func finishCategories(res *Result, q Query) {
+func finishCategories(res *Result, q Query, days partDays) {
 	if !res.Root {
 		return
 	}
@@ -648,7 +746,7 @@ func finishCategories(res *Result, q Query) {
 		}
 	}
 	for _, c := range cost.Categories {
-		res.Categories = append(res.Categories, Category{Category: c, Records: records[c], Amount: amounts[c]})
+		res.Categories = append(res.Categories, Category{Category: c, Records: records[c], Amount: amounts[c], Days: days.sorted(string(c))})
 	}
 }
 

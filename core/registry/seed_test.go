@@ -115,3 +115,24 @@ func TestSetDefault_RefusesWhatIsNotBuilt(t *testing.T) {
 		t.Errorf("SetDefault(a) = %v", err)
 	}
 }
+
+// The cluster was made with it, so another choice would record what isn't so.
+func TestSetDefault_RefusesWhatBootstrapChose(t *testing.T) {
+	ctx := context.Background()
+	db := newTestDB(t)
+	caps := sqlite.NewStore[resource.CapabilitySpec, resource.CapabilityStatus](db, resource.KindCapability)
+	provs := sqlite.NewStore[resource.ProviderSpec, resource.ProviderStatus](db, resource.KindProvider)
+	c := testCatalogue()
+	c.Capabilities[0].ChosenAt = resource.ChosenAtBootstrap
+	c.Capabilities[0].Providers[1].Availability = resource.AvailabilityBuilt
+	if err := registry.Seed(ctx, caps, provs, c); err != nil {
+		t.Fatal(err)
+	}
+	reg := registry.NewCapabilityRegistry(caps).WithProviders(provs)
+	if err := reg.SetDefault(ctx, "identity", "b"); !errors.Is(err, resource.ErrValidation) {
+		t.Errorf("SetDefault(b) = %v, want ErrValidation", err)
+	}
+	if err := reg.SetDefault(ctx, "identity", "a"); err != nil {
+		t.Errorf("SetDefault(a), the one it has = %v", err)
+	}
+}

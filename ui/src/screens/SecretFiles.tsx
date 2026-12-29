@@ -1,26 +1,25 @@
 import { useState } from "react";
 import type { Condition, SecretFile } from "../api/types";
-import { SelectField, TextField } from "../components/Field";
-import { Icon } from "../components/Icon";
+import { TextField } from "../components/Field";
+import { AddSecretItem, SecretItemActions, SecretItemDialog } from "../components/SecretItem";
 import { StatusText } from "../components/Status";
 import { useOptional } from "../hooks/useOptional";
 import { availability } from "../lib/health";
 import { Link } from "../lib/router";
-import { mayBeInScope } from "../lib/secretEnv";
-import { identityWords, nextFileRowKey, secretFilesWords, validateFileDraft, type SecretFileDraft, type SecretFileErrors, type SecretFileRow } from "../lib/secretFiles";
-import { SecretName, useSecretChoices } from "./SecretEnv";
+import { identityWords, nextFileRowKey, secretFilesWords, validateFileDraft, type SecretFileRow } from "../lib/secretFiles";
+import { SecretFrom, SecretName, useFormSecrets, useSecretChoices } from "./SecretEnv";
+import { scrollable } from "../lib/scrollable";
 
 // Secret files (spec 036) on the Component and Deployment forms: a table
-// of what's mounted (file, Secret, key), the directory, and a form that
-// adds one. Only names pass through here. No value is ever fetched: the
-// console never calls /v1/secrets/{id}/value (ui/CLAUDE.md).
+// of what's mounted (file, Secret, key), the directory, and a dialog that
+// adds or edits one (components/SecretItem). No value is ever read (ui/CLAUDE.md).
 
 /** A read-only table of secret files (file, Secret, key, and where each comes from when given). */
 export function SecretFilesTable({ files, caption }: { files: Array<SecretFile & { from?: "component" | "environment" }>; caption: string }) {
   const { secrets } = useSecretChoices();
   const withFrom = files.some((f) => f.from);
   return (
-    <div className="table-wrap">
+    <div className="table-wrap" ref={scrollable}>
       <table className="table">
         <caption className="visually-hidden">{caption}</caption>
         <thead>
@@ -43,7 +42,7 @@ export function SecretFilesTable({ files, caption }: { files: Array<SecretFile &
               <td className="mono" translate="no">
                 {f.key}
               </td>
-              {withFrom && <td>{f.from === "environment" ? "This environment" : "The component"}</td>}
+              {withFrom && <td>{f.from === "environment" ? "This environment" : "The app"}</td>}
             </tr>
           ))}
         </tbody>
@@ -68,9 +67,8 @@ export function SecretFilesPackageNote() {
 
 /**
  * SecretFilesEditor edits one list of secret files inside a form: the
- * table with Remove, the directory, and an add form that picks a Secret
- * from those in scope, then takes the key and the file's name. Changing a
- * file is removing it and adding it again.
+ * table, the directory, and a dialog that adds or edits one
+ * (components/SecretItem).
  */
 export function SecretFilesEditor({
   idPrefix,
@@ -95,19 +93,9 @@ export function SecretFilesEditor({
   mountError?: string | undefined;
   projectId: string | undefined;
 }) {
-  const { secrets, apps } = useSecretChoices();
-  const [draft, setDraft] = useState<SecretFileDraft>({ secret: "", key: "", name: "" });
-  const [errors, setErrors] = useState<SecretFileErrors>({});
-  const known = secrets.data ?? [];
-  const choices = known.filter((s) => mayBeInScope(s, projectId, apps.data));
-
-  function add() {
-    const e = validateFileDraft(draft, rows);
-    setErrors(e);
-    if (Object.keys(e).length > 0) return;
-    onChange([...rows, { name: draft.name.trim(), secret: draft.secret, key: draft.key, rowKey: nextFileRowKey() }]);
-    setDraft({ secret: "", key: "", name: "" });
-  }
+  const { known, choices, unread, addMade } = useFormSecrets(projectId);
+  const [open, setOpen] = useState<SecretFileRow | "new">();
+  const editing = open === "new" ? undefined : open;
 
   return (
     <fieldset>
@@ -115,17 +103,14 @@ export function SecretFilesEditor({
       <p className="field-hint">{hint}</p>
       <SecretFilesPackageNote />
       <div className="rows">
-        {rows.length === 0 ? (
-          <p className="field-hint">None yet.</p>
-        ) : (
-          <div className="table-wrap">
+        {rows.length > 0 && (
+          <div className="table-wrap" ref={scrollable}>
             <table className="table">
               <caption className="visually-hidden">{legend}</caption>
               <thead>
                 <tr>
                   <th scope="col">File</th>
                   <th scope="col">Secret</th>
-                  <th scope="col">Key</th>
                   <th scope="col">
                     <span className="visually-hidden">Actions</span>
                   </th>
@@ -138,15 +123,10 @@ export function SecretFilesEditor({
                       {r.name}
                     </td>
                     <td>
-                      <SecretName id={r.secret} known={known} />
-                    </td>
-                    <td className="mono" translate="no">
-                      {r.key}
+                      <SecretFrom id={r.secret} itemKey={r.key} known={known} />
                     </td>
                     <td>
-                      <button type="button" className="button" aria-label={`Remove secret file ${r.name} from this form`} onClick={() => onChange(rows.filter((x) => x.rowKey !== r.rowKey))}>
-                        Remove
-                      </button>
+                      <SecretItemActions what="secret file" item={r} known={known} projectId={projectId} onEdit={() => setOpen(r)} onRemove={() => onChange(rows.filter((x) => x.rowKey !== r.rowKey))} />
                     </td>
                   </tr>
                 ))}
@@ -154,28 +134,30 @@ export function SecretFilesEditor({
             </table>
           </div>
         )}
-        <div className="row">
-          <SelectField
-            id={`${idPrefix}-secret`}
-            label="Secret"
-            value={draft.secret}
-            onChange={(e) => setDraft({ ...draft, secret: e.target.value })}
-            options={[{ value: "", label: "Choose a Secret" }, ...choices.map((s) => ({ value: s.metadata.id, label: s.metadata.name }))]}
-            {...(errors.secret ? { error: errors.secret } : {})}
+        <AddSecretItem what="secret file" onClick={() => setOpen("new")} />
+        {open && (
+          <SecretItemDialog
+            title={editing ? `Edit ${editing.name}` : "Add secret file"}
+            nameLabel="File name"
+            item={editing}
+            projectId={projectId}
+            choices={choices}
+            check={(d) => validateFileDraft(d, rows.filter((x) => x !== editing))}
+            readsItself
+            onDone={(item, made) => {
+              addMade(made);
+              const row = { ...item, rowKey: editing?.rowKey ?? nextFileRowKey() };
+              onChange(editing ? rows.map((x) => (x === editing ? row : x)) : [...rows, row]);
+              setOpen(undefined);
+            }}
+            onCancel={() => setOpen(undefined)}
           />
-          <TextField id={`${idPrefix}-key`} label="Key" mono value={draft.key} onChange={(e) => setDraft({ ...draft, key: e.target.value })} {...(errors.key ? { error: errors.key } : {})} />
-          <TextField id={`${idPrefix}-name`} label="File name" mono value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} {...(errors.name ? { error: errors.name } : {})} />
-          <button type="button" className="button" onClick={add}>
-            <Icon name="plus" /> Add secret file
-          </button>
-        </div>
+        )}
         <TextField id={`${idPrefix}-path`} label="Directory" mono hint={mountHint} value={mountPath} onChange={(e) => onMountPath(e.target.value)} {...(mountError ? { error: mountError } : {})} />
         <p className="field-hint">
-          The list offers the Secrets you can see in this Project or above it. The key is one key of the Secret's value, typed here because values are never
-          shown. The pod's node reads each value with the deployment's own identity, so the identity needs Secrets User on the Secret; naming it needs no role of
-          yours.
+          The app reads it with its own identity, so you don't need a role on the Secret.
         </p>
-        {secrets.error && <p className="field-hint">The list of Secrets couldn't be read, so none can be added now. Those already named are kept.</p>}
+        {unread && <p className="field-hint">The list of secrets couldn't be read. Those already named are kept.</p>}
       </div>
     </fieldset>
   );

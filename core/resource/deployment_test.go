@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -69,7 +70,7 @@ func TestPipeline(t *testing.T) {
 	if got := p.First(); got != "dev" {
 		t.Errorf("First() = %q", got)
 	}
-	if got := p.Environments(); !slices.Equal(got, []string{"dev", "staging", "qa", "prod"}) {
+	if got := p.Environments(); !slices.Equal(got, []string{"dev", "staging", "prod", "qa"}) {
 		t.Errorf("Environments() = %v", got)
 	}
 	for _, tt := range []struct {
@@ -197,6 +198,29 @@ func TestRecordRelease(t *testing.T) {
 	}
 }
 
+// The order versions move, whatever order the paths are written in.
+func TestPipeline_Environments(t *testing.T) {
+	for name, tt := range map[string]struct {
+		paths []resource.PromotionPath
+		want  []string
+	}{
+		"written from the middle":  {[]resource.PromotionPath{path("dev", "prod"), path("test", "dev")}, []string{"test", "dev", "prod"}},
+		"a skip isn't in the way":  {[]resource.PromotionPath{path("dev", "prod", "stg"), path("stg", "prod")}, []string{"dev", "stg", "prod"}},
+		"a branch stays together":  {[]resource.PromotionPath{path("dev", "a", "b"), path("a", "a2")}, []string{"dev", "a", "a2", "b"}},
+		"a loop still lists all":   {[]resource.PromotionPath{path("a", "b"), path("b", "a")}, []string{"a", "b"}},
+		"a loop after a first one": {[]resource.PromotionPath{path("dev", "a"), path("a", "b"), path("b", "a")}, []string{"dev", "a", "b"}},
+	} {
+		if got := (resource.Pipeline{Paths: tt.paths}).Environments(); !slices.Equal(got, tt.want) {
+			t.Errorf("%s: Environments() = %v, want %v", name, got, tt.want)
+		}
+	}
+	// A stage at the end of a longer way is later than one beside it.
+	p := resource.Pipeline{Paths: []resource.PromotionPath{path("dev", "stg", "qa"), path("stg", "prod")}}
+	if got := p.Last([]string{"dev", "stg", "qa", "prod"}); got != "prod" {
+		t.Errorf("Last() = %q, want prod", got)
+	}
+}
+
 // Spec 030: the delivery insights' default Environment is the pipeline's
 // last stage that still exists.
 func TestPipeline_Last(t *testing.T) {
@@ -215,5 +239,35 @@ func TestPipeline_Last(t *testing.T) {
 	}
 	if got := (resource.Pipeline{}).Last([]string{"only"}); got != "" {
 		t.Errorf("empty pipeline: Last = %q", got)
+	}
+}
+
+// Deleting an Environment leaves an order that still works.
+func TestPipeline_Without(t *testing.T) {
+	for name, tt := range map[string]struct {
+		paths []resource.PromotionPath
+		id    string
+		want  []resource.PromotionPath
+	}{
+		"the last":                 {[]resource.PromotionPath{path("dev", "prod")}, "prod", nil},
+		"the first":                {[]resource.PromotionPath{path("dev", "prod")}, "dev", nil},
+		"the middle":               {[]resource.PromotionPath{path("dev", "stg"), path("stg", "prod")}, "stg", []resource.PromotionPath{path("dev", "prod")}},
+		"the first of three":       {[]resource.PromotionPath{path("dev", "stg"), path("stg", "prod")}, "dev", []resource.PromotionPath{path("stg", "prod")}},
+		"one of two after it":      {[]resource.PromotionPath{path("dev", "a", "b")}, "a", []resource.PromotionPath{path("dev", "b")}},
+		"the first, before two":    {[]resource.PromotionPath{path("dev", "a", "b"), path("a", "c"), path("b", "d")}, "dev", []resource.PromotionPath{path("a", "c", "b"), path("b", "d")}},
+		"the first, before a line": {[]resource.PromotionPath{path("dev", "a", "b"), path("b", "a")}, "dev", []resource.PromotionPath{path("b", "a")}},
+		"already led there":        {[]resource.PromotionPath{path("dev", "stg", "prod"), path("stg", "prod")}, "stg", []resource.PromotionPath{path("dev", "prod")}},
+		"not in it":                {[]resource.PromotionPath{path("dev", "prod")}, "qa", []resource.PromotionPath{path("dev", "prod")}},
+	} {
+		got := resource.Pipeline{Paths: tt.paths}.Without(tt.id)
+		if !reflect.DeepEqual(got.Paths, tt.want) {
+			t.Errorf("%s: %v, want %v", name, got.Paths, tt.want)
+		}
+		if err := resource.ValidatePipeline(got); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		if split := (resource.Pipeline{Paths: tt.paths}).SplitBy(tt.id); split != (name == "the first, before two") {
+			t.Errorf("%s: SplitBy = %v", name, split)
+		}
 	}
 }

@@ -2,6 +2,8 @@
 // fetches to /v1 with the session cookie and the CSRF header. No token ever
 // passes through here; the browser holds only the HttpOnly cookie. The one
 // exception is spec 033's setup code, before anyone can sign in (setupFetch).
+import { setConnectionLost } from "./connection";
+import { forgetShared, sharedRequest, written } from "./shared";
 import type { FieldError, Problem } from "./types";
 
 const TIMEOUT_MS = 15_000;
@@ -14,8 +16,10 @@ export class ApiError extends Error {
   readonly retryAfterSeconds: number | undefined;
   /** The problem's field-by-field list, when it gave one (spec 027). */
   readonly fieldErrors: FieldError[];
+  /** The problem's type, when it has a name of its own. */
+  readonly type: string | undefined;
 
-  constructor(status: number, title: string, detail?: string, requestId?: string, retryAfterSeconds?: number, fieldErrors: FieldError[] = []) {
+  constructor(status: number, title: string, detail?: string, requestId?: string, retryAfterSeconds?: number, fieldErrors: FieldError[] = [], type?: string) {
     super(detail ? `${title}: ${detail}` : title);
     this.status = status;
     this.title = title;
@@ -23,11 +27,19 @@ export class ApiError extends Error {
     this.requestId = requestId;
     this.retryAfterSeconds = retryAfterSeconds;
     this.fieldErrors = fieldErrors;
+    this.type = type;
   }
 }
 
 /** Thrown when the network or the timeout, not the server, failed. */
-export class NetworkError extends Error {}
+export class NetworkError extends Error {
+  /** The request never got through, as opposed to an answer that took too long. */
+  readonly unreachable: boolean;
+  constructor(message: string, unreachable = false) {
+    super(message);
+    this.unreachable = unreachable;
+  }
+}
 
 type SessionEndedListener = () => void;
 const sessionEnded = new Set<SessionEndedListener>();
@@ -42,8 +54,23 @@ export function onSessionEnded(fn: SessionEndedListener): () => void {
 export async function apiFetch<T>(method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: unknown, signal?: AbortSignal, timeoutMs = TIMEOUT_MS): Promise<T> {
   const res = await request(method, path, body, signal, false, timeoutMs);
   if (res.status === 204) return undefined as T;
-  return (await res.json()) as T;
+  const answer = (await res.json()) as T;
+  if (method === "GET") read(path, answer);
+  return answer;
 }
+
+/**
+ * A POST that changes nothing a page shows (a key typed in a terminal), so
+ * no poll asks again because of it, as each does after apiFetch.
+ */
+export async function apiSend<T>(path: string, body: unknown, signal?: AbortSignal, timeoutMs = TIMEOUT_MS): Promise<T> {
+  const res = await send("POST", path, body, signal, false, timeoutMs);
+  return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
+}
+
+let read: (path: string, answer: unknown) => void = () => {};
+/** Says who else learns from what's read: the names in addresses (lib/names.ts). */
+export const onRead = (fn: typeof read) => void (read = fn);
 
 /**
  * GETs a document that must be an object holding `key`. Anything else
@@ -69,8 +96,28 @@ export async function setupFetch<T>(method: "GET" | "POST", path: string, code: 
   return (await res.json()) as T;
 }
 
-/** Sends one request; a non-2xx answer becomes an ApiError. */
-async function request(
+/** Sends one request, or shares a poll's (shared.ts); a non-2xx answer becomes an ApiError. */
+async function request(...args: Parameters<typeof send>): Promise<Response> {
+  const [method, path, , signal, stream] = args;
+  if (method === "GET") {
+    const shared = stream ? undefined : sharedRequest(path, signal, (own) => send(method, path, undefined, own, false, args[5], args[6]));
+    return await (shared ?? send(...args));
+  }
+  // Whatever was read before a write may no longer be true, and so may
+  // anything read while it ran.
+  forgetShared();
+  let done = false;
+  try {
+    const answer = await send(...args);
+    done = true;
+    return answer;
+  } finally {
+    forgetShared();
+    if (done) written();
+  }
+}
+
+async function send(
   method: "GET" | "POST" | "PUT" | "DELETE",
   path: string,
   body?: unknown,
@@ -103,8 +150,10 @@ async function request(
     clearTimeout(id);
     if (signal?.aborted) throw err; // the caller cancelled: not an error to show
     if (timeout.aborted) throw new NetworkError(`Serendip didn't answer within ${Math.round(timeoutMs / 1000)} seconds.`);
-    throw new NetworkError("Can't reach Serendip.");
+    setConnectionLost(true);
+    throw new NetworkError("Can't reach Serendip.", true);
   }
+  setConnectionLost(false);
   clearTimeout(id);
 
   if (res.ok) return res;
@@ -115,7 +164,10 @@ async function request(
   } catch {
     // Not problem+json: fall back to the status line.
   }
-  if (res.status === 401 && !("Authorization" in extra)) sessionEnded.forEach((fn) => fn());
+  if (res.status === 401 && !("Authorization" in extra)) {
+    forgetShared();
+    sessionEnded.forEach((fn) => fn());
+  }
   const retry = Number(res.headers.get("Retry-After"));
   throw new ApiError(
     res.status,
@@ -124,6 +176,7 @@ async function request(
     typeof problem.instance === "string" ? problem.instance : (res.headers.get("X-Request-Id") ?? undefined),
     Number.isFinite(retry) && retry > 0 ? retry : undefined,
     Array.isArray(problem.errors) ? problem.errors.filter((e): e is FieldError => typeof e?.field === "string" && typeof e?.detail === "string") : [],
+    typeof problem.type === "string" ? problem.type : undefined,
   );
 }
 
@@ -151,9 +204,10 @@ export async function apiList<T>(path: string, signal?: AbortSignal): Promise<T[
  * Reads an NDJSON stream (GET .../logs?follow=true), calling onItem for
  * each object until the server ends it with {"end": reason}, which is
  * returned. Undefined means the connection closed without saying why, so
- * lines may be missing. Cancel with signal.
+ * lines may be missing. Cancel with signal. When onItem answers a promise,
+ * nothing more is read until it's done. onEnd gets the whole last object.
  */
-export async function apiStream<T>(path: string, onItem: (item: T) => void, signal: AbortSignal, cutOff = "The log stream was cut off."): Promise<string | undefined> {
+export async function apiStream<T>(path: string, onItem: (item: T) => Promise<void> | void, signal: AbortSignal, cutOff = "The log stream was cut off.", onEnd?: (item: T) => void): Promise<string | undefined> {
   const res = await request("GET", path, undefined, signal, true);
   if (!res.body) return undefined;
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -169,8 +223,12 @@ export async function apiStream<T>(path: string, onItem: (item: T) => void, sign
         buf = buf.slice(nl + 1);
         if (text === "") continue;
         const item = JSON.parse(text) as T & { end?: unknown };
-        if (typeof item.end === "string") return item.end;
-        onItem(item);
+        if (typeof item.end === "string") {
+          onEnd?.(item);
+          return item.end;
+        }
+        const busy = onItem(item);
+        if (busy) await busy;
       }
     }
   } catch (err) {

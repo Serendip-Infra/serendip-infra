@@ -1,0 +1,119 @@
+07:36:25 == stage walk
+07:40:11   walk 02:06:27 PASS a new install shows the wizard at /projects, not sign-in
+07:40:11   walk 02:06:27 PASS t017-01-code: neither the code nor the password is on the page
+07:40:11   walk 02:06:31 PASS t017-01-code: a phone never scrolls it sideways
+07:40:11   walk 02:06:31 shot t017-01-code
+07:40:11   walk 02:06:31 PASS the code page: usable by keyboard alone (2 stops)
+07:40:11   walk 02:06:32 PASS a wrong code is refused on the page
+07:40:11   walk 02:06:33 PASS t017-02-machine: neither the code nor the password is on the page
+07:40:11   walk 02:06:35 PASS t017-02-machine: a phone never scrolls it sideways
+07:40:11   walk 02:06:35 shot t017-02-machine
+07:40:11   walk 02:06:35 PASS the machine page names the node, the profile and what it lacks
+07:40:11   walk 02:06:35 PASS the machine page: usable by keyboard alone (3 stops)
+07:40:11   walk 02:06:36 PASS t017-03-path: neither the code nor the password is on the page
+07:40:11   walk 02:06:40 PASS t017-03-path: a phone never scrolls it sideways
+07:40:11   walk 02:06:40 shot t017-03-path
+07:40:11   walk 02:06:40 PASS fresh or restore: usable by keyboard alone (4 stops)
+07:40:11   walk 02:06:41 PASS t017-04-capabilities: neither the code nor the password is on the page
+07:40:11   walk 02:06:44 PASS t017-04-capabilities: a phone never scrolls it sideways
+07:40:11   walk 02:06:44 shot t017-04-capabilities
+07:40:11   walk 02:06:44 PASS the services page: usable by keyboard alone (5 stops)
+07:40:11   walk 02:06:44 PASS each service names what runs it
+07:40:11   walk 02:06:44 PASS what was already there is named
+07:40:11   walk 02:06:44 not available in this version: 5
+07:40:11   walk 02:06:47 PASS t017-05-packages: neither the code nor the password is on the page
+07:40:11   walk 02:06:50 PASS t017-05-packages: a phone never scrolls it sideways
+07:40:11   walk 02:06:50 shot t017-05-packages
+07:40:11   walk 02:06:50 PASS packages that can't be chosen say why
+07:40:11   walk 02:06:50 PASS packages go by what they do
+07:40:11   walk 02:06:50 PASS the packages page: usable by keyboard alone (12 stops)
+07:40:11   walk 02:06:51 PASS t017-06-domain: neither the code nor the password is on the page
+07:40:11   walk 02:06:54 PASS t017-06-domain: a phone never scrolls it sideways
+07:40:11   walk 02:06:54 shot t017-06-domain
+07:40:11   walk 02:06:54 PASS the domain page: usable by keyboard alone (11 stops)
+07:40:11   walk 02:06:54 PASS plain HTTP can be chosen
+07:40:11   walk 02:06:54 PASS t017-07-domain-http: neither the code nor the password is on the page
+07:40:11   walk 02:06:58 PASS t017-07-domain-http: a phone never scrolls it sideways
+07:40:11   walk 02:06:58 shot t017-07-domain-http
+07:40:11   walk 02:07:00 PASS passwords that differ are caught
+07:40:11   walk 02:07:01 PASS t017-08-review: neither the code nor the password is on the page
+07:40:11   walk 02:07:04 PASS t017-08-review: a phone never scrolls it sideways
+07:40:11   walk 02:07:04 shot t017-08-review
+07:40:11   walk 02:07:04 PASS review shows the request with the password hidden
+07:40:11   walk 02:07:04 PASS review names the administrator
+07:40:11   walk 02:07:04 PASS the review: usable by keyboard alone (10 stops)
+07:40:11   walk 02:07:09 PASS t017-09-progress: neither the code nor the password is on the page
+07:40:11   walk 02:07:13 PASS t017-09-progress: a phone never scrolls it sideways
+07:40:11   walk 02:07:13 shot t017-09-progress
+07:40:11   walk 02:09:35 installed 151 s after confirm
+07:40:11   walk 02:09:35 PASS t017-10-installed: neither the code nor the password is on the page
+07:40:11   walk 02:09:40 PASS t017-10-installed: a phone never scrolls it sideways
+07:40:11   walk 02:09:40 shot t017-10-installed
+07:40:11   walk 02:09:40 PASS the setup code is gone from the browser
+07:40:11   walk 02:09:45 PASS sign-in lands on Finish setting up
+07:40:11   walk 02:09:47 PASS t017-11-finish: neither the code nor the password is on the page
+07:40:11   walk 02:09:52 PASS t017-11-finish: a phone never scrolls it sideways
+07:40:11   walk 02:09:52 shot t017-11-finish
+07:40:11   walk 02:09:52 PASS the backup is recommended and its form starts open
+07:40:11   walk 02:09:52 FAIL Finish setting up: usable by keyboard alone (15 stops)  pb-at
+07:40:11   walk 02:09:52 PASS Finish waits for the backup or a skip
+07:40:11   walk 02:09:53 PASS the currency is saved
+07:40:11   walk 02:09:54 PASS t017-12-skip-asked: neither the code nor the password is on the page
+07:40:11   walk 02:09:58 PASS t017-12-skip-asked: a phone never scrolls it sideways
+07:40:11   walk 02:09:58 shot t017-12-skip-asked
+07:40:11   walk 02:09:58 PASS the first click only asks
+07:40:11   walk 02:09:59 PASS t017-13-skipped: neither the code nor the password is on the page
+07:40:11   walk 02:10:04 PASS t017-13-skipped: a phone never scrolls it sideways
+07:40:11   walk 02:10:04 shot t017-13-skipped
+07:40:11   walk 02:10:07 PASS t017-14-overview: neither the code nor the password is on the page
+07:40:11   walk 02:10:11 PASS t017-14-overview: a phone never scrolls it sideways
+07:40:11   walk 02:10:11 shot t017-14-overview
+07:40:11   walk 02:10:11 PASS after Finish, the overview without the setup banner
+07:40:11   walk 02:10:11 PASS no request URL holds the code
+07:40:11   walk 02:10:11 FAILED: Finish setting up: usable by keyboard alone (15 stops)
+07:40:11 the walk: FAILED in 225 s
+07:40:11 == stage check
+07:40:13 public GET /v1/setup: 200 {"state": "done", "version": "dev-6e6014a-dirty"}
+07:40:15 the setup code on /v1/setup/session now: 401 unauthorized
+07:40:17 the setup code on /v1/setup/options now: 401 unauthorized
+07:40:17 the Setup audit rows (at, actor, interface, decision, state in after):
+07:40:17     2026-12-27T02:00:54.199282300Z serendipd bootstrap
+07:40:17     2026-12-27T02:00:54.200323400Z serendipd bootstrap
+07:40:17     2026-12-27T02:01:13.239507600Z setup:refused http deny: wrong setup code
+07:40:17     2026-12-27T02:04:37.649195400Z setup:refused http deny: wrong setup code
+07:40:17     2026-12-27T02:06:31.519466600Z setup:refused http deny: wrong setup code
+07:40:17     2026-12-27T02:07:05.027542900Z setup http
+07:40:17     2026-12-27T02:07:05.027542900Z setup http
+07:40:17     2026-12-27T02:09:33.843753100Z serendipd bootstrap
+07:40:17     2026-12-27T02:09:35.502931500Z setup:refused http deny: the setup code no longer works
+07:40:17     2026-12-27T02:10:04.035256400Z person:ops console allow: Owner (01a2b53a-b8bb-769d-a1b4-096d55d9c22a) at /
+07:40:17     2026-12-27T02:10:15.357176800Z setup:refused http deny: the setup code no longer works
+07:40:17     2026-12-27T02:10:17.423885500Z setup:refused http deny: the setup code no longer works
+07:40:17 the first audit rows not serendipd's own: [('Setup', 'setup:refused', 'http'), ('Setup', 'setup:refused', 'http'), ('Setup', 'setup:refused', 'http')]
+07:40:17 the currency's audit row (actor, interface, currency): [('person:ops', 'console', 'LKR')]
+07:40:17 the password in serendipd's log: 0 | the code: 0
+07:40:17 the password or the code in any page text: False | in a request line: False
+07:40:17 the console's requests, in order (setup ones):
+07:40:17     GET /v1/setup
+07:40:17     POST /auth/logout
+07:40:17     GET /v1/setup/session (Authorization: Setup …)
+07:40:17     POST /auth/logout
+07:40:17     GET /v1/setup/session (Authorization: Setup …)
+07:40:17     GET /v1/setup/options (Authorization: Setup …)
+07:40:17     POST /v1/setup/review (Authorization: Setup …)
+07:40:17     POST /v1/setup/review (Authorization: Setup …)
+07:40:17     POST /v1/setup/confirm (Authorization: Setup …)
+07:40:17     GET /v1/setup/progress (Authorization: Setup …)
+07:40:17     (the same, once every 2 s until it was installed)
+07:40:17     GET /v1/setup
+07:40:17     GET /v1/setup
+07:40:17     GET /auth/login?return=%2Fsetup%2Ffinish
+07:40:17     GET /auth/callback?(code and state)
+07:40:17     GET /v1/setup
+07:40:17     GET /v1/setup
+07:40:17     GET /v1/insights/settings
+07:40:17     PUT /v1/insights/settings
+07:40:17     GET /v1/insights/settings
+07:40:17     POST /v1/setup/finish
+07:40:17     GET /v1/setup
+07:40:17 memory after setup (kubectl top node): (metrics not available)

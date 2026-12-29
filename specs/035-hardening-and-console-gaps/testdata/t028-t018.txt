@@ -1,0 +1,16 @@
+=== RUN   TestProtection_Live
+    protection_live_test.go:34: 10 direct changes, read in 197 ms
+    protection_live_test.go:40: 2026-11-24T08:21:39Z ReleaseBinding cmp-1b5f3f79bc-env-db69c5f1a9 (Deployment t020-api): kubectl-patch [spec.state] +0
+    protection_live_test.go:40: 2026-11-24T08:21:39Z ReleaseBinding cmp-1e0111cbb4-env-cd36280b8b (Deployment rp018-check): kubectl-patch [spec.state] +0
+    protection_live_test.go:40: 2026-11-24T08:21:39Z ReleaseBinding cmp-4d713131ff-env-cd36280b8b (Deployment t019-stale-web): kubectl-patch [spec.state] +0
+    protection_live_test.go:40: 2026-11-24T08:21:39Z ReleaseBinding cmp-6fe86e1258-env-cd36280b8b (Deployment t019-web-reject): kubectl-patch [spec.state] +0
+    protection_live_test.go:40: 2026-11-24T08:21:38Z ReleaseBinding cmp-00620e1f19-env-312daaeb07 (Deployment t020-web): kubectl-patch [spec.state] +0
+    protection_live_test.go:40: 2026-11-24T08:21:38Z ReleaseBinding cmp-00620e1f19-env-cd36280b8b (Deployment t020-web): kubectl-patch [spec.state] +0
+    protection_live_test.go:40: 2026-11-24T08:21:38Z ReleaseBinding cmp-00620e1f19-env-db69c5f1a9 (Deployment t020-web): kubectl-patch [spec.state] +0
+    protection_live_test.go:40: 2026-11-24T08:21:38Z ReleaseBinding cmp-1b5f3f79bc-env-312daaeb07 (Deployment t020-api): kubectl-patch [spec.state] +0
+    protection_live_test.go:40: 2026-11-24T08:21:38Z ReleaseBinding cmp-1b5f3f79bc-env-cd36280b8b (Deployment t020-api): kubectl-patch [spec.state] +0
+    protection_live_test.go:40: 2026-10-22T15:50:47Z Workload cmp-6fe86e1258 (Component t019-web-reject): kubectl-patch [spec.container.image] +0
+    protection_live_test.go:46: the platform's API: closed 
+--- PASS: TestProtection_Live (0.21s)
+PASS
+ok  	github.com/serendip-infra/serendip-infra/providers/application/openchoreo	0.367s

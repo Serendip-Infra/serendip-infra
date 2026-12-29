@@ -314,14 +314,9 @@ func (r *SecretReconciler) writeValue(ctx context.Context, sec resource.Secret, 
 	return version, err
 }
 
-// ReadValue reads the value currently at id's Path. No store write --
-// reading a secret's value is explicitly not audited in this spec
-// (specs/009-secrets-capability/plan.md resolution 5): auditing it the
-// same way WriteValue is would bump ResourceVersion on every read,
-// breaking ordinary optimistic-concurrency expectations for any caller
-// doing read-then-Update on the same Secret's metadata. A correct
-// read-audit trail needs a genuinely separate, non-ResourceVersion-
-// affecting append-only write path core/audit doesn't have today.
+// ReadValue reads the value currently at id's Path, and records nothing:
+// Serendip's own uses of a value leave no audit row (RP-100). Whoever hands
+// it to a caller records that first (api's SecretHandler, spec 035).
 func (r *SecretReconciler) ReadValue(ctx context.Context, id string) (map[string]any, error) {
 	sec, err := r.secrets.Get(ctx, id)
 	if err != nil {
@@ -349,6 +344,21 @@ func SecretString(data map[string]any) (string, error) {
 		}
 	}
 	return "", errors.New("the Secret's value isn't a string")
+}
+
+// secretValueAt is the part of a Secret's value a variable gets for key. As
+// with SecretString, "value" means the only part when there's just one,
+// whatever it's called.
+func secretValueAt(data map[string]any, key string) (any, bool) {
+	if v, ok := data[key]; ok {
+		return v, true
+	}
+	if key == "value" && len(data) == 1 {
+		for _, v := range data {
+			return v, true
+		}
+	}
+	return nil, false
 }
 
 // EraseValue erases the value of a Secret whose record a delete removed,

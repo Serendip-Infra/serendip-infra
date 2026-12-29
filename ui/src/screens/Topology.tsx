@@ -18,6 +18,7 @@ import { Link } from "../lib/router";
 import { UpdatedLine } from "./common";
 import { NotAvailable } from "./Networking";
 import { RangeField, rangeEnding, useQuery } from "./Observability";
+import { scrollable } from "../lib/scrollable";
 
 const enc = encodeURIComponent;
 
@@ -69,18 +70,13 @@ export function ApplicationTopology({ id }: { id: string }) {
         title="Topology"
         meta={<UpdatedLine at={topo.updatedAt} now={now} />}
       />
-      <p>
-        The calls each component declares to others in this application.
-        {edges
-          ? " With live traffic on, each observed call is labelled with its requests per second and the share that failed; a dashed line is traffic nobody declared."
-          : " This is what's declared, not traffic that was observed."}
-      </p>
+      <p>{edges ? "Each line shows its requests per second and how many failed. Nobody declared a dashed one." : "The calls apps declare to each other, not traffic that was seen."}</p>
       {topo.error ? (
         <RequestError error={topo.error} what="topology" />
       ) : !topo.data ? (
         <LoadingState what="the topology" />
       ) : topo.data.components.length === 0 ? (
-        <EmptyState title="No components yet">Add components to the application to see how they call each other.</EmptyState>
+        <EmptyState title="No apps yet" />
       ) : (
         <>
           <TopologyDiagram
@@ -93,9 +89,9 @@ export function ApplicationTopology({ id }: { id: string }) {
               Declared calls
             </h2>
             {topo.data.dependencies.length === 0 ? (
-              <p className="state-body">No component declares a call to another.</p>
+              <p className="state-body">No app declares a call to another.</p>
             ) : (
-              <div className="table-wrap">
+              <div className="table-wrap" ref={scrollable}>
                 <table className="table">
                   <thead>
                     <tr>
@@ -139,7 +135,7 @@ export function ApplicationTopology({ id }: { id: string }) {
             )}
           </div>
           {!projectId && app.data ? (
-            <p className="state-body">This application isn't in a Project, so it has no Environments to read traffic in.</p>
+            <p className="state-body">This group isn't in a Project, so it has no Environments to read traffic in.</p>
           ) : envs.error ? (
             <RequestError error={envs.error} what="environments" />
           ) : !envs.data || !currentEnv ? (
@@ -159,7 +155,7 @@ export function ApplicationTopology({ id }: { id: string }) {
                 )}
               </div>
               {!overlay ? (
-                <p className="field-hint">HTTP requests between this application's components, as the cluster's network layer saw them, averaged over a range.</p>
+                <p className="field-hint">The HTTP requests the cluster's network saw between these apps.</p>
               ) : why ? (
                 <NotAvailable why={why} />
               ) : live.error ? (
@@ -176,7 +172,7 @@ export function ApplicationTopology({ id }: { id: string }) {
                   {(live.data.edges ?? []).length === 0 ? (
                     <p className="state-body">No HTTP requests between these components in this range.</p>
                   ) : (
-                    <div className="table-wrap">
+                    <div className="table-wrap" ref={scrollable}>
                       <table className="table">
                         <thead>
                           <tr>

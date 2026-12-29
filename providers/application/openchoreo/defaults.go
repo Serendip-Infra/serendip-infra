@@ -377,6 +377,12 @@ const (
 	idContainerEnv   = "${dyn(dependencies.toContainerEnvs()) + (" + idOn + " ? " + idConfig + ".env : [])}"
 )
 
+// minReadySeconds is how long a new version's pod must stay up before the
+// old one is stopped. Without it, a version that crashes as it starts passes
+// for ready in the instant it runs, and sooner or later one of its restarts
+// takes the working version down (spec 035 T039).
+const minReadySeconds = 10
+
 func deploymentTemplate() map[string]any {
 	return map[string]any{
 		"apiVersion": "apps/v1",
@@ -390,6 +396,8 @@ func deploymentTemplate() map[string]any {
 			"replicas": "${environmentConfigs.replicas}",
 			"selector": map[string]any{"matchLabels": "${metadata.podSelectors}"},
 			"strategy": volStrategy,
+			// It's outside the pod's template, so adding it rolls nothing.
+			"minReadySeconds": minReadySeconds,
 			"template": map[string]any{
 				"metadata": map[string]any{
 					"labels": idPodLabels,

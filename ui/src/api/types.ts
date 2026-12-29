@@ -62,6 +62,7 @@ export type Application = Resource<ApplicationSpec, BaseStatus>;
 
 export interface ComponentPort {
   name: string;
+  /** 0, for one port of an app built from source: the port its image says it listens on. */
   port: number;
   expose?: boolean;
 }
@@ -82,6 +83,8 @@ export interface ComponentSource {
   path?: string;
   /** Relative to path; defaults to Dockerfile. */
   dockerfile?: string;
+  /** A plain website (spec 035 item 58): path's files are served as they are, opening with this page. Instead of dockerfile. */
+  homePage?: string;
   /** The ID of a Secret holding the repository's credential. */
   credentialSecret?: string;
   autoBuild?: boolean;
@@ -159,6 +162,8 @@ export interface ComponentStatus extends BaseStatus {
   endpoints?: ComponentEndpoint[];
   /** The built image a source Component runs, once a build has succeeded. */
   image?: string;
+  /** The port that image says it listens on; absent when it doesn't say. */
+  imagePort?: number;
 }
 
 export type Component = Resource<ComponentSpec, ComponentStatus>;
@@ -336,6 +341,8 @@ export interface SessionInfo {
 
 /** RFC 7807 problem+json, as api/problem.go writes it. */
 export interface Problem {
+  /** A name for the kind of problem, where a client acts on it. */
+  type?: string;
   title: string;
   status: number;
   detail?: string;
@@ -599,7 +606,7 @@ export interface Pipeline {
 export type Project = Resource<{ pipeline?: Pipeline }, BaseStatus>;
 
 export type AvailabilityLevel = "single-instance" | "ha";
-export type Environment = Resource<{ capabilityOverrides?: Record<string, string> }, BaseStatus & { availability?: AvailabilityLevel }>;
+export type Environment = Resource<{ capabilityOverrides?: Record<string, string>; /** Real users depend on it: a person says so. */ production?: boolean; /** People may open a terminal in what runs here. */ terminals?: boolean }, BaseStatus & { availability?: AvailabilityLevel }>;
 
 /** What differs in one Environment for the same release. */
 export interface DeploymentOverrides {
@@ -628,6 +635,8 @@ export interface DeploymentSpec {
 
 export interface DeploymentStatus extends BaseStatus {
   release?: string;
+  /** Asked for, and not run here yet. */
+  rollingOut?: string;
   endpoints?: ComponentEndpoint[];
   /** Releases it ran before, newest first: what it may roll back to. */
   history?: string[];
@@ -998,6 +1007,11 @@ export type Build = Resource<
     started?: boolean;
   }
 >;
+
+/** GET /v1/capabilities: a service Serendip needs, and what can provide it. */
+export type Capability = Resource<{ required: boolean; providers?: string[]; default?: string; title?: string; recommendation?: string; chosenAt?: "setup" | "bootstrap" }, BaseStatus>;
+/** GET /v1/providers. availability is empty for one that's built. */
+export type Provider = Resource<{ capabilities?: string[]; summary?: string; availability?: "built" | "planned" | "rejected"; reason?: string }, BaseStatus>;
 
 export type ProviderInstance = Resource<{ capabilityId?: string; providerId?: string; environmentId?: string }, BaseStatus>;
 
@@ -1748,17 +1762,36 @@ export interface CostGroup {
   environment?: CostRef;
   usage: CostUsage;
   cost?: CostMoney;
+  /** Its own days, with partDays; a day it has nothing on is left out. */
+  days?: CostDay[];
 }
 
 export interface CostLine {
   usage?: CostUsage;
   cost?: CostMoney;
+  days?: CostDay[];
 }
 
 export interface CostDay {
   day: string;
   usage: CostUnits;
   amount?: number;
+  /** Parts of amount, with partDays. */
+  cpu?: number;
+  memory?: number;
+}
+
+/** This month's end, with forecast; no amounts when there's too little data. */
+export interface CostForecast {
+  quality: "complete" | "partial" | "insufficient";
+  /** The month's last day. */
+  until: string;
+  label: CostLabel;
+  total?: number;
+  observed?: number;
+  estimatedGaps?: number;
+  projected?: number;
+  projectionOnly?: number;
 }
 
 export interface CostAnswer {
@@ -1773,8 +1806,10 @@ export interface CostAnswer {
   rates?: { cpuCoreHour: number; memoryGiBHour: number };
   groups: CostGroup[];
   lines?: Record<string, CostLine>;
-  categories?: Array<{ category: string; records: number; noneRecorded?: boolean; amount: number }>;
+  categories?: Array<{ category: string; records: number; noneRecorded?: boolean; amount: number; days?: CostDay[] }>;
   electricityEstimated?: number;
+  electricityEstimatedDays?: CostDay[];
+  forecast?: CostForecast;
   days: CostDay[];
   coverage: { hours: number; observedHours: number; pricedHours: number; pricedShare: number };
   policy: { name: string; cpuWeightPercent: number; memoryWeightPercent: number; note: string };
@@ -2048,4 +2083,80 @@ export interface RestoreReview {
   rebuild: ReviewRebuild[] | null;
   volumes: ReviewVolume[] | null;
   missingReleases: ReviewRebuild[] | null;
+}
+
+/** GET /v1/projects/{id}/overview: what runs where, as far as the caller may read. */
+export interface ProjectOverview {
+  id: string;
+  /** Absent for someone who may not read the Project itself. */
+  name?: string;
+  /** In the order versions move. */
+  environments: Array<{ id: string; name: string; production?: boolean }>;
+  applications: Array<{ id: string; name: string }>;
+  components: Array<{ id: string; name: string; application: string }>;
+  deployments: OverviewDeployment[];
+  /** At most 20 of each are listed; the counts are complete. */
+  attention: {
+    firingAlerts: number;
+    openIncidents: number;
+    alerts: Array<{ id: string; severity: Severity; summary: string; component?: string; environment?: string; incident?: string; startedAt: string }>;
+    incidents: Array<{ id: string; number: number; title: string; severity: "high" | "medium" | "low"; status: string; openedAt: string }>;
+  };
+}
+export interface OverviewDeployment {
+  id: string;
+  name: string;
+  component: string;
+  environment: string;
+  release?: string;
+  /** The release's number in the app's own history. */
+  version?: number;
+  releasedAt?: string;
+  /** Asked for, and not run here yet: on its way, or failing to start. */
+  rollingOut?: ReleaseRef;
+  /** What ran here before, newest first: what it may go back to. */
+  history?: ReleaseRef[];
+  ready: Condition | null;
+  /** Only when it runs with nothing listening on an open port. */
+  answering?: Condition;
+  endpoints?: ComponentEndpoint[];
+}
+export interface ReleaseRef {
+  release: string;
+  /** Its number in the app's own history; absent until it has run somewhere. */
+  version?: number;
+}
+
+/** One entry of the activity log (GET /v1/activity, spec 035). */
+export interface ActivityEntry {
+  id: string;
+  at: string;
+  actor: string;
+  actorType: "person" | "agent" | "serendip" | "other";
+  /** For whom an agent acted. */
+  sponsor?: string;
+  interface: string;
+  verb: "create" | "update" | "delete" | "action" | "read" | "session";
+  result: "done" | "refused" | "needsApproval";
+  resource?: { kind: string; id?: string; name?: string };
+  statusOnly?: boolean;
+  decision?: string;
+  cause?: string;
+  requestId?: string;
+  changes?: ActivityChange[];
+  /** How many changes were left out. */
+  moreChanges?: number;
+}
+export interface ActivityChange {
+  field: string;
+  from?: unknown;
+  to?: unknown;
+  /** It changed, and its values aren't shown. */
+  hidden?: boolean;
+}
+export interface ActivityList {
+  entries: ActivityEntry[];
+  /** Only its absence ends the log: a page can be short, or empty, and have one. */
+  next?: string;
+  olderPending?: boolean;
 }

@@ -1,0 +1,14 @@
+# ---- who wrote the platform's objects (2026-12-28 01:59:52)
+serendip:control-plane: 83 writes, for example patch dataplanes openchoreo-control-plane/default
+    agents: {'Go-http-client/1.1': 83}
+    patch environments 19, patch projectreleasebindings 18, patch releasebindings 18, delete releasebindings 6, patch projects 5, patch deploymentpipelines 3, patch componentreleases 3, patch dataplanes 2, patch components 2, patch workloads 2, patch clusterprojecttypes 1, patch clustercomponenttypes 1, patch networkpolicies 1, patch clusterworkflowplanes 1, patch clusterworkflows 1
+system:serviceaccount:openchoreo-control-plane:controller-manager: 82 writes, for example update dataplanes openchoreo-control-plane/default
+    agents: {'manager/v0.0.0': 82}
+    update dataplanes/status 17, update releasebindings/status 9, update environments/status 6, update projectreleasebindings 6, update projectreleasebindings/status 6, update renderedreleases/status 6, update components/status 4, create renderedreleases 4, update renderedreleases 4, update environments 3, update deploymentpipelines/status 3, update clusterworkflowplanes/status 3, update deploymentpipelines 2, update projects 2, update releasebindings 2, update dataplanes 1, update components 1, create projectreleases 1, update projects/status 1, update clusterworkflowplanes 1
+system:serviceaccount:openchoreo-control-plane:openchoreo-authz-bootstrap: 21 writes, for example create clusterauthzroles /backstage-catalog-reader
+    agents: {'kubectl/v1.36.0': 21}
+    create clusterauthzroles 11, create clusterauthzrolebindings 10
+
+not on the list (warned about or refused):
+  nobody
+

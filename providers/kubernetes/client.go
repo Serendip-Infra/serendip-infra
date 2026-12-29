@@ -11,6 +11,9 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
+	"sync/atomic"
+	"time"
 )
 
 // ErrNotFound is returned by Get/Delete when the Kubernetes API
@@ -90,9 +93,11 @@ type Client struct {
 	baseURL string
 	http    *http.Client
 	token   string
-	// tls is the configuration http's transport uses, kept for connections
-	// made outside it (dialWebSocket).
+	// tls is the configuration for connections made outside http
+	// (dialWebSocket) when live is nil, as in tests.
 	tls *tls.Config
+	// live is http's transport, whose credential can be replaced.
+	live *liveTransport
 }
 
 // NewClient builds a Client from cfg, configuring TLS from whichever
@@ -103,13 +108,13 @@ func NewClient(cfg Config) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
+	live := &liveTransport{}
+	live.use(tlsConfig)
 	return &Client{
 		baseURL: cfg.Host,
 		token:   cfg.BearerToken,
-		tls:     tlsConfig,
-		http: &http.Client{
-			Transport: &http.Transport{TLSClientConfig: tlsConfig},
-		},
+		live:    live,
+		http:    &http.Client{Transport: live},
 	}, nil
 }
 
@@ -157,6 +162,59 @@ func buildTLSConfig(cfg Config) (*tls.Config, error) {
 		tlsConfig.Certificates = []tls.Certificate{cert}
 	}
 	return tlsConfig, nil
+}
+
+// userAgent names Serendip in the cluster's own logs and audit records.
+const userAgent = "serendip"
+
+// idleTimeout closes connections nobody uses, those of a replaced
+// credential included.
+const idleTimeout = time.Minute
+
+// liveTransport sends every request as userAgent, over connections made with
+// the credential in use when the request starts. The cluster checks a
+// certificate's dates on each request, not only when the connection is made,
+// so a replaced credential takes its connections with it.
+type liveTransport struct {
+	current atomic.Pointer[http.Transport]
+}
+
+// use makes cfg the credential of every request from here on. Requests under
+// way finish on the connections they have.
+func (t *liveTransport) use(cfg *tls.Config) {
+	old := t.current.Swap(&http.Transport{TLSClientConfig: cfg, IdleConnTimeout: idleTimeout})
+	if old != nil {
+		old.CloseIdleConnections()
+	}
+}
+
+func (t *liveTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.Header.Get("User-Agent") == "" {
+		req = req.Clone(req.Context()) // a RoundTripper leaves its request as it was
+		req.Header.Set("User-Agent", userAgent)
+	}
+	return t.current.Load().RoundTrip(req)
+}
+
+// CloseIdleConnections is what http.Client.CloseIdleConnections calls.
+func (t *liveTransport) CloseIdleConnections() { t.current.Load().CloseIdleConnections() }
+
+// tlsConfig is a copy of the TLS configuration in use, or nil.
+func (c *Client) tlsConfig() *tls.Config {
+	if c.live != nil {
+		return c.live.current.Load().TLSClientConfig.Clone()
+	}
+	return c.tls.Clone()
+}
+
+// managedBy adds FieldManager to a write's path, so the cluster records whose
+// change it is instead of deriving a name from the program's.
+func managedBy(path string) string {
+	sep := "?"
+	if strings.Contains(path, "?") {
+		sep = "&"
+	}
+	return path + sep + "fieldManager=" + FieldManager
 }
 
 func (c *Client) do(ctx context.Context, method, path string, body any) (*http.Response, error) {
@@ -215,7 +273,7 @@ func (c *Client) Get(ctx context.Context, path string) (Object, error) {
 // Create POSTs obj to the given collection path (e.g.
 // "/api/v1/namespaces/default/persistentvolumeclaims").
 func (c *Client) Create(ctx context.Context, path string, obj Object) (Object, error) {
-	resp, err := c.do(ctx, http.MethodPost, path, obj)
+	resp, err := c.do(ctx, http.MethodPost, managedBy(path), obj)
 	if err != nil {
 		return Object{}, err
 	}
@@ -255,7 +313,7 @@ func (c *Client) Delete(ctx context.Context, path string) error {
 // metadata field this package doesn't model (finalizers, annotations,
 // ownerReferences). Returns ErrNotFound on a 404.
 func (c *Client) Patch(ctx context.Context, path string, patch any) (Object, error) {
-	resp, err := c.doWithContentType(ctx, http.MethodPatch, path, patch, "application/merge-patch+json")
+	resp, err := c.doWithContentType(ctx, http.MethodPatch, managedBy(path), patch, "application/merge-patch+json")
 	if err != nil {
 		return Object{}, err
 	}
@@ -273,9 +331,9 @@ func (c *Client) Patch(ctx context.Context, path string, patch any) (Object, err
 	return patched, nil
 }
 
-// FieldManager is the one server-side-apply field manager every Serendip
-// provider applies under, so ownership of Serendip-set fields is tracked
-// consistently across providers and releases.
+// FieldManager is the one field manager every Serendip provider writes
+// under, so ownership of Serendip-set fields is tracked consistently across
+// providers and releases.
 const FieldManager = "serendip"
 
 // Apply server-side-applies obj at its item path (e.g.
@@ -452,4 +510,46 @@ func (c *Client) Stream(ctx context.Context, path string) (io.ReadCloser, error)
 		return nil, ErrNotFound
 	}
 	return nil, unexpectedStatus(resp)
+}
+
+// PodAnswers says whether anything listens on a pod's port: it sends one
+// GET / through the API server and takes any answer from the pod, whatever
+// its status, as yes. Redirects aren't followed, so an app can't send this
+// client anywhere. An error means it couldn't be told. Give ctx a timeout of a
+// few seconds: see tunnelRefused.
+func (c *Client) PodAnswers(ctx context.Context, namespace, pod string, port int32) (bool, error) {
+	path := fmt.Sprintf("/api/v1/namespaces/%s/pods/%s:%d/proxy/", url.PathEscape(namespace), url.PathEscape(pod), port)
+	once := *c.http
+	once.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	resp, err := (&Client{baseURL: c.baseURL, token: c.token, http: &once}).do(ctx, http.MethodGet, path, nil)
+	if err != nil {
+		return false, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusServiceUnavailable && resp.StatusCode != http.StatusBadGateway && resp.StatusCode != http.StatusNotFound && resp.StatusCode != http.StatusForbidden {
+		return true, nil
+	}
+	// The API server's own failures are Status objects.
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	var st struct {
+		Kind    string `json:"kind"`
+		Message string `json:"message"`
+	}
+	if json.Unmarshal(body, &st) != nil || st.Kind != "Status" {
+		return true, nil
+	}
+	if strings.Contains(st.Message, "error trying to reach service") &&
+		(strings.Contains(st.Message, "connection refused") || tunnelRefused(st.Message)) {
+		return false, nil
+	}
+	return false, &StatusError{Code: resp.StatusCode, Body: st.Message}
+}
+
+// tunnelRefused says whether an API server that reaches pods through a
+// tunnel (K3s, always) couldn't connect. The tunnel answers 502 for every
+// failed dial and drops the reason. A dial that gets no answer lasts for
+// minutes, so with the caller's short timeout what comes back is a refusal,
+// or, rarely, another failure to connect that shows at once (RP-344).
+func tunnelRefused(msg string) bool {
+	return strings.Contains(msg, "proxy error from ") && strings.Contains(msg, " while dialing ") && strings.Contains(msg, ", code 502:")
 }

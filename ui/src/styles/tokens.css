@@ -2,7 +2,8 @@
  * Design tokens: the only place colours, type sizes, spacing and radii are
  * defined (ui/DESIGN.md). Components use these variables; screens never use
  * raw values. Contrast for every text/surface pair is checked by
- * scripts/check-contrast.mjs in both themes.
+ * scripts/check-contrast.mjs in both themes. The two dark blocks must match,
+ * which the same script checks.
  */
 :root {
   color-scheme: light;
@@ -10,12 +11,14 @@
   --font-sans: "IBM Plex Sans", system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
 
-  --text-xs: 12px;
-  --text-sm: 13px;
-  --text-md: 14px;
-  --text-lg: 15px;
-  --text-xl: 22px;
-  --leading: 1.45;
+  --text-xs: 13px;
+  --text-sm: 14px;
+  --text-md: 15px;
+  --text-lg: 16px;
+  --text-xl: 26px;
+  /* A page's one headline number (a month's cost), never text. */
+  --text-figure: 46px;
+  --leading: 1.5;
 
   --space-1: 4px;
   --space-2: 8px;
@@ -26,41 +29,47 @@
   --space-8: 32px;
   --space-12: 48px;
 
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --content-max: 1040px;
-  --rail-width: 220px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --content-max: 1080px;
+  --menu-width: 236px;
+  --panel-width: 400px;
+
+  /* Motion only confirms or orients: under 0.2 s, off when the person asks. */
+  --quick: 0.18s ease-out;
 
   /* light theme */
-  --surface-page: #f4f6f8;
+  --surface-page: #ffffff;
   --surface-raised: #ffffff;
-  --surface-sunken: #eceff3;
+  --surface-sunken: #f5f7f9;
+  --surface-hover: #e9edf2;
   --text: #17202b;
-  --text-muted: #556273;
-  --border: #e1e5ea;
+  --text-muted: #566273;
+  --border: #e2e6eb;
   --border-strong: #848f9e;
   --accent: #1f5fbf;
   --accent-hover: #174a94;
   --accent-text: #ffffff;
   --focus: #1f5fbf;
-  --selection: #d3e2fb;
+  --selection: #dbe7fa;
+  --shadow: #17202b24;
+  --backdrop: #0b10178c;
 
-  --rail-bg: #1d2733;
-  --rail-active: #2d3a4a;
-  --rail-text: #c3ccd7;
-  --rail-text-strong: #ffffff;
-  --rail-muted: #9aa6b4;
+  --menu-bg: #eef1f5;
+  --menu-hover: #e1e6ed;
+  --menu-active: #ffffff;
+  --menu-text: #505c6c;
+  --menu-text-strong: #17202b;
 
   --ok: #1d6b3a;
   --ok-mark: #2a8a55;
   --progress: #1f5fbf;
   --warn-text: #5f4300;
-  --warn-bg: #fbf1dc;
-  --warn-border: #ecd7a8;
+  --warn-bg: #fcf3df;
   --danger: #b3261e;
-  --danger-bg: #fbe9e7;
-  --danger-border: #f1c4bf;
-  --unknown: #556273;
+  --danger-bg: #fdeeec;
+  --danger-text: #ffffff;
+  --unknown: #566273;
 
   /* Charts (spec 023): one data hue, the dataviz reference palette's
      slot 1, validated against --surface-raised in each theme. */
@@ -70,35 +79,37 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --surface-page: #12171d;
-    --surface-raised: #1a2129;
-    --surface-sunken: #0f1419;
-    --text: #e3e8ee;
-    --text-muted: #9aa7b5;
+    --surface-page: #161c23;
+    --surface-raised: #161c23;
+    --surface-sunken: #1d242c;
+    --surface-hover: #262f39;
+    --text: #e6ebf0;
+    --text-muted: #9ba8b6;
     --border: #2a333d;
     --border-strong: #6b7786;
     --accent: #7aa9f7;
     --accent-hover: #a3c4fa;
     --accent-text: #0d1117;
     --focus: #7aa9f7;
-    --selection: #27406b;
+    --selection: #22344f;
+    --shadow: #00000099;
+    --backdrop: #000000a6;
 
-    --rail-bg: #0d1218;
-    --rail-active: #1f2a36;
-    --rail-text: #b8c2ce;
-    --rail-text-strong: #ffffff;
-    --rail-muted: #8d99a8;
+    --menu-bg: #0e1318;
+    --menu-hover: #1c242d;
+    --menu-active: #1d252e;
+    --menu-text: #9ba8b6;
+    --menu-text-strong: #ffffff;
 
-    --ok: #5cc98a;
+    --ok: #6cc48d;
     --ok-mark: #4cb87a;
     --progress: #7aa9f7;
-    --warn-text: #f2c46d;
-    --warn-bg: #2b2414;
-    --warn-border: #5a4820;
-    --danger: #f28b82;
-    --danger-bg: #2c1716;
-    --danger-border: #5c2b27;
-    --unknown: #9aa7b5;
+    --warn-text: #e9c46a;
+    --warn-bg: #33290f;
+    --danger: #ff9c93;
+    --danger-bg: #3a1d1b;
+    --danger-text: #2a0b08;
+    --unknown: #9ba8b6;
 
     --chart-series: #3987e5;
   }
@@ -106,35 +117,37 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --surface-page: #12171d;
-  --surface-raised: #1a2129;
-  --surface-sunken: #0f1419;
-  --text: #e3e8ee;
-  --text-muted: #9aa7b5;
+  --surface-page: #161c23;
+  --surface-raised: #161c23;
+  --surface-sunken: #1d242c;
+  --surface-hover: #262f39;
+  --text: #e6ebf0;
+  --text-muted: #9ba8b6;
   --border: #2a333d;
   --border-strong: #6b7786;
   --accent: #7aa9f7;
   --accent-hover: #a3c4fa;
   --accent-text: #0d1117;
   --focus: #7aa9f7;
-  --selection: #27406b;
+  --selection: #22344f;
+  --shadow: #00000099;
+  --backdrop: #000000a6;
 
-  --rail-bg: #0d1218;
-  --rail-active: #1f2a36;
-  --rail-text: #b8c2ce;
-  --rail-text-strong: #ffffff;
-  --rail-muted: #8d99a8;
+  --menu-bg: #0e1318;
+  --menu-hover: #1c242d;
+  --menu-active: #1d252e;
+  --menu-text: #9ba8b6;
+  --menu-text-strong: #ffffff;
 
-  --ok: #5cc98a;
+  --ok: #6cc48d;
   --ok-mark: #4cb87a;
   --progress: #7aa9f7;
-  --warn-text: #f2c46d;
-  --warn-bg: #2b2414;
-  --warn-border: #5a4820;
-  --danger: #f28b82;
-  --danger-bg: #2c1716;
-  --danger-border: #5c2b27;
-  --unknown: #9aa7b5;
+  --warn-text: #e9c46a;
+  --warn-bg: #33290f;
+  --danger: #ff9c93;
+  --danger-bg: #3a1d1b;
+  --danger-text: #2a0b08;
+  --unknown: #9ba8b6;
 
   --chart-series: #3987e5;
 }

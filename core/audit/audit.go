@@ -40,4 +40,11 @@ type Record struct {
 	// something else (spec 029): "investigation:<iid>/recommendation:<rid>"
 	// for an applied recommendation. Empty otherwise.
 	Cause string
+	// Verb, Result, ActorType and StatusOnly are what the entry is read by
+	// (spec 035). A writer sets Verb or Result only where the rest of the
+	// record doesn't say it; Classify fills in the others.
+	Verb       Verb
+	Result     Result
+	ActorType  ActorType
+	StatusOnly bool
 }

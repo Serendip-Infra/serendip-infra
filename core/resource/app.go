@@ -1,8 +1,10 @@
 package resource
 
 import (
+	"cmp"
 	"fmt"
 	"regexp"
+	"slices"
 )
 
 const (
@@ -142,7 +144,9 @@ func ComponentRelationships(rels []Relationship, s ComponentSpec) []Relationship
 // ComponentPort is one port the Component's container listens on. Name
 // is a DNS label identifying the port within its Component. Expose makes
 // the port reachable from outside the cluster through the platform's
-// shared gateway, served as HTTP.
+// shared gateway, served as HTTP. Port 0, on one port of a Component built
+// from source, is the port the built image says it listens on (spec 035
+// T041).
 type ComponentPort struct {
 	Name   string `json:"name"`
 	Port   int32  `json:"port"`
@@ -158,6 +162,25 @@ type ComponentStatus struct {
 	// successful build of its current source (spec 022). Empty for an
 	// image Component, and until the first build succeeds.
 	Image string `json:"image,omitempty"`
+	// ImagePort is the port that image says it listens on (its EXPOSE); 0
+	// when it doesn't say, or was built before that was read.
+	ImagePort int32 `json:"imagePort,omitempty"`
+}
+
+// DefaultImagePort is what a port of 0 means for an image that doesn't say
+// where it listens, the usual one for web apps in containers.
+const DefaultImagePort = 8080
+
+// RunPorts are c's ports with their numbers: a port of 0 takes the built
+// image's.
+func RunPorts(c Component) []ComponentPort {
+	out := slices.Clone(c.Spec.Ports)
+	for i := range out {
+		if out[i].Port == 0 {
+			out[i].Port = cmp.Or(c.Status.ImagePort, DefaultImagePort)
+		}
+	}
+	return out
 }
 
 // ComponentEndpointStatus is where one exposed port can be reached from
@@ -190,10 +213,16 @@ func ValidateComponentImage(s ComponentSpec) error {
 }
 
 // ValidateComponentPorts checks a Component's ports on their own: each
-// name a DNS label used once, each number 1 to 65535.
+// name a DNS label used once, each number 1 to 65535. One port of a
+// Component built from source may be 0: the image's own.
 func ValidateComponentPorts(s ComponentSpec) error {
 	seen := make(map[string]bool, len(s.Ports))
+	fromImage := false
 	for i, p := range s.Ports {
+		if p.Port == 0 && s.Source != nil && !fromImage {
+			fromImage = true
+			p.Port = DefaultImagePort // the name is still checked
+		}
 		switch {
 		case len(p.Name) > 63 || !dnsLabelRE.MatchString(p.Name):
 			return fmt.Errorf("%w: ports[%d].name %q must be a DNS label (lower-case letters, digits and '-', at most 63)", ErrValidation, i, p.Name)

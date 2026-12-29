@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, apiFetch, apiList } from "../api/client";
 import type {
   AvailabilityAnswer,
@@ -19,6 +19,8 @@ import { SelectField, TextField } from "../components/Field";
 import { Guarded } from "../components/Guarded";
 import { RequestError } from "../components/RequestError";
 import { PageHeader } from "../components/Shell";
+import { Actions } from "../components/Menu";
+import { Expand } from "../components/Small";
 import { EmptyState, LoadingState, Notice } from "../components/States";
 import { StatusText } from "../components/Status";
 import { usePermissions, type Access } from "../hooks/usePermissions";
@@ -46,12 +48,13 @@ import {
   secondsText,
   stopText,
 } from "../lib/platformbackup";
+import { askPassword, backFor, needsPassword } from "../lib/passwordAgain";
 import { Link, navigate } from "../lib/router";
 import { putSpec } from "../lib/specWrite";
 import { formatAge } from "../lib/time";
 import { bytesText, capital, scheduleText, timeZoneOK, vaultPath, volumePath, weekdays } from "../lib/volumes";
-import { UpdatedLine } from "./common";
 import { useNames, VaultSelect } from "./Storage";
+import { scrollable } from "../lib/scrollable";
 
 // Serendip's own backup (spec 038; Azure: Backup of the platform's own
 // state has no direct analogue, so it follows a Recovery Services vault's
@@ -64,7 +67,7 @@ const enc = encodeURIComponent;
 const policyPath = "/v1/platformbackup/policy";
 const backupsPath = "/v1/platformbackup/backups";
 const ownerOnly = "Only an Owner of the whole platform may do this.";
-const crumbs = [{ label: "Platform", to: "/platform" }];
+const crumbs = [{ label: "Backup", to: platformBackupPath }];
 
 const when = (iso: string, now: Date) => (
   <>
@@ -80,7 +83,7 @@ function readPolicy(s: AbortSignal) {
   });
 }
 
-/** PlatformBackupPage: Platform › Serendip's own backup. */
+/** PlatformBackupPage: whether Serendip itself can come back, and what's left to do before it can. */
 export function PlatformBackupPage() {
   const now = useNow();
   const policy = usePoll(readPolicy, 10_000, "pb-policy");
@@ -88,136 +91,144 @@ export function PlatformBackupPage() {
   const avail = usePoll((s) => apiFetch<AvailabilityAnswer>("GET", "/v1/availability", undefined, s), 30_000, "pb-health");
   const vaults = usePoll((s) => apiList<BackupVault>("/v1/backupvaults", s), 60_000, "pb-vaults");
   const root = usePermissions({});
-  const [open, setOpen] = useState<"edit" | "delete">();
+  const [open, setOpen] = useState<"edit" | "delete" | "now">();
   const health = avail.data?.platformBackup;
   const h = healthWords(health);
   const p = policy.data ?? undefined;
   const list = points.data ?? [];
+  const running = list.find((x) => !pointDone(x));
+  const close = () => setOpen(undefined);
   const refresh = () => {
     policy.refresh();
     points.refresh();
     avail.refresh();
   };
+  const kit = p && kitState(p, health);
+  const notNow = p && !p.status.kit ? "Save the recovery kit first: without it, a backup can't be restored." : running ? `A backup is already under way (${running.metadata.name}).` : undefined;
   return (
     <>
       <PageHeader
-        crumbs={crumbs}
         title="Serendip's own backup"
         status={
           <span role="status">
             <StatusText kind={h.kind}>{h.word}</StatusText>
           </span>
         }
-        meta={<UpdatedLine at={policy.updatedAt} now={now} />}
+        meta="What Serendip needs to come back on a new machine: its settings, secrets, people and roles."
+        actions={
+          policy.data !== undefined && (
+            <Actions
+              main={
+                p ? (
+                  <Guarded allowed={notNow ? false : root.can(pba.backUp)} label="Back up now" reason={notNow ?? ownerOnly}>
+                    <button type="button" className={kit === "saved" ? "button button--primary" : "button"} onClick={() => setOpen("now")}>
+                      Back up now
+                    </button>
+                  </Guarded>
+                ) : (
+                  <Guarded allowed={root.can(pba.policyWrite)} label="Set up backups" reason={ownerOnly}>
+                    <button type="button" className="button button--primary" onClick={() => setOpen("edit")}>
+                      Set up backups
+                    </button>
+                  </Guarded>
+                )
+              }
+              more={
+                p
+                  ? [
+                      { label: "Change schedule", onSelect: () => setOpen("edit"), reason: root.can(pba.policyWrite) ? undefined : ownerOnly },
+                      { label: "Delete schedule", danger: true, onSelect: () => setOpen("delete"), reason: root.can(pba.policyDelete) ? undefined : ownerOnly },
+                    ]
+                  : []
+              }
+            />
+          )
+        }
       />
-      <p className="state-body">
-        Everything Serendip needs to come back on a new machine: its store, the Secrets' values, the people who sign in and their roles. Apps' volumes have their own backups, under{" "}
-        <Link to="/volumes?tab=backups">Volumes</Link>.
-      </p>
-      <Notice>
-        <p>Whoever holds the vault's files and the recovery kit can read every Secret. Keep the kit where only the platform's Owners can reach it.</p>
-      </Notice>
-      {health && (
-        <p>
-          {health.lastGood ? <>Last good backup: {when(health.lastGood, now)}.</> : "Never backed up."}
-          {health.nextRun && <> Next: {when(health.nextRun, now)}.</>}
-        </p>
+      {open === "edit" && (
+        <PolicyForm
+          policy={p}
+          vaults={vaults.data}
+          points={list}
+          onDone={() => {
+            close();
+            refresh();
+          }}
+          onCancel={close}
+        />
+      )}
+      {open === "delete" && p && (
+        <DeleteConfirm
+          target={{ kind: "PlatformBackupPolicy", id: p.metadata.id, name: p.metadata.name }}
+          cascade={false}
+          noun="platform backup policy"
+          path={policyPath}
+          note="Serendip isn't backed up any more, by schedule or by hand. Backups already made stay."
+          onDeleted={(a) => (a ? navigate(`/approvals/${enc(a)}`) : (close(), refresh()))}
+          onCancel={close}
+        />
+      )}
+      {open === "now" && <BackUpNow points={list} onDone={refresh} onClose={close} />}
+
+      {policy.error ? (
+        <RequestError error={policy.error} what="the backup schedule" />
+      ) : policy.data === undefined ? (
+        <LoadingState what="the backup schedule" />
+      ) : !p ? (
+        <Notice>
+          <p>Nothing backs Serendip up. If this machine is lost, its people, roles and secrets are lost with it.</p>
+        </Notice>
+      ) : (
+        <>
+          {kit !== "saved" && <KitSection policy={p} state={kit!} access={root} now={now} onChanged={refresh} />}
+          <PolicyFacts p={p} health={health} vaults={vaults.data} now={now} />
+        </>
       )}
 
-      <section className="section" aria-labelledby="pb-policy">
-        <h2 id="pb-policy" className="section-title">
-          Schedule
-        </h2>
-        {policy.error ? (
-          <RequestError error={policy.error} what="the platform backup policy" />
-        ) : policy.data === undefined ? (
-          <LoadingState what="the platform backup policy" />
-        ) : !p ? (
-          <p className="state-body">Not set up: nothing backs Serendip up. If this machine is lost, its people, roles and Secrets are lost with it.</p>
-        ) : (
-          <PolicyFacts p={p} vaults={vaults.data} now={now} />
-        )}
-        {policy.data !== undefined && !open && (
-          <div className="form-actions">
-            <Guarded allowed={root.can(pba.policyWrite)} label={p ? "Change schedule" : "Set up platform backups"} reason={ownerOnly}>
-              <button type="button" className={p ? "button" : "button button--primary"} onClick={() => setOpen("edit")}>
-                {p ? "Change schedule" : "Set up platform backups"}
-              </button>
-            </Guarded>
-            {p && (
-              <Guarded allowed={root.can(pba.policyDelete)} label="Delete policy" reason={ownerOnly}>
-                <button type="button" className="button" onClick={() => setOpen("delete")}>
-                  Delete policy
-                </button>
-              </Guarded>
-            )}
-          </div>
-        )}
-        {open === "edit" && (
-          <PolicyForm
-            policy={p}
-            vaults={vaults.data}
-            points={list}
-            onDone={() => {
-              setOpen(undefined);
-              refresh();
-            }}
-            onCancel={() => setOpen(undefined)}
-          />
-        )}
-        {open === "delete" && p && (
-          <DeleteConfirm
-            target={{ kind: "PlatformBackupPolicy", id: p.metadata.id, name: p.metadata.name }}
-            cascade={false}
-            noun="platform backup policy"
-            path={policyPath}
-            note="No more platform backups are made, by schedule or by hand. Those already made stay, in the vault and in the list below."
-            onDeleted={(a) => (a ? navigate(`/approvals/${enc(a)}`) : (setOpen(undefined), refresh()))}
-            onCancel={() => setOpen(undefined)}
-          />
-        )}
-      </section>
-
-      {p && <KitSection policy={p} state={kitState(p, health)} access={root} now={now} onChanged={refresh} />}
-
-      <section className="section" aria-labelledby="pb-backups">
-        <div className="pipeline-head">
+      {(p || list.length > 0 || points.error) && (
+        <section className="section" aria-labelledby="pb-backups">
           <h2 id="pb-backups" className="section-title">
             Backups
           </h2>
-        </div>
-        {p && <BackUpNow policy={p} points={list} access={root} onDone={refresh} />}
-        {points.error ? (
-          <RequestError error={points.error} what="platform backups" />
-        ) : !points.data ? (
-          <LoadingState what="platform backups" />
-        ) : list.length === 0 ? (
-          <EmptyState title="No platform backups">Once the recovery kit is saved, one can be made now or on the schedule.</EmptyState>
-        ) : (
-          <BackupTable points={list} now={now} />
-        )}
-      </section>
+          {points.error ? (
+            <RequestError error={points.error} what="backups" />
+          ) : !points.data ? (
+            <LoadingState what="backups" />
+          ) : list.length === 0 ? (
+            <EmptyState title="No backups yet">{p?.status.kit ? "Back up now, or wait for the schedule." : "They start once the recovery kit is saved."}</EmptyState>
+          ) : (
+            <BackupTable points={list} now={now} />
+          )}
+        </section>
+      )}
+      {p && kit === "saved" && <KitSection policy={p} state={kit} access={root} now={now} onChanged={refresh} />}
+      <p className="field-hint">
+        Apps' files have their own backups, under <Link to="/volumes?tab=backups">Volumes</Link>.
+      </p>
       <ApiEquivalent request={{ method: "GET", path: policyPath }} />
     </>
   );
 }
 
-function PolicyFacts({ p, vaults, now }: { p: PlatformBackupPolicy; vaults: BackupVault[] | undefined; now: Date }) {
+function PolicyFacts({ p, health, vaults, now }: { p: PlatformBackupPolicy; health: AvailabilityAnswer["platformBackup"]; vaults: BackupVault[] | undefined; now: Date }) {
   const on = p.spec.enabled !== false;
   const vault = vaults?.find((v) => v.metadata.id === p.spec.vault);
   return (
     <>
       <KeyValueList
         items={[
+          ["Last good backup", health?.lastGood ? when(health.lastGood, now) : "None yet"],
           ["Schedule", on ? scheduleText(p.spec.schedule) : `Off. It was: ${scheduleText(p.spec.schedule)}`],
-          ["Next run", on && p.status.nextRun ? when(p.status.nextRun, now) : on ? (p.status.kit ? "Not worked out yet" : "None until the recovery kit is saved") : "None while it's off"],
-          ...(p.status.missedAt ? [["Left out", <>The backup due {when(p.status.missedAt, now)}: Serendip wasn't running then</>] as [string, ReactNode]] : []),
-          ["Keeps", `The newest ${p.spec.keep} scheduled backup${p.spec.keep === 1 ? "" : "s"}. Ones made by hand stay`],
+          ["Next", on && p.status.nextRun ? when(p.status.nextRun, now) : on ? (p.status.kit ? "Not worked out yet" : "None until the recovery kit is saved") : "None while it's off"],
+          ...(p.status.missedAt ? [["Missed", <>The one due {when(p.status.missedAt, now)}: Serendip wasn't running</>] as [string, ReactNode]] : []),
+          ["Keeps", `The newest ${p.spec.keep}, and all made by hand`],
           ["Backup vault", <Link to={vaultPath(p.spec.vault)}>{vault?.metadata.name ?? p.spec.vault}</Link>],
-          ...(p.status.savedBy ? [["Saved by", actorName(p.status.savedBy.actor)] as [string, ReactNode]] : []),
         ]}
       />
-      <ConditionsTable conditions={p.status.conditions} now={now} />
+      <Expand title="Technical details">
+        {p.status.savedBy && <KeyValueList items={[["Saved by", actorName(p.status.savedBy.actor)]]} />}
+        <ConditionsTable conditions={p.status.conditions} now={now} />
+      </Expand>
     </>
   );
 }
@@ -226,21 +237,23 @@ function PolicyFacts({ p, vaults, now }: { p: PlatformBackupPolicy; vaults: Back
 function OutageNote({ points }: { points: PlatformRecoveryPoint[] }) {
   const last = lastStop(points);
   return (
-    <p>
-      During each backup, sign-in and Secrets stop while their files are copied. Apps that are already running keep serving.{" "}
-      {last ? (
-        <>
-          The last backup here stopped them for {secondsText(last.seconds)} (<Link to={platformPointPath(last.point.metadata.id)}>{last.point.metadata.name}</Link>).
-        </>
-      ) : (
-        "It hasn't been measured on this machine yet: a backup made by hand measures it. On a test machine it took about 12 s."
-      )}{" "}
-      Past {maxStopText} the backup fails and both start again.
-    </p>
+    <Notice>
+      <p>
+        Sign-in and secrets stop during each backup. Apps keep running.{" "}
+        {last ? (
+          <>
+            The last one took {secondsText(last.seconds)} (<Link to={platformPointPath(last.point.metadata.id)}>{last.point.metadata.name}</Link>).
+          </>
+        ) : (
+          "Not measured here yet; about 12 s elsewhere."
+        )}
+      </p>
+      <p>A backup that takes longer than {maxStopText} fails.</p>
+    </Notice>
   );
 }
 
-export function PolicyForm({ policy, vaults, points, onDone, onCancel }: { policy: PlatformBackupPolicy | undefined; vaults: BackupVault[] | undefined; points: PlatformRecoveryPoint[]; onDone: () => void; onCancel: () => void }) {
+export function PolicyForm({ policy, vaults, points, inline = false, onDone, onCancel }: { policy: PlatformBackupPolicy | undefined; vaults: BackupVault[] | undefined; points: PlatformRecoveryPoint[]; inline?: boolean; onDone: () => void; onCancel: () => void }) {
   // What the form opened: a scheduled run meanwhile changes only the status.
   const [opened] = useState(policy);
   const was = opened?.spec;
@@ -268,9 +281,10 @@ export function PolicyForm({ policy, vaults, points, onDone, onCancel }: { polic
   const vaultChanges = opened !== undefined && opened.spec.vault !== vault;
   return (
     <ActionConfirm<PlatformBackupPolicy>
-      label={opened ? "Change the platform backup schedule" : "Set up platform backups"}
+      label={opened ? "Change schedule" : "Set up backups"}
       request={{ method: "PUT", path: policyPath, body }}
       confirm="Save schedule"
+      inline={inline}
       busyLabel="Saving…"
       refusals
       disabled={!vault || Boolean(keepError || zoneError || atError)}
@@ -280,14 +294,13 @@ export function PolicyForm({ policy, vaults, points, onDone, onCancel }: { polic
     >
       {!opened && (
         <p>
-          Recommended: every day at {recommendedPlatform.at}, keeping {recommendedPlatform.keep}. It's filled in below; nothing is scheduled until you save, and nothing runs until the
-          recovery kit is saved.
+          Every day at {recommendedPlatform.at}, keeping {recommendedPlatform.keep}, is recommended. Next you save a recovery kit; nothing runs before that.
         </p>
       )}
       <VaultSelect id="pb-vault" vaults={vaults} value={vault} onChange={setVault} />
       {vaultChanges && (
         <Notice>
-          <p>A recovery kit names its vault. After a change of vault, no backup runs until a new kit is made and confirmed.</p>
+          <p>A new vault needs a new recovery kit. No backup runs until you've saved it.</p>
         </Notice>
       )}
       <div className="row">
@@ -297,7 +310,7 @@ export function PolicyForm({ policy, vaults, points, onDone, onCancel }: { polic
           value={frequency}
           onChange={(e) => setFrequency(e.target.value as "daily" | "weekly")}
           options={[
-            { value: "daily", label: "Every day (recommended)" },
+            { value: "daily", label: "Every day" },
             { value: "weekly", label: "Every week" },
           ]}
         />
@@ -308,7 +321,7 @@ export function PolicyForm({ policy, vaults, points, onDone, onCancel }: { polic
       <TextField
         id="pb-keep"
         label="Backups to keep"
-        hint="Once a new backup is good, older scheduled ones beyond this number are deleted. Ones made by hand don't count."
+        hint="Older scheduled ones are deleted. Ones made by hand don't count."
         inputMode="numeric"
         value={keep}
         onChange={(e) => setKeep(e.target.value)}
@@ -317,18 +330,20 @@ export function PolicyForm({ policy, vaults, points, onDone, onCancel }: { polic
       {expires > 0 && (
         <Notice>
           <p>
-            There are {scheduled} scheduled platform backups. Keeping {k} deletes the oldest {expires === 1 ? "one" : expires} soon after you save, and that can't be undone.
+            The oldest {expires === 1 ? "backup" : `${expires} backups`} of {scheduled} will be deleted soon after you save, and can't be brought back.
           </p>
         </Notice>
       )}
       <OutageNote points={points} />
       <label className="checkbox">
         <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
-        The schedule is on. While it's off, no backup is made or deleted by it
+        On. While it's off, no backup is made or deleted
       </label>
     </ActionConfirm>
   );
 }
+
+const kitPressed = "recovery-kit";
 
 /** KitSection makes the recovery kit, shows it once, and takes the person's word that they saved it. */
 export function KitSection({ policy, state, access, now, onChanged }: { policy: PlatformBackupPolicy; state: ReturnType<typeof kitState>; access: Access; now: Date; onChanged: () => void }) {
@@ -339,6 +354,26 @@ export function KitSection({ policy, state, access, now, onChanged }: { policy: 
   const w = kitWords[state];
   const confirmPath = `${policyPath}/confirmkit`;
   const k = policy.status.kit;
+  const back = useRef(false);
+  // Back from the password page, the dialog is open again: making the kit is
+  // recorded, so the person presses it themselves.
+  useEffect(() => {
+    if (backFor(kitPressed)) setMaking((back.current = true));
+  }, []);
+
+  /** The kit holds the values of three secrets, so it takes the password again (spec 035 T054). */
+  async function make(): Promise<RecoveryKitCreated> {
+    try {
+      return await apiFetch<RecoveryKitCreated>("POST", `${policyPath}/kit`);
+    } catch (err) {
+      // Just back from there: the answer says why it wasn't enough.
+      const again = back.current;
+      back.current = false;
+      if (!needsPassword(err) || again) throw err;
+      askPassword(kitPressed);
+      throw new DOMException("on the way to the password page", "AbortError");
+    }
+  }
 
   async function copy() {
     try {
@@ -349,7 +384,6 @@ export function KitSection({ policy, state, access, now, onChanged }: { policy: 
     }
   }
 
-  const needsKit = state !== "saved";
   return (
     <section className="section" aria-labelledby="pb-kit">
       <div className="pipeline-head">
@@ -359,25 +393,26 @@ export function KitSection({ policy, state, access, now, onChanged }: { policy: 
         <StatusText kind={w.kind}>{w.word}</StatusText>
       </div>
       <p className="state-body">
-        A short text with all a restore needs: where the vault is, its credentials and its encryption key. On a new machine, <span className="mono">serendipd restore --kit</span> reads it, and
-        nothing else. It's shown once, so no platform backup runs until you confirm you saved it.
+        The text that restores Serendip on a new machine. It's shown once, and backups wait for it.
       </p>
+      <Notice>
+        <p>Whoever has the kit and the backups can read every secret. Keep it with the platform's Owners.</p>
+      </Notice>
       {k && (
         <p>
-          {actorName(k.confirmedBy)} confirmed on {new Date(k.confirmedAt).toLocaleString()} that the kit is saved outside this cluster.
-          {state === "outOfDate" && " Since then the vault or one of its keys changed, so that kit can't restore new backups. Backups go on; make a new kit and save it."}
+          {actorName(k.confirmedBy)} saved it on {new Date(k.confirmedAt).toLocaleString()}.
+          {state === "outOfDate" && " The vault or its keys changed since. It can't restore newer backups: make a new one."}
         </p>
       )}
       {!k && policy.status.kitShownAt && !kit && (
         <p>
-          It was shown to {actorName(policy.status.kitShownTo ?? "someone")} {formatAge(policy.status.kitShownAt, now)}, and nobody has confirmed saving it. Confirm below with the copy you saved, or
-          make it again.
+          {actorName(policy.status.kitShownTo ?? "someone")} saw it {formatAge(policy.status.kitShownAt, now)}, but nobody has confirmed saving it. Confirm it below, or make it again.
         </p>
       )}
       {!making && !kit && (
         <div className="form-actions">
           <Guarded allowed={access.can(pba.createKit)} label={state === "none" ? "Make recovery kit" : "Make it again"} reason={ownerOnly}>
-            <button type="button" className={needsKit && state === "none" ? "button button--primary" : "button"} onClick={() => setMaking(true)}>
+            <button type="button" className={state === "none" || state === "outOfDate" ? "button button--primary" : "button"} onClick={() => setMaking(true)}>
               {state === "none" ? "Make recovery kit" : "Make it again"}
             </button>
           </Guarded>
@@ -387,6 +422,7 @@ export function KitSection({ policy, state, access, now, onChanged }: { policy: 
         <ActionConfirm<RecoveryKitCreated>
           label="Make recovery kit"
           request={{ method: "POST", path: `${policyPath}/kit` }}
+          send={make}
           confirm="Show the kit"
           busyLabel="Making…"
           refusals
@@ -399,13 +435,13 @@ export function KitSection({ policy, state, access, now, onChanged }: { policy: 
           }}
           onCancel={() => setMaking(false)}
         >
-          <p>Make the kit? It's shown once. Have your password manager, or a file kept off this machine, ready. Making it needs permission to read the vault's three Secrets.</p>
+          <p>It's shown once, after your password. Have your password manager ready, or a file on another machine.</p>
         </ActionConfirm>
       )}
       {kit && (
         <div className="panel rows" role="group" aria-label="The recovery kit">
           <Notice>
-            <p>Shown only now. Save all of it, exactly as it is, outside this cluster before you leave this page. Anyone with it and the vault can read every Secret.</p>
+            <p>Shown only now. Save all of it, exactly as it is, somewhere that isn't this machine.</p>
           </Notice>
           <pre className="text-block mono" translate="no">
             {kit}
@@ -422,6 +458,7 @@ export function KitSection({ policy, state, access, now, onChanged }: { policy: 
         <Guarded allowed={access.can(pba.confirmKit)} label="Confirm it's saved" reason={ownerOnly}>
           <ActionConfirm<PlatformBackupPolicy>
             label="Confirm the kit is saved"
+            inline
             request={{ method: "POST", path: confirmPath, body: { lastCharacters: "(what you typed)" } }}
             send={() => apiFetch<PlatformBackupPolicy>("POST", confirmPath, { lastCharacters: last.trim() })}
             confirm="Confirm it's saved"
@@ -435,7 +472,7 @@ export function KitSection({ policy, state, access, now, onChanged }: { policy: 
             }}
             onCancel={() => setLast("")}
           >
-            <TextField id="pb-kit-last" label="The kit's last characters" hint="Its check code, at least the last 8 characters, hyphen included, read from the copy you saved." mono value={last} onChange={(e) => setLast(e.target.value)} />
+            <TextField id="pb-kit-last" label="The kit's last characters" hint="At least 8, hyphen included, read from the copy you saved." mono value={last} onChange={(e) => setLast(e.target.value)} />
           </ActionConfirm>
         </Guarded>
       )}
@@ -443,54 +480,36 @@ export function KitSection({ policy, state, access, now, onChanged }: { policy: 
   );
 }
 
-function BackUpNow({ policy, points, access, onDone }: { policy: PlatformBackupPolicy; points: PlatformRecoveryPoint[]; access: Access; onDone: () => void }) {
-  const [asking, setAsking] = useState(false);
-  const running = points.find((p) => !pointDone(p));
-  const allowed = access.can(pba.backUp);
-  const reason = !policy.status.kit ? "Confirm the recovery kit is saved first: without it, a backup can't be restored." : running ? `A backup is already under way (${running.metadata.name}).` : ownerOnly;
-  if (asking) {
-    return (
-      <ActionConfirm<PlatformRecoveryPoint>
-        label="Back up Serendip now"
-        request={{ method: "POST", path: backupsPath }}
-        confirm="Back up now"
-        busyLabel="Asking…"
-        refusals
-        onDone={(p) => {
-          setAsking(false);
-          onDone();
-          navigate(platformPointPath(p.metadata.id));
-        }}
-        onCancel={() => setAsking(false)}
-      >
-        <OutageNote points={points} />
-        <p>The stop is recorded as an approval, decided by your roles.</p>
-      </ActionConfirm>
-    );
-  }
+function BackUpNow({ points, onDone, onClose }: { points: PlatformRecoveryPoint[]; onDone: () => void; onClose: () => void }) {
   return (
-    <div className="form-actions">
-      <Guarded allowed={policy.status.kit && !running ? allowed : false} label="Back up now" reason={reason}>
-        <button type="button" className="button" onClick={() => setAsking(true)}>
-          Back up now
-        </button>
-      </Guarded>
-    </div>
+    <ActionConfirm<PlatformRecoveryPoint>
+      label="Back up Serendip now"
+      request={{ method: "POST", path: backupsPath }}
+      confirm="Back up now"
+      busyLabel="Asking…"
+      refusals
+      onDone={(p) => {
+        onClose();
+        onDone();
+        navigate(platformPointPath(p.metadata.id));
+      }}
+      onCancel={onClose}
+    >
+      <OutageNote points={points} />
+    </ActionConfirm>
   );
 }
 
 function BackupTable({ points, now }: { points: PlatformRecoveryPoint[]; now: Date }) {
   return (
-    <div className="table-wrap">
+    <div className="table-wrap" ref={scrollable}>
       <table className="table">
         <thead>
           <tr>
-            <th scope="col">Backup</th>
-            <th scope="col">Status</th>
             <th scope="col">Taken</th>
+            <th scope="col">Result</th>
+            <th scope="col">Sign-in stopped for</th>
             <th scope="col">Size</th>
-            <th scope="col">Sign-in and Secrets stopped</th>
-            <th scope="col">Made by</th>
           </tr>
         </thead>
         <tbody>
@@ -500,17 +519,18 @@ function BackupTable({ points, now }: { points: PlatformRecoveryPoint[]; now: Da
             return (
               <tr key={p.metadata.id}>
                 <td>
-                  <Link to={platformPointPath(p.metadata.id)}>{p.metadata.name}</Link>
+                  <Link to={platformPointPath(p.metadata.id)}>
+                    <time dateTime={pointTime(p)}>{new Date(pointTime(p)).toLocaleString()}</time>
+                  </Link>
+                  <span className="cell-detail">
+                    {formatAge(pointTime(p), now)}, {p.spec.scheduled ? "on schedule" : p.status.requestedBy ? `by ${actorName(p.status.requestedBy.actor)}` : "by hand"}
+                  </span>
                 </td>
                 <td>
                   <StatusText kind={w.kind}>{w.word}</StatusText>
                 </td>
-                <td>
-                  <time dateTime={pointTime(p)}>{formatAge(pointTime(p), now)}</time>
-                </td>
-                <td>{size === undefined ? "Not known yet" : bytesText(size)}</td>
                 <td>{stopText(p)}</td>
-                <td>{p.spec.scheduled ? "The schedule" : p.status.requestedBy ? actorName(p.status.requestedBy.actor) : "A person"}</td>
+                <td>{size === undefined ? "Not known yet" : bytesText(size)}</td>
               </tr>
             );
           })}
@@ -537,21 +557,14 @@ export function PlatformBackupDetail({ id }: { id: string }) {
   return (
     <>
       <PageHeader
-        crumbs={[...crumbs, { label: "Serendip's own backup", to: platformBackupPath }]}
+        crumbs={crumbs}
         title={p.metadata.name}
         status={
           <span role="status">
             <StatusText kind={w.kind}>{w.word}</StatusText>
           </span>
         }
-        actions={
-          <Guarded allowed={done ? root.can(pba.deleteBackup) : false} label="Delete backup" reason={done ? ownerOnly : "It's still being made."}>
-            <button type="button" className="button" onClick={() => setDeleting(true)} disabled={deleting}>
-              Delete backup
-            </button>
-          </Guarded>
-        }
-        meta={<UpdatedLine at={point.updatedAt} now={now} />}
+        actions={<Actions more={[{ label: "Delete backup", danger: true, onSelect: () => setDeleting(true), reason: !done ? "It's still being made." : root.can(pba.deleteBackup) ? undefined : ownerOnly }]} />}
       />
       {deleting && (
         <DeleteConfirm
@@ -559,53 +572,38 @@ export function PlatformBackupDetail({ id }: { id: string }) {
           cascade={false}
           noun="platform backup"
           path={`${backupsPath}/${enc(id)}`}
-          note="Its files are deleted from the vault too. A restore can't use it afterwards."
+          note="Its files are deleted from the vault too."
           onDeleted={(a) => navigate(a ? `/approvals/${enc(a)}` : platformBackupPath)}
           onCancel={() => setDeleting(false)}
         />
       )}
-      <div className="section-row">
-        <section className="section" aria-labelledby="pbp-facts">
-          <h2 id="pbp-facts" className="section-title">
-            Backup
-          </h2>
-          <KeyValueList
-            items={[
-              ["Taken", when(pointTime(p), now)],
-              ["Finished", p.status.finishedAt ? when(p.status.finishedAt, now) : "Not yet"],
-              ["Made by", p.spec.scheduled ? "The schedule" : p.status.requestedBy ? actorName(p.status.requestedBy.actor) : "A person"],
-              ["Backup vault", <Link to={vaultPath(p.spec.vault)}>{p.spec.vault}</Link>],
-              ["Sign-in and Secrets stopped", stopText(p)],
-              ...(stop ? [["The stop's approval", <Link to={`/approvals/${enc(stop.approval)}`}>{stop.approval}</Link>] as [string, ReactNode]] : []),
-              ["Added to the vault", p.status.addedBytes ? bytesText(p.status.addedBytes) : "Not known yet"],
-              ...(v
-                ? ([
-                    ["Backup format", String(v.format)],
-                    ["Store schema", String(v.storeSchema)],
-                    ["Secrets store version", v.secrets || "Not recorded"],
-                    ["Identity version", v.identity || "Not recorded"],
-                  ] as Array<[string, ReactNode]>)
-                : []),
-              ...(p.status.install || p.spec.install ? [["Install", <span className="mono">{p.status.install ?? p.spec.install}</span>] as [string, ReactNode]] : []),
-            ]}
-          />
-        </section>
-        <section className="section" aria-labelledby="pbp-conditions">
-          <h2 id="pbp-conditions" className="section-title">
-            Conditions
-          </h2>
-          <ConditionsTable conditions={p.status.conditions} now={now} />
-        </section>
-      </div>
+      <KeyValueList
+        items={[
+          ["Taken", when(pointTime(p), now)],
+          ["Finished", p.status.finishedAt ? when(p.status.finishedAt, now) : "Not yet"],
+          ["Made by", p.spec.scheduled ? "The schedule" : p.status.requestedBy ? actorName(p.status.requestedBy.actor) : "A person"],
+          [
+            "Sign-in stopped for",
+            stop ? (
+              <>
+                {stopText(p)} (<Link to={`/approvals/${enc(stop.approval)}`}>its approval</Link>)
+              </>
+            ) : (
+              stopText(p)
+            ),
+          ],
+          ["Size", pointBytes(p) === undefined ? "Not known yet" : `${bytesText(pointBytes(p)!)}${p.status.addedBytes ? `, of which ${bytesText(p.status.addedBytes)} was new` : ""}`],
+        ]}
+      />
       <section className="section" aria-labelledby="pbp-parts">
         <h2 id="pbp-parts" className="section-title">
-          Parts
+          What's in it
         </h2>
-        <p className="state-body">A backup is whole or failed: it holds every part, and the host part, written last, checks the others.</p>
+        <p className="state-body">It's good only when every part is.</p>
         {(p.status.parts ?? []).length === 0 ? (
           <p>No part has been written yet.</p>
         ) : (
-          <div className="table-wrap">
+          <div className="table-wrap" ref={scrollable}>
             <table className="table">
               <thead>
                 <tr>
@@ -629,6 +627,24 @@ export function PlatformBackupDetail({ id }: { id: string }) {
           </div>
         )}
       </section>
+      <Expand title="Technical details">
+        <KeyValueList
+          items={[
+            ["Name", <span className="mono">{p.metadata.name}</span>],
+            ["Backup vault", <Link to={vaultPath(p.spec.vault)}>{p.spec.vault}</Link>],
+            ...(v
+              ? ([
+                  ["Backup format", String(v.format)],
+                  ["Store schema", String(v.storeSchema)],
+                  ["Secrets store version", v.secrets || "Not recorded"],
+                  ["Identity version", v.identity || "Not recorded"],
+                ] as Array<[string, ReactNode]>)
+              : []),
+            ...(p.status.install || p.spec.install ? [["Install", <span className="mono">{p.status.install ?? p.spec.install}</span>] as [string, ReactNode]] : []),
+          ]}
+        />
+        <ConditionsTable conditions={p.status.conditions} now={now} />
+      </Expand>
       <ApiEquivalent request={{ method: "GET", path: `${backupsPath}/${id}` }} />
     </>
   );
@@ -647,7 +663,13 @@ export function PlatformRestorePage() {
   const now = useNow();
   const review = usePoll((s) => apiFetch<RestoreReview>("GET", "/v1/platform/restore", undefined, s), 10_000, "pr-review");
   const root = usePermissions({});
-  if (review.error) return <RequestError error={review.error} what="restore" action={<Link to="/platform">Back to Platform</Link>} />;
+  if (review.error)
+    return (
+      <>
+        <PageHeader crumbs={crumbs} title="Restore review" />
+        <RequestError error={review.error} what="restore" action={<Link to={platformBackupPath}>Back to Backup</Link>} />
+      </>
+    );
   if (!review.data) return <LoadingState what="the restore's review" />;
   const r = review.data;
   const rs = r.restore;
@@ -657,20 +679,18 @@ export function PlatformRestorePage() {
         crumbs={crumbs}
         title="Restore review"
         status={<span role="status">{r.paused ? <StatusText kind="warn">Paused</StatusText> : <StatusText kind="ok">Resumed</StatusText>}</span>}
-        meta={<UpdatedLine at={review.updatedAt} now={now} />}
       />
       <KeyValueList
         items={[
           ["Backup taken", when(rs.backupAt, now)],
           ["Restored", when(rs.restoredAt, now)],
-          ["From install", <span className="mono">{rs.fromInstall}</span>],
           ...(rs.resumedAt ? [["Resumed", <>{when(rs.resumedAt, now)} by {actorName(rs.resumedBy ?? "someone")}</>] as [string, ReactNode]] : []),
         ]}
       />
       {r.paused ? (
         <Notice>
           <p>
-            Serendip answers reads and changes nothing until an Owner of the platform resumes it here. Nothing below runs before then. {r.cannotKnow}
+            Serendip changes nothing until an Owner of the platform resumes it here. {r.cannotKnow}
           </p>
         </Notice>
       ) : (
@@ -678,8 +698,8 @@ export function PlatformRestorePage() {
       )}
 
       <ReviewApprovals review={r} access={root} now={now} onChanged={review.refresh} />
-      <RefList id="pr-nodes" title="Machines of the old cluster" empty="None." refs={r.lostNodes ?? []} intro="They're marked removed, and their credentials and invitations are revoked. Join this machine's neighbours again from Nodes." />
-      <RefList id="pr-ended" title="Ended by the restore" empty="Nothing was under way." refs={r.endedByRestore ?? []} intro="Backups and restores under way when the backup was taken. Run them again if they're still needed." />
+      <RefList id="pr-nodes" title="Machines of the old cluster" empty="None." refs={r.lostNodes ?? []} intro="They're removed, and can't sign in any more. Add each again from Nodes." />
+      <RefList id="pr-ended" title="Ended by the restore" empty="Nothing was under way." refs={r.endedByRestore ?? []} intro="These were under way when the backup was made. Run them again if you still need them." />
       <RebuildList review={r} now={now} />
       {r.paused ? <ResumeForm review={r} access={root} onDone={review.refresh} /> : <ChosenVolumes review={r} />}
       <ApiEquivalent request={{ method: "GET", path: "/v1/platform/restore" }} />
@@ -693,14 +713,14 @@ function ReviewApprovals({ review, access, now, onChanged }: { review: RestoreRe
   return (
     <section className="section" aria-labelledby="pr-approvals">
       <h2 id="pr-approvals" className="section-title">
-        Approvals not settled at the backup
+        Approvals still open at the backup
       </h2>
       {list.length === 0 ? (
         <p>None.</p>
       ) : (
         <>
-          <p className="state-body">An approved one that hasn't run would run after the resume. Cancel any that shouldn't.</p>
-          <div className="table-wrap">
+          <p className="state-body">Approved ones run after the resume. Cancel any that shouldn't.</p>
+          <div className="table-wrap" ref={scrollable}>
             <table className="table">
               <thead>
                 <tr>
@@ -755,7 +775,7 @@ function ReviewApprovals({ review, access, now, onChanged }: { review: RestoreRe
           }}
           onCancel={() => setCancelling(undefined)}
         >
-          <p>Cancel approval {cancelling}? It's settled as failed, cancelled in the review, and never runs.</p>
+          <p>It never runs, and is recorded as cancelled in this review.</p>
         </ActionConfirm>
       )}
     </section>
@@ -804,8 +824,7 @@ function RebuildList({ review, now }: { review: RestoreReview; now: Date }) {
         ) : (
           <>
             <p className="state-body">
-              Their images may not have come back with the cluster. After the resume each is looked for, and built again at the same commit when it's gone, before its app starts. A rebuilt
-              image isn't byte for byte the old one: its base image may have moved.
+              After the resume, Serendip builds a missing image again from the same commit. The app starts then.
             </p>
             <ul className="plain-list">
               {rebuild.map((d) => (
@@ -824,7 +843,7 @@ function RebuildList({ review, now }: { review: RestoreReview; now: Date }) {
       ) : images.length === 0 ? (
         <p>None.</p>
       ) : (
-        <div className="table-wrap">
+        <div className="table-wrap" ref={scrollable}>
           <table className="table">
             <thead>
               <tr>
@@ -860,7 +879,7 @@ function RebuildList({ review, now }: { review: RestoreReview; now: Date }) {
       )}
       {missing.length > 0 && (
         <Notice>
-          <p>These Deployments are pinned to a release the backup doesn't hold. Each waits, naming it, until it's pinned to another release or to none:</p>
+          <p>These apps are set to a version the backup doesn't have. Each waits until you choose another:</p>
           <ul className="plain-list">
             {missing.map((d) => (
               <li key={d.deployment}>
@@ -888,13 +907,13 @@ function ResumeForm({ review, access, onDone }: { review: RestoreReview; access:
   return (
     <section className="section" aria-labelledby="pr-volumes">
       <h2 id="pr-volumes" className="section-title">
-        Volumes and the resume
+        Apps' files
       </h2>
       {vols.length === 0 ? (
         <p>No app has a volume.</p>
       ) : (
         <>
-          <p className="state-body">The volumes' files weren't in the platform backup. Choose for each what happens at the resume.</p>
+          <p className="state-body">Apps' files aren't in this backup. Choose what happens to each volume.</p>
           {vols.map((v) => (
             <SelectField
               key={v.id}
@@ -916,15 +935,14 @@ function ResumeForm({ review, access, onDone }: { review: RestoreReview; access:
           </p>
         </>
       )}
-      {!asking ? (
-        <div className="form-actions">
-          <Guarded allowed={undecided.length === 0 ? access.can(pba.resume) : false} label="Resume Serendip" reason={undecided.length > 0 ? `Choose for ${undecided.map((v) => v.name).join(", ")} first.` : ownerOnly}>
-            <button type="button" className="button button--primary" onClick={() => setAsking(true)}>
-              Resume Serendip
-            </button>
-          </Guarded>
-        </div>
-      ) : (
+      <div className="form-actions">
+        <Guarded allowed={undecided.length === 0 ? access.can(pba.resume) : false} label="Resume Serendip" reason={undecided.length > 0 ? `Choose for ${undecided.map((v) => v.name).join(", ")} first.` : ownerOnly}>
+          <button type="button" className="button button--primary" onClick={() => setAsking(true)}>
+            Resume Serendip
+          </button>
+        </Guarded>
+      </div>
+      {asking && (
         <ActionConfirm<RestoreReview>
           label="Resume Serendip"
           request={{ method: "POST", path: "/v1/platform/restore/resume", body }}
@@ -938,10 +956,12 @@ function ResumeForm({ review, access, onDone }: { review: RestoreReview; access:
           }}
           onCancel={() => setAsking(false)}
         >
-          <p>
-            Resume? Everything starts: approved operations run, missed schedules catch up, and the volumes are restored, emptied or left as chosen. It's recorded in the audit log, and can't
-            be undone. If the review changed since you read it, the resume is refused: read it again.
-          </p>
+          <p>Everything starts, and it can't be undone:</p>
+          <ul>
+            <li>Approved work runs.</li>
+            <li>Missed schedules catch up.</li>
+            <li>Each volume is restored, emptied or left, as you chose.</li>
+          </ul>
         </ActionConfirm>
       )}
     </section>

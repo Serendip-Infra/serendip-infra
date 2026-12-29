@@ -239,40 +239,75 @@ describe("the wizard", () => {
     await click("Next");
     // Capabilities: found at bootstrap, recommended, and not built.
     expect(await screen.findByRole("heading", { name: "Platform services" })).toBeTruthy();
-    expect(screen.getByText(/It was chosen when the machine was installed/)).toBeTruthy();
+    expect(screen.getByText(/^Chosen when the machine was installed/)).toBeTruthy();
     expect(screen.getByText("One machine: its own disk.")).toBeTruthy();
-    const ceph = screen.getByRole("radio", { name: /rook-ceph/ }) as HTMLInputElement;
-    expect(ceph.disabled).toBe(true);
+    // One possible provider is a line, not a choice; what can't run here is still listed.
+    expect(screen.getByText("local-path")).toBeTruthy();
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.getByText("rook-ceph")).toBeTruthy();
     expect(screen.getByText("Not available in this version.")).toBeTruthy();
-    expect((screen.getByRole("radio", { name: /local-path \(recommended\)/ }) as HTMLInputElement).checked).toBe(true);
     await click("Next");
     // Packages: ticked when they fit; one that can't, can't be ticked, and says why.
     expect(await screen.findByRole("heading", { name: "Optional packages" })).toBeTruthy();
-    expect((screen.getByRole("checkbox", { name: /secretfiles/ }) as HTMLInputElement).checked).toBe(true);
-    expect((screen.getByRole("checkbox", { name: /replicatedstorage/ }) as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByRole("checkbox", { name: /Secrets as files/ }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.queryByRole("checkbox", { name: /Replicated storage/ })).toBeNull();
+    expect(screen.getByText("Replicated storage")).toBeTruthy();
     expect(screen.getByText("Can't be chosen: it needs at least 3 machines.")).toBeTruthy();
     await click("Next");
     // Domain and certificates: a server without the choice keeps localhost.
     expect(await screen.findByRole("heading", { name: "Domain and certificates" })).toBeTruthy();
-    expect(screen.getByText(/offers no HTTPS choice at setup/)).toBeTruthy();
+    expect(screen.getByText(/HTTPS can't be chosen here/)).toBeTruthy();
     await click("Next");
     // The administrator: a chosen name and a generated password.
     expect(await screen.findByRole("heading", { name: "The first administrator" })).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Username"), { target: { value: "ops" } });
-    fireEvent.click(screen.getByRole("radio", { name: /generate/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /Let Serendip generate one/ }));
     await click("Next");
     // Review, then confirm.
     expect(await screen.findByRole("heading", { name: "Review" })).toBeTruthy();
-    expect(await screen.findByText("generated, shown once when setup starts")).toBeTruthy();
+    expect(await screen.findByText("Generated, shown once when setup starts")).toBeTruthy();
+    // A step already done leads back to it, with what was chosen kept.
+    await click("Back to Packages");
+    expect((await screen.findByRole("checkbox", { name: /Secrets as files/ }) as HTMLInputElement).checked).toBe(true);
+    for (const n of ["Domain and certificates", "The first administrator", "Review"]) {
+      await click("Next");
+      await screen.findByRole("heading", { name: n });
+    }
+    await screen.findByText("Generated, shown once when setup starts");
     await click("Set up Serendip");
     expect(bodyOf("/v1/setup/confirm")).toEqual({ providers: { storage: "local-path" }, packages: ["secretfiles"], admin: { username: "ops", generate: true } });
     expect(await screen.findByText("Gen3rated-Passw0rd-xy")).toBeTruthy();
     await click("I've saved it");
     // Progress, with the backend's reason for the code's holder (criterion 11).
     expect(await screen.findByRole("heading", { name: "Installing Serendip" })).toBeTruthy();
-    expect(await screen.findByText("attempt 2 failed, retrying in 20s")).toBeTruthy();
+    expect(await screen.findByText("Attempt 2 failed, retrying in 20s.")).toBeTruthy();
     expect(screen.getByText("Failed, retrying")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toContain("1 of 2 services are ready");
     expect(screen.queryByText("Gen3rated-Passw0rd-xy")).toBeNull();
+  });
+
+  it("asks only where there's a choice, and sends the one picked", async () => {
+    sessionStorage.setItem("serendip-setup-code", CODE);
+    const two = { ...options, capabilities: options.capabilities.map((c) => (c.name === "storage" ? { ...c, providers: [...c.providers, { name: "nfs", availability: "built" as const, choosable: true, recommended: false }] } : c)) };
+    mockFetch((url, init) => {
+      if (url === "/v1/setup" && !auth({ url, init })) return json(200, { state: "notSetUp" });
+      if (url === "/v1/setup/session") return json(200, { state: "notSetUp", actor: "setup" });
+      if (url === "/v1/setup/options") return json(200, two);
+      if (url === "/v1/setup/review") return json(200, review("chosen"));
+      return undefined;
+    });
+    open("/");
+    for (const h of ["The machine", "Start fresh or restore"]) {
+      await screen.findByRole("heading", { name: h });
+      await click("Next");
+    }
+    const title = await screen.findByRole("heading", { name: "Platform services" });
+    expect(document.activeElement).toBe(title); // a new step is read out from its title
+    expect((screen.getByRole("radio", { name: "local-path (recommended)" }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByRole("radio", { name: "nfs" }));
+    await click("Next");
+    await screen.findByRole("heading", { name: "Optional packages" });
+    await waitFor(() => expect(bodyOf("/v1/setup/review").providers).toEqual({ storage: "nfs" }));
   });
 
   it("never shows a chosen password, and sends a review failure back to its page", async () => {
@@ -338,7 +373,7 @@ describe("the wizard", () => {
     });
     open("/");
     expect(await screen.findByRole("heading", { name: "Installing Serendip" })).toBeTruthy();
-    expect(await screen.findByText("secretfiles (package)")).toBeTruthy();
+    expect(await screen.findByText("Secrets as files (package)")).toBeTruthy();
     expect(screen.getByText("Installing")).toBeTruthy();
     expect(calls.some((c) => c.url === "/v1/setup/progress")).toBe(false);
   });
@@ -387,10 +422,10 @@ describe("the restore", () => {
     expect(bodyOf("/v1/setup/restore/look")).toEqual({ kit: "SERENDIP-KIT-1 secret-material-xyz" });
     expect(screen.getByText("Store schema")).toBeTruthy();
     // An older one that can't be restored here says why, and can't go on.
-    fireEvent.click(screen.getByRole("radio", { name: /pb-1/ }));
+    fireEvent.click(screen.getByRole("radio", { description: /pb-1/ }));
     expect(await screen.findByText("its store schema is newer than this serendipd's")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Next" }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(screen.getByRole("radio", { name: /pb-2/ }));
+    fireEvent.click(screen.getByRole("radio", { description: /pb-2/ }));
     await waitFor(() => expect((screen.getByRole("button", { name: "Next" }) as HTMLButtonElement).disabled).toBe(false));
     await click("Next");
     expect(await screen.findByRole("heading", { name: "Confirm the restore" })).toBeTruthy();
@@ -434,7 +469,7 @@ describe("finish setting up", () => {
     render(<App />);
     expect(await screen.findByRole("heading", { name: "Finish setting up" }, { timeout: 5000 })).toBeTruthy();
     // The backup is recommended: its form starts open.
-    expect(await screen.findByRole("group", { name: "Set up platform backups" })).toBeTruthy();
+    expect(await screen.findByRole("group", { name: "Set up backups" })).toBeTruthy();
     const finish = (await screen.findByRole("button", { name: "Finish setup" })) as HTMLButtonElement;
     expect(finish.disabled).toBe(true);
     await click("Skip the backup");

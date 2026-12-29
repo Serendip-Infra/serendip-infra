@@ -1,17 +1,18 @@
 import { useState } from "react";
 import { apiList } from "../api/client";
-import type { Application, ComponentSecretEnv, Condition, Secret } from "../api/types";
-import { SelectField, TextField } from "../components/Field";
-import { Icon } from "../components/Icon";
+import type { Application, Condition, Secret } from "../api/types";
+import { AddSecretItem, SecretItemActions, SecretItemDialog } from "../components/SecretItem";
 import { StatusText, findCondition, type StatusKind } from "../components/Status";
 import { usePoll } from "../hooks/usePoll";
 import { Link } from "../lib/router";
-import { mayBeInScope, nextRowKey, validateDraft, type SecretEnvDraft, type SecretEnvErrors, type SecretEnvRow } from "../lib/secretEnv";
+import { mayBeInScope, nextRowKey, validateDraft, type SecretEnvRow } from "../lib/secretEnv";
+import { usualKey } from "../lib/secretValue";
+import { scrollable } from "../lib/scrollable";
 
 // Secret variables (spec 026) on the Component and Deployment forms: a
-// table of what's named (variable, Secret, key) and a form that adds one.
-// Only names pass through here. No value is ever fetched: the console
-// never calls /v1/secrets/{id}/value (ui/CLAUDE.md).
+// table of what's named (variable, Secret, key), and a dialog that adds or
+// edits one (components/SecretItem), where a value is typed. No value is
+// read here (ui/CLAUDE.md).
 
 const secretPath = (id: string) => `/secrets/${encodeURIComponent(id)}`;
 
@@ -34,47 +35,42 @@ export function useSecretChoices() {
   return { secrets, apps };
 }
 
-/** A read-only table of secret variables (variable, Secret, key). */
-export function SecretEnvTable({ list, caption }: { list: ComponentSecretEnv[]; caption: string }) {
-  const { secrets } = useSecretChoices();
+/** Where a listed one comes from: the Secret, and the key when it isn't the usual one. */
+export function SecretFrom({ id, itemKey, known }: { id: string; itemKey: string; known: Secret[] }) {
   return (
-    <div className="table-wrap">
-      <table className="table">
-        <caption className="visually-hidden">{caption}</caption>
-        <thead>
-          <tr>
-            <th scope="col">Variable</th>
-            <th scope="col">Secret</th>
-            <th scope="col">Key</th>
-          </tr>
-        </thead>
-        <tbody>
-          {list.map((e) => (
-            <tr key={e.env}>
-              <td className="mono" translate="no">
-                {e.env}
-              </td>
-              <td>
-                <SecretName id={e.secret} known={secrets.data} />
-              </td>
-              <td className="mono" translate="no">
-                {e.key}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <>
+      <SecretName id={id} known={known} />
+      {itemKey !== usualKey && (
+        <span className="cell-detail">
+          Key{" "}
+          <span className="mono" translate="no">
+            {itemKey}
+          </span>
+        </span>
+      )}
+    </>
   );
+}
+
+/** The Secrets a form may choose from, one made in it at once, before the list is read again. */
+export function useFormSecrets(projectId: string | undefined) {
+  const { secrets, apps } = useSecretChoices();
+  const [made, setMade] = useState<Secret[]>([]);
+  const listed = secrets.data ?? [];
+  const known = [...listed, ...made.filter((m) => !listed.some((s) => s.metadata.id === m.metadata.id))];
+  return {
+    known,
+    choices: known.filter((s) => mayBeInScope(s, projectId, apps.data)),
+    unread: secrets.error !== undefined,
+    addMade: (s: Secret | undefined) => s && setMade((m) => [...m, s]),
+  };
 }
 
 /**
  * SecretEnvEditor edits one list of secret variables inside a form: the
- * table with Remove, and an add form that picks a Secret from those in
- * scope, then takes the key and the variable's name. Changing an entry is
- * removing it and adding it again. taken names the variables the server
- * would refuse as clashes, with what they are; listErrors are the clashes
- * found at submit, by variable.
+ * table, and a dialog that adds or edits one (components/SecretItem). taken
+ * names the variables the server would refuse as clashes, with what they
+ * are; listErrors are the clashes found at submit, by variable.
  */
 export function SecretEnvEditor({
   idPrefix,
@@ -95,36 +91,23 @@ export function SecretEnvEditor({
   projectId: string | undefined;
   listErrors: Record<string, string>;
 }) {
-  const { secrets, apps } = useSecretChoices();
-  const [draft, setDraft] = useState<SecretEnvDraft>({ secret: "", key: "", env: "" });
-  const [errors, setErrors] = useState<SecretEnvErrors>({});
-  const known = secrets.data ?? [];
-  const choices = known.filter((s) => mayBeInScope(s, projectId, apps.data));
-
-  function add() {
-    const e = validateDraft(draft, rows, taken);
-    setErrors(e);
-    if (Object.keys(e).length > 0) return;
-    onChange([...rows, { env: draft.env.trim(), secret: draft.secret, key: draft.key, rowKey: nextRowKey() }]);
-    setDraft({ secret: "", key: "", env: "" });
-  }
+  const { known, choices, unread, addMade } = useFormSecrets(projectId);
+  const [open, setOpen] = useState<SecretEnvRow | "new">();
+  const editing = open === "new" ? undefined : open;
 
   return (
     <fieldset>
       <legend>{legend}</legend>
       <p className="field-hint">{hint}</p>
       <div className="rows">
-        {rows.length === 0 ? (
-          <p className="field-hint">None yet.</p>
-        ) : (
-          <div className="table-wrap">
+        {rows.length > 0 && (
+          <div className="table-wrap" ref={scrollable}>
             <table className="table">
               <caption className="visually-hidden">{legend}</caption>
               <thead>
                 <tr>
                   <th scope="col">Variable</th>
                   <th scope="col">Secret</th>
-                  <th scope="col">Key</th>
                   <th scope="col">
                     <span className="visually-hidden">Actions</span>
                   </th>
@@ -145,15 +128,10 @@ export function SecretEnvEditor({
                       )}
                     </td>
                     <td>
-                      <SecretName id={r.secret} known={known} />
-                    </td>
-                    <td className="mono" translate="no">
-                      {r.key}
+                      <SecretFrom id={r.secret} itemKey={r.key} known={known} />
                     </td>
                     <td>
-                      <button type="button" className="button" aria-label={`Remove secret variable ${r.env} from this form`} onClick={() => onChange(rows.filter((x) => x.rowKey !== r.rowKey))}>
-                        Remove
-                      </button>
+                      <SecretItemActions what="secret variable" item={{ name: r.env, secret: r.secret, key: r.key }} known={known} projectId={projectId} onEdit={() => setOpen(r)} onRemove={() => onChange(rows.filter((x) => x.rowKey !== r.rowKey))} />
                     </td>
                   </tr>
                 ))}
@@ -161,26 +139,28 @@ export function SecretEnvEditor({
             </table>
           </div>
         )}
-        <div className="row">
-          <SelectField
-            id={`${idPrefix}-secret`}
-            label="Secret"
-            value={draft.secret}
-            onChange={(e) => setDraft({ ...draft, secret: e.target.value })}
-            options={[{ value: "", label: "Choose a Secret" }, ...choices.map((s) => ({ value: s.metadata.id, label: s.metadata.name }))]}
-            {...(errors.secret ? { error: errors.secret } : {})}
+        <AddSecretItem what="secret variable" onClick={() => setOpen("new")} />
+        {open && (
+          <SecretItemDialog
+            title={editing ? `Edit ${editing.env}` : "Add secret variable"}
+            nameLabel="Variable"
+            item={editing && { name: editing.env, secret: editing.secret, key: editing.key }}
+            projectId={projectId}
+            choices={choices}
+            check={({ name, ...from }) => {
+              const { env, ...e } = validateDraft({ env: name, ...from }, rows.filter((x) => x !== editing), taken);
+              return { ...e, ...(env ? { name: env } : {}) };
+            }}
+            onDone={({ name, ...from }, made) => {
+              addMade(made);
+              const row = { env: name, ...from, rowKey: editing?.rowKey ?? nextRowKey() };
+              onChange(editing ? rows.map((x) => (x === editing ? row : x)) : [...rows, row]);
+              setOpen(undefined);
+            }}
+            onCancel={() => setOpen(undefined)}
           />
-          <TextField id={`${idPrefix}-key`} label="Key" mono value={draft.key} onChange={(e) => setDraft({ ...draft, key: e.target.value })} {...(errors.key ? { error: errors.key } : {})} />
-          <TextField id={`${idPrefix}-env`} label="Variable" mono value={draft.env} onChange={(e) => setDraft({ ...draft, env: e.target.value })} {...(errors.env ? { error: errors.env } : {})} />
-          <button type="button" className="button" onClick={add}>
-            <Icon name="plus" /> Add secret variable
-          </button>
-        </div>
-        <p className="field-hint">
-          The list offers the Secrets you can see in this Project or above it. Naming one needs permission to read its value, since the workload gets it; the
-          server checks that on save. The key is one key of the Secret's value, typed here because values are never shown.
-        </p>
-        {secrets.error && <p className="field-hint">The list of Secrets couldn't be read, so none can be added now. Those already named are kept.</p>}
+        )}
+        {unread && <p className="field-hint">The list of secrets couldn't be read. Those already named are kept.</p>}
       </div>
     </fieldset>
   );

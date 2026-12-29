@@ -4,7 +4,7 @@ import { Icon, type IconName } from "./Icon";
 /** The console's whole status vocabulary (ui/DESIGN.md "Status"). */
 export type StatusKind = "ok" | "progress" | "warn" | "error" | "unknown";
 
-const icons: Record<StatusKind, IconName> = {
+export const statusIcon: Record<StatusKind, IconName> = {
   ok: "check",
   progress: "progress",
   warn: "alert",
@@ -19,7 +19,7 @@ const icons: Record<StatusKind, IconName> = {
 export function StatusText({ kind, children }: { kind: StatusKind; children: string }) {
   return (
     <span className={`status status--${kind}${(children?.length ?? 0) > 20 ? " status--long" : ""}`}>
-      <Icon name={icons[kind]} className={kind === "progress" ? "spin" : undefined} />
+      <Icon name={statusIcon[kind]} className={kind === "progress" ? "spin" : undefined} />
       {children}
     </span>
   );

@@ -4,6 +4,7 @@ import { App } from "../App";
 import { ApiError, NetworkError } from "../api/client";
 import type { Flow, Span } from "../api/types";
 import { droppedFirst, durationText, errorPercent, flowEndText, notAvailableReason, perSecond, trafficLevel, unavailableFor, waterfall } from "../lib/networking";
+import { overviewOf } from "../test-overview";
 
 // Spec 025's console (T011): the Observability tab's requests, connections
 // and traces, the topology's live traffic overlay, and the Platform page's
@@ -76,6 +77,7 @@ const base = {
   "/v1/environments": envs,
   "/v1/environments?ownerId=p1": envs,
   "/v1/deployments": [dep],
+  "/v1/projects/p1/overview": overviewOf(project, envs, [app], [web, api], [dep]),
 };
 
 const minutes = (n: number, v: number) => Array.from({ length: n }, (_, i) => ({ time: new Date(Date.parse(at) + i * 60_000).toISOString(), value: v }));
@@ -93,11 +95,11 @@ const flow = (verdict: string, extra: Partial<Flow> = {}): Flow => ({
   ...extra,
 });
 
-const tab = "/applications/app1/components/c1?tab=observability";
+const page = (section: string) => `/projects/p1/applications/app1/components/c1/${section}`;
 
-describe("requests on the observability tab", () => {
+describe("requests of an app", () => {
   it("charts the request rate, failures and a chosen latency percentile", async () => {
-    goTo(tab);
+    goTo(page("metrics"));
     mockFetch(base, { "/v1/deployments/d1/metrics": () => json(200, metrics({ requests })) });
     render(<App />);
     expect(await screen.findByText("Requests per second")).toBeTruthy();
@@ -108,27 +110,27 @@ describe("requests on the observability tab", () => {
   });
 
   it("says why requests can't be read, in the server's words", async () => {
-    goTo(tab);
+    goTo(page("metrics"));
     mockFetch(base, { "/v1/deployments/d1/metrics": () => json(200, metrics({ unavailable: ["requests: the cluster's network layer doesn't provide request metrics"] })) });
     render(<App />);
-    const block = (await screen.findByText("HTTP requests")).closest("section")!;
+    const block = (await screen.findByText("Requests")).closest("section")!;
     expect(within(block).getByText(/the cluster's network layer doesn't provide request metrics/)).toBeTruthy();
     // Said once, not again in the general list.
     expect(within(block).getAllByText(/doesn't provide request metrics/).length).toBe(1);
   });
 });
 
-describe("connections on the observability tab", () => {
+describe("connections of an app", () => {
   it("lists refused connections first with the reason, and never names a hidden end", async () => {
-    goTo(tab);
-    const page = {
+    goTo(page("network"));
+    const answer = {
       flows: [flow("forwarded"), flow("dropped", { reason: "refused by a network policy", source: { outside: true } }), flow("forwarded", { destination: { namespace: "openchoreo-observability-plane", workload: "opentelemetry-collector" }, source: { component: "c1", environment: "e1" } })],
       from: at,
       to: at,
     };
-    mockFetch(base, { "/v1/deployments/d1/flows": () => json(200, page) });
+    mockFetch(base, { "/v1/deployments/d1/flows": () => json(200, answer) });
     render(<App />);
-    const section = (await screen.findByText("Connections in development")).closest("section")!;
+    const section = await screen.findByRole("region", { name: "Connections" });
     const rows = await within(section).findAllByRole("row");
     expect(within(rows[1]!).getByText("Refused")).toBeTruthy();
     expect(within(rows[1]!).getByText(/refused by a network policy/)).toBeTruthy();
@@ -142,10 +144,10 @@ describe("connections on the observability tab", () => {
   });
 
   it("says connections aren't available on a cluster whose network layer doesn't record them (criterion 2)", async () => {
-    goTo(tab);
+    goTo(page("network"));
     mockFetch(base, { "/v1/deployments/d1/flows": () => problem(409, "connection records aren't available: the cluster's network layer doesn't record connections") });
     render(<App />);
-    const section = (await screen.findByText("Connections in development")).closest("section")!;
+    const section = await screen.findByRole("region", { name: "Connections" });
     expect(await within(section).findByText(/the cluster's network layer doesn't record connections/)).toBeTruthy();
     expect(within(section).getByText("Not available")).toBeTruthy();
     expect(within(section).queryByRole("button", { name: "Refresh" })).toBeNull();
@@ -157,39 +159,40 @@ const spans: Span[] = [
   { spanId: "b", parentId: "a", name: "SELECT", start: "2026-11-23T10:00:00.010Z", durationNs: 20_000_000, failed: true, status: "error", component: "c2", environment: "e1" },
 ];
 
-describe("traces on the observability tab", () => {
+describe("traces of an app", () => {
   it("greys traces out until the tracing package is ready, without reading them", async () => {
-    goTo(tab);
+    goTo(page("traces"));
     mockFetch({ ...base, "/v1/readiness": { observability: { ready: true, reason: "Ready", since: at }, tracing: { ready: false, reason: "NotInstalled", since: at } } });
     render(<App />);
-    const gate = (await screen.findByText("Traces")).closest("section")!;
+    const gate = await screen.findByRole("region", { name: "Traces" });
     expect(within(gate).getByText(/openchoreo-tracing package, which isn't installed/)).toBeTruthy();
     expect(calls.some((u) => u.includes("/traces"))).toBe(false);
   });
 
   it("lists traces and opens one as a waterfall with a span's attributes", async () => {
-    goTo(tab);
+    goTo(page("traces"));
     mockFetch(base, {
       "/v1/deployments/d1/traces": () => json(200, { traces: [{ traceId: "t1", start: at, durationNs: 50_000_000, root: "GET /", spans: 2, hasErrors: true }], from: at, to: at }),
       "/v1/deployments/d1/traces/t1": () => json(200, { traceId: "t1", spans, partial: true }),
     });
     render(<App />);
-    const section = (await screen.findByText("Traces in development")).closest("section")!;
-    fireEvent.click(await within(section).findByRole("button", { name: "Open" }));
-    expect(await within(section).findByText("Trace t1")).toBeTruthy();
-    expect(within(section).getByText(/Some spans are from components your roles don't let you read/)).toBeTruthy();
-    fireEvent.click(within(section).getByRole("button", { name: "GET /" }));
-    expect(within(section).getByText("http.route")).toBeTruthy();
-    expect(within(section).getByRole("button", { name: "SELECT" }).className).toContain("waterfall-depth-1");
-    fireEvent.change(within(section).getByLabelText("Duration"), { target: { value: "500ms" } });
+    fireEvent.click(await screen.findByRole("button", { name: "GET /" }));
+    expect(await screen.findByText("Trace t1")).toBeTruthy();
+    expect(window.location.search).toBe("?env=e1&item=t1"); // so it can be sent to someone
+    expect(screen.getByText(/Some spans are from apps your roles don't let you read/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "GET /" }));
+    expect(screen.getByText("http.route")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "SELECT" }).className).toContain("waterfall-depth-1");
+    fireEvent.click(screen.getByRole("button", { name: "All traces" }));
+    fireEvent.change(await screen.findByRole("combobox", { name: "Duration" }), { target: { value: "500ms" } });
     await waitFor(() => expect(calls.some((u) => u.startsWith("/v1/deployments/d1/traces?") && u.includes("minDuration=500ms"))).toBe(true));
   });
 
   it("says reading traces needs its own permission, and doesn't read them", async () => {
-    goTo(tab);
+    goTo(page("traces"));
     mockFetch(base, {}, reader);
     render(<App />);
-    expect(await screen.findByText(/reading them needs its own permission \(Log Reader, Contributor or Owner\)/)).toBeTruthy();
+    expect(await screen.findByText(/Reading them needs the Log Reader, Contributor or Owner role/)).toBeTruthy();
     expect(calls.some((u) => u.includes("/traces"))).toBe(false);
   });
 });
@@ -237,7 +240,7 @@ describe("the platform's network layer", () => {
       },
     });
     render(<App />);
-    const section = (await screen.findByText("Network layer")).closest("section")!;
+    const section = (await screen.findByRole("heading", { name: "Network" })).closest("section")!;
     expect(await within(section).findByText("kindnet")).toBeTruthy();
     expect(within(section).getByText("Unknown")).toBeTruthy();
     expect(within(section).getByText(/doesn't record connections/)).toBeTruthy();

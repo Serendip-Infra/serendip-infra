@@ -11,6 +11,7 @@ import { readLogs } from "../lib/permissions";
 import { Link } from "../lib/router";
 import { formatAge } from "../lib/time";
 import { QUERY_TIMEOUT_MS, RangeField, rangeEnding } from "./Observability";
+import { scrollable } from "../lib/scrollable";
 
 // A Secret's access log (spec 036 plan decision 15, as amended by T011):
 // the secrets store's opt-in audit entries about the Secret's value, read
@@ -43,13 +44,13 @@ function Who({ by, deploymentName }: { by: SecretAccessEntry["by"]; deploymentNa
   if (by.deployment) {
     return (
       <>
-        Workload {deploymentName(by.deployment) ?? <span className="mono">{`Deployment ${by.deployment}`}</span>}
+        App {deploymentName(by.deployment) ?? <span className="mono">{`Deployment ${by.deployment}`}</span>}
       </>
     );
   }
   return (
     <>
-      Workload{" "}
+      App{" "}
       <span className="mono" translate="no">
         {by.principalId ?? "unknown"}
       </span>
@@ -63,22 +64,21 @@ function AuditState({ audit, now }: { audit: SecretAccessPage["audit"] | undefin
   if (audit.state === "on") {
     return (
       <p className="field-hint">
-        <StatusText kind="ok">Audit on</StatusText> Accesses are recorded{audit.since ? <> since <time dateTime={audit.since}>{formatAge(audit.since, now)}</time></> : null}.
+        <StatusText kind="ok">Being recorded</StatusText>
+        {audit.since ? <> since <time dateTime={audit.since}>{formatAge(audit.since, now)}</time></> : null}
       </p>
     );
   }
   if (audit.state === "off") {
     return (
       <Notice>
-        The workload audit is off, so accesses aren't recorded now, and an empty list doesn't mean nobody read the value. An Owner of the whole platform turns it on
-        in <Link to="/settings/secrets">Settings › Secrets</Link>. Entries from while it was on stay for as long as logs are kept.
+        Apps' own reads aren't recorded, so an empty list proves nothing. An Owner turns it on: <Link to="/settings/secrets">Secrets settings</Link>.
       </Notice>
     );
   }
   return (
     <Notice>
-      The workload audit is being turned on or off, or couldn't be, so it isn't known whether accesses are recorded now. <Link to="/settings/secrets">Settings › Secrets</Link> says
-      which.
+      It isn't known whether reads are being recorded now. <Link to="/settings/secrets">Secrets settings</Link> says why.
     </Notice>
   );
 }
@@ -167,15 +167,9 @@ export function SecretAccessLog({ id }: { id: string }) {
 
   const explained = error ? explain(error) : undefined;
   return (
-    <section className="section" aria-labelledby="secret-accesslog">
-      <h2 id="secret-accesslog" className="section-title">
-        Access log
-      </h2>
-      <p className="field-hint">
-        Who read or wrote this Secret's value in the secrets store, from its opt-in audit (Azure: Key Vault's diagnostic logs). Entries never hold a value.
-      </p>
+    <section className="section" aria-label="Reads">
       {allowed === false ? (
-        <p className="state-body">Your roles here don't include reading logs. Log Reader at this Secret, or above it, does.</p>
+        <p className="state-body">Your roles here don't include reading logs. Log Reader does.</p>
       ) : allowed === undefined ? (
         <LoadingState what="your permissions" />
       ) : (
@@ -194,33 +188,33 @@ export function SecretAccessLog({ id }: { id: string }) {
           ) : !entries ? (
             <LoadingState what="the access log" />
           ) : entries.length === 0 ? (
-            <p className="state-body">No recorded access in this range.</p>
+            <p className="state-body">No recorded reads in this time.</p>
           ) : (
-            <div className="table-wrap">
+            <div className="table-wrap" ref={scrollable}>
               <table className="table">
-                <caption className="visually-hidden">Access log</caption>
+                <caption className="visually-hidden">Reads</caption>
                 <thead>
                   <tr>
-                    <th scope="col">Time</th>
-                    <th scope="col">Operation</th>
+                    <th scope="col">Who</th>
+                    <th scope="col">Did</th>
                     <th scope="col">Outcome</th>
-                    <th scope="col">By</th>
+                    <th scope="col">When</th>
                   </tr>
                 </thead>
                 <tbody>
                   {entries.map((e, i) => (
                     <tr key={`${e.time}-${i}`}>
                       <td>
-                        <time dateTime={e.time} title={e.time}>
-                          {formatAge(e.time, now)}
-                        </time>
+                        <Who by={e.by} deploymentName={deploymentName} />
                       </td>
                       <td>{operationWord[e.operation] ?? e.operation}</td>
                       <td>
                         <StatusText kind={outcomeKind[e.outcome] ?? "unknown"}>{e.outcome.charAt(0).toUpperCase() + e.outcome.slice(1)}</StatusText>
                       </td>
                       <td>
-                        <Who by={e.by} deploymentName={deploymentName} />
+                        <time dateTime={e.time} title={e.time}>
+                          {formatAge(e.time, now)}
+                        </time>
                       </td>
                     </tr>
                   ))}

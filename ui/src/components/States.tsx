@@ -31,10 +31,20 @@ export function EmptyState({ title, children, action }: { title: string; childre
   );
 }
 
-export function LoadingState({ what }: { what: string }) {
+/**
+ * LoadingState keeps the space the page will fill with still, empty rows,
+ * so nothing jumps when the data arrives (spec 035, P12). What's loading is
+ * said to screen readers.
+ */
+export function LoadingState({ what, rows = 4 }: { what: string; rows?: number }) {
   return (
-    <div className="state" role="status" aria-live="polite">
-      <p className="state-body">Loading {what}…</p>
+    <div role="status" aria-live="polite">
+      <p className="visually-hidden">Loading {what}…</p>
+      <div className="skeleton" aria-hidden="true">
+        {Array.from({ length: rows }, (_, i) => (
+          <div key={i} className="skeleton-row" />
+        ))}
+      </div>
     </div>
   );
 }

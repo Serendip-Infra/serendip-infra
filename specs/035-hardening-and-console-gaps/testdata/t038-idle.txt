@@ -1,0 +1,52 @@
+# Spec 035 T038: idle on the L480, 2026-12-28 (ten samples a minute apart; ps -o rss, /proc stat)
+
+T001's baseline (spec 034's build, up 6.7 h): 46.1 MiB RSS, 16 MiB of it anonymous; 0.5% of one core
+At the end, build b167eaa, up 3.2 h, every package installed: RssAnon 20.3-20.6 MiB, RssFile 25.7 MiB (the binary's own pages)
+
+== before the upgrade (spec 034's build)
+# before from 2026-12-28T06:22:02Z, serendipd pid 4622, agent pid 0
+## 06:22:02
+36280 serendipd
+## 06:23:03
+35936 serendipd
+## 06:24:03
+36212 serendipd
+## 06:25:04
+36196 serendipd
+## 06:26:05
+36996 serendipd
+## 06:27:05
+35976 serendipd
+## 06:28:06
+36664 serendipd
+## 06:29:06
+36796 serendipd
+## 06:30:07
+37244 serendipd
+## 06:31:08
+36808 serendipd
+## cpu ticks over 546 s: serendipd 284, agent 0
+
+== after the restore, every package installed
+# after from 2026-12-28T10:43:45Z, serendipd pid 10805, agent pid 0
+## 10:43:45
+47552 serendipd
+## 10:44:45
+47288 serendipd
+## 10:45:46
+48392 serendipd
+## 10:46:46
+47432 serendipd
+## 10:47:47
+48160 serendipd
+## 10:48:48
+48228 serendipd
+## 10:49:48
+48236 serendipd
+## 10:50:49
+47128 serendipd
+## 10:51:50
+47860 serendipd
+## 10:52:51
+47056 serendipd
+## cpu ticks over 547 s: serendipd 357, agent 0

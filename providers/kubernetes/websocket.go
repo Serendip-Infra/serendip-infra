@@ -77,9 +77,9 @@ func (c *Client) dialWebSocket(ctx context.Context, path, protocol string) (*wsC
 	var conn net.Conn
 	switch base.Scheme {
 	case "https":
-		cfg := &tls.Config{}
-		if c.tls != nil {
-			cfg = c.tls.Clone()
+		cfg := c.tlsConfig()
+		if cfg == nil {
+			cfg = &tls.Config{}
 		}
 		// The upgrade is an HTTP/1.1 mechanism; HTTP/2 would refuse it.
 		cfg.NextProtos = []string{"http/1.1"}
@@ -131,6 +131,7 @@ func (c *Client) handshake(ctx context.Context, conn net.Conn, base *url.URL, pa
 	if err != nil {
 		return nil, fmt.Errorf("kubernetes: websocket: %w", err)
 	}
+	req.Header.Set("User-Agent", userAgent)
 	req.Header.Set("Connection", "Upgrade")
 	req.Header.Set("Upgrade", "websocket")
 	req.Header.Set("Sec-WebSocket-Version", "13")

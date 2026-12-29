@@ -264,7 +264,7 @@ export function httpsConditionKind(c: Condition): StatusKind {
 
 /** What a person can do about a step's reason, beyond the server's message. */
 export const reasonHelp: Record<string, string> = {
-  PlainListenerNotLoopback: "Set SERENDIP_ADDR to a loopback address, such as 127.0.0.1:8088, and restart serendipd: the console over TLS doesn't open while the plain one reaches other machines.",
+  PlainListenerNotLoopback: "The plain console reaches other machines. Set SERENDIP_ADDR to a loopback address, such as 127.0.0.1:8088, and restart serendipd.",
   KeyPairInvalid: "The console's key pair couldn't be loaded. The certificates below show which one and why.",
   ListenFailed: "Something else may hold the TLS listener's port (SERENDIP_TLS_ADDR, 8443 by default).",
   Switching: "Sign-in is moving to the new address. Everyone signs in again once it's done.",

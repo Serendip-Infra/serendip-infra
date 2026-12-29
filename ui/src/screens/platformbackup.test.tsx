@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
+import { leave } from "../lib/passwordAgain";
 import { kitState, lastStop, pointBytes, stopText, healthWords, initialChoice } from "../lib/platformbackup";
 import type { PlatformBackupPolicy, PlatformRecoveryPoint } from "../api/types";
 
@@ -115,12 +116,11 @@ describe("Serendip's own backup", () => {
       url === "/v1/platformbackup/policy" && init.method === "PUT" ? json(201, policy()) : undefined,
     );
     open("/platform/backup");
-    await screen.findByText(/Not set up: nothing backs Serendip up/);
+    await screen.findByText(/Nothing backs Serendip up/);
     expect(screen.getByRole("status").textContent).toContain("Never backed up");
-    expect(screen.getByText(/can read every Secret/)).toBeTruthy();
-    fireEvent.click(await enabled("Set up platform backups"));
-    expect(screen.getByText(/Recommended: every day at 03:00, keeping 7/)).toBeTruthy();
-    expect(screen.getByText(/hasn't been measured on this machine yet/)).toBeTruthy();
+    fireEvent.click(await enabled("Set up backups"));
+    expect(screen.getByText(/Every day at 03:00, keeping 7, is recommended/)).toBeTruthy();
+    expect(screen.getByText(/Not measured here yet/)).toBeTruthy();
     expect((screen.getByLabelText("Time") as HTMLInputElement).value).toBe("03:00");
     expect((screen.getByLabelText("Backups to keep") as HTMLInputElement).value).toBe("7");
     fireEvent.change(screen.getByLabelText("Backup vault"), { target: { value: "vault1" } });
@@ -139,8 +139,9 @@ describe("Serendip's own backup", () => {
     });
     open("/platform/backup");
     await screen.findByText("Not made yet");
+    expect(screen.getByText(/can read every secret/)).toBeTruthy();
     // Back up now waits for the kit, and says why.
-    await waitFor(() => expect(screen.getByText(/Confirm the recovery kit is saved first/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Save the recovery kit first/)).toBeTruthy());
     expect((screen.getByRole("button", { name: "Back up now" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(await enabled("Make recovery kit"));
     fireEvent.click(await enabled("Show the kit"));
@@ -148,11 +149,38 @@ describe("Serendip's own backup", () => {
     expect(within(shown).getByText(/check: ABCD-EFGH/)).toBeTruthy();
     // The kit is never in the "same request" box.
     for (const box of document.querySelectorAll(".api-eq")) expect(box.textContent).not.toContain("ABCD-EFGH");
+    // Beside the kit, never a dialog over it: it's shown only once.
+    expect(screen.getByRole("group", { name: "Confirm the kit is saved" })).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.change(screen.getByLabelText("The kit's last characters"), { target: { value: "ABCD-EFGH" } });
     fireEvent.click(await enabled("Confirm it's saved"));
     await waitFor(() => expect(sent("POST")).toEqual({ url: "/v1/platformbackup/policy/confirmkit", body: { lastCharacters: "ABCD-EFGH" } }));
     await waitFor(() => expect(screen.queryByRole("group", { name: "The recovery kit" })).toBeNull());
     for (const box of document.querySelectorAll(".api-eq")) expect(box.textContent).not.toContain("ABCD-EFGH");
+  });
+
+  it("asks for the password before the kit, and opens the dialog again after", async () => {
+    sessionStorage.clear();
+    const went = vi.spyOn(leave, "to").mockImplementation(() => {});
+    mockFetch({ "/v1/platformbackup/policy": policy(), "/v1/backupvaults": [vault] }, (url) =>
+      url === "/v1/platformbackup/policy/kit" ? json(403, { type: "urn:serendip:problem:confirm-sign-in", title: "confirm", detail: "Your password wasn't confirmed." }) : undefined,
+    );
+    open("/platform/backup");
+    fireEvent.click(await enabled("Make recovery kit"));
+    fireEvent.click(await enabled("Show the kit"));
+    await waitFor(() => expect(went).toHaveBeenCalledWith("/auth/confirm?return=%2Fbackup"));
+    // Not left busy: the browser's Back may show this page as it was.
+    await enabled("Show the kit");
+    cleanup();
+    open("/platform/backup");
+    await enabled("Show the kit");
+    expect(calls.filter((c) => c.url.endsWith("/kit"))).toHaveLength(1);
+    expect(sessionStorage).toHaveLength(0);
+    // It wasn't enough: the reason, not the password page over and over.
+    fireEvent.click(await enabled("Show the kit"));
+    await screen.findByText(/wasn't confirmed/);
+    expect(went).toHaveBeenCalledTimes(1);
+    went.mockRestore();
   });
 
   it("lists backups with their stop and size, and asks before a backup with the measured outage", async () => {
@@ -162,16 +190,16 @@ describe("Serendip's own backup", () => {
       (url, init) => (url === "/v1/platformbackup/backups" && init.method === "POST" ? json(201, made) : undefined),
     );
     open("/platform/backup");
-    const row = (await screen.findByRole("link", { name: "platform-p2" })).closest("tr")!;
+    const row = (await screen.findByRole("cell", { name: "Good" })).closest("tr")!;
     expect(row.textContent).toContain("Good");
     expect(row.textContent).toContain("10 MiB");
     expect(row.textContent).toContain("10 s");
-    expect(row.textContent).toContain("The schedule");
+    expect(row.textContent).toContain("on schedule");
     fireEvent.click(await enabled("Back up now"));
-    expect(screen.getByText(/The last backup here stopped them for 10 s/)).toBeTruthy();
-    fireEvent.click(await enabled("Back up now"));
+    expect(screen.getByText(/The last one took 10 s/)).toBeTruthy();
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Back up now" }));
     await waitFor(() => expect(sent("POST")?.url).toBe("/v1/platformbackup/backups"));
-    await waitFor(() => expect(window.location.pathname).toBe("/platform/backup/new1"));
+    await waitFor(() => expect(window.location.pathname).toBe("/backup/new1"));
   });
 
   it("shows a backup's parts and deletes it through an approval", async () => {
@@ -181,7 +209,10 @@ describe("Serendip's own backup", () => {
     open("/platform/backup/p2");
     await screen.findByText("Secrets: the secrets store's files");
     expect(screen.getByText("Host: Serendip's store, keys and settings")).toBeTruthy();
-    fireEvent.click(await enabled("Delete backup"));
+    fireEvent.click(await enabled("More"));
+    const item = screen.getByRole("menuitem", { name: /^Delete backup/ });
+    await waitFor(() => expect(item.getAttribute("aria-disabled")).toBeNull());
+    fireEvent.click(item);
     fireEvent.click(await enabled("Delete platform backup"));
     await waitFor(() => expect(sent("DELETE")?.url).toBe("/v1/platformbackup/backups/p2"));
     await waitFor(() => expect(window.location.pathname).toBe("/approvals/ap9"));
@@ -191,7 +222,8 @@ describe("Serendip's own backup", () => {
     mockFetch({ "/v1/platformbackup/policy": policy({ kit: confirmed }), "/v1/backupvaults": [vault] }, undefined, [{ actions: ["*/read"] }]);
     open("/platform/backup");
     await screen.findByText("Saved");
-    await waitFor(() => expect((screen.getByRole("button", { name: "Change schedule" }) as HTMLButtonElement).disabled).toBe(true));
+    fireEvent.click(await enabled("More"));
+    for (const i of screen.getAllByRole("menuitem")) expect(i.getAttribute("aria-disabled")).toBe("true");
     expect((screen.getByRole("button", { name: "Back up now" }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole("button", { name: "Make it again" }) as HTMLButtonElement).disabled).toBe(true);
   });
@@ -218,14 +250,14 @@ describe("Paused after a restore", () => {
     mockFetch({ "/v1/platform/restore": review() });
     open("/projects");
     const link = await screen.findByRole("link", { name: "Review the restore" });
-    expect(link.closest(".banner")?.textContent).toContain("is paused");
+    expect(link.closest(".banner")?.textContent).toContain("Paused after a restore");
   });
 
   it("shows no banner on an install that wasn't restored", async () => {
     mockFetch({});
     open("/projects");
     await waitFor(() => expect(calls.some((c) => c.url === "/v1/platform/restore")).toBe(true));
-    expect(screen.queryByText(/is paused/)).toBeNull();
+    expect(screen.queryByText(/Paused after a restore/)).toBeNull();
   });
 
   it("asks a choice for a volume without a backup, cancels an approval, and resumes on the review's version", async () => {

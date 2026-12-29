@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -25,9 +26,11 @@ import (
 	"github.com/serendip-infra/serendip-infra/api"
 	"github.com/serendip-infra/serendip-infra/buildinfo"
 	"github.com/serendip-infra/serendip-infra/cmd/serendipd/console"
+	"github.com/serendip-infra/serendip-infra/core/audit"
 	"github.com/serendip-infra/serendip-infra/core/event"
 	"github.com/serendip-infra/serendip-infra/core/graph"
 	"github.com/serendip-infra/serendip-infra/core/identity"
+	"github.com/serendip-infra/serendip-infra/core/imageinfo"
 	"github.com/serendip-infra/serendip-infra/core/provider"
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
 	"github.com/serendip-infra/serendip-infra/core/resource"
@@ -67,6 +70,16 @@ func main() {
 		}
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "cluster-identity" {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		err := runClusterIdentity(ctx, os.Args[2:], os.Stdout, os.Stderr)
+		stop()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "serendipd cluster-identity:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "restore" {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		err := runRestore(ctx, os.Args[2:], os.Stdin, os.Stdout, os.Stderr)
@@ -76,6 +89,12 @@ func main() {
 			os.Exit(1)
 		}
 		return
+	}
+	// Not the server for a command this build doesn't know: its unit runs one
+	// as root before the start.
+	if len(os.Args) > 1 {
+		fmt.Fprintf(os.Stderr, "serendipd: unknown command %q: version, cluster-identity, restore or break-glass; none runs the server\n", os.Args[1])
+		os.Exit(2)
 	}
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "serendipd:", err)
@@ -263,7 +282,7 @@ func run() error {
 	}
 	var platformCleaners map[resource.Kind]reconcile.CleanupFunc
 	// deleteGuards are the API's delete guards, for deletes approved later.
-	deleteGuards := map[resource.Kind]sqlite.DeleteGuard{resource.KindVolume: sqlite.VolumeDeleteGuard, resource.KindBackupVault: sqlite.BackupVaultDeleteGuard,
+	deleteGuards := map[resource.Kind]sqlite.DeleteGuard{resource.KindEnvironment: sqlite.EnvironmentDeleteGuard, resource.KindVolume: sqlite.VolumeDeleteGuard, resource.KindBackupVault: sqlite.BackupVaultDeleteGuard,
 		resource.KindRecoveryPoint: sqlite.RecoveryPointDeleteGuard}
 	if kube != nil {
 		platformCleaners = kube.cleaners
@@ -321,6 +340,7 @@ func run() error {
 	if kube != nil {
 		webConsole.Login = kube.login.client
 		webConsole.TLSLogin = kube.tlsLogin.client
+		webConsole.Confirm, webConsole.TLSConfirm = kube.confirm.plain.client, kube.confirm.tls.client
 	}
 	var serverOpts []api.ServerOption
 	// Alerts (spec 024), built before the API so test sends share their
@@ -339,7 +359,9 @@ func run() error {
 		wireBudgets(db, bus, kube.costs, alerts.delivery)
 		serverOpts = append(serverOpts, api.WithNotifier(alerts.client, alerts.secrets), api.WithRuleEvaluated(alerts.evaluator.LastEvaluated),
 			api.WithIncidentDelivery(alerts.delivery.EnqueueIncident), api.WithIncidentCorrelator(alerts.evaluator.Incidents()),
-			api.WithInvestigations(alerts.evaluator.Investigations()))
+			api.WithInvestigations(alerts.evaluator.Investigations()),
+			// The alerts' check is kept told of the cluster's own addresses.
+			api.WithImagePorts(imageinfo.New(alerts.client.Check).Ports))
 	}
 	if kube != nil {
 		serverOpts = append(serverOpts, api.WithDirectory(kube.directory), api.WithRuntime(kube.runtime), api.WithConfigSchemas(kube.schemas), api.WithPlatformView(kube.platformView), api.WithPackages(kube.packages), api.WithBuilds(kube.builds), api.WithObservability(kube.observability), api.WithTracing(kube.tracing), api.WithNetworking(kube.network.Facts), api.WithSecretsStatus(kube.secrets), api.WithSecretEnvChanged(kube.secretEnvChanged), api.WithResourceMetadata(api.ResourceMetadata{
@@ -371,7 +393,12 @@ func run() error {
 	if channel != nil {
 		serverOpts = append(serverOpts, api.WithAgentChannel(channel))
 	}
-	serverOpts = append(serverOpts, api.WithPolicyEngine(policyEngine), api.WithPause(pause), api.WithSetupGate(setupGate), api.WithSetup(setup.access()))
+	activityDB, err := sqlite.OpenReader(ctx, dbPath)
+	if err != nil {
+		return err
+	}
+	defer activityDB.Close()
+	serverOpts = append(serverOpts, api.WithActivity(sqlite.NewActivity(activityDB)), api.WithPolicyEngine(policyEngine), api.WithPause(pause), api.WithSetupGate(setupGate), api.WithSetup(setup.access()))
 	// Spec 033: what the wizard reads of the machines (T009).
 	var detect func(context.Context) (detectedNetwork, error)
 	if kube != nil {
@@ -398,6 +425,22 @@ func run() error {
 		https.options.ClusterRanges = kube.clusterRanges
 	}
 	serverOpts = append(serverOpts, api.WithHTTPS(https.options))
+	serverOpts = append(serverOpts, registerProtection(engine, db, kube)...)
+	// Terminals in running apps (spec 035). They end before the server is
+	// asked to stop, which waits for their streams, and before db closes.
+	endTerminals := func() {}
+	recoverTerminals := func() {}
+	if kube != nil {
+		terminals := newTerminals(db, kube.terminals, policyEngine)
+		serverOpts = append(serverOpts, api.WithTerminals(terminals))
+		endTerminals = sync.OnceFunc(func() { stopTerminals(terminals) })
+		recoverTerminals = func() {
+			if err := terminals.Recover(ctx); err != nil && ctx.Err() == nil {
+				log.Printf("serendipd: terminals left open by the last stop: %v", err)
+			}
+		}
+	}
+	defer endTerminals()
 	// The wizard's restore (spec 033 T012): wizardRestored is closed once its
 	// store is in place, and serendipd then stops to start on it.
 	var wizardRestored <-chan struct{}
@@ -532,6 +575,9 @@ func run() error {
 		// store, so they stop with ctx before it closes.
 		// Each waits for running: none runs while paused.
 		alertsDone = held(ctx, running, func() { <-alerts.run(ctx) })
+		// Serendip's own credential is kept valid, paused or not set up
+		// included; its audit rows wait for running.
+		alertsDone = bothDone(alertsDone, keepClusterIdentity(ctx, running, db, kube.clusterIdentity))
 		// The networking loop writes audit rows, so it's waited for too.
 		alertsDone = bothDone(alertsDone, kube.network.done)
 		// The cost collector (spec 030) writes the cost tables.
@@ -578,9 +624,16 @@ func run() error {
 		log.Print("serendipd: all capabilities ready")
 	}
 
+	// Older activity is filled in beside everything else (spec 035). It
+	// writes the store, so shutdown waits for it as for the alert loops.
+	alertsDone = bothDone(alertsDone, held(ctx, running, func() { fillActivity(ctx, db) }))
+	// What a crash left open in apps is ended (spec 035). It writes the store.
+	alertsDone = bothDone(alertsDone, held(ctx, running, recoverTerminals))
+
 	select {
 	case <-ctx.Done():
 		log.Print("serendipd: shutdown signal received")
+		endTerminals()
 		// The agent channel stops first: no node writes while the loops
 		// drain.
 		if agentSrv != nil {
@@ -602,9 +655,13 @@ func run() error {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		if err := srv.Shutdown(shutdownCtx); err != nil {
-			return fmt.Errorf("shutdown: %w", err)
+			// A client that stopped reading holds its answer open for up to
+			// its write deadline. A request still under way is cut off.
+			log.Printf("serendipd: closing the connections still open: %v", err)
+			srv.Close()
+		} else {
+			log.Print("serendipd: shut down cleanly")
 		}
-		log.Print("serendipd: shut down cleanly")
 		if restartAfterRestore.Load() {
 			return errRestartAfterRestore
 		}
@@ -886,11 +943,10 @@ func parseAPIKeys(raw string) map[string]string {
 			log.Printf("serendipd: skipping malformed SERENDIP_API_KEYS entry %q", pair)
 			continue
 		}
-		// "person:" and "agent:" actors name callers the identity provider
-		// or an agent issuer authenticated (core/identity.Actor); an API key
-		// may not claim to be one.
-		if strings.HasPrefix(actor, identity.ActorPrefix) || strings.HasPrefix(actor, identity.AgentActorPrefix) {
-			log.Printf("serendipd: skipping SERENDIP_API_KEYS entry for actor %q: the %q and %q prefixes are reserved for authenticated people and agents", actor, identity.ActorPrefix, identity.AgentActorPrefix)
+		// Names of authenticated people and agents (core/identity.Actor) and
+		// of Serendip itself: an API key may not claim to be one.
+		if audit.ReservedActor(actor) {
+			log.Printf("serendipd: skipping SERENDIP_API_KEYS entry for actor %q: \"serendipd\" and the prefixes \"person:\", \"agent:\", \"system:\" and \"node:\" are reserved", actor)
 			continue
 		}
 		keys[token] = actor

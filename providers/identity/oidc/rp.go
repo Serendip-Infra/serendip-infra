@@ -98,6 +98,10 @@ func (rp *RelyingParty) Issuer() string { return rp.cfg.Issuer }
 
 // AuthCodeURL implements identity.LoginClient.
 func (rp *RelyingParty) AuthCodeURL(ctx context.Context, state, nonce, codeChallenge string) (string, error) {
+	return rp.authCodeURL(ctx, state, nonce, codeChallenge, nil)
+}
+
+func (rp *RelyingParty) authCodeURL(ctx context.Context, state, nonce, codeChallenge string, more url.Values) (string, error) {
 	if state == "" || nonce == "" || codeChallenge == "" {
 		// Each is a replay or injection defence; a caller that lost one
 		// must fail loudly rather than log someone in without it.
@@ -116,6 +120,9 @@ func (rp *RelyingParty) AuthCodeURL(ctx context.Context, state, nonce, codeChall
 		"nonce":                 {nonce},
 		"code_challenge":        {codeChallenge},
 		"code_challenge_method": {"S256"},
+	}
+	for k, v := range more {
+		q[k] = v
 	}
 	return withQuery(doc.AuthorizationURL, q)
 }

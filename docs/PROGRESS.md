@@ -14,15 +14,31 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-26 (spec 034: all 22 tasks done, every criterion PASS; PR open, merge on the user's word)
+Last updated: 2026-12-29 (spec 035 finished, PR #700 to merge)
 
 ## Current phase
 
-**Spec 034, HTTPS: all 22 tasks done, every criterion PASS** (epic #75,
-branch `spec-034`, tasks #621–#642). **PR #645 is open** (Yasindu007,
-`Closes #75`); **ask the user before merging it** (as `serendipinfra`,
-merge commit). `specs/034-https/verification.md` has every criterion and
-"T022's reviews"; each task's "Done as" is in `tasks.md`.
+**Spec 035, Hardening and console gaps (#76), is finished on branch `spec-035` (PR #700):** 39 of 39 criteria PASS, all 55 tasks done
+(#647 to #695, #697 to #699, #701 to #703), the ten journeys accepted by the user on 2026-12-29. Detail: `specs/035-hardening-and-console-gaps/tasks.md`
+and `verification.md`. ADR 0035, ADR 0036; RP-340 to RP-367; migrations 0021 to 0027.
+- **NEXT:** CI passes on the PR, ask the user, merge as `serendipinfra` with a merge commit (it closes epic #76). Then look at and delete
+  `~/.serendip-t018/before-035/`, `before-activity/`, `before-address-form.db` and `before-names.db`. The project `my-journey` is the user's.
+- **After 035, before 039** (the user, 2026-12-28): a new spec "People and sign-in": Google and GitHub for people already added, People and
+  Groups pages, passkeys (RP-362, RP-367), private access to ThunderID's console, privacy and terms links, S12; tried on a private staging cluster in
+  Google Cloud with a real domain. Then 039 (pre-GA tightening, epic #643, `docs/hardening-backlog.md`).
+- **Roadmap additions** (the user, 2026-12-28) are in `docs/roadmap-after-ga.md`: platform updates before GA, "Make permanent" with the Terraform
+  provider, items 8 to 13, and what opening serendipinfra.com needs.
+- **Asked, not to build now:** separate clusters for dev and prod. OpenChoreo's Environment names its DataPlane (`dataPlaneRef`), but Serendip
+  points every one at `default`.
+- **Not tried live:** *Ask AI* and *Roll back* from a Logs answer (T045).
+- **The dev server** (`scripts/dev-up.ps1 -Restart -BuildUI`, `:8088`) runs this branch. Projects there: the user's.
+- **Seeing a build without a new server:** `testdata/pages.mjs --dist=` opens every page of the dev server with the built console;
+  `testdata/t034-secrets.mjs` and `t011-first-app.mjs` go through the forms and delete what they made.
+
+**Spec 034, HTTPS, merged** (PR #645, `ca62bc3`, 2026-12-26, by
+`serendipinfra` with a merge commit; epic #75 and all 22 task issues
+#621–#642 closed). `specs/034-https/verification.md` has every criterion
+PASS and "T022's reviews".
 - **What it built:** one HTTPS setting at `/` (own domain, sslip.io address
   name or `localhost`; internal CA, ACME DNS-01 or an upload), the
   Certificates capability on cert-manager, the HTTPS reconciler, the
@@ -31,48 +47,26 @@ merge commit). `specs/034-https/verification.md` has every criterion and
   (pinned key, joined agents move, then plain HTTP closes), CLI trust by
   fingerprint, the wizard's page, the certificates in the platform backup.
   ADR 0034; RP-301 to RP-339.
-- **T022 (2026-12-26):** `go-reviewer` ×3, `contract-guardian`,
-  `/security-review` ×3 with a false-positive check per finding. Fixed:
-  a partial DNS credential change removed the others; stored DNS
-  credentials followed a changed `acmeDNS` host (security); a revert after
-  a failed sign-in switch reported Ready; a silent resolver used up the
-  reconcile; staged setup material held steps back; a restore kept old
-  gateway addresses; the CLI's `--ca-sha256` against a kept root; the CA
-  route's timeout; and more. **Decided (security review, confirmed at
-  7/10): changing the domain and certificates is an Owner's at `/`**
-  (Contributor's NotActions; a Contributor keeps the check; an Owner's
-  assistant keeps MCP's `https_set` and `certificate_import`, criterion
-  16). The domain says where sign-in sends its codes, so a Contributor
-  choosing one they control could reach an Owner's session. Plan decision
-  13 "As built in T022". A person-only rule was tried and dropped
-  (`contract-guardian`: MCP's two tools would only ever answer 403).
-  Recorded: RP-337 (no name constraints on the internal CA; hardening
-  S13), RP-338, RP-339.
-- **After the merge:** delete `serendip-t034` (kind; kubeconfig
-  `D:\t034\state\kubeconfig`; its `serendipd` isn't running), have the user
-  remove the hosts line `127.0.0.1 t034.test identity.t034.test`, then
-  `docker start serendip-t018-control-plane` and start the dev `serendipd`
-  with `scripts/dev-up.ps1` (stopped since 2026-12-26 for the L480's
-  wizard; its store is at migration 0016, a copy in
-  `~\.serendip-t018\before-0016`). The L480's admin password (it reached a
-  chat in T019) waits for spec 039's supported change, hardening S12
-  (decided 2026-12-26: ThunderID's console isn't reachable on an HTTPS
-  install, and the risk is LAN and Tailscale only). The L480 runs T019's build
-  (`7cb8224`), without T021's HSTS fix or T022's fixes: give it the
-  merged build when convenient.
-- **Next spec: 035, Hardening and console gaps (#76)**, then 039 (pre-GA
-  tightening, epic #643, `docs/hardening-backlog.md`).
-- **`serendip-t034`'s notes, until it's deleted:** never point a
-  fresh-store `serendipd` at it (it would start installing); its last
-  `serendipd` was `D:\t034\serendipd-t018f.exe` (`testdata/t016-bed.sh`
-  starts one with the bed's environment). The HTTPS setting is on
-  (`t034.test`, internal CA `b548fdb4…`), Pebble and BIND run in it, and
-  T017's backup vault `t017-eacbcc` stays in its store.
-- **Task closes** go through `D:\t034\gh\close_task.sh <issue> "<msg>"`;
-  epic bodies through a checked file (`D:\t034\gh\epic75-after.md`), never
-  a pipe.
-- **A policy engine race, found in T014, fixed outside spec 034:** PR #644
-  merged 2026-12-25 (`c0478da`); spec-034 doesn't touch `engine.go`.
+- **Decided at the close (the user confirmed, 2026-12-26):** changing the
+  domain and certificates is an Owner's at `/`, an Owner's assistant
+  through MCP included; a Contributor keeps the check; removal stays a
+  person's (plan decision 13 "As built in T022"). A person-only rule was
+  tried and dropped: MCP's `https_set` and `certificate_import` would only
+  ever answer 403. Accepted: RP-337 (no name constraints on the internal
+  CA; hardening S13, for 039), RP-338, RP-339.
+- **A test race fixed outside the spec:** PR #646 (`d5180b6`), the OpenBao
+  test fake's events read under its lock; it had failed CI's `-race` on
+  main (2026-12-24) and on PR #645.
+- **Cleaned up after the merge (2026-12-26):** `serendip-t034` deleted, the
+  hosts line removed (by the user), `serendip-t018` started and the dev
+  `serendipd` running the merged build on `:8088` (`scripts/dev-up.ps1
+  -BuildUI`). Its store `~\.serendip-t018\t023.db` migrated forward; the copy
+  from before is in `~\.serendip-t018\before-spec034` (older ones beside
+  it). `dev-up.ps1` under Windows PowerShell 5.1 can stop at its first
+  API-server probe while the node starts: run it again.
+- **The L480's admin password** (it reached a chat in spec 034's T019) waits for spec 039's supported change, hardening S12.
+- **Epic bodies** go through a checked file, never a pipe (spec 034's in
+  `D:\t034\gh\`, with `close_task.sh`).
 
 **Spec 036 merged** (PR #550, `8aa3ef4`, 2026-12-14, by `serendipinfra`
 with a merge commit; epic #382 and all 16 task issues closed). Specs 031
@@ -171,27 +165,13 @@ open a PR (`gh auth switch -u Yasindu007`), then back.
   overwrite `~/.ssh/id_ed25519`). The user will buy 2+ real nodes for the
   final run with the L480 (T028); desktop/Zenbook VMs are the fallback.
   Oracle: no Arm capacity, abandoned.
-- **L480 state (2026-12-26, reinstalled from scratch for spec 034's
-  criterion 1):** a fresh install by `install.sh` of
-  `preview-20261226-7cb8224` (built from spec-034 at `7cb8224` with
-  `--base-url http://127.0.0.1:18099`; the assets in `~/t034/dist`), set up
-  through the wizard: default providers, the packages
-  `openchoreo-observability-plane`, `openchoreo-tracing`,
-  `openchoreo-workflow-plane`, `secretfiles`; HTTPS on
-  `192-168-1-22.sslip.io` (the LAN address) with the internal CA (root
-  SHA-256 `80746411…3772e9ff`, trusted in the desktop's user store);
-  administrator `admin` (password in the Secret
-  `serendip-identity/serendip-identity-admin` and in
-  `D:\t034\t019\work-install\admin-password.txt`); currency set, no backup,
-  no Projects, no agent channel. The old install (adopted, spec 033's
-  release then spec 034's builds, the demo apps, t029, the service keys,
-  `lab.serendipinfra.com` on Let's Encrypt) is gone: its `~/.serendip`
-  (store, OpenBao's keys, binaries) and units are in
-  `~/old-serendip-2026-12-26-t034-reinstall`, its agent's state in
-  `/root/t034-agent-backup-reinstall`; older backups stay in
-  `~/old-serendip-*`. The `lab` and `*.lab` records still name the
-  Tailscale address. `~/.kube/config` is a copy of serendipd's
-  (`/var/lib/serendip/kubeconfig`); K3s's `kubectl` needs `KUBECONFIG` set.
+- **L480 state (2026-12-28, wiped and restored in spec 035's T038):** `preview-20261228-b167eaa` by `install.sh`, the store restored
+  from a platform backup: default providers, the packages `openchoreo-observability-plane`, `openchoreo-tracing`,
+  `openchoreo-workflow-plane`, `secretfiles`; HTTPS on `192-168-1-22.sslip.io` with the same internal CA (root SHA-256
+  `80746411…3772e9ff`, trusted in the desktop's user store); protection enforcing; administrator `admin`, same password (the
+  Secret `serendip-identity/serendip-identity-admin`, `D:\t034\t019\work-install\admin-password.txt`). No Projects, no
+  backup, no agent channel. The stores from before the wipe are deleted (2026-12-28);
+  older ones are in `~/old-serendip-*`. `~/.kube/config` is K3s's own administrator, not Serendip.
 - **Kind state:** the currency is EUR, with no expenses or budgets.
 - **Drive D: is 93% full** (3.7 GB free on 2026-12-25; a full `go test`
   filled it and failed). `D:\t033\gocache` holds 8.2 GB of build cache.
@@ -277,8 +257,8 @@ auth login`).
   and sleep disabled, 4 GB swap. `sudo` needs the user's password, so
   **the user runs every root step**.
 - **K3s** v1.36.4+k3s1 with Cilium 1.20.5, installed by `install.sh`
-  (`serendip-agent bootstrap --cni cilium`) on 2026-12-26. Kubeconfig:
-  `KUBECONFIG=~/.kube/config` (a copy of serendipd's).
+  (`serendip-agent bootstrap --cni cilium`) on 2026-12-28. Kubeconfig:
+  `KUBECONFIG=~/.kube/config` (K3s's own administrator).
 - **`serendipd`:** install.sh's layout since 2026-12-26: the service
   `serendipd.service` as `serendip`, the binaries in `/usr/local/bin`, the
   store and OpenBao's keys in `/var/lib/serendip`, settings in
@@ -301,7 +281,7 @@ auth login`).
 
 - **`serendip-t018`** (kind, kindnet): the main dev cluster, kubectl
   default context `kind-serendip-t018` (the repo's kube-context guard
-  reads it). The spec 029 state is left on it: seed Project t029, INC-7
+  reads it). The spec 029 state is left on it: seed Project t029 (deleted since), INC-7
   resolved, extra role assignments on t029. CPU requests are near full,
   so a rolling update's surge pod can stay Pending. Start it with `docker
   start serendip-t018-control-plane`.

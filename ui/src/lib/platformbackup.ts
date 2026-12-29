@@ -9,9 +9,9 @@ interface Words {
   word: string;
 }
 
-export const platformBackupPath = "/platform/backup";
-export const platformRestorePath = "/platform/restore";
-export const platformPointPath = (id: string) => `/platform/backup/${encodeURIComponent(id)}`;
+export const platformBackupPath = "/backup";
+export const platformRestorePath = "/backup/restore";
+export const platformPointPath = (id: string) => `/backup/${encodeURIComponent(id)}`;
 
 /** Said on window once a person resumes, so the paused banner goes at once, not at its next poll. */
 export const resumedEvent = "serendip:resumed";

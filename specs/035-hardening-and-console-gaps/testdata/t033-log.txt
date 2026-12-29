@@ -1,0 +1,105 @@
+T033 on kind (serendip-t035), 2026-12-28. The cap on ended sessions that wait for their reader came after these runs; its test is TestSession_EndsBeforeItsReader.
+
+== off
+09:06:41 PASS off: the page says that the environment doesn't allow it
+09:06:41 
+09:06:41 PASS off: the browser ran
+09:06:41 failures: none
+
+== browser
+09:01:07 PASS all: what to know is said before it opens
+09:01:07 PASS all: both instances can be chosen
+09:01:07 PASS all: it opens
+09:01:07 PASS all: in the instance that was chosen
+09:01:07 PASS all: the shell has the screen's size
+09:01:07 PASS all: a new size reaches it
+09:01:07 PASS all: Ctrl+C stops the command, not the terminal
+09:01:07 PASS all: colours show, 16 and RGB
+09:01:07 PASS all: vi draws the whole screen and writes a file
+09:01:07 PASS all: a selection is copied by Ctrl+C, and the next Ctrl+C is the program's
+09:01:07 PASS all: Ctrl+V pastes
+09:01:07 PASS all: what a program asks is answered, and doesn't count as typing
+09:01:07 PASS all: a lot of output comes whole, and the terminal still answers
+09:01:07 PASS all: Ctrl+Shift+Enter leaves with the keyboard
+09:01:07 PASS all: dark
+09:01:07 PASS all: a phone's width doesn't scroll sideways
+09:01:07 PASS all: exit ends it, and says so
+09:01:07 PASS all: open again, then close
+09:01:07 PASS all: leaving the page ends it
+09:01:07 PASS all: no CSP report
+09:01:07 200,000 lines in 8090 ms
+09:01:07 PASS all: the browser ran (200,000 lines in 8090 ms
+)
+09:01:07 PASS nothing the terminals started is left
+09:01:07 PASS the ends are recorded (['exited', 'closed', 'disconnected'])
+09:01:07 PASS b'hello from vi' is in no store and no log
+09:01:07 PASS b'aGVsbG8gZnJvbSB2' is in no store and no log
+09:01:07 PASS b'copy-42' is in no store and no log
+09:01:07 PASS b'Y29weS00' is in no store and no log
+09:01:07 PASS b'pasted-55' is in no store and no log
+09:01:07 PASS b'cGFzdGVk' is in no store and no log
+09:01:07 PASS b'sleep 8765' is in no store and no log
+09:01:07 PASS b'c2xlZXAgODc2' is in no store and no log
+09:01:07 failures: none
+
+== noshell
+09:02:55 PASS noshell: an image without a shell says so
+09:02:55 
+09:02:55 PASS noshell: the browser ran
+09:02:55 failures: none
+
+== https
+09:06:07 PASS all: what to know is said before it opens
+09:06:07 PASS all: both instances can be chosen
+09:06:07 PASS all: it opens
+09:06:07 PASS all: in the instance that was chosen
+09:06:07 PASS all: the shell has the screen's size
+09:06:07 PASS all: a new size reaches it
+09:06:07 PASS all: Ctrl+C stops the command, not the terminal
+09:06:07 PASS all: colours show, 16 and RGB
+09:06:07 PASS all: vi draws the whole screen and writes a file
+09:06:07 PASS all: a selection is copied by Ctrl+C, and the next Ctrl+C is the program's
+09:06:07 PASS all: Ctrl+V pastes
+09:06:07 PASS all: what a program asks is answered, and doesn't count as typing
+09:06:07 PASS all: a lot of output comes whole, and the terminal still answers
+09:06:07 PASS all: Ctrl+Shift+Enter leaves with the keyboard
+09:06:07 PASS all: dark
+09:06:07 PASS all: a phone's width doesn't scroll sideways
+09:06:07 PASS all: exit ends it, and says so
+09:06:07 PASS all: open again, then close
+09:06:07 PASS all: leaving the page ends it
+09:06:07 PASS all: no CSP report
+09:06:07 PASS all: over HTTP/2
+09:06:07 200,000 lines in 7109 ms
+09:06:07 PASS all: the browser ran (200,000 lines in 7109 ms
+)
+09:06:07 PASS nothing the terminals started is left
+09:06:22 failures: none
+
+== linux (t032-live.py)
+09:03:22 PASS linux: connected, and told what is recorded
+09:03:22 PASS linux: the shell has the screen's size
+09:03:22 PASS linux: a command's output
+09:03:22 PASS linux: a new size reaches it
+09:03:22 PASS linux: Ctrl+C stops the command, not the terminal
+09:03:22 PASS linux: vi draws the whole screen
+09:03:22 PASS linux: vi wrote the file
+09:03:22 PASS linux: a lot of output comes whole
+09:03:22 PASS linux: exit ends it
+09:03:22 PASS linux: a CLI that dies
+09:03:22 PASS linux: it ran to the end
+09:03:24 PASS nothing the terminals started is left
+09:03:24 failures: none
+
+== windows (t032-live.py)
+09:06:56 PASS windows: the CLI in a console (=== RUN   TestScreen_Keys
+--- PASS: TestScreen_Keys (0.71s)
+=== RUN   TestScreen_Live
+--- PASS: TestScreen_Live (6.37s)
+PASS
+ok  	github.com/serendip-infra/serendip-infra/cmd/serendip	7.272s
+)
+09:06:56 failures: none
+
+== pages.mjs --keys
+terminal: 26 stops, nothing wrong; project settings: 33 stops, nothing wrong

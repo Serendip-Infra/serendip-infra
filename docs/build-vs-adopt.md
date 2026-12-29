@@ -12,7 +12,7 @@ console, CLI and MCP) and integrates everything else.
 - **Accepted risks and costs** of these choices live in
   `docs/risk-register.md`.
 
-Last updated: 2026-12-24.
+Last updated: 2026-12-28.
 
 ## Built (Serendip's own code)
 
@@ -24,9 +24,11 @@ Last updated: 2026-12-24.
 | Bootstrap agent | Node enrolment outside Kubernetes | Spec 004, spec 005 |
 | Kubernetes client | A small REST client; `client-go` is too heavy (constitution 4) | Spec 006 |
 | Port-forward over WebSocket | Stdlib client for the identity provider's management channel; Service proxy and in-cluster helpers rejected | ADR 0015 |
+| Terminal sessions | Our WebSocket client with a terminal, resizing and open input; the browser gets ordinary requests. `client-go`'s exec is too heavy, and `kubectl exec` as a child process would need the cluster's credential in it. The screen is xterm.js (ADR 0012, ADR 0036), with fitting it to the page in a few lines of ours instead of `@xterm/addon-fit`. The CLI prepares the person's own screen with `golang.org/x/sys`, which it has already: about 60 lines a system, instead of adding `golang.org/x/term` | Spec 035 plan decision 14 |
 | OIDC verification | Stdlib JWT and JWKS (RS256, ES256) | Spec 015 |
 | Authorization (Azure-style RBAC) | Serendip's own policy engine; the model is Azure's | Spec 017, ADR 0014 |
 | Approvals | Every destructive action's record, decided by policy or a person | Spec 019, ADR 0016 |
+| Protection of the platform's objects | Two of Kubernetes' own admission policies, kept by a reconciler. A webhook of our own, Kyverno and Gatekeeper rejected: a server more to run, which can keep others from starting | Spec 035, ADR 0035 |
 | Web console | React and Vite, our own design system, two runtime dependencies | Spec 016, ADR 0012 |
 | OpenChoreo portal features | Rebuilt in our console instead of Backstage | Spec 020 |
 | CLI | `cmd/serendip`, a client of the API | Spec 021 |
@@ -57,7 +59,7 @@ Last updated: 2026-12-24.
 | Cost insights (`core/cost`, `core/cost/analysis`, the cost collector, `InsightsSettings`, `Expense`, `Budget`) | Entered expenses priced over sampled requests, in integer micro-units, with reconciled shares and labelled figures. On-premises hardware has no bill to read, and cost must work without the optional observability package. Azure Cost Management is the model (cost analysis, budgets, forecast); idle as a line and on-premises node pricing come from OpenCost | Spec 030, ADR 0028 |
 | Delivery insights (`core/delivery`, delivery records) | DORA-aligned metrics from records the API opens and the Deployment reconciler advances, with two failure measures kept apart. OpenChoreo's portal had them through Backstage, which spec 020 rejected | Spec 030, ADR 0028 |
 | Budget evaluation and its notifications | An hourly pass on the cost collector's goroutine, sent through spec 024's delivery loop as `serendip.budget.v1`; no new loop or sender | Spec 030 plan decision 21, T022, RP-163 |
-| The cost charts (`DailyBars`, `BudgetMeter`) | Plain SVG from the design tokens, like `MetricChart` | Spec 030 plan decision 22, RP-164 |
+| The cost charts (`SpendChart`, `PartBars`, `EventChart`, `BudgetMeter`) | Plain SVG from the design tokens, like `MetricChart` | Spec 030 plan decision 22, RP-164 |
 | The agent's host operations (`agent/ops`: adopt, join token, worker join, leave) and its K3s settings reader | Thin steps around K3s's own tools, which are adopted: `get.k3s.io` installs, `k3s token create` makes join tokens, K3s's uninstallers remove it. Built: reading the settings (a unit's `ExecStart` and the few YAML forms K3s's config takes, behind an allowlist; a YAML library would be a dependency for that), and clearing Cilium's leftovers (an `iptables-restore --noflush` delta) | Spec 031 T014, RP-181 |
 | The Compute provider's drain (`providers/compute/kubernetes`: cordon, one eviction pass, local volumes, workload placement, a managed-object snapshot) | `kubectl drain` and client-go's `drain` package do the same, but client-go is a dependency (and an ADR) for a few REST calls, and shelling out to `kubectl` needs a binary on the host and reports in text. The Eviction API itself is adopted: it keeps PodDisruptionBudgets | Spec 031 T017, RP-183 |
 | Node enrolment and the resident agent (`JoinInvitation`, the node credential and Node Agent role, `NodeOperation`, the agent channel, `serendip-agent join`/`run`) | Azure Arc's model (an onboarding script, a role to onboard, a pulling agent with a per-machine identity) on Serendip's own RBAC, approvals and audit; no off-the-shelf agent knows them. Standard library only | Spec 031, ADR 0029 |
@@ -81,6 +83,7 @@ Last updated: 2026-12-24.
 | Moving sign-in to `https://identity.<D>` and back (`providers/identity/thunderid/https.go`) | ThunderID 1.0.1 has no way to change its issuer but the chart's `publicUrl`, and its own `CONSOLE` client refuses a redirect it doesn't list, so a switch would otherwise lock `serendipd` out of the management API. Built: register both clients' redirect URIs through the management API first (ADR 0015's port-forward), then upgrade, then move the route and `serendipd`; remove the previous domain's URIs after (RP-323). It also replaces identity.md's manual step for the console's URIs | Spec 034 plan decision 10, T012 |
 | The CLI's trust by fingerprint (`cmd/serendip/trust.go`) | `serendip login` to `https://D` with the internal CA: the root found from the chain or the server's CA route, its SHA-256 confirmed once (or `--ca-sha256`), kept in `trusted-roots.json` and used as the one extra root for `D` and the names under it; a later change is refused naming both. Standard library only (`crypto/tls`'s `VerifyConnection` and `CertificateVerificationError`) | Spec 034 plan decision 12, T015 |
 | The certificates' Secrets in Serendip's own backup (`providers/certificates/certmanager/backup.go`) | The internal CA's key pair, the ACME account's key and the Secrets Serendip stores (DNS credentials, an uploaded pair) as `https-secrets.json` in the platform backup's host part, written back by `serendipd restore` before `serendipd` starts, with cert-manager's annotations, so cert-manager takes the restored CA for the one its Certificate issued and its certificate stays the same byte for byte (the agents' `ca.pem`, the CLI's pin). Where an empty install ran first, its CA's Certificate and what that CA signed are removed for cert-manager to issue again (RP-328) | Spec 034 plan decision 15, T017 |
+| Reading an image's ports from its registry | Three GETs of a public protocol; go-containerregistry would be a new dependency for them | `core/imageinfo` (spec 035 T041) |
 
 ## Adopted (other projects, integrated)
 
@@ -103,6 +106,7 @@ Last updated: 2026-12-24.
 | OpenChoreo's workflow plane (chart `1.3.1`, with Argo Workflows) | Builds from source (the optional `build` package) | Spec 022, ADR 0020 | Argo is a cluster component the chart brings, not a Go dependency. Installed with the minimal Argo CRDs (RP-046); they outlive removal (RP-039) |
 | `registry:2` (CNCF `distribution`) | Storing built images | Spec 022 plan decision 2 | Hand-built Deployment with `hostNetwork`, pulled through `localhost`, so single-node (RP-041) |
 | `podman` (upstream's `podman-runner` image) | Building a Dockerfile inside the run | Spec 022 plan decision 1 | Privileged, without user namespaces on kind (RP-038) |
+| `nginxinc/nginx-unprivileged` (`1.29-alpine`) | Serving a plain website built from Git | Spec 035 plan decision 30 | In the app's own image, so nothing runs that isn't an app. About 5 MiB of memory. Serendip owns the few lines of settings |
 | MCP Go SDK (`modelcontextprotocol/go-sdk` v1.8.0) | MCP protocol (stdio and streamable HTTP) | ADR 0017, spec 021 | Chosen over hand-written, to avoid maintaining protocol churn ourselves. 9 modules, at most +2.4 MB; confined to `mcp/` (its `golang.org/x/sys` is also used directly by the CLI for an owner-only folder ACL on Windows) |
 | OpenObserve, via OpenChoreo's logs-openobserve module 0.8.0 | Log store and collector (Fluent Bit) | ADR 0021, spec 023 | Fluent Bit runs off the host network on Serendip's copy of the chart's config (T014, RP-064, RP-065), adopted rather than written: one edit to the chart's render. The lightest of three measured: about 0.4 GB of disk a day at the test load. Telemetry off, 3-day retention; its search slows as data grows (RP-055) |
 | Plain Prometheus (`prometheus-community/prometheus` 29.47.2), with the metrics module's adapter only | Metrics store | ADR 0021, spec 023 | In place of the module's kube-prometheus-stack: about 450 MiB less at idle and no CRDs. Serendip's values must keep matching the adapter (RP-056) |
@@ -149,7 +153,7 @@ Last updated: 2026-12-24.
 | OpenChoreo's `occ` CLI and MCP | Serendip's CLI and MCP | They bypass Serendip's RBAC, approvals and audit; an admin-only escape hatch is deferred | Spec 021 |
 | `client-go` | Our small REST client | Weight (constitution 4) | Spec 006 |
 | `go-git`, or shelling out to `git ls-remote`, for auto-build's head check | `gitremote` | A large dependency, or a host binary, for one read of a ref list | Spec 022 T006 |
-| OpenChoreo's sample `ClusterWorkflow`s (`dockerfile-builder`; Paketo, GCP and Ballerina buildpacks) with `generate-workload` | Serendip's own `serendip-dockerfile` | They write a Workload from the run and pull credentials through ExternalSecrets; Serendip releases the image itself. Buildpacks are a later spec | Spec 022 plan decision 1 |
+| OpenChoreo's sample `ClusterWorkflow`s (`dockerfile-builder`; Paketo, GCP and Ballerina buildpacks) with `generate-workload` | Serendip's own `serendip-dockerfile` | They write a Workload from the run and pull credentials through ExternalSecrets; Serendip releases the image itself. Buildpacks wait until after GA (the user, 2026-12-27): large, slow builder images | Spec 022 plan decision 1 |
 | External Secrets Operator (ESO) for build credentials | A per-run Secret copy from the Secrets capability | A fourth component with its own CRDs and pods to keep current, for a copy ESO would make anyway | Spec 022 plan decision 3, ADR 0020 |
 | Webhooks for auto-build | Polling the branch head every 5 min over smart HTTP | A laptop behind NAT has no public URL, and OpenChoreo's webhook endpoint sits behind `openchoreo-api`, which Serendip doesn't use. Revisit with public ingress | Spec 022 plan decision 7 |
 | Argo's full CRDs (the chart default) | The chart's minimal CRDs | kube-apiserver idled ~550 MiB higher, and every Helm run downloaded them from GitHub | Spec 022 T013, RP-046 |
@@ -239,6 +243,8 @@ Last updated: 2026-12-24.
 | Keeping secret values out of the cluster store (RP-096) | **Decided and built in spec 036:** OpenBao's CSI provider as the opt-in `secretfiles` package and the application fetching with its own workload identity (Adopted and Built, above); the agent injector stays rejected. Secret variables still rest in the cluster | Spec 036 (workload identity, #382), ADR 0030 |
 | Azure Policy for Serendip's kinds (after GA) | Port floci-az's evaluator to Go, about 3k lines, MIT, with its notice kept; or OPA/Rego (heavier, and unfamiliar to Azure users) | `docs/roadmap-after-ga.md`, item 6 |
 | Engines for the after-GA capabilities | Object storage: Garage or SeaweedFS. Messaging: NATS JetStream or RabbitMQ. Cache: Valkey. Database: CloudNativePG, with OpenBao issuing short-lived users. All measured on the L480 in each spec | `docs/roadmap-after-ga.md`, items 3 to 5 |
+| Provisioning in other clouds | Crossplane (named in `capability-model.md`, never measured or decided) or OpenTofu run by Serendip; not for Serendip's own resources, which its reconciler handles | `docs/roadmap-after-ga.md`, item 12 |
+| Infrastructure engines | Edge: Cilium's load balancer or MetalLB, Coraza for the WAF. Networks: Kube-OVN or Cilium with Multus. VMs: KubeVirt alone or Harvester. Clusters: Cluster API, Kamaji or vCluster. OpenStack is a reference only | `docs/roadmap-after-ga.md`, items 8 to 11 |
 | floci-az as an optional dev/test package | In-process services only, one per non-production Environment, kept inside the cluster; kubedock for its container-backed services, after a POC | `docs/roadmap-after-ga.md`, item 7 |
 | HolmesGPT (CNCF sandbox, Apache-2.0) as an external runner | A proof of concept once a GPU can run it; it would fill in the Investigation through the API like any agent | Later (the user's call, 2026-11-29; ADR 0027) |
 | Hosted, billed endpoints (and the Anthropic API protocol) for the built-in runner | Any OpenAI-compatible endpoint can be connected by hand today, untested; tested when API billing is no longer deferred | Spec 029 "Out", ADR 0027 |

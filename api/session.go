@@ -58,6 +58,11 @@ type session struct {
 
 	// lastSeen is guarded by Sessions.mu, not lock.
 	lastSeen time.Time
+	// confirmed is when its person last proved again it's them, zero for
+	// never (confirm.go). Guarded by Sessions.mu.
+	confirmed time.Time
+	// confirmFailed is why the last try to do so didn't work, "" for none.
+	confirmFailed string
 }
 
 // NewSessions returns an empty table.
@@ -111,9 +116,28 @@ func (s *Sessions) create(p identity.Principal, t identity.Tokens) (string, erro
 	return id, nil
 }
 
-// lookup returns the live session for id, or nil. An expired session is
-// removed on the way.
+// lookup returns the live session for id, or nil, and counts as its person
+// doing something. An expired session is removed on the way.
 func (s *Sessions) lookup(id string) *session {
+	sess := s.find(id)
+	if sess != nil {
+		s.touch(sess)
+	}
+	return sess
+}
+
+// touch notes that sess's person did something.
+func (s *Sessions) touch(sess *session) {
+	now := s.cfg.Now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if now.Sub(sess.lastSeen) >= lastSeenGranularity {
+		sess.lastSeen = now
+	}
+}
+
+// find is lookup without counting as the person doing something.
+func (s *Sessions) find(id string) *session {
 	if id == "" {
 		return nil
 	}
@@ -129,10 +153,16 @@ func (s *Sessions) lookup(id string) *session {
 		delete(s.byHash, h)
 		return nil
 	}
-	if now.Sub(sess.lastSeen) >= lastSeenGranularity {
-		sess.lastSeen = now
-	}
 	return sess
+}
+
+// live says whether sess is still signed in, without counting as its person
+// doing something: a terminal left open may not keep a sign-in alive.
+func (s *Sessions) live(sess *session) bool {
+	now := s.cfg.Now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.byHash[sess.hash] == sess && !s.expiredLocked(sess, now)
 }
 
 // remove deletes the session for id and returns it (nil if there was none).

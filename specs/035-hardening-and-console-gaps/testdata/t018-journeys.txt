@@ -1,0 +1,21 @@
+PASS J8: Home says at once whether anything needs me: 5 things need you
+PASS J1: a first app, from Home to running: 3 clicks, 42 s
+PASS J2: the confirmation says from, to and version
+PASS J2: version 2 runs in production: 99 s
+PASS J3: from the alert to its app's logs, in its environment: 2 clicks
+PASS J5: a project's secrets, from Home: 2 clicks
+PASS J7: it names the scope before it's given: t018-testers will be Reader in development.
+PASS J7: the group is on the list
+PASS J9: a project's costs, from Home: 2 clicks
+PASS criterion 23: an app's logs: 3 clicks from Home
+PASS criterion 23: its last deployment: 2 clicks from Home
+PASS criterion 23: a project's secrets: 2 clicks from Home
+PASS criterion 23: a project's costs: 2 clicks from Home
+PASS criterion 23: who has access to an application: 3 clicks from Home
+PASS J10: it lists what goes, and asks for the name
+PASS J10: the project is gone: /approvals/…
+PASS J10: so is the access given in it
+PASS J6: the approvals name what was deleted
+PASS no page threw an error
+all passed
+exit 0

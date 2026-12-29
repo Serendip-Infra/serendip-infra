@@ -13,6 +13,7 @@ export const nodeActions = {
   drain: "serendip/nodes/drain/action",
   remove: "serendip/nodes/remove/action",
   rejectJoin: "serendip/nodes/rejectJoin/action",
+  revokeCredential: "serendip/nodes/revokeCredential/action",
   invitationWrite: "serendip/joininvitations/write",
   invitationRevoke: "serendip/joininvitations/revoke/action",
   planApply: "serendip/topologyplans/apply/action",
@@ -91,7 +92,7 @@ export function hardwareText(n: NodeResource): string {
 export function channelWords(n: NodeResource): { kind: StatusKind; word: string; detail: string } | undefined {
   if (n.status.phase === "Rejected" || n.status.phase === "Removed") return undefined;
   if (n.status.agentTlsSince) return { kind: "ok", word: "TLS", detail: `TLS, since ${new Date(n.status.agentTlsSince).toLocaleString()}` };
-  return { kind: "warn", word: "Plain HTTP", detail: "Plain HTTP: its agent hasn't used TLS yet, and the channel keeps plain HTTP open until every machine's agent has" };
+  return { kind: "warn", word: "Plain HTTP", detail: "Plain HTTP, not encrypted: its agent hasn't switched to TLS yet" };
 }
 
 /**
@@ -142,6 +143,14 @@ export function drainRefusal(n: NodeResource): string | undefined {
   return undefined;
 }
 
+/** Why a Node's credential can't be revoked, or undefined. The server refuses the same. */
+export const revokeRefusal = (n: NodeResource) => (n.status.primary ? "It runs Serendip's control plane (the primary), so it couldn't join again." : undefined);
+
+/** Whether a Node may have an agent that calls Serendip, so a credential to revoke. A rejected or removed one's is revoked already. */
+export function mayHaveAgent(n: NodeResource): boolean {
+  return !isPast(n) && n.status.phase !== undefined;
+}
+
 /** Blocking compatibility findings: while any is there, the join can't be approved. */
 export function blockingFindings(n: NodeResource): string[] {
   return (n.status.compatibility ?? []).filter((f) => !f.ok && f.blocking).map((f) => f.message);
@@ -167,12 +176,12 @@ export function joinChoices(n: NodeResource): JoinChoice[] {
   return out;
 }
 
-/** The recommendation in one line: "Recommended: worker (reason; reason)". */
+/** The recommendation in one line: "Worker (reason; reason)". */
 export function recommendationText(n: NodeResource): string {
   const rec = n.status.recommendation;
-  if (!rec) return "No recommendation yet: Serendip is still reading the machine's report.";
+  if (!rec) return "None yet: Serendip is still reading the machine.";
   const how = rec.adopt ? `${roleText(rec.role).toLowerCase()}, as it already is in the cluster` : rec.planId ? `${roleText(rec.role).toLowerCase()}, through a topology plan` : roleText(rec.role).toLowerCase();
-  return `Recommended: ${how}${rec.reasons && rec.reasons.length > 0 ? ` (${rec.reasons.join("; ")})` : ""}.`;
+  return `${how.charAt(0).toUpperCase()}${how.slice(1)}${rec.reasons && rec.reasons.length > 0 ? ` (${rec.reasons.join("; ")})` : ""}.`;
 }
 
 export const invitationWords: Record<InvitationPhase, { kind: StatusKind; word: string }> = {
@@ -199,7 +208,7 @@ export const planActionWord: Record<PlanAction, string> = {
 };
 
 export const planGoalWord: Record<string, string> = {
-  ha: "High availability: three control-plane members",
+  ha: "Survive losing a machine: three control-plane members",
   oddMembers: "An odd number of control-plane members",
   removeBundledIngress: "Remove the cluster's bundled ingress controller",
   prepareReplicatedStorage: "Set every machine up for replicated storage",
@@ -214,7 +223,7 @@ export function bundledIngressNote(n: NodeResource): string | undefined {
   if (!n.status.primary) return undefined;
   const c = n.status.conditions?.find((x) => x.type === "BundledIngress");
   if (c?.status !== "True") return undefined;
-  return "The cluster still runs its bundled ingress controller, which Serendip doesn't use. A topology plan that removes it, keeping the gateway definitions, waits for a person to approve it under Topology plans; nothing changes until then.";
+  return "The cluster runs an ingress controller Serendip doesn't use. A plan to remove it waits for your approval.";
 }
 
 export function planPhaseWords(p: TopologyPlan): { kind: StatusKind; word: string } {
@@ -255,13 +264,13 @@ export const layerWord: Record<string, string> = {
   clusterControlPlane: "Cluster control plane",
   serendipControlPlane: "Serendip's control plane",
   platformServices: "Platform services",
-  workloads: "Workloads",
+  workloads: "Apps",
   storage: "Storage",
 };
 
 /** A level as the console says it: high availability is claimed only when the server says ha. */
 export function levelWords(level: AvailabilityLevel): { kind: StatusKind; word: string } {
-  return level === "ha" ? { kind: "ok", word: "Survives losing a machine" } : { kind: "warn", word: "Single instance" };
+  return level === "ha" ? { kind: "ok", word: "Survives losing a machine" } : { kind: "warn", word: "Stops if its machine fails" };
 }
 
 /** "Survives losing 1 more machine", or that it survives none. */

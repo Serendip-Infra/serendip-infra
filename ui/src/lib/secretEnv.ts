@@ -45,11 +45,11 @@ export type SecretEnvErrors = Partial<Record<"secret" | "key" | "env", string>>;
  */
 export function validateDraft(d: SecretEnvDraft, rows: SecretEnvRow[], taken: Map<string, string>): SecretEnvErrors {
   const errors: SecretEnvErrors = {};
-  if (d.secret === "") errors.secret = "Choose a Secret.";
-  if (!secretKeyOK(d.key)) errors.key = "Enter the key in the Secret's value: 1 to 256 bytes, no control characters.";
+  if (d.secret === "") errors.secret = "Choose a secret.";
+  if (!secretKeyOK(d.key)) errors.key = "Enter a key, at most 256 bytes.";
   const env = d.env.trim();
   if (!envNameRE.test(env)) errors.env = "Use letters, digits and underscores, not starting with a digit.";
-  else if (rows.some((r) => r.env === env)) errors.env = "This variable is already a secret variable: remove it first to change it.";
+  else if (rows.some((r) => r.env === env)) errors.env = "This variable is already listed.";
   else if (taken.has(env)) errors.env = `${env} is ${taken.get(env)}. A variable comes from one place only.`;
   if (rows.length >= maxSecretEnv) errors.env = `At most ${maxSecretEnv} secret variables.`;
   return errors;

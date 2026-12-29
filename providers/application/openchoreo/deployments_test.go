@@ -26,11 +26,11 @@ func testDeployment(spec resource.DeploymentSpec) resource.Deployment {
 }
 
 func bindingPath() string {
-	return nsItem("releasebindings", deploymentBindingName(testCompID, testEnvID))
+	return nsItem("releasebindings", objectNames{}.deploymentBindingName(testCompID, testEnvID))
 }
 
 func prbPath() string {
-	return nsItem("projectreleasebindings", projectEnvBindingName(projectName(testAppID), testEnvID))
+	return nsItem("projectreleasebindings", objectNames{}.projectEnvBindingName(projectName(testAppID), testEnvID))
 }
 
 func TestEnvironments(t *testing.T) {
@@ -313,7 +313,7 @@ func TestDeploy_NotYetReported(t *testing.T) {
 			map[string]any{"type": "Ready", "status": "True", "reason": "Ready", "observedGeneration": 2}}})},
 	} {
 		api := newFakeAPI().withComponentType()
-		obj.Metadata.Name = deploymentBindingName(testCompID, testEnvID)
+		obj.Metadata.Name = objectNames{}.deploymentBindingName(testCompID, testEnvID)
 		api.put(bindingPath(), obj)
 		p := NewProvider(newTestKubeClient(t, api.handler(t)), testGateway)
 		if obs := deploy(t, p, testDeployment(resource.DeploymentSpec{})); obs.Ready || obs.Reason != reconcile.ReasonProgressing {
@@ -335,7 +335,7 @@ func TestDeploy_WaitingForComponentsItCalls(t *testing.T) {
 	}})
 	run := func(api *fakeAPI) reconcile.DeploymentObservation {
 		t.Helper()
-		api.put(bindingPath(), kubernetes.Object{Metadata: kubernetes.ObjectMeta{Name: deploymentBindingName(testCompID, testEnvID), Generation: 1}, Status: pending})
+		api.put(bindingPath(), kubernetes.Object{Metadata: kubernetes.ObjectMeta{Name: objectNames{}.deploymentBindingName(testCompID, testEnvID), Generation: 1}, Status: pending})
 		obs, err := NewProvider(newTestKubeClient(t, api.handler(t)), testGateway).Deploy(context.Background(), testApp(), comp, testEnv(), testDeployment(resource.DeploymentSpec{}), reconcile.DeployExtras{})
 		if err != nil {
 			t.Fatal(err)
@@ -349,7 +349,7 @@ func TestDeploy_WaitingForComponentsItCalls(t *testing.T) {
 	}
 
 	api := newFakeAPI().withComponentType()
-	api.put(nsItem("releasebindings", deploymentBindingName("api-id", testEnvID)), kubernetes.Object{Metadata: kubernetes.ObjectMeta{Name: deploymentBindingName("api-id", testEnvID)}})
+	api.put(nsItem("releasebindings", objectNames{}.deploymentBindingName("api-id", testEnvID)), kubernetes.Object{Metadata: kubernetes.ObjectMeta{Name: objectNames{}.deploymentBindingName("api-id", testEnvID)}})
 	if obs := run(api); obs.Reason != reconcile.ReasonWaitingForComponent || !strings.Contains(obs.Message, "to be ready in this Environment") {
 		t.Errorf("the called Component is deployed, not ready: %+v", obs)
 	}
@@ -382,7 +382,7 @@ func TestDeploy_StatusMapping(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.reason, func(t *testing.T) {
 			api := newFakeAPI().withComponentType()
-			api.put(bindingPath(), kubernetes.Object{Metadata: kubernetes.ObjectMeta{Name: deploymentBindingName(testCompID, testEnvID), Generation: 1},
+			api.put(bindingPath(), kubernetes.Object{Metadata: kubernetes.ObjectMeta{Name: objectNames{}.deploymentBindingName(testCompID, testEnvID), Generation: 1},
 				Status: readyStatus(tt.status, tt.reason)})
 			p := NewProvider(newTestKubeClient(t, api.handler(t)), testGateway)
 			obs := deploy(t, p, testDeployment(resource.DeploymentSpec{}))
@@ -412,7 +412,7 @@ func TestDeploy_ReadyReportsEndpointsAndRemovesTheLegacyBinding(t *testing.T) {
 			api.failPath = routesPath
 		}
 		api.put(prbPath(), kubernetes.Object{Metadata: kubernetes.ObjectMeta{Name: "prb"}, Status: mustJSON(map[string]any{"namespace": testCellNamespace})})
-		api.put(bindingPath(), kubernetes.Object{Metadata: kubernetes.ObjectMeta{Name: deploymentBindingName(testCompID, testEnvID)},
+		api.put(bindingPath(), kubernetes.Object{Metadata: kubernetes.ObjectMeta{Name: objectNames{}.deploymentBindingName(testCompID, testEnvID)},
 			Status: mustJSON(map[string]any{
 				"conditions": []any{map[string]any{"type": "Ready", "status": "True", "reason": "Ready"}},
 				"endpoints":  []any{map[string]any{"name": "http", "invokeURL": testInvokeURL}},
@@ -457,8 +457,8 @@ func TestUndeploy(t *testing.T) {
 	p := NewProvider(newTestKubeClient(t, api.handler(t)), testGateway)
 	deploy(t, p, testDeployment(resource.DeploymentSpec{}))
 	// Another Component of the same Application, in the same Environment.
-	other := nsItem("releasebindings", deploymentBindingName("comp-id-2", testEnvID))
-	api.put(other, kubernetes.Object{Metadata: kubernetes.ObjectMeta{Name: deploymentBindingName("comp-id-2", testEnvID)},
+	other := nsItem("releasebindings", objectNames{}.deploymentBindingName("comp-id-2", testEnvID))
+	api.put(other, kubernetes.Object{Metadata: kubernetes.ObjectMeta{Name: objectNames{}.deploymentBindingName("comp-id-2", testEnvID)},
 		Spec: mustJSON(bindingSpec{Environment: environmentObjectName(testEnvID), Owner: ownerRef{ProjectName: projectName(testAppID), ComponentName: "cmp-2"}})})
 
 	d := testDeployment(resource.DeploymentSpec{})
@@ -473,8 +473,8 @@ func TestUndeploy(t *testing.T) {
 	}
 	delete(api.objects, other)
 	// A sibling already being deleted doesn't keep the project binding.
-	going := nsItem("releasebindings", deploymentBindingName("comp-id-3", testEnvID))
-	api.put(going, kubernetes.Object{Metadata: kubernetes.ObjectMeta{Name: deploymentBindingName("comp-id-3", testEnvID), DeletionTimestamp: "2026-10-23T10:00:00Z"},
+	going := nsItem("releasebindings", objectNames{}.deploymentBindingName("comp-id-3", testEnvID))
+	api.put(going, kubernetes.Object{Metadata: kubernetes.ObjectMeta{Name: objectNames{}.deploymentBindingName("comp-id-3", testEnvID), DeletionTimestamp: "2026-10-23T10:00:00Z"},
 		Spec: mustJSON(bindingSpec{Environment: environmentObjectName(testEnvID), Owner: ownerRef{ProjectName: projectName(testAppID), ComponentName: "cmp-3"}})})
 	// Undeploying what's already gone is fine, and the project binding goes
 	// with the last binding.

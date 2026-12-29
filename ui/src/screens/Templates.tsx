@@ -3,37 +3,57 @@
 // server renders and checks everything; the form only gathers choices.
 import { useMemo, useState, type FormEvent } from "react";
 import { apiFetch, apiList, ApiError, isShown, type NetworkError } from "../api/client";
-import type { Application, Environment, FieldError, Project, Secret, Template, TemplateResult, TemplateUseRequest, TemplateVersion } from "../api/types";
+import type { FieldError, ProjectOverview, Secret, Template, TemplateResult, TemplateUseRequest, TemplateVersion } from "../api/types";
 import { ApiEquivalent } from "../components/ApiEquivalent";
 import { KeyValueList } from "../components/Data";
+import { DeleteConfirm } from "../components/Delete";
 import { SelectField, TextField } from "../components/Field";
+import { Guarded } from "../components/Guarded";
+import { Actions, More } from "../components/Menu";
 import { FormFailure, RequestError } from "../components/RequestError";
 import { SchemaForm } from "../components/SchemaForm";
 import { PageHeader } from "../components/Shell";
+import { Expand, say } from "../components/Small";
 import { EmptyState, LoadingState, Notice } from "../components/States";
+import { usePermissions } from "../hooks/usePermissions";
 import { usePoll, useNow } from "../hooks/usePoll";
+import { applicationPath, componentPath, projectPath } from "../lib/addresses";
+import { action } from "../lib/permissions";
 import { Link, navigate } from "../lib/router";
 import { fromFormState, schemaFields, toFormState, type SchemaFormState } from "../lib/schemaForm";
 import { useOptional } from "../hooks/useOptional";
 import { availability } from "../lib/health";
-import { previewItems, requiredCapability, sortErrors, splitParameters, templateTitle, templateRequest, type PreviewItem, type UseForm } from "../lib/template";
+import { previewItems, requiredCapability, sortErrors, splitParameters, templateTitle, templateRequest, type PreviewItem } from "../lib/template";
 import { formatAge } from "../lib/time";
-import { dnsLabelError, UpdatedLine } from "./common";
+import { inEnv, useOverview } from "./app/data";
+import { useApplicationChoice } from "./application/Choice";
+import { UpdatedLine } from "./common";
+import { useStart } from "./NewApp";
+import { EditTemplate, NewTemplate, PublishVersion, useTemplatePlaces, versionsApi } from "./TemplateForms";
+import { scrollable } from "../lib/scrollable";
 
-export const templatesPath = "/applications/templates";
+export const templatesPath = "/templates";
 const templatePath = (id: string) => `${templatesPath}/${encodeURIComponent(id)}`;
-const crumbs = [
-  { label: "Applications", to: "/applications" },
-  { label: "Templates", to: templatesPath },
-];
+const crumbs = [{ label: "Templates", to: templatesPath }];
 
 export function TemplateGallery() {
-  const now = useNow();
   const list = usePoll((s) => apiList<Template>("/v1/templates", s), 60_000, "templates");
+  const { places, may } = useTemplatePlaces();
+  const [making, setMaking] = useState(false);
   return (
     <>
-      <PageHeader crumbs={[{ label: "Applications", to: "/applications" }]} title="Templates" meta={<UpdatedLine at={list.updatedAt} now={now} />} />
-      <p>A template creates an Application and its Components in one step, from a few parameters. Each resource is checked as if you made it by hand.</p>
+      <PageHeader
+        title="Templates"
+        meta="Start an app from a few answers."
+        actions={
+          <Guarded allowed={may} label="New template" reason="Your roles don't allow making a template.">
+            <button type="button" className="button button--primary" onClick={() => setMaking(true)}>
+              New template
+            </button>
+          </Guarded>
+        }
+      />
+      {making && <NewTemplate places={places} onDone={(t) => navigate(templatePath(t.metadata.id))} onCancel={() => setMaking(false)} />}
       {list.error ? (
         <RequestError error={list.error} what="templates" />
       ) : !list.data ? (
@@ -77,10 +97,16 @@ export function TemplateDetail({ id }: { id: string }) {
   const now = useNow();
   const t = useTemplate(id);
   const versions = useVersions(id);
+  const { can } = usePermissions({ kind: "Template", id });
+  const [open, setOpen] = useState<{ kind: "publish" | "edit" | "template" } | { kind: "version"; version: TemplateVersion }>();
 
   if (t.error) return <RequestError error={t.error} what="template" action={<Link to={templatesPath}>Back to templates</Link>} />;
   if (!t.data) return <LoadingState what="the template" />;
   const tpl = t.data;
+  const refusal = (what: string, allowed: boolean | undefined) => (tpl.builtIn ? "It comes with Serendip, so it can't change." : allowed === undefined ? "Checking your access…" : allowed ? undefined : `Your roles don't allow ${what}.`);
+  const mayPublish = can(action("TemplateVersion", "write"));
+  const keepVersion = refusal("deleting a version", can(action("TemplateVersion", "delete")));
+  const close = () => setOpen(undefined);
   // Newest first on the page; the API lists oldest first.
   const vs = [...(versions.data ?? [])].reverse();
 
@@ -90,14 +116,79 @@ export function TemplateDetail({ id }: { id: string }) {
         crumbs={crumbs}
         title={templateTitle(tpl)}
         actions={
-          vs.length > 0 && (
-            <Link className="button button--primary" to={`${templatePath(id)}/create`}>
-              Create from template
-            </Link>
-          )
+          <Actions
+            main={
+              vs.length > 0 && (
+                <Link className="button button--primary" to={`${templatePath(id)}/create`}>
+                  Use template
+                </Link>
+              )
+            }
+            others={
+              <Guarded allowed={tpl.builtIn ? false : versions.data ? mayPublish : undefined} label="Publish version" reason={refusal("publishing a version", mayPublish) ?? ""}>
+                <button type="button" className="button" onClick={() => setOpen({ kind: "publish" })}>
+                  Publish version
+                </button>
+              </Guarded>
+            }
+            more={[
+              { label: "Edit template", onSelect: () => setOpen({ kind: "edit" }), reason: refusal("changing it", can(action("Template", "write"))) },
+              { label: "Delete template", danger: true, onSelect: () => setOpen({ kind: "template" }), reason: refusal("deleting it", can(action("Template", "delete"))) },
+            ]}
+          />
         }
         meta={<UpdatedLine at={t.updatedAt} now={now} />}
       />
+      {open?.kind === "publish" && (
+        <PublishVersion
+          template={tpl}
+          versions={versions.data ?? []}
+          onDone={() => {
+            close();
+            versions.refresh();
+          }}
+          onCancel={close}
+        />
+      )}
+      {open?.kind === "edit" && (
+        <EditTemplate
+          template={tpl}
+          onDone={() => {
+            close();
+            t.refresh();
+          }}
+          onCancel={close}
+        />
+      )}
+      {open?.kind === "version" && (
+        <DeleteConfirm
+          target={{ kind: "TemplateVersion", id: open.version.metadata.id, name: open.version.spec.version }}
+          path={`${versionsApi(id)}/${encodeURIComponent(open.version.spec.version)}`}
+          cascade={false}
+          noun="version"
+          note="Apps made from it stay as they are."
+          onDeleted={() => {
+            say(`Version ${open.version.spec.version} deleted`);
+            close();
+            versions.refresh();
+          }}
+          onCancel={close}
+        />
+      )}
+      {open?.kind === "template" && (
+        <DeleteConfirm
+          target={{ kind: "Template", id, name: tpl.metadata.name }}
+          path={`/v1/templates/${encodeURIComponent(id)}?cascade=true`}
+          cascade={true}
+          noun="template"
+          note="Apps made from it stay as they are."
+          onDeleted={() => {
+            say("Template deleted");
+            navigate(templatesPath);
+          }}
+          onCancel={close}
+        />
+      )}
       <KeyValueList
         items={[
           ["Name", <span className="mono" translate="no">{tpl.metadata.name}</span>],
@@ -115,9 +206,9 @@ export function TemplateDetail({ id }: { id: string }) {
         ) : !versions.data ? (
           <LoadingState what="versions" />
         ) : vs.length === 0 ? (
-          <EmptyState title="No versions yet">A template is used through a published version. Publish one through the API or the CLI.</EmptyState>
+          <EmptyState title="No versions yet">Publish one, and people can start apps from it.</EmptyState>
         ) : (
-          <div className="table-wrap">
+          <div className="table-wrap" ref={scrollable}>
             <table className="table">
               <thead>
                 <tr>
@@ -125,6 +216,11 @@ export function TemplateDetail({ id }: { id: string }) {
                   <th scope="col">Parameters</th>
                   <th scope="col">Makes</th>
                   <th scope="col">Published</th>
+                  {!tpl.builtIn && (
+                    <th scope="col">
+                      <span className="visually-hidden">Actions</span>
+                    </th>
+                  )}
                 </tr>
               </thead>
               <tbody>
@@ -164,6 +260,11 @@ export function TemplateDetail({ id }: { id: string }) {
                           </time>
                         )}
                       </td>
+                      {!tpl.builtIn && (
+                        <td>
+                          <More of={`version ${v.spec.version}`} items={[{ label: "Delete version", danger: true, onSelect: () => setOpen({ kind: "version", version: v }), reason: keepVersion }]} />
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
@@ -178,74 +279,83 @@ export function TemplateDetail({ id }: { id: string }) {
   );
 }
 
-const emptyForm: UseForm = { version: "", project: "", target: "new", applicationName: "", application: "", prefix: "", environment: "" };
-
-export function CreateFromTemplate({ id }: { id: string }) {
+/**
+ * CreateFromTemplate asks a template's questions for an app in a Project
+ * (spec 035, journey 1). What has a working default waits under "Advanced".
+ */
+export function CreateFromTemplate({ id, project, application, env }: { id: string; project: string; application?: string | undefined; env?: string | undefined }) {
   const t = useTemplate(id);
   const versions = useVersions(id);
-  const projects = usePoll((s) => apiList<Project>("/v1/projects", s), 60_000, "tpl-projects");
-  const secrets = usePoll((s) => apiList<Secret>("/v1/secrets", s), 60_000, "tpl-secrets");
-  const [form, setForm] = useState<UseForm>(emptyForm);
-  const apps = usePoll(
-    (s) => apiList<Application>(form.project ? `/v1/applications?ownerId=${encodeURIComponent(form.project)}` : "/v1/applications", s),
-    60_000,
-    `tpl-apps-${form.project}`,
-  );
-  const envs = usePoll(
-    (s) => (form.project ? apiList<Environment>(`/v1/environments?ownerId=${encodeURIComponent(form.project)}`, s) : Promise.resolve<Environment[]>([])),
-    60_000,
-    `tpl-envs-${form.project}`,
-  );
+  const overview = useOverview(project);
+  if (t.error) return <RequestError error={t.error} what="template" action={<Link to={templatesPath}>Back to templates</Link>} />;
+  if (versions.error) return <RequestError error={versions.error} what="template's versions" />;
+  if (!overview.data && overview.error) return <RequestError error={overview.error} what="project" />;
+  if (!t.data || !versions.data || !overview.data) return <LoadingState what="the template" />;
+  if (versions.data.length === 0) {
+    return (
+      <EmptyState title="No versions yet" action={<Link to={templatePath(id)}>Back to the template</Link>}>
+        This template has no published version to create from.
+      </EmptyState>
+    );
+  }
+  return <TemplateForm template={t.data} versions={versions.data} o={overview.data} fixed={application} env={env} />;
+}
 
-  const all = versions.data ?? [];
-  const latest = all.find((v) => v.latest) ?? all[all.length - 1];
-  const version = (form.version ? all.find((v) => v.spec.version === form.version) : undefined) ?? latest;
-  const { plain, secrets: secretParams } = useMemo(() => splitParameters(version?.spec.parameters), [version]);
+function TemplateForm({ template, versions: all, o, fixed, env }: { template: Template; versions: TemplateVersion[]; o: ProjectOverview; fixed: string | undefined; env: string | undefined }) {
+  const id = template.metadata.id;
+  const secrets = usePoll((s) => apiList<Secret>("/v1/secrets", s), 60_000, "tpl-secrets");
+  const choice = useApplicationChoice(o, fixed);
+  const { starts, target, allowed } = useStart(o, env);
+  const [asked, setAsked] = useState("");
+  const [prefix, setPrefix] = useState("");
+  const [where, setWhere] = useState<string>();
+  const latest = all.find((v) => v.latest) ?? all[all.length - 1]!;
+  const version = all.find((v) => v.spec.version === asked) ?? latest;
+  const { plain, secrets: secretParams } = useMemo(() => splitParameters(version.spec.parameters), [version]);
 
   // Parameter fields start at their defaults, so what's sent is what's shown.
   const [params, setParams] = useState<{ version: string; state: SchemaFormState } | undefined>();
-  const state = params && params.version === version?.metadata.id ? params.state : defaultsState(plain);
+  const state = params && params.version === version.metadata.id ? params.state : defaultsState(plain);
   const [secretValues, setSecretValues] = useState<Record<string, string>>({});
   const [clientErrors, setClientErrors] = useState<Record<string, string>>({});
+  const [appProblem, setAppProblem] = useState<string>();
   const [failure, setFailure] = useState<ApiError | NetworkError>();
   const [preview, setPreview] = useState<PreviewItem[]>();
   const [busy, setBusy] = useState<"preview" | "create">();
 
   const values = fromFormState(plain, state).values;
   for (const p of secretParams) if (secretValues[p.name]) values[p.name] = secretValues[p.name];
-  const body = templateRequest({ ...form, version: version?.spec.version ?? "" }, values);
+  const environment = where ?? (allowed === false ? "" : (target?.id ?? ""));
+  const body = templateRequest(
+    { version: version.spec.version, project: o.id, target: choice.id ? "existing" : "new", applicationName: choice.name, application: choice.id ?? "", prefix, environment },
+    values,
+  );
   const server = failure instanceof ApiError ? sortErrors(failure.fieldErrors) : { params: {}, request: {}, other: [] as FieldError[] };
   const paramErrors = { ...server.params, ...clientErrors };
   const reqErrors = server.request;
-
-  function update(patch: Partial<UseForm>) {
-    setForm((f) => ({ ...f, ...patch }));
-    setPreview(undefined);
-  }
-
-  function localErrors(): Record<string, string> {
-    const errs = { ...fromFormState(plain, state).errors };
-    for (const p of secretParams) if (p.required && !secretValues[p.name]) errs[p.name] = `Choose ${p.label}.`;
-    return errs;
-  }
+  const advancedWrong = Boolean(reqErrors.version ?? reqErrors.prefix ?? reqErrors.environment);
+  const place = o.name ?? "the project";
 
   async function send(e: FormEvent | undefined, create: boolean) {
     e?.preventDefault();
-    const errs = localErrors();
-    if (form.target === "new" && form.applicationName && dnsLabelError(form.applicationName, "name")) errs["#applicationName"] = dnsLabelError(form.applicationName, "name")!;
+    const errs = { ...fromFormState(plain, state).errors };
+    for (const p of secretParams) if (p.required && !secretValues[p.name]) errs[p.name] = `Choose ${p.label}.`;
     setClientErrors(errs);
-    if (Object.keys(errs).length > 0) return;
+    setAppProblem(choice.problem);
+    if (Object.keys(errs).length > 0 || choice.problem) return;
     setBusy(create ? "create" : "preview");
     setFailure(undefined);
     try {
       const out = await apiFetch<TemplateResult>("POST", `/v1/templates/${encodeURIComponent(id)}/${create ? "create" : "preview"}`, body);
       if (create) {
-        const app = out.application?.metadata.id ?? body.application;
-        navigate(app ? `/applications/${encodeURIComponent(app)}` : "/applications");
+        const app = out.application?.metadata.id ?? choice.id!;
+        const only = out.components?.length === 1 ? out.components[0]!.metadata.id : undefined;
+        say(only ? "App created" : "Apps created");
+        const page = only ? componentPath(o.id, app, only) : applicationPath(o.id, app);
+        navigate(only && environment ? inEnv(page, environment) : page);
         return;
       }
-      const envName = (eid: string) => envs.data?.find((x) => x.metadata.id === eid)?.metadata.name ?? eid;
-      setPreview(previewItems(out, envName));
+      setPreview(previewItems(out, (eid) => o.environments.find((x) => x.id === eid)?.name ?? eid));
     } catch (err) {
       if (isShown(err)) setFailure(err);
       setPreview(undefined);
@@ -253,142 +363,60 @@ export function CreateFromTemplate({ id }: { id: string }) {
     setBusy(undefined);
   }
 
-  if (t.error) return <RequestError error={t.error} what="template" action={<Link to={templatesPath}>Back to templates</Link>} />;
-  if (versions.error) return <RequestError error={versions.error} what="the template's versions" />;
-  if (!t.data || !versions.data) return <LoadingState what="the template" />;
-  if (!version) {
-    return (
-      <EmptyState title="No versions yet" action={<Link to={templatePath(id)}>Back to the template</Link>}>
-        This template has no published version to create from.
-      </EmptyState>
-    );
-  }
-
   const knownSecrets = secrets.data ?? [];
-  const appError = reqErrors.application ?? (form.target === "new" ? clientErrors["#applicationName"] : undefined);
-  const requires = version.spec.body.requires ?? [];
   const plainFailure = failure && !(failure instanceof ApiError && failure.fieldErrors.length > 0);
+  const base = fixed ? applicationPath(o.id, fixed, "components/new") : projectPath(o.id, "applications/new");
 
   return (
     <>
-      <PageHeader crumbs={[...crumbs, { label: templateTitle(t.data), to: templatePath(id) }]} title={`Create from ${templateTitle(t.data)}`} />
-      <form className="form" onSubmit={(e) => void send(e, true)} noValidate>
-        <RequiresNotice requires={requires} />
-        {all.length > 1 && (
-          <SelectField
-            id="tpl-version"
-            label="Version"
-            value={version.spec.version}
-            onChange={(e) => update({ version: e.target.value })}
-            options={[...all].reverse().map((v) => ({ value: v.spec.version, label: v.latest ? `${v.spec.version} (latest)` : v.spec.version }))}
-            {...(reqErrors.version ? { error: reqErrors.version } : {})}
-          />
-        )}
-        <SelectField
-          id="tpl-project"
-          label="Project"
-          hint="A new application goes in this Project, and deploys to its Environments."
-          value={form.project}
-          onChange={(e) => update({ project: e.target.value, application: "", environment: "" })}
-          options={[{ value: "", label: "Choose a Project" }, ...(projects.data ?? []).map((p) => ({ value: p.metadata.id, label: p.metadata.name }))]}
-          {...(reqErrors.project ? { error: reqErrors.project } : {})}
-        />
-        <fieldset>
-          <legend>Application</legend>
-          <div className="rows">
-            <label className="checkbox">
-              <input type="radio" name="tpl-target" checked={form.target === "new"} onChange={() => update({ target: "new" })} />
-              A new application
-            </label>
-            <label className="checkbox">
-              <input type="radio" name="tpl-target" checked={form.target === "existing"} onChange={() => update({ target: "existing" })} />
-              Add to an existing application
-            </label>
-            {form.target === "new" ? (
-              <TextField
-                id="tpl-app-name"
-                label="Application name"
-                hint="Lowercase letters, digits and hyphens, for example storefront."
-                value={form.applicationName}
-                onChange={(e) => update({ applicationName: e.target.value })}
-                {...(appError ? { error: appError } : {})}
-                required
-              />
-            ) : (
-              <SelectField
-                id="tpl-app"
-                label="Application"
-                value={form.application}
-                onChange={(e) => update({ application: e.target.value })}
-                options={[{ value: "", label: "Choose an application" }, ...(apps.data ?? []).map((a) => ({ value: a.metadata.id, label: a.metadata.name }))]}
-                {...(appError ? { error: appError } : {})}
-              />
-            )}
-          </div>
-        </fieldset>
-        <TextField
-          id="tpl-prefix"
-          label="Name prefix (optional)"
-          hint="Goes before each Component's name, for example shop- for shop-web."
-          mono
-          value={form.prefix}
-          onChange={(e) => update({ prefix: e.target.value })}
-          {...(reqErrors.prefix ? { error: reqErrors.prefix } : {})}
-        />
-        {form.project && (
+      <PageHeader title={templateTitle(template)} meta={template.spec.description || `A new app in ${place}.`} />
+      <form className="form" onSubmit={(e) => void send(e, true)} noValidate onChange={() => setPreview(undefined)}>
+        <RequiresNotice requires={version.spec.body.requires ?? []} />
+        {schemaFields(plain).length > 0 && <SchemaForm idPrefix="tpl-param" schema={plain} state={state} errors={paramErrors} onChange={(path, v) => setParams({ version: version.metadata.id, state: { ...state, [path]: v } })} />}
+        {secretParams.map((p) => {
+          const err = paramErrors[p.name];
+          return (
+            <SelectField
+              key={p.name}
+              id={`tpl-param-${p.name}`}
+              label={p.required ? p.label : `${p.label} (optional)`}
+              hint={[p.description, "You need permission to read its value."].filter(Boolean).join(" ")}
+              value={secretValues[p.name] ?? ""}
+              onChange={(e) => setSecretValues((s) => ({ ...s, [p.name]: e.target.value }))}
+              options={[{ value: "", label: "None" }, ...knownSecrets.map((x) => ({ value: x.metadata.id, label: x.metadata.name }))]}
+              {...(err ? { error: err } : {})}
+            />
+          );
+        })}
+        {secretParams.length > 0 && secrets.error && <p className="field-hint">The list of Secrets couldn't be read, so none can be chosen.</p>}
+        {choice.field(reqErrors.application ?? reqErrors.applicationName ?? appProblem)}
+        <Expand key={String(advancedWrong)} title="Advanced" open={advancedWrong}>
+          {all.length > 1 && (
+            <SelectField
+              id="tpl-version"
+              label="Version"
+              value={version.spec.version}
+              onChange={(e) => setAsked(e.target.value)}
+              options={[...all].reverse().map((v) => ({ value: v.spec.version, label: v.latest ? `${v.spec.version} (latest)` : v.spec.version }))}
+              {...(reqErrors.version ? { error: reqErrors.version } : {})}
+            />
+          )}
+          <TextField id="tpl-prefix" label="Name prefix (optional)" hint="Goes before each app's name: shop- makes shop-web." mono value={prefix} onChange={(e) => setPrefix(e.target.value)} {...(reqErrors.prefix ? { error: reqErrors.prefix } : {})} />
           <SelectField
             id="tpl-env"
-            label="Deploy to (optional)"
-            hint="Deploys each new Component there with its latest release. Only the pipeline's first Environment takes a new release."
-            value={form.environment}
-            onChange={(e) => update({ environment: e.target.value })}
-            options={[{ value: "", label: "Don't deploy yet" }, ...(envs.data ?? []).map((x) => ({ value: x.metadata.id, label: x.metadata.name }))]}
+            label="Deploy to"
+            value={environment}
+            onChange={(e) => setWhere(e.target.value)}
+            options={[...starts.map((x) => ({ value: x.id, label: x.name })), { value: "", label: "Don't deploy yet" }]}
             {...(reqErrors.environment ? { error: reqErrors.environment } : {})}
           />
-        )}
-        <fieldset>
-          <legend>Parameters</legend>
-          <div className="rows">
-            {schemaFields(plain).length === 0 && secretParams.length === 0 && <p className="field-hint">This version takes no parameters.</p>}
-            {schemaFields(plain).length > 0 ? (
-              <SchemaForm
-                idPrefix="tpl-param"
-                schema={plain}
-                state={state}
-                errors={paramErrors}
-                onChange={(path, v) => {
-                  setParams({ version: version.metadata.id, state: { ...state, [path]: v } });
-                  setPreview(undefined);
-                }}
-              />
-            ) : null}
-            {secretParams.map((p) => {
-              const chosen = secretValues[p.name] ?? "";
-              const err = paramErrors[p.name];
-              return (
-                <SelectField
-                  key={p.name}
-                  id={`tpl-param-${p.name}`}
-                  label={p.required ? p.label : `${p.label} (optional)`}
-                  hint={[p.description, "Naming a Secret needs permission to read its value."].filter(Boolean).join(" ")}
-                  value={chosen}
-                  onChange={(e) => {
-                    setSecretValues((s) => ({ ...s, [p.name]: e.target.value }));
-                    setPreview(undefined);
-                  }}
-                  options={[{ value: "", label: "None" }, ...knownSecrets.map((x) => ({ value: x.metadata.id, label: x.metadata.name }))]}
-                  {...(err ? { error: err } : {})}
-                />
-              );
-            })}
-            {secretParams.length > 0 && secrets.error && <p className="field-hint">The list of Secrets couldn't be read, so none can be chosen.</p>}
-          </div>
-        </fieldset>
+        </Expand>
 
-        {server.other.length > 0 && (
+        {(server.other.length > 0 || reqErrors.project) && (
           <Notice tone="danger">
             <p>Serendip can't create this as it stands:</p>
             <ul>
+              {reqErrors.project && <li>{reqErrors.project}</li>}
               {server.other.map((e, i) => (
                 <li key={i}>
                   <span className="mono">{e.field}</span>: {e.detail}
@@ -397,14 +425,14 @@ export function CreateFromTemplate({ id }: { id: string }) {
             </ul>
           </Notice>
         )}
-        {plainFailure && (failure instanceof ApiError && (failure.status === 409 || failure.status === 403) ? <Notice tone="danger">{failure.detail ?? failure.title}</Notice> : <FormFailure error={failure} />)}
+        {plainFailure && <FormFailure error={failure} />}
 
         {preview && (
           <section className="section" aria-labelledby="tpl-preview">
             <h2 id="tpl-preview" className="section-title">
               What this creates
             </h2>
-            <div className="table-wrap">
+            <div className="table-wrap" ref={scrollable}>
               <table className="table">
                 <thead>
                   <tr>
@@ -430,14 +458,14 @@ export function CreateFromTemplate({ id }: { id: string }) {
         )}
 
         <div className="form-actions">
+          <button className="button button--primary" type="submit" disabled={busy !== undefined}>
+            {busy === "create" ? "Creating…" : environment ? "Create and deploy" : "Create app"}
+          </button>
           <button className="button" type="button" disabled={busy !== undefined} onClick={() => void send(undefined, false)}>
             {busy === "preview" ? "Checking…" : "Preview"}
           </button>
-          <button className="button button--primary" type="submit" disabled={busy !== undefined}>
-            {busy === "create" ? "Creating…" : "Create"}
-          </button>
-          <Link className="button" to={templatePath(id)}>
-            Cancel
+          <Link className="button" to={base}>
+            Back
           </Link>
         </div>
         <ApiEquivalent request={{ method: "POST", path: `/v1/templates/${id}/create`, body: body satisfies TemplateUseRequest }} />
@@ -460,7 +488,7 @@ function RequiresNotice({ requires }: { requires: string[] }) {
   if (missing.length === 0) return null;
   return (
     <Notice>
-      This template needs the {missing.join(", ")} package, which isn't ready here. Serendip refuses to create from it until it is. <Link to="/packages">See packages</Link>
+      This template needs the {missing.join(", ")} package, which isn't ready here, so it can't be used yet. <Link to="/packages">See packages</Link>
     </Notice>
   );
 }

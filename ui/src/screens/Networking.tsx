@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { apiFetch, apiList, isShown, type ApiError, type NetworkError } from "../api/client";
 import type { Component, Environment, Flow, FlowPage, Metrics, MetricPoint, Span, TracePage, TraceSummary, TraceView } from "../api/types";
 import { ApiEquivalent } from "../components/ApiEquivalent";
 import { AvailabilityGate } from "../components/Availability";
 import { KeyValueList } from "../components/Data";
 import { SelectField } from "../components/Field";
-import { MetricChart } from "../components/MetricChart";
+import { MetricChart } from "../components/charts/MetricChart";
 import { RequestError } from "../components/RequestError";
+import { Expand } from "../components/Small";
 import { LoadingState, Notice } from "../components/States";
 import { StatusText } from "../components/Status";
 import { useOptional } from "../hooks/useOptional";
@@ -14,6 +15,7 @@ import { usePoll } from "../hooks/usePoll";
 import { availability } from "../lib/health";
 import { droppedFirst, durationText, flowEndText, milliseconds, notAvailableReason, perSecond, verdictWords, waterfall } from "../lib/networking";
 import { QUERY_TIMEOUT_MS, rangeEnding, splitUnavailable } from "./Observability";
+import { scrollable } from "../lib/scrollable";
 
 // Spec 025's console: a Deployment's HTTP requests, its connection
 // records and its traces. Every "not available" says the server's reason.
@@ -49,16 +51,15 @@ export function RequestsBlock({ m, stale }: { m: Metrics; stale: boolean }) {
   return (
     <>
       <div className="pipeline-head">
-        <h3 id="obs-requests" className="subsection-title">
-          HTTP requests
-        </h3>
+        <h2 id="obs-requests" className="section-title">
+          Requests
+        </h2>
         {r && <SelectField id="obs-percentile" label="Latency" value={p} onChange={(e) => setP(e.target.value as Percentile)} options={percentiles.map(({ value, label }) => ({ value, label }))} />}
       </div>
       {!r ? (
         <NotAvailable why={why ?? "no request metrics were returned"} />
       ) : (
         <>
-          <p className="field-hint">Requests the component answered, as the network layer saw them; non-HTTP traffic is in Connections below.</p>
           <div className={stale ? "chart-grid-2 chart-grid-2--stale" : "chart-grid-2"}>
             <MetricChart id="obs-rate" title="Requests per second" points={r.rate ?? []} from={m.from} to={m.to} format={perSecond} />
             <MetricChart id="obs-errors" title="Server errors (5xx) per second" points={r.errorRate ?? []} from={m.from} to={m.to} format={perSecond} />
@@ -85,7 +86,7 @@ function useNames() {
  * ones first with the policy's reason (spec 025 criteria 3 and 6). An end
  * the caller can't read is said to be hidden, never named.
  */
-export function FlowsSection({ id, envId, envName, range, allowed }: { id: string; envId: string; envName: string; range: string; allowed: boolean | undefined }) {
+export function FlowsSection({ id, envId, range, allowed, filters }: { id: string; envId: string; range: string; allowed: boolean | undefined; filters: ReactNode }) {
   const names = useNames();
   const [verdict, setVerdict] = useState("all");
   const [win, setWin] = useState(() => rangeEnding(range));
@@ -135,17 +136,7 @@ export function FlowsSection({ id, envId, envName, range, allowed }: { id: strin
 
   const why = notAvailableReason(error);
   return (
-    <section className="section" aria-labelledby="obs-flows" aria-busy={busy}>
-      <div className="pipeline-head">
-        <h2 id="obs-flows" className="section-title">
-          Connections in {envName}
-        </h2>
-        {allowed && !why && (
-          <button type="button" className="button" disabled={busy} onClick={() => (setWin(rangeEnding(range)), void read(rangeEnding(range), undefined))}>
-            {busy ? "Reading…" : "Refresh"}
-          </button>
-        )}
-      </div>
+    <section className="section" aria-label="Connections" aria-busy={busy}>
       {allowed === false ? (
         <p className="state-body">Your roles here don't allow reading connections.</p>
       ) : allowed === undefined ? (
@@ -155,6 +146,7 @@ export function FlowsSection({ id, envId, envName, range, allowed }: { id: strin
       ) : (
         <>
           <div className="form-row">
+            {filters}
             <SelectField
               id="obs-verdict"
               label="Show"
@@ -165,8 +157,11 @@ export function FlowsSection({ id, envId, envName, range, allowed }: { id: strin
                 { value: "dropped", label: "Refused only" },
               ]}
             />
+            <button type="button" className="button" disabled={busy} onClick={() => (setWin(rangeEnding(range)), void read(rangeEnding(range), undefined))}>
+              {busy ? "Reading…" : "Refresh"}
+            </button>
           </div>
-          <p className="field-hint">Connections to and from the component, one row per minute for each pair of ends, counting connections, not requests; a refused row counts the network layer's refusals, so one attempt's retries can count more than once. Refused connections are listed first. An end isn't named (Not shown) when it's in another Environment, your roles don't let you read it, or the Environment has more than 20 Deployments you can read.</p>
+          <p className="field-hint">Refused ones first, then newest. One row a minute for each pair.</p>
           {error ? (
             <RequestError error={error} what="connections" />
           ) : !flows ? (
@@ -174,7 +169,7 @@ export function FlowsSection({ id, envId, envName, range, allowed }: { id: strin
           ) : flows.length === 0 ? (
             <p className="state-body">{verdict === "dropped" ? "No refused connections in this range." : "No connections in this range."}</p>
           ) : (
-            <div className="table-wrap">
+            <div className="table-wrap" ref={scrollable}>
               <table className="table">
                 <thead>
                   <tr>
@@ -218,6 +213,13 @@ export function FlowsSection({ id, envId, envName, range, allowed }: { id: strin
               </button>
             </div>
           )}
+          <Expand title="Reading this list">
+            <ul>
+              <li>It counts connections, not requests. A refused attempt can count more than once, as it's retried.</li>
+              <li>"Not shown" is an app in another environment, or one your roles don't let you read.</li>
+              <li>Names aren't given either where an environment runs more than 20 apps you can read.</li>
+            </ul>
+          </Expand>
         </>
       )}
       <ApiEquivalent request={{ method: "GET", path: `/v1/deployments/${id}/flows?${query(win)}` }} />
@@ -238,7 +240,16 @@ const minDurations = [
  * until the tracing package is ready. Reading them is its own permission,
  * as logs are.
  */
-export function TracesSection(props: { id: string; envName: string; range: string; allowed: boolean | undefined }) {
+interface TracesProps {
+  id: string;
+  range: string;
+  allowed: boolean | undefined;
+  /** The trace that's open: it takes the list's place, which waits as it was. */
+  open: string | undefined;
+  onOpen: (traceId: string | undefined) => void;
+  filters: ReactNode;
+}
+export function TracesSection(props: TracesProps) {
   const opt = useOptional("tracing");
   if (!opt.loaded) return null;
   if (availability(opt.readiness) !== "ready") {
@@ -247,7 +258,7 @@ export function TracesSection(props: { id: string; envName: string; range: strin
   return <TraceList {...props} />;
 }
 
-function TraceList({ id, envName, range, allowed }: { id: string; envName: string; range: string; allowed: boolean | undefined }) {
+function TraceList({ id, range, allowed, open, onOpen, filters }: TracesProps) {
   const [errorsOnly, setErrorsOnly] = useState(false);
   const [minDuration, setMinDuration] = useState("");
   const [win, setWin] = useState(() => rangeEnding(range));
@@ -256,7 +267,6 @@ function TraceList({ id, envName, range, allowed }: { id: string; envName: strin
   const [truncated, setTruncated] = useState(false);
   const [error, setError] = useState<ApiError | NetworkError>();
   const [busy, setBusy] = useState(false);
-  const [open, setOpen] = useState<string>();
   const ctrl = useRef<AbortController | undefined>(undefined);
 
   const query = (w: { from: string; to: string }, before?: string) => {
@@ -294,26 +304,17 @@ function TraceList({ id, envName, range, allowed }: { id: string; envName: strin
     if (!allowed) return;
     const w = rangeEnding(range);
     setWin(w);
-    setOpen(undefined);
     void read(w, undefined);
     return () => ctrl.current?.abort();
   }, [id, range, errorsOnly, minDuration, allowed]);
 
   const why = notAvailableReason(error);
   return (
-    <section className="section" aria-labelledby="obs-traces" aria-busy={busy}>
-      <div className="pipeline-head">
-        <h2 id="obs-traces" className="section-title">
-          Traces in {envName}
-        </h2>
-        {allowed && !why && (
-          <button type="button" className="button" disabled={busy} onClick={() => (setWin(rangeEnding(range)), void read(rangeEnding(range), undefined))}>
-            {busy ? "Reading…" : "Refresh"}
-          </button>
-        )}
-      </div>
+    <>
+    {open && allowed && <TraceDetail key={open} deployment={id} traceId={open} onClose={() => onOpen(undefined)} />}
+    <section className="section" aria-label="Traces" aria-busy={busy} hidden={Boolean(open && allowed)}>
       {allowed === false ? (
-        <p className="state-body">Traces can hold sensitive data, so reading them needs its own permission (Log Reader, Contributor or Owner), which your roles here don't include.</p>
+        <p className="state-body">Traces can hold sensitive data. Reading them needs the Log Reader, Contributor or Owner role.</p>
       ) : allowed === undefined ? (
         <LoadingState what="your access" />
       ) : why ? (
@@ -321,49 +322,46 @@ function TraceList({ id, envName, range, allowed }: { id: string; envName: strin
       ) : (
         <>
           <div className="form-row">
+            {filters}
             <SelectField id="obs-min-duration" label="Duration" value={minDuration} onChange={(e) => setMinDuration(e.target.value)} options={minDurations} />
             <label className="checkbox">
               <input type="checkbox" checked={errorsOnly} onChange={(e) => setErrorsOnly(e.target.checked)} />
               Only traces with an error
             </label>
+            <button type="button" className="button" disabled={busy} onClick={() => (setWin(rangeEnding(range)), void read(rangeEnding(range), undefined))}>
+              {busy ? "Reading…" : "Refresh"}
+            </button>
           </div>
-          <p className="field-hint">
-            Traces with a span from this component, newest first. A component sends traces once it's redeployed after the tracing package is installed: it's given a standard OpenTelemetry endpoint (OTEL_EXPORTER_OTLP_ENDPOINT).
-          </p>
           {error ? (
             <RequestError error={error} what="traces" />
           ) : !traces ? (
             <LoadingState what="traces" />
           ) : traces.length === 0 ? (
-            <p className="state-body">No traces in this range. If the component should send them, redeploy it so it's given the endpoint.</p>
+            <p className="state-body">No traces in this range. Apps deployed since the tracing package was installed can send them to <Mono>OTEL_EXPORTER_OTLP_ENDPOINT</Mono>.</p>
           ) : (
-            <div className="table-wrap">
+            <div className="table-wrap" ref={scrollable}>
               <table className="table">
                 <thead>
                   <tr>
                     <th scope="col">Started</th>
-                    <th scope="col">Root span</th>
+                    <th scope="col">Request</th>
                     <th scope="col">Duration</th>
                     <th scope="col">Spans</th>
                     <th scope="col">Result</th>
-                    <th scope="col">
-                      <span className="visually-hidden">Open</span>
-                    </th>
                   </tr>
                 </thead>
                 <tbody>
                   {traces.map((t) => (
                     <tr key={t.traceId}>
                       <td>{new Date(t.start).toLocaleString()}</td>
-                      <td className="mono">{t.root ?? "(root not stored)"}</td>
+                      <td>
+                        <button type="button" className="link-button mono" onClick={() => onOpen(t.traceId)}>
+                          {t.root ?? "(root not stored)"}
+                        </button>
+                      </td>
                       <td>{durationText(t.durationNs)}</td>
                       <td>{t.spans}</td>
                       <td>{t.hasErrors ? <StatusText kind="error">Error</StatusText> : <StatusText kind="ok">OK</StatusText>}</td>
-                      <td>
-                        <button type="button" className="button" aria-expanded={open === t.traceId} onClick={() => setOpen(open === t.traceId ? undefined : t.traceId)}>
-                          {open === t.traceId ? "Close" : "Open"}
-                        </button>
-                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -378,19 +376,25 @@ function TraceList({ id, envName, range, allowed }: { id: string; envName: strin
               </button>
             </div>
           )}
-          {open && <TraceDetail key={open} deployment={id} traceId={open} />}
         </>
       )}
       <ApiEquivalent request={{ method: "GET", path: `/v1/deployments/${id}/traces?${query(win)}` }} />
     </section>
+    </>
   );
 }
+
+const Mono = ({ children }: { children: string }) => (
+  <span className="mono" translate="no">
+    {children}
+  </span>
+);
 
 /** Bar geometry inside the waterfall's SVG, in its own units. */
 const BAR_H = 14;
 
 /** TraceDetail: one trace's spans as a waterfall, and a chosen span's attributes. */
-function TraceDetail({ deployment, traceId }: { deployment: string; traceId: string }) {
+function TraceDetail({ deployment, traceId, onClose }: { deployment: string; traceId: string; onClose: () => void }) {
   const names = useNames();
   const [trace, setTrace] = useState<TraceView>();
   const [error, setError] = useState<ApiError | NetworkError>();
@@ -406,29 +410,43 @@ function TraceDetail({ deployment, traceId }: { deployment: string; traceId: str
   }, [deployment, traceId]);
 
   const path = `/v1/deployments/${deployment}/traces/${traceId}`;
-  if (error) return notAvailableReason(error) ? <NotAvailable why={notAvailableReason(error)!} /> : <RequestError error={error} what="the trace" />;
+  const back = (
+    <div>
+      <button type="button" className="link-button" onClick={onClose}>
+        All traces
+      </button>
+    </div>
+  );
+  if (error)
+    return (
+      <>
+        {back}
+        {notAvailableReason(error) ? <NotAvailable why={notAvailableReason(error)!} /> : <RequestError error={error} what="the trace" />}
+      </>
+    );
   if (!trace) return <LoadingState what="the trace" />;
   const { rows, totalNs } = waterfall(trace.spans ?? []);
   const span: Span | undefined = rows.find((r) => r.span.spanId === chosen)?.span;
   return (
-    <div className="panel" aria-labelledby="trace-title">
-      <h3 id="trace-title" className="subsection-title mono">
+    <section className="section" aria-labelledby="trace-title">
+      {back}
+      <h2 id="trace-title" className="section-title mono">
         Trace {traceId}
-      </h3>
+      </h2>
       <p className="field-hint">
-        {rows.length} {rows.length === 1 ? "span" : "spans"} over {durationText(totalNs)}. Each bar is a span, placed by when it started; nested spans are indented under the span that started them.
+        {rows.length} {rows.length === 1 ? "span" : "spans"} over {durationText(totalNs)}. Choose one for its details.
       </p>
-      {trace.partial && <Notice>Some spans are from components your roles don't let you read, and aren't shown.</Notice>}
+      {trace.partial && <Notice>Some spans are from apps your roles don't let you read, and aren't shown.</Notice>}
       {trace.truncated && <Notice>The trace has more spans than one read returns: some aren't shown.</Notice>}
       {rows.length === 0 ? (
         <p className="state-body">No spans of this trace are stored.</p>
       ) : (
-        <div className="table-wrap">
+        <div className="table-wrap" ref={scrollable}>
           <table className="table waterfall">
             <thead>
               <tr>
                 <th scope="col">Span</th>
-                <th scope="col">Component</th>
+                <th scope="col">App</th>
                 <th scope="col">Duration</th>
                 <th scope="col" className="waterfall-col">
                   Timeline
@@ -464,14 +482,14 @@ function TraceDetail({ deployment, traceId }: { deployment: string; traceId: str
       )}
       {span && (
         <section aria-label={`Span ${span.name}`}>
-          <h4 className="subsection-title mono">{span.name}</h4>
+          <h3 className="subsection-title mono">{span.name}</h3>
           <KeyValueList
             items={[
               ["Started", new Date(span.start).toLocaleString()],
               ["Duration", durationText(span.durationNs)],
               ["Kind", span.kind ?? ""],
               ["Status", span.status ?? (span.failed ? "error" : "")],
-              ["Component", names.comps.get(span.component) ?? span.component],
+              ["App", names.comps.get(span.component) ?? span.component],
               ["Environment", names.envs.get(span.environment) ?? span.environment],
               ...Object.entries(span.attributes ?? {})
                 .sort(([a], [b]) => a.localeCompare(b))
@@ -481,6 +499,6 @@ function TraceDetail({ deployment, traceId }: { deployment: string; traceId: str
         </section>
       )}
       <ApiEquivalent request={{ method: "GET", path }} />
-    </div>
+    </section>
   );
 }

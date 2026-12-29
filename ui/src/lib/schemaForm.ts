@@ -9,7 +9,9 @@ import type { JSONSchema } from "../api/types";
 export type FieldKind = "text" | "integer" | "number" | "boolean" | "enum" | "json";
 
 export interface SchemaField {
-  /** Dotted path from the root, such as "resources.limits.cpu". */
+  /** Its names from the root. A name may hold a dot itself, so this is what's read and written by. */
+  keys: string[];
+  /** The same, dotted, such as "resources.limits.cpu": the field's place in the form's state and errors. */
   path: string;
   label: string;
   kind: FieldKind;
@@ -52,7 +54,8 @@ function deref(s: JSONSchema, root: JSONSchema, depth = 0): JSONSchema {
   const ref = s.$ref;
   if (typeof ref !== "string" || depth > 8) return s;
   const m = /^#\/(\$defs|definitions)\/([^/]+)$/.exec(ref);
-  const target = m ? (root[m[1] as "$defs" | "definitions"] as Record<string, JSONSchema> | undefined)?.[m[2]!] : undefined;
+  const shared = m ? (root[m[1] as "$defs" | "definitions"] as Record<string, JSONSchema> | undefined) : undefined;
+  const target = shared && Object.hasOwn(shared, m![2]!) ? shared[m![2]!] : undefined;
   return target ? deref({ ...target, ...withoutRef(s) }, root, depth + 1) : s;
 }
 
@@ -68,7 +71,7 @@ const unsafeKeys = new Set(["__proto__", "constructor", "prototype"]);
 const MAX_DEPTH = 6;
 
 /** The fields a schema describes, in its own property order. */
-export function schemaFields(schema: JSONSchema | undefined, prefix = "", group = "", root: JSONSchema | undefined = schema, depth = 0): SchemaField[] {
+export function schemaFields(schema: JSONSchema | undefined, above: string[] = [], root: JSONSchema | undefined = schema, depth = 0): SchemaField[] {
   if (!schema || !root || depth > MAX_DEPTH) return [];
   const own = deref(schema, root);
   if (!isObject(own)) return [];
@@ -76,21 +79,20 @@ export function schemaFields(schema: JSONSchema | undefined, prefix = "", group 
   return Object.entries(own.properties ?? {}).flatMap(([name, raw]) => {
     if (unsafeKeys.has(name)) return [];
     const s = deref(raw, root);
-    const path = prefix ? `${prefix}.${name}` : name;
-    if (isObject(s)) return schemaFields(s, path, path, root, depth + 1);
-    return [{ path, label: s.title ?? name, kind: kindOf(s), schema: s, required: required.has(name), group }];
+    const keys = [...above, name];
+    if (isObject(s)) return schemaFields(s, keys, root, depth + 1);
+    return [{ keys, path: keys.join("."), label: s.title ?? name, kind: kindOf(s), schema: s, required: required.has(name), group: above.join(".") }];
   });
 }
 
-function get(obj: unknown, path: string): unknown {
-  return path.split(".").reduce<unknown>((o, k) => (o !== null && typeof o === "object" ? (o as Record<string, unknown>)[k] : undefined), obj);
-}
+/** Only what the object holds itself: never what it inherits, such as "constructor". */
+const held = (o: unknown, k: string): unknown => (o !== null && typeof o === "object" && Object.hasOwn(o, k) ? (o as Record<string, unknown>)[k] : undefined);
 
-function set(obj: Record<string, unknown>, path: string, value: unknown) {
-  const keys = path.split(".");
+function set(obj: Record<string, unknown>, keys: string[], value: unknown) {
   let o = obj;
   for (const k of keys.slice(0, -1)) {
-    if (o[k] === null || typeof o[k] !== "object") o[k] = {};
+    const next = held(o, k);
+    if (next === null || typeof next !== "object") o[k] = {};
     o = o[k] as Record<string, unknown>;
   }
   o[keys[keys.length - 1]!] = value;
@@ -100,7 +102,7 @@ function set(obj: Record<string, unknown>, path: string, value: unknown) {
 export function toFormState(schema: JSONSchema | undefined, values: Record<string, unknown> | undefined): SchemaFormState {
   const state: SchemaFormState = {};
   for (const f of schemaFields(schema)) {
-    const v = get(values, f.path);
+    const v = f.keys.reduce<unknown>(held, values);
     state[f.path] = v === undefined ? "" : f.kind === "json" ? JSON.stringify(v) : String(v);
   }
   return state;
@@ -114,7 +116,7 @@ export function fromFormState(schema: JSONSchema | undefined, state: SchemaFormS
   const values: Record<string, unknown> = {};
   const errors: Record<string, string> = {};
   for (const f of schemaFields(schema)) {
-    const text = (state[f.path] ?? "").trim();
+    const text = String(held(state, f.path) ?? "").trim();
     if (text === "") {
       if (f.required) errors[f.path] = `Enter ${f.label}.`;
       continue;
@@ -149,7 +151,7 @@ export function fromFormState(schema: JSONSchema | undefined, state: SchemaFormS
         if (s.minLength !== undefined && text.length < s.minLength) errors[f.path] = `At least ${s.minLength} characters.`;
         else if (s.maxLength !== undefined && text.length > s.maxLength) errors[f.path] = `At most ${s.maxLength} characters.`;
     }
-    set(values, f.path, v);
+    set(values, f.keys, v);
   }
   return { values, errors };
 }

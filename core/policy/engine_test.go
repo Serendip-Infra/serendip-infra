@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -435,8 +436,8 @@ func TestBuiltInRolesAreValid(t *testing.T) {
 			t.Errorf("built-in %s (%s): %v", r.RoleName, id, err)
 		}
 	}
-	if len(policy.BuiltInRoles()) != 12 {
-		t.Errorf("%d built-in roles, want 12", len(policy.BuiltInRoles()))
+	if len(policy.BuiltInRoles()) != 13 {
+		t.Errorf("%d built-in roles, want 13", len(policy.BuiltInRoles()))
 	}
 }
 
@@ -708,7 +709,7 @@ func TestWorkloadRoles(t *testing.T) {
 	}
 	for _, role := range []string{policy.OwnerRoleID, policy.ContributorRoleID, policy.ReaderRoleID,
 		policy.UserAccessAdministratorRoleID, policy.RBACAdministratorRoleID, policy.LogReaderRoleID,
-		policy.IncidentResponderRoleID, policy.NodeAgentRoleID, policy.NodeOnboardingRoleID, policy.BackupContributorRoleID} {
+		policy.IncidentResponderRoleID, policy.NodeAgentRoleID, policy.NodeOnboardingRoleID, policy.BackupContributorRoleID, policy.TerminalUserRoleID} {
 		if err := w.engine.CheckAssign(w.ctx, alice, resource.RoleAssignmentSpec{Principal: asWorkload, RoleDefinitionID: role, Scope: projA}); !errors.Is(err, policy.ErrNotAssignable) {
 			t.Errorf("workload %s: err = %v, want ErrNotAssignable", role, err)
 		}
@@ -809,6 +810,29 @@ func TestADecisionAfterAChangeNeverReadsTheIndexFromBefore(t *testing.T) {
 	for name, ch := range map[string]chan policy.Effect{"the reloading decision": first, "the later decision": later} {
 		if got := <-ch; got != policy.Deny {
 			t.Errorf("%s = %v, want Deny", name, got)
+		}
+	}
+}
+
+func TestAssignedScopes(t *testing.T) {
+	w := newWorld(t)
+	w.grant(alice, policy.ReaderRoleID, web, nil)
+	w.grant(alice, policy.ContributorRoleID, web, nil)
+	w.grantGroup("eng", policy.ReaderRoleID, projB)
+	w.grant(bob, policy.ReaderRoleID, projA, nil)
+	member := alice
+	member.Groups = []string{"eng"}
+	// A run with its own grants has theirs, whoever it runs as.
+	run := alice
+	run.Run = &policy.Run{Grants: []policy.Grant{{RoleDefinitionID: policy.ReaderRoleID, Scope: dev}, {RoleDefinitionID: policy.LogReaderRoleID, Scope: dev}}}
+	for _, tt := range []struct {
+		name string
+		p    policy.Principal
+		want []resource.Scope
+	}{{"two roles at one scope", alice, []resource.Scope{web}}, {"and a group's", member, []resource.Scope{web, projB}}, {"nobody", carol, nil}, {"a run", run, []resource.Scope{dev}}} {
+		got, err := w.engine.AssignedScopes(w.ctx, tt.p)
+		if err != nil || !slices.Equal(got, tt.want) {
+			t.Errorf("%s: %v, %v; want %v", tt.name, got, err, tt.want)
 		}
 	}
 }

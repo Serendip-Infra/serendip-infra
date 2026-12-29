@@ -149,6 +149,7 @@ func TestStartBuild_PublicCreatesOnlyTheRun(t *testing.T) {
 			Parameters struct {
 				Repository struct{ URL, Branch, Commit, Path string }
 				Dockerfile string
+				HomePage   *string
 				Image      struct{ Repository string }
 			}
 		}
@@ -162,7 +163,7 @@ func TestStartBuild_PublicCreatesOnlyTheRun(t *testing.T) {
 	}
 	repo := w.Parameters.Repository
 	if repo.URL != "https://github.com/org/repo.git" || repo.Branch != "main" || repo.Commit != testCommit || repo.Path != "svc" ||
-		w.Parameters.Dockerfile != "Dockerfile" || w.Parameters.Image.Repository != imageRepository(testCompID) {
+		w.Parameters.Dockerfile != "Dockerfile" || w.Parameters.HomePage == nil || *w.Parameters.HomePage != "" || w.Parameters.Image.Repository != imageRepository(testCompID) {
 		t.Errorf("parameters = %+v", w.Parameters)
 	}
 	if !strings.HasPrefix(w.Parameters.Image.Repository, "serendip/cmp-") {
@@ -794,6 +795,25 @@ func TestObserveBuild_FinishedBuildSendsNoDelete(t *testing.T) {
 	}
 	if n := e.api.count("DELETE "); n != 0 {
 		t.Errorf("%d DELETEs for a finished Build's read", n)
+	}
+}
+
+// Spec 035 T041: the port the image exposes comes with the build; none, or
+// an older workflow's run, is 0.
+func TestObserveBuild_Port(t *testing.T) {
+	for value, want := range map[string]int32{"80": 80, "": 0, "70000": 0, "http": 0} {
+		push := strings.Replace(node(BuildPushStep, "Succeeded", "", ImageOutput, testImage), `"parameters":[`,
+			fmt.Sprintf(`"parameters":[{"name":%q,"value":%q},`, PortOutput, value), 1)
+		e := newBuildsEnv(t)
+		e.api.put(testRunPath, kubernetes.Object{Kind: "WorkflowRun", Status: json.RawMessage(runJSON(condSucceeded, ""))})
+		e.api.put(testWorkflow, kubernetes.Object{Kind: "Workflow", Status: json.RawMessage(argoJSON("Succeeded", "", push))})
+		obs, err := e.b.ObserveBuild(context.Background(), testBuild())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if obs.Port != want || obs.Image != testImage {
+			t.Errorf("%q: port %d, image %q; want %d", value, obs.Port, obs.Image, want)
+		}
 	}
 }
 

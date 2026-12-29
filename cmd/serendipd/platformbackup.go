@@ -178,7 +178,7 @@ func platformBackupHealth(db *sql.DB) func(context.Context) (reconcile.PlatformB
 		Points:   sqlite.NewStore[resource.PlatformRecoveryPointSpec, resource.PlatformRecoveryPointStatus](db, resource.KindPlatformRecoveryPoint),
 		Vaults: reconcile.VaultAccess{
 			Vaults:  sqlite.NewStore[resource.BackupVaultSpec, resource.BackupVaultStatus](db, resource.KindBackupVault),
-			Secrets: sqlite.NewStore[resource.SecretSpec, resource.SecretStatus](db, resource.KindSecret),
+			Secrets: sqlite.NewStore[resource.SecretSpec, resource.SecretStatus](db, resource.KindSecret).SetResourceUniqueKey(resource.SecretKey),
 		},
 		Marks: sqlite.VaultMarks{DB: db}, Now: time.Now,
 	})

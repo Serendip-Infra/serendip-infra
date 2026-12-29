@@ -53,9 +53,23 @@ const pairs = [
   ["danger", "danger-bg", 4.5],
   ["warn-text", "warn-bg", 4.5],
   ["unknown", "surface-raised", 4.5],
-  ["rail-text", "rail-bg", 4.5],
-  ["rail-muted", "rail-bg", 4.5],
-  ["rail-text-strong", "rail-active", 4.5],
+  ["menu-text", "menu-bg", 4.5],
+  ["menu-text", "menu-hover", 4.5],
+  ["menu-text-strong", "menu-bg", 4.5],
+  ["menu-text-strong", "menu-hover", 4.5],
+  ["menu-text-strong", "menu-active", 4.5],
+  ["danger", "menu-bg", 4.5],
+  ["focus", "menu-bg", 3],
+  ["text", "surface-hover", 4.5],
+  ["text-muted", "surface-hover", 4.5],
+  ["text", "selection", 4.5],
+  ["accent", "selection", 4.5],
+  ["text-muted", "selection", 4.5],
+  ["text", "danger-bg", 4.5],
+  ["text-muted", "danger-bg", 4.5],
+  ["accent", "danger-bg", 4.5],
+  ["danger-text", "danger", 4.5],
+  ["ok", "surface-hover", 4.5],
   ["border-strong", "surface-raised", 3],
   ["focus", "surface-page", 3],
   ["focus", "surface-raised", 3],
@@ -72,6 +86,14 @@ const pairs = [
 ];
 
 let failed = 0;
+// The same dark theme, chosen by the system or by data-theme.
+const system = vars(block(':root:not([data-theme="light"])'));
+for (const [k, v] of Object.entries(vars(block(':root[data-theme="dark"]')))) {
+  if (system[k] !== v) {
+    console.error(`dark: --${k} differs between the two dark blocks`);
+    failed++;
+  }
+}
 for (const [name, theme] of [["light", light], ["dark", dark]]) {
   for (const [fg, bg, min] of pairs) {
     if (!theme[fg] || !theme[bg]) {

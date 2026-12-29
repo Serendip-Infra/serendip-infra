@@ -203,7 +203,7 @@ func (r *DeploymentReconciler) resolveSecretEnv(ctx context.Context, comp resour
 			}
 			v, values[e.Secret] = read, read
 		}
-		raw, ok := v[e.Key]
+		raw, ok := secretValueAt(v, e.Key)
 		if !ok {
 			return keep(false, secretEnvCond(resource.ConditionFalse, ReasonSecretKeyNotFound, fmt.Sprintf("Secret %s has no key %q (for %s)", e.Secret, e.Key, e.Env))), nil
 		}

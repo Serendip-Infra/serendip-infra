@@ -102,6 +102,18 @@ type LoginClient interface {
 	VerifyIDToken(ctx context.Context, raw, nonce string) (subject string, err error)
 }
 
+// Confirmer has a signed-in person prove again that it's them, just before
+// something as sensitive as seeing a secret's value (spec 035 plan decision
+// 35). It never reuses an earlier sign-in, and nothing it's answered can be
+// used as one. Errors follow LoginClient's rule.
+type Confirmer interface {
+	// ConfirmURL is where to send the browser, as LoginClient.AuthCodeURL.
+	ConfirmURL(ctx context.Context, state, nonce, codeChallenge string) (string, error)
+	// Confirmed trades the code the browser came back with for who proved
+	// it's them, and when the provider says they did.
+	Confirmed(ctx context.Context, code, codeVerifier, nonce string) (subject string, at time.Time, err error)
+}
+
 // ActorPrefix starts every audit actor that names an authenticated person,
 // so it can't be confused with a static API-key actor (which may not use
 // it).

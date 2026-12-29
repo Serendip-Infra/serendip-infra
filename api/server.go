@@ -25,6 +25,7 @@ import (
 	"github.com/serendip-infra/serendip-infra/core/resource"
 	"github.com/serendip-infra/serendip-infra/core/store"
 	"github.com/serendip-infra/serendip-infra/core/store/sqlite"
+	"github.com/serendip-infra/serendip-infra/core/terminal"
 )
 
 // NewServer assembles the full HTTP API: one ResourceHandler per resource
@@ -320,14 +321,19 @@ type serverOptions struct {
 	// setupH is the one setup handler, built in NewServer.
 	setupH *setupHandler
 	// policy is a shared policy engine (WithPolicyEngine); nil makes one.
-	policy    *policy.Engine
+	policy *policy.Engine
+	// activity reads the activity log (WithActivity); nil reads it through
+	// the store's own connection.
+	activity  store.ActivityReader
 	directory identity.Directory
 	runtime   reconcile.RuntimeProvider
-	schemas   reconcile.ConfigSchemaProvider
-	platform  reconcile.PlatformViewProvider
-	packages  reconcile.Catalogue
-	builds    reconcile.BuildProvider
-	obs       reconcile.ObservabilityProvider
+	// imagePorts reads an image's ports from its registry (WithImagePorts).
+	imagePorts ImagePortsFunc
+	schemas    reconcile.ConfigSchemaProvider
+	platform   reconcile.PlatformViewProvider
+	packages   reconcile.Catalogue
+	builds     reconcile.BuildProvider
+	obs        reconcile.ObservabilityProvider
 	// tracing and networkFacts are spec 025's traces and network facts.
 	tracing      reconcile.TracingProvider
 	networkFacts NetworkFactsFunc
@@ -375,6 +381,11 @@ type serverOptions struct {
 	// share it.
 	https  HTTPSOptions
 	httpsH *httpsHandler
+	// protectionChanged wakes the protection reconciler (spec 035).
+	protectionChanged func()
+	directChanges     func(context.Context) ([]resource.DirectChange, error)
+	// terminals opens terminals in running apps (spec 035, WithTerminals).
+	terminals *terminal.Manager
 }
 
 // WithInvestigations makes the API change Investigations through the
@@ -432,6 +443,12 @@ func WithSecretEnvChanged(f func(ctx context.Context, componentID string)) Serve
 // (spec 036), instead of making its own. The caller stops it.
 func WithPolicyEngine(e *policy.Engine) ServerOption {
 	return func(o *serverOptions) { o.policy = e }
+}
+
+// WithActivity reads the activity log through log, on a connection of its own
+// (spec 035 plan decision 9), so a long read doesn't hold up writes.
+func WithActivity(log store.ActivityReader) ServerOption {
+	return func(o *serverOptions) { o.activity = log }
 }
 
 // WithDirectory lets the authorization routes read the identity provider's
@@ -492,14 +509,17 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	// the per-kind generic type parameters, which is worse).
 	mountResource[resource.OrganizationSpec, resource.OrganizationStatus](apiMux, db, bus, resource.KindOrganization, "organizations")
 	mountResource[resource.TeamSpec, resource.TeamStatus](apiMux, db, bus, resource.KindTeam, "teams")
-	envStore := sqlite.NewStore[resource.EnvironmentSpec, resource.EnvironmentStatus](db, resource.KindEnvironment).SetBus(bus)
+	envStore := sqlite.NewStore[resource.EnvironmentSpec, resource.EnvironmentStatus](db, resource.KindEnvironment).SetBus(bus).SetDeleteGuard(sqlite.EnvironmentDeleteGuard)
 	projectStore := sqlite.NewStore[resource.ProjectSpec, resource.ProjectStatus](db, resource.KindProject).SetBus(bus)
 	appStore := sqlite.NewStore[resource.ApplicationSpec, resource.ApplicationStatus](db, resource.KindApplication).SetBus(bus)
 	// A Project's pipeline names only its own Environments (spec 020).
 	NewResourceHandler[resource.ProjectSpec, resource.ProjectStatus](projectStore, "projects").WithValidate(projectValidator(envStore)).Register(apiMux)
 	// An Environment's availability is the server's (spec 031 T023,
 	// constitution 6): a client can't claim ha.
-	NewResourceHandler[resource.EnvironmentSpec, resource.EnvironmentStatus](envStore, "environments").WithServerStatus().Register(apiMux)
+	NewResourceHandler[resource.EnvironmentSpec, resource.EnvironmentStatus](envStore, "environments").WithServerStatus().
+		WithAuthorize(resource.KindEnvironment, func(ctx context.Context, kind resource.Kind, resourceID, decision string) error {
+			return sqlite.RecordDenied(ctx, db, kind, resourceID, decision)
+		}, environmentTerminals).Register(apiMux)
 	mountResource[resource.SiteSpec, resource.SiteStatus](apiMux, db, bus, resource.KindSite, "sites")
 	mountResource[resource.ClusterSpec, resource.ClusterStatus](apiMux, db, bus, resource.KindCluster, "clusters")
 	// Nodes, invitations, plans and availability (spec 031).
@@ -512,6 +532,7 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	opts.agent.register(apiMux)
 	// The HTTPS setting and certificates (spec 034).
 	opts.httpsH.Register(apiMux)
+	newProtectionHandler(db, opts).Register(apiMux)
 	// An Application's createdFrom is the server's (spec 027).
 	NewResourceHandler[resource.ApplicationSpec, resource.ApplicationStatus](appStore, "applications").
 		WithServerFields(applicationCreatedFrom).Register(apiMux)
@@ -585,6 +606,7 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	templates.Register(apiMux)
 	runtime := NewRuntimeHandler(deployStore, envStore, opts.runtime)
 	runtime.Register(apiMux)
+	newTerminalHandler(opts.terminals, recordDeniedIn(db)).Register(apiMux)
 	// Builds (spec 022): triggered and cancelled through the store; logs
 	// share the Deployment logs' caps.
 	(&BuildHandler{
@@ -644,7 +666,7 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		channels:     channelStore,
 		smtp:         smtpStore,
 		heartbeats:   sqlite.NewStore[resource.HeartbeatSpec, resource.HeartbeatStatus](db, resource.KindHeartbeat).SetBus(bus).SetUniqueKey(resource.HeartbeatKey),
-		secrets:      sqlite.NewStore[resource.SecretSpec, resource.SecretStatus](db, resource.KindSecret),
+		secrets:      sqlite.NewStore[resource.SecretSpec, resource.SecretStatus](db, resource.KindSecret).SetResourceUniqueKey(resource.SecretKey),
 		notifier:     opts.notifier,
 		read:         opts.notifySecrets,
 		recordDenied: recordDeniedIn(db),
@@ -696,6 +718,7 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		alerts: alertStore,
 		rules:  ruleStore,
 		comps:  compStore,
+		apps:   appStore,
 		now:    time.Now,
 		// The rule actions' answers show the live time too (RP-080).
 		evaluated: opts.evaluated,
@@ -709,7 +732,7 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	// secretReconciler, not just a store.Store), and is skipped
 	// entirely when secretReconciler is nil (see this func's own doc
 	// comment).
-	secretStore := sqlite.NewStore[resource.SecretSpec, resource.SecretStatus](db, resource.KindSecret).SetBus(bus)
+	secretStore := sqlite.NewStore[resource.SecretSpec, resource.SecretStatus](db, resource.KindSecret).SetResourceUniqueKey(resource.SecretKey).SetBus(bus)
 	aiSettingsStore := sqlite.NewStore[resource.AISettingsSpec, resource.AISettingsStatus](db, resource.KindAISettings).SetBus(bus)
 	runSecretsFor := runSecrets{ids: func(ctx context.Context) ([]string, error) {
 		all, err := secretStore.List(ctx, store.ListOptions{})
@@ -723,7 +746,9 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		return sec.Metadata.Name, err == nil
 	}, classes: maskClassesFrom(aiSettingsStore)}
 	if secretReconciler != nil {
-		NewSecretHandler(secretStore, secretReconciler).Register(apiMux)
+		NewSecretHandler(secretStore, secretReconciler, func(ctx context.Context, id string) error {
+			return sqlite.RecordRead(ctx, db, resource.KindSecret, id)
+		}).Register(apiMux)
 		runSecretsFor.values = secretReconciler
 	}
 	// Investigation runs (spec 029): claimed, renewed, released and
@@ -755,6 +780,12 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	registerInsights(apiMux, db, bus, channelStore)
 	registerCosts(apiMux, db)
 	registerDeliveries(apiMux, db)
+	if opts.activity == nil {
+		opts.activity = sqlite.NewActivity(db)
+	}
+	newActivityHandler(opts.activity, engine).Register(apiMux)
+	registerProjectOverview(apiMux, db)
+	(&imagePortsHandler{read: opts.imagePorts}).Register(apiMux)
 	// The Incident chat card (spec 029 plan decision 16): conversations
 	// private to their owner, answered by a runner through the turn hub.
 	msgStore := sqlite.NewStore[resource.IncidentMessageSpec, resource.IncidentMessageStatus](db, resource.KindIncidentMessage).SetBus(bus)

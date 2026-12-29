@@ -66,11 +66,11 @@ export type SecretFileErrors = Partial<Record<"secret" | "key" | "name", string>
 /** Checks a draft before it's added to rows. */
 export function validateFileDraft(d: SecretFileDraft, rows: SecretFileRow[]): SecretFileErrors {
   const errors: SecretFileErrors = {};
-  if (d.secret === "") errors.secret = "Choose a Secret.";
-  if (!secretKeyOK(d.key)) errors.key = "Enter the key in the Secret's value: 1 to 256 bytes, no control characters.";
+  if (d.secret === "") errors.secret = "Choose a secret.";
+  if (!secretKeyOK(d.key)) errors.key = "Enter a key, at most 256 bytes.";
   const name = d.name.trim();
   if (!fileNameOK(name)) errors.name = "Use letters, digits, '.', '_' and '-', not starting with '.'.";
-  else if (rows.some((r) => r.name === name)) errors.name = "A file of this name is already listed: remove it first to change it.";
+  else if (rows.some((r) => r.name === name)) errors.name = "A file of this name is already listed.";
   if (rows.length >= maxSecretFiles) errors.name = `At most ${maxSecretFiles} secret files.`;
   return errors;
 }

@@ -118,6 +118,15 @@ relies on.
   same cluster. A remote workflow plane needs another path.
 - **New commits are noticed within 5 minutes,** not at once.
 
+## Amendment 1: plain websites (spec 035 T049, 2026-12-27)
+
+- **A source may be a plain website** in place of having a Dockerfile (`source.homePage`). The
+  same step copies the folder into `nginxinc/nginx-unprivileged`, pinned by tag in
+  `providers/build/openchoreo/VERSIONS.md`.
+- **It's pulled from Docker Hub at each build,** as most Dockerfiles' base images are, so its
+  limit for anonymous pulls applies.
+- **Buildpacks still wait,** until after GA: large, slow builder images.
+
 ## Alternatives rejected
 
 - **OpenChoreo's sample workflows:** they need ESO, `generate-workload`

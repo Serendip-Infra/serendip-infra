@@ -49,11 +49,16 @@ var accessManagementActions = []string{
 // Changing the HTTPS setting and uploading one are an Owner's (builtins.go)
 // but not a person's alone: an Owner's assistant may, as for the AI
 // connection, so MCP keeps them (criterion 16; T022's contract review).
+//
+// Whether the cluster refuses changes that go around Serendip is what holds
+// an agent with cluster access of its own (spec 035): a person's. So is
+// letting an Environment have terminals: that switch is what keeps a
+// person's own tools out of its containers (terminalRefused has the rest).
 var personOnly = []string{ActionInvestigationsAccess, ActionNodeRevokeCredential, ActionNodeRejectJoin,
 	ActionBackupVaultCreateKey, ActionBackupVaultConfirmKey, ActionBackupVaultSearch, ActionBackupPoliciesWrite,
 	ActionPlatformBackupPolicyWrite, ActionPlatformBackupPolicyDelete, ActionPlatformBackupCreateKit, ActionPlatformBackupConfirmKit,
 	ActionPlatformRecoveryPointsWrite, ActionPlatformRecoveryPointsDelete, ActionPlatformRestoreCancelApproval, ActionPlatformRestoreResume,
-	ActionCertificatesDelete}
+	ActionCertificatesDelete, ActionProtectionWrite, ActionEnvironmentAllowTerminals}
 
 // isPersonOnly reports whether a is one of them.
 func isPersonOnly(a Action) bool {
@@ -66,6 +71,14 @@ func isPersonOnly(a Action) bool {
 		}
 	}
 	return false
+}
+
+// terminalRefused reports whether a opens a terminal and p isn't a person
+// acting directly (specs/035 plan decision 15). It's narrower than
+// personOnly: an API key is refused too, since a shell in a container is
+// for a person at a keyboard (constitution 5: no raw shell for AI).
+func terminalRefused(p Principal, a Action) bool {
+	return !a.Data && strings.EqualFold(a.Name, ActionDeploymentTerminal) && (p.Type != resource.PrincipalPerson || p.guarded() || p.Run != nil)
 }
 
 // ErrAgentGuardrail is wrapped by every refusal of an assignment that

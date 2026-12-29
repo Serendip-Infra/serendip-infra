@@ -1,0 +1,14 @@
+ok   expense-change: nothing sideways at 390 px
+ok   the amount is changed, and nothing else of it
+ok   its machine is left from today, and the past stays the machine's
+ok   expenses: nothing sideways at 390 px
+ok   template-edit: nothing sideways at 390 px
+ok   the template's name, title and description are changed
+ok   no errors in the browser
+all good
+-- --secret, on the dev server
+ok   secret-rename: nothing sideways at 390 px
+ok   a taken name is refused; another is saved and shown, and the path stays
+ok   no errors in the browser
+deleted the project
+all good

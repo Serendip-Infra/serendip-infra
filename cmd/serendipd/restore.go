@@ -1121,6 +1121,7 @@ func runRestore(ctx context.Context, args []string, stdin io.Reader, stdout, std
 	if err != nil {
 		return err
 	}
+	noteForeignKubeconfig(stderr, *kubeconfig)
 	if dir := filepath.Dir(*dbPath); !fileExists(dir) {
 		return fmt.Errorf("the store's folder %s doesn't exist", dir)
 	}

@@ -1,0 +1,147 @@
+00:45:31 serendipd started, PID 17360
+00:45:31 failures: none
+00:48:11 PASS installed in 160 s
+00:48:11 failures: none
+00:48:16 wrote t024-writers.txt - who wrote the platform's objects
+00:48:16 failures: none
+00:48:40 PASS create and deploy an app (18 s)
+00:48:40 PASS the app answers at http://development-web-t024-bdaf.localhost:30080/
+00:49:19 PASS a new version is deployed (39 s)
+00:49:33 PASS promote to production (14 s)
+00:49:52 PASS roll back (18 s)
+00:49:54 PASS a configuration change restarts the app (there's no Restart yet) (2 s)
+00:49:54 pods with the change: 2
+00:49:54 failures: none
+00:51:33 PASS install the package openchoreo-workflow-plane (91 s)
+00:52:40 PASS build from source
+00:53:17 PASS deploy what was built (37 s)
+00:54:03 PASS install the package secretfiles (47 s)
+00:54:03 PASS remove the package secretfiles (0 s)
+00:54:28 PASS change the domain to t035.test (25 s)
+00:54:28 PASS the app is Ready after it (0 s)
+00:54:43 PASS and back to localhost (15 s)
+00:54:47 PASS the app is Ready after it (4 s)
+00:54:47 PASS a vault (0 s)
+00:55:30 PASS back up the platform (every part is in the vault)
+00:55:30 failures: none
+00:55:46 PASS delete a Deployment (0 s)
+00:55:46 PASS delete an environment (0 s)
+00:55:46 PASS delete the Project with all in it (0 s)
+00:55:59 PASS its namespaces are gone
+00:55:59 PASS Serendip forgets the package openchoreo-workflow-plane (0 s)
+00:56:03 PASS remove the package openchoreo-workflow-plane: its Helm release is gone (4 s)
+00:59:03 PASS install the package openchoreo-observability-plane (181 s)
+00:59:32 PASS install the package openchoreo-tracing (28 s)
+00:59:32 PASS Serendip forgets the package openchoreo-tracing (0 s)
+00:59:32 PASS remove the package openchoreo-tracing: its Helm release is gone (0 s)
+00:59:42 PASS Serendip forgets the package openchoreo-observability-plane (0 s)
+00:59:49 PASS remove the package openchoreo-observability-plane: its Helm release is gone (7 s)
+00:59:49 wrote t024-writers-report.txt - who wrote the platform's objects
+00:59:49 failures: none
+01:08:33 PASS create and deploy an app (18 s)
+01:08:33 PASS the app answers at http://development-web-t024-677c.localhost:30080/
+01:08:33 failures: none
+01:08:34 FAIL refused: edit a Component
+01:08:34 PASS refused: patch a Component
+01:08:34 PASS refused: patch a DataPlane's status
+01:08:34 FAIL refused: create a Project
+01:08:34 PASS refused: delete a Component
+01:08:34 PASS refused: delete every ReleaseBinding
+01:08:34 PASS refused: delete the platform's Namespace
+01:08:34 PASS refused: delete an app's Namespace
+01:08:34 PASS refused: delete a CRD
+01:08:35 PASS refused: patch the policy that closes the API
+01:08:35 PASS refused: delete the policy that closes the API
+01:08:35 PASS reading works
+01:08:41 PASS other Namespaces can be made and deleted
+01:08:41 PASS break-glass (a), --as serendip:control-plane, passes
+01:08:41 wrote t024-refused.txt - what an administrator's kubectl gets
+01:08:41 failures: ['refused: edit a Component', 'refused: create a Project']
+01:08:54 PASS refused: edit a Component
+01:08:55 PASS refused: patch a Component
+01:08:55 PASS refused: patch a DataPlane's status
+01:08:55 PASS refused: create a Project
+01:08:55 PASS refused: delete a Component
+01:08:55 PASS refused: delete every ReleaseBinding
+01:08:55 PASS refused: delete the platform's Namespace
+01:08:55 PASS refused: delete an app's Namespace
+01:08:55 PASS refused: delete a CRD
+01:08:55 PASS refused: patch the policy that closes the API
+01:08:56 PASS refused: delete the policy that closes the API
+01:08:56 PASS reading works
+01:09:02 PASS other Namespaces can be made and deleted
+01:09:02 PASS break-glass (a), --as serendip:control-plane, passes
+01:09:02 wrote t024-refused.txt - what an administrator's kubectl gets
+01:09:02 failures: none
+01:09:18 PASS a new version is deployed (45 s)
+01:09:33 PASS promote to production (14 s)
+01:09:51 PASS roll back (18 s)
+01:10:07 PASS a configuration change restarts the app with a new pod (there's no Restart in Serendip yet) (14 s)
+01:11:33 PASS install the package openchoreo-workflow-plane (85 s)
+01:12:22 PASS build from source
+01:12:46 PASS deploy what was built (25 s)
+01:13:03 PASS install the package secretfiles (16 s)
+01:13:03 PASS Serendip forgets the package secretfiles (0 s)
+01:13:03 PASS remove the package secretfiles: its Helm release is gone (0 s)
+01:13:28 PASS change the domain to t035.test (25 s)
+01:13:28 PASS the app is Ready after it (0 s)
+01:13:43 PASS and back to localhost (15 s)
+01:13:47 PASS the app is Ready after it (4 s)
+01:13:47 PASS a vault (0 s)
+01:13:53 FAIL back up the platform (the part host: the vault holds platform backups of this install made with another encryption key)
+01:13:53 failures: ['back up the platform']
+01:13:57 serendipd stopped, PID 17360
+01:13:57 failures: none
+01:13:58 PASS refused: edit a Component
+01:13:58 PASS refused: patch a Component
+01:13:58 PASS refused: patch a DataPlane's status
+01:13:59 PASS refused: create a Project
+01:13:59 PASS refused: delete a Component
+01:13:59 PASS refused: delete every ReleaseBinding
+01:13:59 PASS refused: delete the platform's Namespace
+01:13:59 PASS refused: delete an app's Namespace
+01:13:59 PASS refused: delete a CRD
+01:13:59 PASS refused: patch the policy that closes the API
+01:13:59 PASS refused: delete the policy that closes the API
+01:13:59 PASS reading works
+01:14:05 PASS other Namespaces can be made and deleted
+01:14:06 PASS break-glass (a), --as serendip:control-plane, passes
+01:14:06 wrote t024-refused.txt - what an administrator's kubectl gets
+01:14:06 failures: none
+01:14:25 PASS Serendip's certificate still works after the node's restart (serendip:control-plane)
+01:14:25 FAIL the policies are still there and enforce
+01:14:25 serendipd started, PID 32480
+01:15:45 serendipd stopped, PID 32480
+01:16:04 PASS Serendip's certificate still works after the node's restart (serendip:control-plane)
+01:16:04 PASS the policies are still there and enforce
+01:16:04 serendipd started, PID 24572
+01:18:04 PASS the app is Ready again (88 s)
+01:18:04 PASS the app answers 127 s after the restart
+01:18:06 PASS a vault (2 s)
+01:18:46 PASS back up the platform (every part is in the vault)
+01:18:46 PASS delete a Deployment (0 s)
+01:18:46 PASS delete an environment (0 s)
+01:18:46 PASS delete the Project with all in it (0 s)
+01:18:59 PASS its namespaces are gone
+01:18:59 PASS Serendip forgets the package openchoreo-workflow-plane (0 s)
+01:19:03 PASS remove the package openchoreo-workflow-plane: its Helm release is gone (4 s)
+01:21:05 PASS install the package openchoreo-observability-plane (122 s)
+01:21:23 PASS install the package openchoreo-tracing (18 s)
+01:21:23 PASS Serendip forgets the package openchoreo-tracing (0 s)
+01:21:24 PASS remove the package openchoreo-tracing: its Helm release is gone (1 s)
+01:21:24 PASS Serendip forgets the package openchoreo-observability-plane (0 s)
+01:21:32 PASS remove the package openchoreo-observability-plane: its Helm release is gone (8 s)
+01:21:32 failures: none
+01:53:48 wrote t024-writers-enforce.txt - who wrote the platform's objects since 2026-12-27T19:29:50Z
+01:53:48 failures: none
+01:53:49 serendipd stopped, PID 24572
+01:53:49 failures: none
+01:56:16 PASS restore the platform's backup (78 s)
+01:56:16 serendipd started, PID 30460
+01:58:35 PASS the platform is installed, and resumed (217 s)
+01:59:35 PASS the app from before the restore is Ready (61 s)
+01:59:35 failures: none
+01:59:52 wrote t024-writers-restore.txt - who wrote the platform's objects
+01:59:52 failures: none
+01:59:52 serendipd stopped, PID 30460
+01:59:52 failures: none

@@ -54,7 +54,7 @@ export function SchemaForm({
   if (fields.length === 0) return <p className="field-hint">The platform publishes no settings here.</p>;
   const groups = [...new Set(fields.map((f) => f.group))];
   const render = (f: SchemaField) => (
-    <Field key={f.path} f={f} id={`${idPrefix}-${f.path.replace(/\./g, "-")}`} value={state[f.path] ?? ""} error={errors[f.path]} onChange={(v) => onChange(f.path, v)} />
+    <Field key={f.path} f={f} id={`${idPrefix}-${f.path.replace(/\./g, "-")}`} value={Object.hasOwn(state, f.path) ? state[f.path]! : ""} error={Object.hasOwn(errors, f.path) ? errors[f.path] : undefined} onChange={(v) => onChange(f.path, v)} />
   );
   return (
     <div className="rows">

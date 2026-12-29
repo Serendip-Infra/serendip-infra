@@ -1,5 +1,6 @@
 import type { TopologyView, TrafficEdge } from "../api/types";
 import { trafficLevel } from "../lib/networking";
+import { scrollable } from "../lib/scrollable";
 
 const COL = 220;
 const ROW = 64;
@@ -64,7 +65,7 @@ export function TopologyDiagram({ view, label, traffic }: { view: TopologyView; 
   const width = PAD * 2 + (Math.max(0, ...level.values()) * COL + BOX_W);
   const height = PAD * 2 + Math.max(1, ...rows.values()) * ROW - (ROW - BOX_H);
   return (
-    <div className="table-wrap">
+    <div className="table-wrap" ref={scrollable}>
       <svg className="topology" viewBox={`0 0 ${width} ${height}`} width={width} height={height} role="img" aria-label={label}>
         <defs>
           <marker id="topology-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">

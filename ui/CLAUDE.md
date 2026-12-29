@@ -14,8 +14,16 @@ rules: `ui/DESIGN.md`. Dependency decisions: ADR 0012.
   shows what will be removed and the request, and the server records the
   delete as an Approval. Removing a role assignment (spec 017) keeps its
   own confirmation; the server records an Approval for it too.
-- Secrets: metadata only. The console never calls `/v1/secrets/{id}/value`
-  (a separate data permission and its own spec).
+- Secrets: only `components/SecretPeek` reads a value
+  (`GET /v1/secrets/{id}/value`), for its eye (spec 035 T054). It keeps it
+  in its own state for 30 seconds, never in a poll, storage or address; the
+  server wants the person's password again first (`lib/passwordAgain`,
+  also for the recovery kit, which holds three values). A typed value lives only
+  in the state of `components/NewSecret`'s and `components/SecretItem`'s
+  dialogs, and `screens/app/Variables`'s, until it's sent. It's in
+  no address, storage, poll's cache or error, and "Same request through the
+  API" shows `(hidden)`. Its field is `SecretValueFields`: not a password
+  field, which browsers offer to remember.
 - One-time values (a join invitation's code, a backup vault's encryption
   key) are shown once, from the answer that made them, and live only in
   that component's state until the person is done. They never go into a
@@ -37,14 +45,34 @@ rules: `ui/DESIGN.md`. Dependency decisions: ADR 0012.
 - One design system: tokens and shared components only (`ui/DESIGN.md`).
   No one-off colours, sizes or components in screens.
 - The JS budget covers the first load only (`scripts/check-size.mjs`).
-  Screens people open rarely load on demand through `lib/lazy.ts`
-  (`lazyNamed`) behind a `Suspense`, and nothing else may import them
-  statically, or they fall back into the first load (RP-164). Frequent
-  screens stay in the first load.
+  The frame, Home and a Project's overview are in it; every other area
+  loads on demand (`area` in `src/routes.tsx`), early when a link to it is
+  pointed at. Nothing in the first load may import such a screen
+  statically, or it falls back into it (RP-164, spec 035).
+- An address is defined once, in `src/routes.tsx`, and built with
+  `lib/addresses.ts`. One that changes gets a line in
+  `lib/oldAddresses.ts`: sent messages and bookmarks keep working.
+  - Code uses addresses with IDs only. The browser shows names
+    (`/projects/shop/development/apps/web`): `lib/names.ts` translates, in
+    the router. So read the address with `useLocation` or
+    `currentLocation`, never `window.location`. A new section of a Project
+    goes in its `sections`.
+- What's typed and shown in a terminal (`src/lib/shell.ts`) goes nowhere
+  else: not in state, storage, an address, an error or "Same request". Its
+  requests use `apiSend`, which doesn't make the page's polls ask again.
+- Every API operation is called here or listed in `console-omissions.json`
+  with a reason (spec 035 T036). `go test ./api -run TestConsole` reads the
+  source for it: a new way to send a request (a hook or component that takes
+  a path) gets a line in `api/console_coverage_test.go`.
+- Only polls share answers (`api/shared.ts`). Read what a form will edit
+  with a plain `apiFetch`, which always asks the server.
 
 ## Dependencies (supply chain)
 
-- Runtime dependencies are only `react` and `react-dom`. Adding any
+- Runtime dependencies are only `react`, `react-dom` and `@xterm/xterm`,
+  which only the terminal's page loads (`src/lib/shellScreen.ts`).
+  `scripts/xterm.ts` corrects it while building, so an update may stop the
+  build: ADR 0012's amendment says what to check then. Adding any
   package (runtime or dev) needs an ADR 0012 update first: what it buys,
   maintainers, licence, transitive count.
 - Versions are exact and at least 14 days old when added; pnpm also
@@ -67,6 +95,7 @@ corepack pnpm install --frozen-lockfile   # never a plain install in CI/verify
 corepack pnpm audit --audit-level high
 corepack pnpm typecheck
 corepack pnpm test
+node scripts/check-copy.mjs   # no text of 20 words or more (part of test and build); exceptions need a reason
 corepack pnpm build    # writes ../cmd/serendipd/console/dist/app, checks the first load's JS budget (176 KiB gz, RP-164)
 corepack pnpm dev      # vite dev server, proxies /v1 and /auth to serendipd on :8080
 ```

@@ -551,7 +551,7 @@ func (h *ComponentHandler) Topology(w http.ResponseWriter, r *http.Request) {
 	shown := map[string]bool{}
 	for _, c := range comps {
 		shown[c.Metadata.ID] = true
-		nodes = append(nodes, topologyNode{ID: c.Metadata.ID, Name: c.Metadata.Name, Ports: nonNil(c.Spec.Ports)})
+		nodes = append(nodes, topologyNode{ID: c.Metadata.ID, Name: c.Metadata.Name, Ports: nonNil(resource.RunPorts(c))})
 	}
 	for _, c := range comps {
 		for _, d := range c.Spec.Dependencies {

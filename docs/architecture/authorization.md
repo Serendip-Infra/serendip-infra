@@ -61,7 +61,7 @@ Fixed IDs, the same on every install (`core/policy/builtins.go`):
 | Role | Actions | Data actions |
 |---|---|---|
 | Owner | `*` | none |
-| Contributor | `*` except `serendip/authorization/*/write`, `serendip/authorization/*/delete`, `serendip/notificationchannels/allowPrivateDestination/action` (spec 024), `serendip/ai/connection/write` and `serendip/ai/settings/write` (spec 029), `serendip/insightssettings/write`, `serendip/expenses/write` and `serendip/expenses/delete` (spec 030); `serendip/nodes/write`, `/delete`, `serendip/nodes/*/action`, `serendip/nodes/agent/*`, `serendip/topologyplans/write`, `/delete` and `serendip/topologyplans/*/action` (spec 031); `serendip/secretssettings/write` (spec 036); `serendip/backupvaults/write`, `/delete` and `serendip/backupvaults/*/action` (spec 032) | none |
+| Contributor | `*` except `serendip/authorization/*/write`, `serendip/authorization/*/delete`, `serendip/notificationchannels/allowPrivateDestination/action` (spec 024), `serendip/ai/connection/write` and `serendip/ai/settings/write` (spec 029), `serendip/insightssettings/write`, `serendip/expenses/write` and `serendip/expenses/delete` (spec 030); `serendip/nodes/write`, `/delete`, `serendip/nodes/*/action`, `serendip/nodes/agent/*`, `serendip/topologyplans/write`, `/delete` and `serendip/topologyplans/*/action` (spec 031); `serendip/secretssettings/write` (spec 036); `serendip/backupvaults/write`, `/delete` and `serendip/backupvaults/*/action` (spec 032); `serendip/deployments/terminal/action` and `serendip/environments/allowTerminals/action` (spec 035) | none |
 | Reader | `*/read` except `serendip/components/logs/read` and `serendip/components/traces/read` (spec 025) | none |
 | User Access Administrator | `*/read`, `serendip/authorization/*`; no logs or traces | none |
 | Role Based Access Control Administrator | `*/read`, role assignments write and delete; no logs or traces | none |
@@ -71,6 +71,7 @@ Fixed IDs, the same on every install (`core/policy/builtins.go`):
 | Node Agent (spec 031) | `serendip/nodes/agent/*`; assignable only to a `node` principal at its own Node, and the only role a node may hold | none |
 | Node Onboarding (spec 031) | `serendip/joininvitations/*`, `serendip/nodes/read` | none |
 | Backup Contributor (spec 032) | `*/read` except logs and traces, `serendip/backuppolicies/*`, `serendip/recoverypoints/write`, `serendip/recoverypoints/restore/action`. It restores into a new volume only. No deleting backups and no vault changes; using a vault also needs Reader there, and `stop` needs `serendip/deployments/write` | none |
+| Terminal User (spec 035) | `*/read` except logs and traces, `serendip/deployments/terminal/action`. A terminal can read every Secret given to the app, whatever the role says | none |
 | Incident Responder (spec 028) | `*/read` except logs and traces, `serendip/incidents/write`, `serendip/incidents/comments/write`; since spec 029 `serendip/incidents/investigations/write`, `/run` and `/access/action` | none |
 
 **Logs are their own action** (`serendip/components/logs/read`, spec 020):
@@ -92,6 +93,17 @@ Built-in roles can't be changed or deleted (400). **Custom roles**
   at, and deleting one needs delete at all of them.
 - Names are unique, built-in ones included, compared without case (409).
 - One that's still assigned can't be deleted (409).
+- **Changing one** (`PUT .../roleDefinitions/{id}`, spec 035) needs
+  `roleDefinitions/write` at every scope it's assignable at now and at every
+  scope the change adds. Everyone who holds it gets the change at once, so a
+  change to its name, permissions or scopes counts as assigning it again
+  (`policy.CheckRedefine`): wherever it's assigned, or named in a
+  delegation, the caller must be able to assign roles without a delegation
+  of their own (403). It can't leave out a scope it's assigned at, or become
+  one an agent can't hold while an agent holds it (400).
+- `GET /v1/authorization/actions` lists the actions a role can grant, from
+  the route table and the few that handlers check themselves. Anyone signed
+  in may read it, like the role definitions. (Azure: provider operations.)
 
 **Role assignments** (`POST /v1/authorization/roleAssignments`): the scope
 must exist (400), an identical principal, role and scope is refused (409),
@@ -358,13 +370,13 @@ own RBAC for interactive runs.
 | `GET /v1/incidents/{id}/history` | `serendip/incidents/read` at the Incident |
 | `…/conversations`, their messages and turns | `…/investigations/read` or `/write`, then the owner check (404 for anyone else, an Owner at `/` included); `…/access` as for investigations; a turn's claim, renew, deltas, submit and release with `…/run` |
 | `GET /v1/ai`, `GET /v1/ai/connection` | `serendip/ai/connection/read` at `/` |
-| `PUT /v1/ai/connection`, `POST /v1/ai/connection/test` | `serendip/ai/connection/write` at `/`: Owner only (Contributor's NotActions) |
+| `PUT /v1/ai/connection`, `POST /v1/ai/connection/test` | `serendip/ai/connection/write` at `/`: Owner only (Contributor's NotActions). Naming the key's Secret, or changing the endpoint it's sent to, also needs `serendip/secrets/value/read` at it |
 | `GET`, `PUT /v1/ai/settings` | `serendip/ai/settings/read`, `/write` at `/`: the write Owner only |
 | `GET /v1/ai/work` | any caller; it answers only the jobs the caller may run |
 | `GET`, `PUT /v1/insights/settings` | `serendip/insightssettings/read`, `/write` at `/`: the write Owner only. A currency change is 409 while any Expense or Budget exists (spec 030) |
 | `/v1/expenses` (generic CRUD) | `serendip/expenses/*`; writes decided at `/` whatever the body names: Owner only (Contributor's NotActions). A bill overlapping another of the same category and node is 409 |
 | `/v1/budgets` (generic CRUD) | `serendip/budgets/*` at the owner (a Project, or `/`); naming a channel needs read on it, as for an alert rule |
-| `GET /v1/costs` | `serendip/costs/read` at the `scope` named (`/`, or a Project, Application or Environment). Below `/` the answer is the scope's own Deployments, and names only what's beneath the scope or what the caller may read, 400 messages included (spec 030) |
+| `GET /v1/costs` | `serendip/costs/read` at the `scope` named (`/`, or a Project, Application or Environment). Below `/` the answer is the scope's own Deployments, and names only what's beneath the scope or what the caller may read, 400 messages included (spec 030). `component` naming one the caller may not read is the same 400 as one that doesn't exist (spec 035) |
 | `GET /v1/costs/nodes` | `serendip/costs/read` at `/` |
 | `GET /v1/deliveries`, `GET /v1/insights/delivery` | `serendip/deliveries/read` at the Application or Project named. Incidents and Builds the caller can't read are neither counted nor linked (spec 030) |
 
@@ -409,7 +421,7 @@ Administrator, which Contributor isn't (node actions Owner-only).
 | `GET /v1/nodes`, `…/{id}`; `GET /v1/topologyplans`, `…/{id}` | `serendip/nodes/read`, `serendip/topologyplans/read` (Reader, Node Onboarding reads nodes) |
 | `POST`, `PUT /v1/nodes…`; `DELETE /v1/nodes/{id}` | `serendip/nodes/write`, `/delete` at `/`: Owner only. The spec is the server's (a create with one, or a change, is 400); a client writes only hardware facts (single-node enrolment) |
 | `POST /v1/nodes/{id}/cordon`, `/uncordon` | `serendip/nodes/cordon/action`, `/uncordon/action` at the Node: Owner only; no approval |
-| `POST /v1/nodes/{id}/rejectJoin`, `/revokeCredential` | `serendip/nodes/rejectJoin/action`, `/revokeCredential/action`: Owner only, and a person only (`personOnly`): an agent or an assistant (`Via`) is denied whatever its roles |
+| `POST /v1/nodes/{id}/rejectJoin`, `/revokeCredential` | `serendip/nodes/rejectJoin/action`, `/revokeCredential/action` (the primary's is refused, 409): Owner only, and a person only (`personOnly`): an agent or an assistant (`Via`) is denied whatever its roles |
 | `POST`, `GET /v1/joininvitations`, `…/{id}`; `POST …/{id}/revoke` | `serendip/joininvitations/*`: Node Onboarding, Contributor and Owner (Contributor isn't excluded: an invitation only lets a machine ask, and its join waits for an Owner's approval); Reader reads them, never a code. Generic `PUT` and `DELETE` don't exist |
 | `POST /v1/approvals` with `join`, `drain`, `remove` | `serendip/nodes/join/action`, `/drain/action`, `/remove/action` at the Node, as a delete's request is decided (`approvals.md`) |
 | `POST /v1/approvals` with `apply` | `serendip/topologyplans/apply/action` at the plan. `POST`, `PUT`, `DELETE` on plans don't exist: the planner writes them |
@@ -485,7 +497,7 @@ sent for approval), and every refusal is audited.
 | `GET /v1/platformbackup/policy`, `GET /v1/platformbackup/backups`, `…/{id}` | `serendip/platformbackups/policy/read`, `…/recoverypoints/read` (Reader) |
 | `PUT /v1/platformbackup/policy` | `…/policy/write`: Owner, a person only |
 | `DELETE /v1/platformbackup/policy` | `…/policy/delete`: Owner, a person only, with an Approval. The backups stay |
-| `POST …/policy/kit` | `…/policy/createKit/action`: Owner, a person only, plus `serendip/backupvaults/read` at the vault and `serendip/secrets/value/read` at each of its three Secrets. The kit is in this answer only |
+| `POST …/policy/kit` | `…/policy/createKit/action`: Owner, a person only, plus `serendip/backupvaults/read` at the vault and `serendip/secrets/value/read` at each of its three Secrets. The console's session also needs the password again (identity.md). The kit is in this answer only |
 | `POST …/policy/confirmkit` | `…/policy/confirmKit/action`: Owner, a person only |
 | `POST /v1/platformbackup/backups` | `…/recoverypoints/write`: Owner, a person only. The services' stop is an Approval decided by policy |
 | `DELETE /v1/platformbackup/backups/{id}` | `…/recoverypoints/delete`: Owner, a person only, with an Approval. It deletes the backup from the vault too |
@@ -663,6 +675,23 @@ runs carries `approved: <approval> by <approver or policy>; requested by
 <requester>`. A refused approval decision is `deny: policy: forbidden: …`,
 and a request that waits is `needsApproval: …`.
 
+### Reading it: Activity (spec 035)
+
+`GET /v1/activity` is the log at a scope and under it, like Azure's Activity
+log. It needs no action of its own:
+
+- **Which entries:** those whose resource the caller may read. A deleted
+  resource's are decided at the nearest of its recorded owners that still
+  exists, or at `/`. If its ID was used again, the older entries stay with that
+  owner.
+- **Which scopes are read:** the asked one, for a caller with a role there or
+  above; otherwise only the scopes under it where they have roles. So another
+  Project's entries change nothing, not even a page's length.
+- **What an entry shows:** the fields its kind lists (`core/audit/shown.go`).
+  Any other is named without its value. A resource the caller can't read is
+  hidden wherever an entry names it.
+- **Nothing there** and **not yours** look the same: an empty page, or 404.
+
 ## Bootstrap, lockout and recovery
 
 - **Bootstrap administrator:** on start, the identity provider's bootstrap
@@ -775,18 +804,53 @@ server.
 | `DELETE /v1/platform/certificates/imported` | `serendip/platform/certificates/delete`: Owner at `/`, a person only, with an Approval |
 | `POST /v1/setup/https/check` | the setup code only (`setupOnly`), until `installed` |
 
+## Protection of the platform's objects (spec 035)
+
+`api/protection_handler.go`; plan decisions 10 and 12. One setting at `/`:
+whether the cluster refuses changes to the application platform's objects that
+aren't Serendip's (`enforce`), or only warns (`report`). A Reader at `/` reads
+it. Changing it is an Owner's (it's in Contributor's NotActions), never
+an agent's or an assistant's (`personOnly`), since it also holds an agent that has cluster access of
+its own. An Owner's API key may, so a script can set up an install: don't give an agent one.
+(Azure: a resource lock, `Microsoft.Authorization/locks/*`, which takes an Owner
+or a User Access Administrator.)
+
+| Route | Action |
+|---|---|
+| `GET /v1/platform/protection` | `serendip/platform/protection/read` (Reader at `/`) |
+| `GET /v1/platform/protection/changes` | `serendip/platform/protection/read`. It names objects and resources of every Project, which a Reader at `/` may read |
+| `PUT /v1/platform/protection` | `serendip/platform/protection/write`: Owner at `/`, never an agent or an assistant. 202; the protection reconciler applies it |
+
+## Terminals (spec 035)
+
+Plan decision 15. (Azure: `Microsoft.App/containerApps/exec/action`, which Contributor has. Serendip keeps Secret
+values from Contributor, and a terminal shows them, so it doesn't.)
+- **Opening one** is `serendip/deployments/terminal/action` at the Deployment: Owner and Terminal User. Only a person
+  who signed in themselves: agents, assistants, investigation runs **and API keys** are refused whatever their roles
+  (`terminalRefused`).
+- **Allowing them** in an Environment (`spec.terminals`, off when absent) is `serendip/environments/allowTerminals/action`:
+  Owner only, never an agent or an assistant (`personOnly`). An Owner's API key may, so a script can set up
+  environments: it still opens no terminal. It's needed at the Environment to turn them on, and at the
+  Project to create one with them on or to move one there (`api/environment_terminals.go`). Turning them off needs only the
+  Environment's write, and leaving the field out turns them off.
+
 ## The console
 
-- **Access control (IAM)** is a page per scope (Overview, Application,
-  Component), laid out like Azure's blade:
+- **Access control (IAM)** is a page per scope: the platform (`/access`), a
+  Project and its Environments, an Application, a Component (each under its
+  Settings) and a Secret. It's laid out like Azure's blade:
   - **Check access** works in the browser, from the assignments and the
     person's groups as of their last sign-in.
   - **Role assignments** shows those made here and those inherited from
     above, marked with their source. Assignments can be added, and removed
     with a confirmation. Removing one revokes access and destroys nothing;
     like every delete it records an Approval, decided by policy. An
-    inherited assignment is removed where it was made, not here.
-  - **Roles** lists every role.
+    inherited assignment is removed where it was made, not here. A
+    Project's page, and its Check access, also cover roles given in only
+    one of its Environments, marked with it (Azure's lists only what
+    applies to the whole scope).
+  - **Roles** lists every role, and makes, changes and deletes custom ones
+    (spec 035).
   - **The principal picker** has a Workload type (spec 036), listing
     Deployments as "<component> in <environment>" and offering only the
     roles marked `assignableToWorkloads`. A Deployment's configure form

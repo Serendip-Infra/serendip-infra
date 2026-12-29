@@ -59,6 +59,25 @@ type DeploymentReconciler struct {
 	// are back from a restore (UseRestoredReleases; spec 038).
 	restoredReleases *RestoredReleases
 	now              func() time.Time
+	// numbers, when set, gives each release that runs its number.
+	numbers ReleaseNumberer
+	// addresses, when set, gives each open port a name of its own
+	// (UseAddresses; spec 035 T040), and projects tells two apart.
+	addresses AddressBook
+	reserved  func(label string) bool // the platform's own form, never an app's
+	projects  store.Store[resource.ProjectSpec, resource.ProjectStatus]
+}
+
+// ReleaseNumberer gives a release its number within its Component, once
+// (spec 035 T006: "version 14").
+type ReleaseNumberer interface {
+	Number(ctx context.Context, componentID, release string) error
+}
+
+// NumberReleases records each release's number when it first runs.
+func (r *DeploymentReconciler) NumberReleases(n ReleaseNumberer) *DeploymentReconciler {
+	r.numbers = n
+	return r
 }
 
 func NewDeploymentReconciler(
@@ -118,7 +137,7 @@ func (r *DeploymentReconciler) Reconcile(ctx context.Context, ref graph.Resource
 	// costs only the engine's early re-checks of one resync interval
 	// (scheduleEarly's backoff), then rides resync; its record times out
 	// at the deploy deadline (RP-159).
-	converging = converging || (obs.Ready && obs.RolloutPending)
+	converging = converging || (obs.Ready && (obs.RolloutPending || obs.EndpointsPending))
 	err = r.setState(ctx, d, obs)
 	r.trackDelivery(ctx, d, obs)
 	if err == nil {
@@ -216,7 +235,7 @@ func (r *DeploymentReconciler) run(ctx context.Context, app resource.Application
 	}
 	// A source Component is released with the image its own reconciler
 	// resolved from its builds; it's Ready only once it has one.
-	run, ok := runnable(comp, comp.Status.Image)
+	run, ok := runnable(comp, comp.Status.Image, comp.Status.ImagePort)
 	if !ok {
 		return DeploymentObservation{Reason: ReasonWaitingForComponent,
 			Message: fmt.Sprintf("waiting for Component %s: it has no built image yet", comp.Metadata.ID)}, nil
@@ -265,8 +284,12 @@ func (r *DeploymentReconciler) run(ctx context.Context, app resource.Application
 		withFiles.Files = files.pod
 		pod = &withFiles
 	}
+	addresses, err := r.appAddresses(ctx, run, env, d)
+	if err != nil {
+		return DeploymentObservation{}, err
+	}
 	obs, err := r.provider.Deploy(ctx, app, run, env, d, DeployExtras{SecretEnvVersion: sec.deployVersion, Identity: pod,
-		Volumes: vols.mounts, DetachClaims: vols.claims()})
+		Volumes: vols.mounts, DetachClaims: vols.claims(), Addresses: addresses})
 	if err != nil {
 		vols.resolved = false // what the pods mount isn't known
 	}
@@ -294,6 +317,9 @@ func (r *DeploymentReconciler) run(ctx context.Context, app resource.Application
 	vols = r.settleVolumes(ctx, d, vols, obs)
 	obs = settle(obs)
 	obs.deployed = true
+	if obs.Image == comp.Status.Image { // a pinned release may run another
+		obs.imagePort = comp.Status.ImagePort
+	}
 	if obs.Reason == ReasonNeedsNewRelease {
 		// Only secret variables this Deploy was giving are held back: an
 		// identity alone can make a release too old.
@@ -335,6 +361,27 @@ func (r *DeploymentReconciler) setState(ctx context.Context, d resource.Deployme
 		release = obs.Release
 		history = resource.RecordRelease(d.Status.History, d.Status.Release, obs.Release)
 	}
+	// Without a release in the observation (waiting for the Component, an
+	// invalid spec) nothing is known to have changed, so it's left as it was.
+	rollingOut := d.Status.RollingOut
+	if obs.Release != "" {
+		rollingOut = obs.Release
+	}
+	if rollingOut == release {
+		rollingOut = ""
+	}
+	releasedAt := d.Status.ReleasedAt
+	if release != d.Status.Release {
+		// Numbered before it's recorded as running, so it's never shown
+		// without its number; a failure is retried with the pass.
+		if r.numbers != nil {
+			if err := r.numbers.Number(ctx, d.Spec.Component, release); err != nil {
+				return err
+			}
+		}
+		now := time.Now().UTC()
+		releasedAt = &now
+	}
 	var endpoints []resource.ComponentEndpointStatus
 	if obs.Ready {
 		endpoints = obs.Endpoints
@@ -363,7 +410,8 @@ func (r *DeploymentReconciler) setState(ctx context.Context, d resource.Deployme
 	if obs.volumes.resolved {
 		volCond = obs.volumes.cond
 	}
-	if !obs.started && conditionUnchanged(d.Status.Conditions, ready) && release == d.Status.Release &&
+	answerCond := answering(d, obs)
+	if !obs.started && optionalCondUnchanged(d.Status.Conditions, conditionAnswering, answerCond) && conditionUnchanged(d.Status.Conditions, ready) && release == d.Status.Release && rollingOut == d.Status.RollingOut &&
 		optionalCondUnchanged(d.Status.Conditions, conditionVolumesReady, volCond) &&
 		slices.Equal(history, d.Status.History) && endpointsEqual(endpoints, d.Status.Endpoints) &&
 		secretEnvUnchanged(d.Status.Conditions, secretCond) && secretVersion == d.Status.SecretEnvVersion &&
@@ -376,13 +424,15 @@ func (r *DeploymentReconciler) setState(ctx context.Context, d resource.Deployme
 	d.Status.Conditions = setOptionalCond(d.Status.Conditions, conditionIdentityReady, idCond)
 	d.Status.Conditions = setOptionalCond(d.Status.Conditions, conditionSecretFilesDelivered, fileCond)
 	d.Status.Conditions = setOptionalCond(d.Status.Conditions, conditionVolumesReady, volCond)
+	d.Status.Conditions = setOptionalCond(d.Status.Conditions, conditionAnswering, answerCond)
 	d.Status.SecretEnvVersion = secretVersion
 	if obs.started {
 		d.Status.StartingSince = nil
 	}
 	d.Status.Identity = idStatus
 	d.Status.SecretFiles = fileStatus
-	d.Status.Release, d.Status.History, d.Status.Endpoints = release, history, endpoints
+	d.Status.Release, d.Status.ReleasedAt, d.Status.History, d.Status.Endpoints = release, releasedAt, history, endpoints
+	d.Status.RollingOut = rollingOut
 	_, err := r.deployments.Update(ctx, d)
 	if errors.Is(err, store.ErrConflict) {
 		// Edited while the platform was asked: the edit's own reconcile
@@ -391,6 +441,32 @@ func (r *DeploymentReconciler) setState(ctx context.Context, d resource.Deployme
 		return nil
 	}
 	return err
+}
+
+// conditionAnswering is False on a Deployment that runs with nothing
+// listening on an open port, and absent otherwise (spec 035 T041).
+const (
+	conditionAnswering     = "Answering"
+	ReasonNothingListening = "NothingListening"
+)
+
+// answering is d's Answering condition after obs: none while it isn't
+// Ready, which says more. When obs can't tell, it's as it was for the same
+// release, and none for another.
+func answering(d resource.Deployment, obs DeploymentObservation) *resource.Condition {
+	switch {
+	case !obs.Ready:
+		return nil
+	case !obs.AnswerKnown && obs.Release == d.Status.Release:
+		return findCondition(d.Status.Conditions, conditionAnswering)
+	case !obs.AnswerKnown || obs.SilentPort == 0:
+		return nil
+	}
+	msg := fmt.Sprintf("Nothing answers on port %d.", obs.SilentPort)
+	if obs.imagePort != 0 && obs.imagePort != obs.SilentPort {
+		msg += fmt.Sprintf(" The image says it listens on %d.", obs.imagePort)
+	}
+	return &resource.Condition{Type: conditionAnswering, Status: resource.ConditionFalse, Reason: ReasonNothingListening, Message: msg, LastTransitionTime: time.Now()}
 }
 
 func ownerOf(m resource.Metadata, kind resource.Kind) string {
@@ -406,6 +482,14 @@ func ownerOf(m resource.Metadata, kind resource.Kind) string {
 type ProjectReconciler struct {
 	projects store.Store[resource.ProjectSpec, resource.ProjectStatus]
 	provider DeploymentProvider
+	envs     store.Store[resource.EnvironmentSpec, resource.EnvironmentStatus]
+}
+
+// DropDeletedStages also repairs a promotion order that names an
+// Environment deleted before its clean-up did that (spec 035).
+func (r *ProjectReconciler) DropDeletedStages(envs store.Store[resource.EnvironmentSpec, resource.EnvironmentStatus]) *ProjectReconciler {
+	r.envs = envs
+	return r
 }
 
 func NewProjectReconciler(projects store.Store[resource.ProjectSpec, resource.ProjectStatus], provider DeploymentProvider) *ProjectReconciler {
@@ -421,6 +505,11 @@ func (r *ProjectReconciler) Reconcile(ctx context.Context, ref graph.ResourceRef
 	}
 	if err != nil {
 		return err
+	}
+	if r.envs != nil {
+		if p, err = dropGoneStages(ctx, r.projects, r.envs, p); err != nil {
+			return err
+		}
 	}
 	ready := resource.Condition{Type: conditionReady, Status: resource.ConditionTrue, Reason: ReasonDeployed, Message: "pipeline in place", LastTransitionTime: time.Now()}
 	if err := resource.ValidatePipeline(p.Spec.Pipeline); err != nil {
@@ -470,11 +559,44 @@ func UndeployCleanup(provider DeploymentProvider, revoke RevokeIdentityFunc) Cle
 	}
 }
 
-// EnvironmentCleanup removes a removed Environment from the platform.
-func EnvironmentCleanup(provider DeploymentProvider) CleanupFunc {
+// EnvironmentCleanup removes a removed Environment from its Project's
+// promotion order, and from the platform.
+func EnvironmentCleanup(provider DeploymentProvider, projects store.Store[resource.ProjectSpec, resource.ProjectStatus], envs store.Store[resource.EnvironmentSpec, resource.EnvironmentStatus]) CleanupFunc {
 	return func(ctx context.Context, ref resource.ApprovalRef) error {
+		all, err := projects.List(ctx, store.ListOptions{})
+		if err != nil {
+			return err
+		}
+		for _, p := range all {
+			if !slices.Contains(p.Spec.Pipeline.Environments(), ref.ID) {
+				continue
+			}
+			if _, err := dropGoneStages(ctx, projects, envs, p); err != nil && !errors.Is(err, store.ErrNotFound) {
+				return err
+			}
+		}
 		return provider.DeleteEnvironment(ctx, resource.Environment{Metadata: resource.Metadata{ID: ref.ID, Name: ref.Name}})
 	}
+}
+
+// dropGoneStages takes Environments that no longer exist out of p's
+// promotion order: while it names one, the API refuses every change to it.
+func dropGoneStages(ctx context.Context, projects store.Store[resource.ProjectSpec, resource.ProjectStatus], envs store.Store[resource.EnvironmentSpec, resource.EnvironmentStatus], p resource.Project) (_ resource.Project, err error) {
+	changed := false
+	for _, id := range p.Spec.Pipeline.Environments() {
+		if _, err := envs.Get(ctx, id); errors.Is(err, store.ErrNotFound) {
+			p.Spec.Pipeline, changed = p.Spec.Pipeline.Without(id), true
+		} else if err != nil {
+			return p, err
+		}
+	}
+	if !changed {
+		return p, nil
+	}
+	if p, err = projects.Update(ctx, p); err != nil {
+		return p, fmt.Errorf("take deleted Environments out of the promotion order: %w", err)
+	}
+	return p, nil
 }
 
 // PipelineCleanup removes a removed Project's pipeline.

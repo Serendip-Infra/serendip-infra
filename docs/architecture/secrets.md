@@ -547,7 +547,8 @@ reimplementation), plus:
 
 ```
 POST   /v1/secrets/{id}/value   -> SecretReconciler.WriteValue
-GET    /v1/secrets/{id}/value   -> SecretReconciler.ReadValue
+GET    /v1/secrets/{id}/value   -> SecretReconciler.ReadValue (the console: after the
+                                   password again, identity.md)
 DELETE /v1/secrets/{id}         -> the generic delete (spec 019; see "Deleting a Secret")
 ```
 
@@ -605,8 +606,8 @@ ADR 0024). On the Secrets side:
 - **A sealed or unreachable OpenBao** blocks new deliveries only. The
   Deployment reads `ProviderNotReady`, nothing in the cluster changes,
   and running pods keep their values. The re-unseal above shortens it.
-- **Not audited:** the reconciler's reads (RP-100), as with every value
-  read (below).
+- **Not audited:** the reconciler's reads (RP-100). A person's or an agent's
+  read of a value is (below).
 - **At rest:** the cluster Secret is plain (RP-096). See "Encryption at
   rest in the cluster" above. Since spec 036, a value that mustn't rest
   in the cluster can be a secret file or a fetch by the application
@@ -779,7 +780,7 @@ its settings and the `SecretFilesDelivered` condition are in
   spec 037 (40.3 MiB an hour later). No pods are added without the
   package.
 
-## Audit: writes piggyback, reads don't
+## Audit: writes piggyback, reads get a row of their own
 
 `WriteValue` sets `Status.LastSyncedAt` and the `"Reachable"`
 Condition, then calls ordinary `store.Update` — that call is the
@@ -788,15 +789,17 @@ needed. `Before`/`After` are whole-`Secret` snapshots, safe because
 the value never lives in `Spec`/`Status`; verified directly against
 real `audit_log` rows on a `kind` cluster, no plaintext present.
 
-**Value reads are explicitly not audited.** Piggybacking a `Status`
-bump the same way would bump `ResourceVersion` on every `GET
-.../value`, breaking optimistic concurrency for an unrelated
-read-then-`PUT` metadata edit (a spurious `ErrConflict`). A correct
-read-audit trail needs a genuinely separate, non-`ResourceVersion`-
-affecting append-only path in `core/audit` that doesn't exist today,
-with no concrete consumer asking for it — building it speculatively
-would violate constitution rule 10. Recorded below as future work,
-not a silent gap.
+**A value read through Serendip leaves an entry** (spec 035): who read
+which Secret, when and through what, never the value. `GET .../value`
+writes it (`sqlite.RecordRead`, verb `read`) after fetching the value and
+before answering; if it can't be written, the answer is 503 without the
+value. It's a row of its own, so the Secret's `ResourceVersion` doesn't
+move and nobody's metadata edit conflicts. An entry means the value was
+fetched for the caller: a dropped connection can still lose the answer. A
+refused read leaves no entry, only a log line. Serendip's own uses of a
+value (deliveries, builds, alerts, AI) leave none (RP-100), and a recovery
+kit, which prints its vault's keys, is recorded on the platform's backup
+policy, not on those Secrets.
 
 **Workloads' reads and writes** pass straight to OpenBao, so they're in
 neither Serendip's audit log nor its value routes. Since spec 036 an
@@ -809,10 +812,9 @@ audit" above), kept for as long as the logs package keeps logs
 Spec 008's foundation-level deferrals, now narrowed by spec 009, plus
 spec 009's own Scope-OUT:
 
-- **Auditing value reads through Serendip** — needs a genuine
-  `core/audit` extension (see above); not built speculatively.
-  Workloads' own reads are audited by OpenBao when an Owner opts in
-  (spec 036).
+- **Auditing value reads through Serendip** — built in spec 035 (see
+  above). Workloads' own reads are audited by OpenBao when an Owner opts
+  in (spec 036).
 - **Secret rotation, versioning, leasing, or expiry** — KV v2 keeps
   multiple versions server-side regardless; this capability only ever
   reads/writes the latest version. Since spec 036 it records which
@@ -848,6 +850,8 @@ spec 009's own Scope-OUT:
 - **Mode-`0600` file permission is unverified on this Windows dev
   machine** (NTFS has no POSIX bits) — needs a real Linux run to close
   out `bootstrap_test.go`'s `runtime.GOOS`-gated assertion for real.
+- **A Secret's name is unique where it belongs** (a Project, an Application, or the
+  platform's own): a second one, by creating or renaming, answers 409 (RP-360).
 - **A deleted Secret's value is erased after its record** (RP-005), in
   `docs/risk-register.md`. Writing a new Secret's value could answer 409
   after writing it (RP-014); spec 036 T010 fixed that with a retry.

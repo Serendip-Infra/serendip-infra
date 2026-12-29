@@ -49,7 +49,10 @@ type BuildStatus struct {
 	// deploy's lead time counts from it. Zero for builds made before.
 	CommittedAt time.Time `json:"committedAt,omitzero"`
 	// Image is the built image's reference, once it's pushed.
-	Image      string      `json:"image,omitempty"`
+	Image string `json:"image,omitempty"`
+	// Port is the port the image says it listens on (its EXPOSE, the lowest
+	// of several); 0 when it doesn't say.
+	Port       int32       `json:"port,omitempty"`
 	StartedAt  time.Time   `json:"startedAt,omitzero"`
 	FinishedAt time.Time   `json:"finishedAt,omitzero"`
 	Steps      []BuildStep `json:"steps,omitempty"`
@@ -112,6 +115,10 @@ type ComponentSource struct {
 	Path string `json:"path,omitempty"`
 	// Dockerfile is relative to Path; it defaults to Dockerfile.
 	Dockerfile string `json:"dockerfile,omitempty"`
+	// HomePage makes the source a plain website (spec 035 item 58): the
+	// files in Path are served as they are, without a Dockerfile, and "/"
+	// shows this page. It's relative to Path, for example index.html.
+	HomePage string `json:"homePage,omitempty"`
 	// CredentialSecret is the ID of a Secret holding the repository's
 	// username and password (or token), for a private repository.
 	CredentialSecret string `json:"credentialSecret,omitempty"`
@@ -127,18 +134,18 @@ func (s ComponentSource) WithDefaults() ComponentSource {
 	if s.Path == "" {
 		s.Path = "."
 	}
-	if s.Dockerfile == "" {
+	if s.Dockerfile == "" && s.HomePage == "" {
 		s.Dockerfile = "Dockerfile"
 	}
 	return s
 }
 
 // SameBuild reports whether s and o build the same thing: the same
-// repository, branch, path and Dockerfile. The credential and auto-build
+// repository, branch, path, and Dockerfile or home page. The credential and auto-build
 // don't change what's built.
 func (s ComponentSource) SameBuild(o ComponentSource) bool {
 	s, o = s.WithDefaults(), o.WithDefaults()
-	return s.Repository == o.Repository && s.Branch == o.Branch && s.Path == o.Path && s.Dockerfile == o.Dockerfile
+	return s.Repository == o.Repository && s.Branch == o.Branch && s.Path == o.Path && s.Dockerfile == o.Dockerfile && s.HomePage == o.HomePage
 }
 
 // SSH reports whether the repository is reached over SSH, which can't be
@@ -191,7 +198,11 @@ func ValidateComponentSource(s ComponentSpec) error {
 		return fmt.Errorf("%w: source.branch %q isn't a branch name", ErrValidation, src.Branch)
 	case !repoPath(src.Path, true):
 		return fmt.Errorf("%w: source.path %q: a relative path inside the repository", ErrValidation, src.Path)
-	case !repoPath(src.Dockerfile, false):
+	case src.HomePage != "" && src.Dockerfile != "":
+		return fmt.Errorf("%w: source.homePage and source.dockerfile: give one, not both", ErrValidation)
+	case src.HomePage != "" && !homePage(src.HomePage):
+		return fmt.Errorf("%w: source.homePage %q: a relative path to a page, and not a hidden file", ErrValidation, src.HomePage)
+	case src.HomePage == "" && !repoPath(src.Dockerfile, false):
 		return fmt.Errorf("%w: source.dockerfile %q: a relative path to a file", ErrValidation, src.Dockerfile)
 	case src.CredentialSecret != "" && !validRefID(src.CredentialSecret):
 		return fmt.Errorf("%w: source.credentialSecret: a Secret ID", ErrValidation)
@@ -209,6 +220,11 @@ func refName(b string) bool {
 		}
 	}
 	return true
+}
+
+// homePage is a file no part of which is hidden: hidden files aren't served.
+func homePage(p string) bool {
+	return repoPath(p, false) && !strings.HasPrefix(p, ".") && !strings.Contains(p, "/.")
 }
 
 // repoPath allows "." only where a directory is meant, a trailing "/"

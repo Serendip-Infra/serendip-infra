@@ -1,4 +1,5 @@
-import type { InputHTMLAttributes, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
+import { useState, type InputHTMLAttributes, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
+import { Icon } from "./Icon";
 
 type InputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "id" | "className">;
 
@@ -82,13 +83,28 @@ type TextAreaProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "id" | "c
 /**
  * TextAreaField is TextField for multi-line text: monospace text such as
  * JSON by default, or prose (comments, a postmortem) with prose set.
+ * concealed shows what's typed as dots, until the eye in it is pressed.
  */
-export function TextAreaField({ id, label, hint, error, prose = false, ...area }: TextAreaProps & { id: string; label: string; hint?: string; error?: string; prose?: boolean }) {
+export function TextAreaField({ id, label, hint, error, prose = false, concealed = false, ...area }: TextAreaProps & { id: string; label: string; hint?: string; error?: string; prose?: boolean; concealed?: boolean }) {
   const described = [hint ? `${id}-hint` : "", error ? `${id}-error` : ""].filter(Boolean).join(" ") || undefined;
+  const [shown, setShown] = useState(false);
+  const text = (
+    <textarea id={id} className={`input input--area${prose ? "" : " input--mono"}${concealed && !shown ? " input--concealed" : ""}`} aria-invalid={error ? true : undefined} aria-describedby={described} spellCheck={prose} rows={3} {...area} />
+  );
+  const eye = `${shown ? "Hide" : "Show"} ${label.toLowerCase()}`;
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
-      <textarea id={id} className={prose ? "input input--area" : "input input--mono input--area"} aria-invalid={error ? true : undefined} aria-describedby={described} spellCheck={prose} rows={3} {...area} />
+      {concealed ? (
+        <div className="with-eye">
+          {text}
+          <button type="button" className="icon-button" aria-label={eye} title={eye} onClick={() => setShown(!shown)}>
+            <Icon name={shown ? "eyeOff" : "eye"} size={18} />
+          </button>
+        </div>
+      ) : (
+        text
+      )}
       {hint && (
         <span id={`${id}-hint`} className="field-hint">
           {hint}

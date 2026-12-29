@@ -86,6 +86,12 @@ func TestComponentType_IdentityUnsetRendersTodaysPod(t *testing.T) {
 		t.Errorf("strategy = %q, want %q", depl["strategy"], want)
 	}
 	delete(depl, "strategy")
+	// Spec 035 T039: a version that crashes as it starts mustn't take the
+	// working one down. It's beside the pod's template, not in it.
+	if depl["minReadySeconds"] != 10 {
+		t.Errorf("minReadySeconds = %v, want 10", depl["minReadySeconds"])
+	}
+	delete(depl, "minReadySeconds")
 	if want := `${environmentConfigs.serendipVolumeGroup > 0 ? dyn({"fsGroup": environmentConfigs.serendipVolumeGroup, "fsGroupChangePolicy": "OnRootMismatch"}) : oc_omit()}`; pod["securityContext"] != want {
 		t.Errorf("securityContext = %q, want %q", pod["securityContext"], want)
 	}

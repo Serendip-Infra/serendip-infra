@@ -22,19 +22,21 @@ export interface EnvRow {
   value: string;
 }
 
-/** Where the image comes from: ready-made, or built from Git (spec 022). */
-export type ImageFrom = "image" | "source";
+/** Where the image comes from: ready-made, or built from Git (spec 022), with a Dockerfile or as a plain website (spec 035). */
+export type ImageFrom = "image" | "source" | "website";
 
 export interface SourceFields {
   repository: string;
   branch: string;
   path: string;
   dockerfile: string;
+  /** A plain website's; empty is index.html. */
+  homePage: string;
   credentialSecret: string;
   autoBuild: boolean;
 }
 
-export const emptySource: SourceFields = { repository: "", branch: "", path: "", dockerfile: "", credentialSecret: "", autoBuild: false };
+export const emptySource: SourceFields = { repository: "", branch: "", path: "", dockerfile: "", homePage: "", credentialSecret: "", autoBuild: false };
 
 export interface ComponentFormState {
   name: string;
@@ -53,15 +55,76 @@ export interface ComponentFormState {
 
 export type FormErrors = Partial<Record<string, string>>;
 
+// What a browser's address bar shows for a folder or a file, which isn't an
+// address Git can fetch: GitHub, GitLab (anywhere), Bitbucket, and Gitea or
+// Forgejo (Codeberg).
+const folderLinks = [
+  /^(https:\/\/github\.com\/[^/]+\/[^/]+)\/(tree|blob)\/([^/]+)(?:\/(.*))?$/,
+  /^(https:\/\/[^/]+\/.+?)\/-\/(tree|blob)\/([^/]+)(?:\/(.*))?$/,
+  /^(https:\/\/bitbucket\.org\/[^/]+\/[^/]+)\/(src)\/([^/]+)(?:\/(.*))?$/,
+  /^(https:\/\/[^/]+\/[^/]+\/[^/]+)\/(src)\/branch\/([^/]+)(?:\/(.*))?$/,
+];
+
+/**
+ * A link to a folder, or to a Dockerfile, split into the repository, the
+ * branch and the folder; anything else comes back as it was. A branch with
+ * a slash in its name can't be told from a folder, so the form shows what
+ * it understood.
+ */
+export function splitLink(f: SourceFields): SourceFields {
+  const link = f.repository.trim().replace(/[?#].*$/, "").replace(/\/+$/, "");
+  const m = folderLinks.map((r) => r.exec(link)).find(Boolean);
+  if (!m) return f;
+  const [, repository, kind, branch, rest = ""] = m;
+  let path: string;
+  try {
+    path = decodeURIComponent(rest);
+  } catch {
+    path = rest;
+  }
+  let dockerfile = "";
+  const file = path.split("/").at(-1)!;
+  if (kind === "blob" || (kind === "src" && /^Dockerfile/.test(file))) {
+    path = path.split("/").slice(0, -1).join("/");
+    if (/dockerfile/i.test(file) && file !== "Dockerfile") dockerfile = file;
+  }
+  return { ...f, repository: repository!, branch: branch!, path, dockerfile };
+}
+
+const sameRepository = (a: string, b: string) => {
+  const plain = (r: string) => r.trim().replace(/\/+$/, "").replace(/\.git$/, "");
+  return plain(a) === plain(b);
+};
+
+/**
+ * The source once its repository is changed to what was typed or pasted.
+ * The branch, folder, Dockerfile and home page were the other repository's, so they go,
+ * unless the new link names its own. dropped is what went, to put back: by a
+ * press, or by itself when the old address returns.
+ */
+export function changeRepository(f: SourceFields, repository: string, dropped: SourceFields | undefined): { source: SourceFields; dropped: SourceFields | undefined } {
+  const typed = { ...f, repository };
+  // A pasted link is split at once; one that's typed, on leaving the field.
+  const split = repository.length > f.repository.length + 1 ? splitLink(typed) : typed;
+  if (split !== typed) return { source: split, dropped: undefined };
+  const at = f.branch.trim() || f.path.trim() || f.dockerfile.trim() || f.homePage.trim();
+  if (sameRepository(repository, f.repository)) return { source: typed, dropped };
+  if (at) return { source: { ...typed, branch: "", path: "", dockerfile: "", homePage: "" }, dropped: f };
+  if (dropped && sameRepository(repository, dropped.repository)) return { source: { ...typed, branch: dropped.branch, path: dropped.path, dockerfile: dropped.dockerfile, homePage: dropped.homePage }, dropped: undefined };
+  return { source: typed, dropped };
+}
+
 /** A source as sent: empty fields are left out, so the server's defaults apply. */
-export function toSource(f: SourceFields): ComponentSource {
+export function toSource(fields: SourceFields, website = false): ComponentSource {
+  const f = splitLink(fields);
   const src: ComponentSource = { repository: f.repository.trim() };
   const branch = f.branch.trim();
   const path = f.path.trim();
   const dockerfile = f.dockerfile.trim();
   if (branch) src.branch = branch;
   if (path) src.path = path;
-  if (dockerfile) src.dockerfile = dockerfile;
+  if (website) src.homePage = f.homePage.trim() || "index.html";
+  else if (dockerfile) src.dockerfile = dockerfile;
   if (f.credentialSecret) src.credentialSecret = f.credentialSecret;
   if (f.autoBuild) src.autoBuild = true;
   return src;
@@ -69,9 +132,9 @@ export function toSource(f: SourceFields): ComponentSource {
 
 export function toSpec(s: ComponentFormState): ComponentSpec {
   // Exactly one of image and source: a source Component sends image "".
-  const spec: ComponentSpec = s.from === "source" ? { image: "", source: toSource(s.source) } : { image: s.image.trim() };
+  const spec: ComponentSpec = s.from === "image" ? { image: s.image.trim() } : { image: "", source: toSource(s.source, s.from === "website") };
   if (s.ports.length > 0) {
-    spec.ports = s.ports.map((p) => ({ name: p.name.trim(), port: Number(p.port), ...(p.expose ? { expose: true } : {}) }));
+    spec.ports = s.ports.map((p) => ({ name: p.name.trim(), port: Number(p.port.trim()), ...(p.expose ? { expose: true } : {}) }));
   }
   const env = s.env.filter((e) => e.name.trim() !== "");
   if (env.length > 0) spec.env = Object.fromEntries(env.map((e) => [e.name.trim(), e.value]));
@@ -86,19 +149,21 @@ export function fromSpec(name: string, spec: ComponentSpec): ComponentFormState 
   let key = 0;
   return {
     name,
-    from: spec.source ? "source" : "image",
+    from: spec.source?.homePage ? "website" : spec.source ? "source" : "image",
     image: spec.image,
+    // A link stored before links were split opens split, and saving keeps that.
     source: spec.source
-      ? {
+      ? splitLink({
           repository: spec.source.repository,
           branch: spec.source.branch ?? "",
           path: spec.source.path ?? "",
           dockerfile: spec.source.dockerfile ?? "",
+          homePage: spec.source.homePage ?? "",
           credentialSecret: spec.source.credentialSecret ?? "",
           autoBuild: Boolean(spec.source.autoBuild),
-        }
+        })
       : emptySource,
-    ports: (spec.ports ?? []).map((p) => ({ key: key++, name: p.name, port: String(p.port), expose: Boolean(p.expose) })),
+    ports: (spec.ports ?? []).map((p) => ({ key: key++, name: p.name, port: p.port === 0 ? "" : String(p.port), expose: Boolean(p.expose) })),
     env: Object.entries(spec.env ?? {}).map(([n, v]) => ({ key: key++, name: n, value: v })),
     secretEnv: toRows(spec.secretEnv),
     secretFiles: toFileRows(spec.secretFiles),
@@ -157,15 +222,19 @@ export function validate(s: ComponentFormState, { creating, dependencyEnvs = [] 
   if (s.from === "image") {
     if (s.image.trim() === "") errors.image = "Enter the image to run, for example nginx:1.27.";
   } else {
-    const r = s.source.repository.trim();
+    const src = splitLink(s.source);
+    const r = src.repository.trim();
     if (r === "") errors.repository = "Enter the Git repository's URL, for example https://github.com/org/app.git.";
-    else if (!repositoryOK(r)) errors.repository = "Use an https:// or SSH URL, without a user name and password, a query or a fragment. Put a credential in a Secret instead.";
-    const b = s.source.branch.trim();
+    else if (!repositoryOK(r)) errors.repository = "Use a plain https:// or SSH URL, with no user name or password in it. A Secret holds those.";
+    const b = src.branch.trim();
     if (b !== "" && !branchOK(b)) errors.branch = "That isn't a branch name Git allows.";
-    const p = s.source.path.trim();
+    const p = src.path.trim();
     if (p !== "" && !repoPathOK(p, true)) errors.path = "Use a relative path inside the repository, for example services/web.";
-    const d = s.source.dockerfile.trim();
-    if (d !== "" && !repoPathOK(d, false)) errors.dockerfile = "Use a relative path to a file, for example Dockerfile.";
+    const d = src.dockerfile.trim();
+    const home = src.homePage.trim();
+    if (s.from === "website") {
+      if (home !== "" && (!repoPathOK(home, false) || /(^|\/)\./.test(home))) errors.homePage = "Use a relative path to a page, for example home.html.";
+    } else if (d !== "" && !repoPathOK(d, false)) errors.dockerfile = "Use a relative path to a file, for example Dockerfile.";
   }
   const seen = new Set<string>();
   s.ports.forEach((p, i) => {
@@ -173,6 +242,8 @@ export function validate(s: ComponentFormState, { creating, dependencyEnvs = [] 
     if (!dnsLabel.test(name)) errors[`port-${i}-name`] = "Use a lowercase name like http or metrics.";
     else if (seen.has(name)) errors[`port-${i}-name`] = "Each port needs a different name.";
     seen.add(name);
+    // Empty, on one port of an app built from source: the port its image says.
+    if (s.from !== "image" && p.port.trim() === "" && !s.ports.some((x, j) => j < i && x.port.trim() === "")) return;
     const n = Number(p.port);
     if (!Number.isInteger(n) || n < 1 || n > 65535) errors[`port-${i}-port`] = "Enter a port from 1 to 65535.";
   });

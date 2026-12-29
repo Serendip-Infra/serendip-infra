@@ -35,7 +35,7 @@ const capNetworking = "networking"
 // note): the policies are derived objects Serendip keeps, so the row names
 // them under the reconciler's identity.
 const (
-	visibilityAuditKind = "NetworkVisibility"
+	visibilityAuditKind = string(audit.KindNetworkVisibility)
 	visibilityAuditID   = "request-visibility"
 )
 

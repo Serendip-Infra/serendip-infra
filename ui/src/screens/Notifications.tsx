@@ -1,22 +1,26 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useState } from "react";
 import { ApiError, apiFetch, apiList, isShown, type NetworkError } from "../api/client";
 import type { Allowance, ChannelListItem, ChannelType, Heartbeat, HeartbeatSpec, NotificationChannel, NotificationChannelSpec, Project, Secret, Severity, SMTPServer, SMTPServerSpec, TelegramChat } from "../api/types";
 import { ApiEquivalent, type ApiRequest } from "../components/ApiEquivalent";
 import { ConditionsTable, KeyValueList } from "../components/Data";
 import { DeleteConfirm } from "../components/Delete";
+import { DialogForm } from "../components/DialogForm";
 import { SelectField, TextField } from "../components/Field";
 import { Guarded } from "../components/Guarded";
+import { More } from "../components/Menu";
+import { Expand } from "../components/Small";
 import { RequestError } from "../components/RequestError";
 import { PageHeader } from "../components/Shell";
-import { LoadingState, Notice } from "../components/States";
+import { EmptyState, LoadingState, Notice } from "../components/States";
 import { StatusText } from "../components/Status";
 import { usePermissions, type Access } from "../hooks/usePermissions";
 import { useNow, usePoll } from "../hooks/usePoll";
 import { alertActions, channelTarget, channelTypeWord, isPlatformChannel, severities, severityWord } from "../lib/alerts";
 import { navigate } from "../lib/router";
 import { formatAge } from "../lib/time";
-import { dnsLabelError, UpdatedLine } from "./common";
+import { dnsLabelError, Failure } from "./common";
 import { SettingsTabs } from "./SettingsTabs";
+import { scrollable } from "../lib/scrollable";
 
 // Settings › Notifications (spec 024 plan decision 14): channels, SMTP
 // servers and the heartbeat. Every credential is a Secret, chosen here by
@@ -27,13 +31,10 @@ import { SettingsTabs } from "./SettingsTabs";
 const enc = encodeURIComponent;
 
 /** Alert content leaves the laptop (RP-070): said wherever a destination is set. */
-export function LeavesNotice() {
+function LeavesNotice() {
   return (
     <Notice>
-      <p>
-        Notifications carry alert content (summaries, component, environment and project names, values) to the service you choose: Telegram, your email relay or a webhook's
-        receiver. It leaves this machine, so choose services you trust with that.
-      </p>
+      <p>Alerts sent here leave this machine, with app and project names. Choose a service you trust.</p>
     </Notice>
   );
 }
@@ -42,21 +43,6 @@ export function LeavesNotice() {
 export function SecretSetText({ set }: { set: boolean | undefined }) {
   if (set === undefined) return <StatusText kind="unknown">Unknown</StatusText>;
   return set ? <StatusText kind="ok">Value stored</StatusText> : <StatusText kind="warn">No value yet</StatusText>;
-}
-
-function Failure({ error, what }: { error: ApiError | NetworkError; what: string }) {
-  return (
-    <Notice tone="danger">
-      <p>
-        {error.message} {what}
-      </p>
-      {error instanceof ApiError && error.requestId && (
-        <p className="request-id">
-          Request ID <span className="mono">{error.requestId}</span>
-        </p>
-      )}
-    </Notice>
-  );
 }
 
 /** A Secret picker: names only. */
@@ -74,7 +60,7 @@ function AllowanceField({ id, label, hint, value, onChange, error }: { id: strin
         <input type="checkbox" checked={value !== undefined} onChange={(e) => onChange(e.target.checked ? { reason: "" } : undefined)} />
         {label}
       </label>
-      {value !== undefined && <TextField id={id} label="Reason, recorded with the allowance" hint={hint} value={value.reason} maxLength={500} onChange={(e) => onChange({ reason: e.target.value })} {...(error ? { error } : {})} />}
+      {value !== undefined && <TextField id={id} label="Why it's allowed" hint={hint} value={value.reason} maxLength={500} onChange={(e) => onChange({ reason: e.target.value })} {...(error ? { error } : {})} />}
     </div>
   );
 }
@@ -182,7 +168,7 @@ export function validateChannel(s: ChannelState, creating: boolean): Record<stri
     if (!/^-?\d+$|^@[A-Za-z0-9_]{5,}$/.test(s.chatId.trim())) e.chatId = "A chat ID (a number, negative for groups) or a public channel's @name. Use Find chat.";
   }
   if (s.type === "email") {
-    if (!s.smtpServerId.trim()) e.smtpServerId = "Choose an SMTP server.";
+    if (!s.smtpServerId.trim()) e.smtpServerId = "Choose an email server.";
     const to = s.to.split(",").map((x) => x.trim()).filter(Boolean);
     if (to.length === 0 || to.length > 20) e.to = "One to 20 addresses, separated by commas.";
     else if (to.some((a) => !/^[^\s@]+@[^\s@]+$/.test(a))) e.to = "Each address looks like name@example.com.";
@@ -204,10 +190,7 @@ function FindChat({ secretId, onPick }: { secretId: string; onPick: (id: string)
   const path = `/v1/secrets/${secretId}/telegramchats`;
   return (
     <div className="rows">
-      <p className="field-hint">
-        To find the chat ID: send your bot a message in the chat you want (for a group, add the bot and send a message there), then press Find chat. It asks Telegram once for the chats
-        the bot has seen; nothing is saved.
-      </p>
+      <p className="field-hint">Send your bot a message in the chat you want, then press Find chat.</p>
       <div className="form-actions">
         <button type="button" className="button" disabled={!secretId || send.busy} onClick={() => void send.run(`/v1/secrets/${enc(secretId)}/telegramchats`)}>
           {send.busy ? "Asking Telegram…" : "Find chat"}
@@ -257,8 +240,7 @@ function ChannelForm({ channel, projects, secrets, smtp, onDone, onCancel }: {
     ? { method: "POST", path: "/v1/notificationchannels", body: { metadata: { name: s.name.trim(), ...(s.owner ? { ownerRefs: [{ kind: "Project", id: s.owner }] } : {}) }, spec } }
     : { method: "PUT", path: `/v1/notificationchannels/${channel.metadata.id}`, body: { metadata: channel.metadata, spec } };
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
+  async function submit() {
     setSubmitted(true);
     if (Object.keys(validateChannel(s, creating)).length > 0) return;
     setBusy(true);
@@ -273,7 +255,16 @@ function ChannelForm({ channel, projects, secrets, smtp, onDone, onCancel }: {
   }
 
   return (
-    <form className="panel form" onSubmit={submit} noValidate aria-label={creating ? "New channel" : `Edit ${channel.metadata.name}`}>
+    <DialogForm
+      title={creating ? "New channel" : `Edit ${channel.metadata.name}`}
+      submit={creating ? "Create channel" : "Save channel"}
+      busyLabel="Saving…"
+      busy={busy}
+      failure={failure && <Failure error={failure} what="The channel wasn't saved." />}
+      request={request}
+      onSubmit={() => void submit()}
+      onCancel={onCancel}
+    >
       {Object.keys(errors).length > 0 && <Notice tone="danger">Some fields need attention. Nothing was sent.</Notice>}
       <LeavesNotice />
       {creating && (
@@ -282,7 +273,7 @@ function ChannelForm({ channel, projects, secrets, smtp, onDone, onCancel }: {
           <SelectField
             id="ch-owner"
             label="Belongs to"
-            hint="A Project's rules can use its channels; platform channels are set up by platform Owners."
+            hint="A Project's channel is for its own rules."
             value={s.owner}
             onChange={(e) => update({ owner: e.target.value })}
             options={[{ value: "", label: "The platform" }, ...(projects ?? []).map((p) => ({ value: p.metadata.id, label: `Project ${p.metadata.name}` }))]}
@@ -298,7 +289,7 @@ function ChannelForm({ channel, projects, secrets, smtp, onDone, onCancel }: {
       )}
       {s.type === "telegram" && (
         <>
-          <SecretField id="ch-bot" label="Bot token" hint="The Secret holding the token BotFather gave you. Its value is never shown here." value={s.botTokenSecretId} secrets={secrets} onChange={(v) => update({ botTokenSecretId: v })} error={errors.botTokenSecretId} />
+          <SecretField id="ch-bot" label="Bot token" hint="The Secret holding the token BotFather gave you." value={s.botTokenSecretId} secrets={secrets} onChange={(v) => update({ botTokenSecretId: v })} error={errors.botTokenSecretId} />
           <TextField id="ch-chat" label="Chat ID" mono value={s.chatId} maxLength={64} onChange={(e) => update({ chatId: e.target.value })} {...err("chatId")} />
           <FindChat secretId={s.botTokenSecretId} onPick={(chatId) => update({ chatId })} />
         </>
@@ -308,14 +299,14 @@ function ChannelForm({ channel, projects, secrets, smtp, onDone, onCancel }: {
           {smtp ? (
             <SelectField
               id="ch-smtp"
-              label="SMTP server"
+              label="Email server"
               value={s.smtpServerId}
               onChange={(e) => update({ smtpServerId: e.target.value })}
               options={[{ value: "", label: "Choose a server" }, ...smtp.map((x) => ({ value: x.metadata.id, label: `${x.metadata.name} (${x.spec.host})` }))]}
               {...err("smtpServerId")}
             />
           ) : (
-            <TextField id="ch-smtp" label="SMTP server ID" hint="SMTP servers are platform relays; ask a platform Owner for the ID." mono value={s.smtpServerId} onChange={(e) => update({ smtpServerId: e.target.value })} {...err("smtpServerId")} />
+            <TextField id="ch-smtp" label="Email server ID" hint="Ask an Owner of the platform for it." mono value={s.smtpServerId} onChange={(e) => update({ smtpServerId: e.target.value })} {...err("smtpServerId")} />
           )}
           <TextField id="ch-to" label="To" hint="Up to 20 addresses, separated by commas." value={s.to} onChange={(e) => update({ to: e.target.value })} {...err("to")} />
         </>
@@ -324,12 +315,12 @@ function ChannelForm({ channel, projects, secrets, smtp, onDone, onCancel }: {
         <>
           <label className="checkbox">
             <input type="checkbox" checked={s.urlInSecret} onChange={(e) => update({ urlInSecret: e.target.checked })} />
-            The URL holds a token (an n8n webhook's path, for example), so keep it in a Secret
+            The URL holds a token, so keep it in a Secret
           </label>
           {s.urlInSecret ? (
             <div className="form-row">
               <SecretField id="ch-urlsecret" label="URL" value={s.urlSecretId} secrets={secrets} onChange={(v) => update({ urlSecretId: v })} error={errors.urlSecretId} />
-              <TextField id="ch-host" label="Its host" hint="Shown, and checked against the address rules before the URL is read." mono value={s.host} onChange={(e) => update({ host: e.target.value })} {...err("host")} />
+              <TextField id="ch-host" label="Its host" hint="Such as n8n.example.com." mono value={s.host} onChange={(e) => update({ host: e.target.value })} {...err("host")} />
             </div>
           ) : (
             <TextField id="ch-url" label="URL" mono value={s.url} maxLength={2048} onChange={(e) => update({ url: e.target.value })} {...err("url")} />
@@ -337,7 +328,7 @@ function ChannelForm({ channel, projects, secrets, smtp, onDone, onCancel }: {
           <SecretField
             id="ch-signing"
             label="Signing key (optional)"
-            hint="Signs each body (X-Serendip-Signature: HMAC-SHA256), so the receiver can refuse forgeries and replays."
+            hint="Signs each message, so the receiver can refuse forged ones."
             value={s.signingSecretId}
             secrets={secrets}
             onChange={(v) => update({ signingSecretId: v })}
@@ -345,30 +336,20 @@ function ChannelForm({ channel, projects, secrets, smtp, onDone, onCancel }: {
         </>
       )}
       <div className="form-row">
-        <SelectField id="ch-min" label="Minimum severity" hint="Alerts below it aren't sent here; that's recorded on the Alert." value={s.minSeverity} onChange={(e) => update({ minSeverity: e.target.value as Severity })} options={[...severities].reverse().map((v) => ({ value: v, label: severityWord[v] }))} />
+        <SelectField id="ch-min" label="Minimum severity" hint="Less severe alerts aren't sent here." value={s.minSeverity} onChange={(e) => update({ minSeverity: e.target.value as Severity })} options={[...severities].reverse().map((v) => ({ value: v, label: severityWord[v] }))} />
       </div>
       <label className="checkbox">
         <input type="checkbox" checked={s.isDefault} onChange={(e) => update({ isDefault: e.target.checked })} />
-        A default channel: notified by rules that name no channel
+        Default: used by rules that name no channel
       </label>
       {owner && (
         <fieldset>
-          <legend>Allowances (Owners only)</legend>
-          <AllowanceField id="ch-private" label="May reach a private address (on the LAN)" hint="For an in-house receiver on the LAN, for example. Loopback, the cloud metadata address and the cluster's own addresses are never allowed." value={s.allowPrivate} onChange={(v) => update({ allowPrivate: v })} error={errors.allowPrivate} />
+          <legend>Allowed exceptions (Owners only)</legend>
+          <AllowanceField id="ch-private" label="May reach a private address (on the LAN)" hint="Never this machine itself, or the cluster's own addresses." value={s.allowPrivate} onChange={(v) => update({ allowPrivate: v })} error={errors.allowPrivate} />
           {s.type === "webhook" && <AllowanceField id="ch-plain" label="May use plain HTTP" hint="The body crosses the network unencrypted." value={s.allowPlain} onChange={(v) => update({ allowPlain: v })} error={errors.allowPlain} />}
         </fieldset>
       )}
-      {failure && <Failure error={failure} what="The channel wasn't saved." />}
-      <div className="form-actions">
-        <button type="submit" className="button button--primary" disabled={busy}>
-          {busy ? "Saving…" : creating ? "Create channel" : "Save channel"}
-        </button>
-        <button type="button" className="button" onClick={onCancel} disabled={busy}>
-          Cancel
-        </button>
-      </div>
-      <ApiEquivalent request={request} />
-    </form>
+    </DialogForm>
   );
 }
 
@@ -391,56 +372,72 @@ function ChannelRow({ c, projects, secrets, smtp, open, setOpen, onChanged, now 
   const projectName = project ? (projects?.find((p) => p.metadata.id === project)?.metadata.name ?? project) : undefined;
   const secretFields = Object.entries(c.secretSet ?? {});
   const mine = open && open.kind !== "new" && open.id === id;
+  const no = (what: string) => (allowed: boolean | undefined) => (allowed ? undefined : allowed === undefined ? "Checking your access…" : `Your roles don't allow ${what} this channel.`);
+  const missing = secretFields.filter(([, set]) => !set).map(([field]) => secretFieldWord(field).toLowerCase());
   return (
-    <li className="panel">
-      <div className="pipeline-head">
-        <h3 className="subsection-title">
-          {c.metadata.name} · {channelTypeWord[c.spec.type] ?? c.spec.type}
-        </h3>
-        {c.spec.default && <StatusText kind="ok">Default</StatusText>}
-      </div>
-      <KeyValueList
-        items={[
-          ["Sends to", channelTarget(c)],
-          ["Belongs to", projectName ? `Project ${projectName}` : "The platform"],
-          ["Minimum severity", severityWord[c.spec.minSeverity ?? "info"]],
-          ...secretFields.map(([field, set]) => [secretFieldWord(field), <SecretSetText set={set} />] as [string, ReactNode]),
-          ...(c.spec.allowPrivateDestination ? ([["Private address allowed", c.spec.allowPrivateDestination.reason]] as Array<[string, string]>) : []),
-          ...(c.spec.allowPlainHTTP ? ([["Plain HTTP allowed", c.spec.allowPlainHTTP.reason]] as Array<[string, string]>) : []),
-          ["Last test", c.status.lastTest ? `${c.status.lastTestResult ?? ""}, ${formatAge(c.status.lastTest, now)}` : "Never"],
-        ]}
-      />
-      <div className="form-actions">
-        <Guarded allowed={access.can(alertActions.channelTest)} label="Send a test" reason="Your roles don't allow test sends to this channel.">
-          <button type="button" className="button" disabled={test.busy} onClick={() => void test.run(`/v1/notificationchannels/${enc(id)}/test`, onChanged)}>
-            {test.busy ? "Sending…" : "Send a test"}
-          </button>
-        </Guarded>
-        <Guarded allowed={access.can(alertActions.channelWrite)} label="Edit" reason="Your roles don't allow changing this channel.">
-          <button type="button" className="button" disabled={Boolean(mine)} onClick={() => setOpen({ kind: "edit", id })}>
-            Edit
-          </button>
-        </Guarded>
-        <Guarded allowed={access.can(alertActions.channelDelete)} label="Delete" reason="Your roles don't allow deleting this channel.">
-          <button type="button" className="button" disabled={Boolean(mine)} onClick={() => setOpen({ kind: "delete", id })}>
-            Delete
-          </button>
-        </Guarded>
-      </div>
-      <SendResult result={test.result} />
-      {(test.busy || test.result) && <ApiEquivalent request={{ method: "POST", path: `/v1/notificationchannels/${id}/test` }} />}
-      {mine && open.kind === "edit" && <ChannelForm channel={c} projects={projects} secrets={secrets} smtp={smtp} onDone={() => (setOpen(undefined), onChanged())} onCancel={() => setOpen(undefined)} />}
-      {mine && open.kind === "delete" && (
-        <DeleteConfirm
-          target={{ kind: "NotificationChannel", id, name: c.metadata.name }}
-          cascade={false}
-          noun="channel"
-          note="A channel a rule still names can't be deleted: take it off those rules first."
-          onDeleted={(approval) => (approval ? navigate(`/approvals/${enc(approval)}`) : (setOpen(undefined), onChanged()))}
-          onCancel={() => setOpen(undefined)}
-        />
+    <>
+      <tr>
+        <td>
+          {c.metadata.name}
+          <span className="cell-detail">
+            {channelTypeWord[c.spec.type] ?? c.spec.type}, {projectName ? `project ${projectName}` : "whole platform"}
+          </span>
+          {c.spec.default && <span className="cell-detail">Default</span>}
+        </td>
+        <td>
+          {channelTarget(c)}
+          {(c.spec.minSeverity ?? "info") !== "info" && <span className="cell-detail">{severityWord[c.spec.minSeverity!]} and worse</span>}
+          {missing.length > 0 && <StatusText kind="warn">{`Its ${missing.join(" and ")} has no value yet`}</StatusText>}
+          {c.spec.allowPrivateDestination && <span className="cell-detail">Private address allowed: {c.spec.allowPrivateDestination.reason}</span>}
+          {c.spec.allowPlainHTTP && <span className="cell-detail">Plain HTTP allowed: {c.spec.allowPlainHTTP.reason}</span>}
+        </td>
+        <td>
+          {c.status.lastTest ? (
+            <>
+              {c.status.lastTestResult ?? "Sent"}
+              <span className="cell-detail">{formatAge(c.status.lastTest, now)}</span>
+            </>
+          ) : (
+            "Never"
+          )}
+        </td>
+        <td>
+          <div className="page-actions">
+            <Guarded allowed={access.can(alertActions.channelTest)} label="Send a test" reason="Your roles don't allow test sends to this channel.">
+              <button type="button" className="button" aria-label={`Send a test to ${c.metadata.name}`} disabled={test.busy} onClick={() => void test.run(`/v1/notificationchannels/${enc(id)}/test`, onChanged)}>
+                {test.busy ? "Sending…" : "Send a test"}
+              </button>
+            </Guarded>
+            <More
+              of={c.metadata.name}
+              items={[
+                { label: "Edit", onSelect: () => setOpen({ kind: "edit", id }), reason: no("changing")(access.can(alertActions.channelWrite)) },
+                { label: "Delete channel", danger: true, onSelect: () => setOpen({ kind: "delete", id }), reason: no("deleting")(access.can(alertActions.channelDelete)) },
+              ]}
+            />
+          </div>
+        </td>
+      </tr>
+      {(test.busy || test.result || mine) && (
+        <tr>
+          <td colSpan={4}>
+            <SendResult result={test.result} />
+            {(test.busy || test.result) && <ApiEquivalent request={{ method: "POST", path: `/v1/notificationchannels/${id}/test` }} />}
+            {mine && open.kind === "edit" && <ChannelForm channel={c} projects={projects} secrets={secrets} smtp={smtp} onDone={() => (setOpen(undefined), onChanged())} onCancel={() => setOpen(undefined)} />}
+            {mine && open.kind === "delete" && (
+              <DeleteConfirm
+                target={{ kind: "NotificationChannel", id, name: c.metadata.name }}
+                cascade={false}
+                noun="channel"
+                note="A channel a rule still names can't be deleted: take it off those rules first."
+                onDeleted={(approval) => (approval ? navigate(`/approvals/${enc(approval)}`) : (setOpen(undefined), onChanged()))}
+                onCancel={() => setOpen(undefined)}
+              />
+            )}
+          </td>
+        </tr>
       )}
-    </li>
+    </>
   );
 }
 
@@ -471,28 +468,43 @@ function Channels({ projects, secrets, smtp }: { projects: Project[] | undefined
           New channel
         </button>
       </div>
-      <p className="field-hint">Telegram, email through an SMTP relay, or a signed webhook (n8n, Node-RED, Apprise and others take it from there). Creating one needs the right to write channels where it belongs; the server decides.</p>
+      <p className="state-body">Where alerts are sent: Telegram, email or a webhook.</p>
       {open?.kind === "new" && <ChannelForm projects={projects} secrets={secrets} smtp={smtp} onDone={() => (setOpen(undefined), channels.refresh())} onCancel={() => setOpen(undefined)} />}
       {channels.error ? (
         <RequestError error={channels.error} what="channels" />
       ) : !channels.data ? (
         <LoadingState what="channels" />
       ) : channels.data.length === 0 ? (
-        <p className="state-body">No channels yet. Alerts still open and show in the console; nothing is sent.</p>
+        <EmptyState title="No channels yet">Alerts show here in the console, but nobody is told.</EmptyState>
       ) : (
-        <ul className="plain-list" aria-label="Channels">
-          {readable.map((c) => (
-            <ChannelRow key={c.metadata.id} c={c} projects={projects} secrets={secrets} smtp={smtp} open={open} setOpen={setOpen} onChanged={channels.refresh} now={now} />
-          ))}
-          {platform.map((c) => (
-            <li key={c.metadata.id} className="panel">
-              <h3 className="subsection-title">
-                {c.metadata.name} · {channelTypeWord[c.spec.type] ?? c.spec.type}
-              </h3>
-              <p className="field-hint">A platform default channel: your rules can use it. Its settings are shown only to platform readers.</p>
-            </li>
-          ))}
-        </ul>
+        <div className="table-wrap" ref={scrollable}>
+          <table className="table" aria-label="Channels">
+            <thead>
+              <tr>
+                <th scope="col">Channel</th>
+                <th scope="col">Sends to</th>
+                <th scope="col">Last test</th>
+                <th scope="col">
+                  <span className="visually-hidden">Actions</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {readable.map((c) => (
+                <ChannelRow key={c.metadata.id} c={c} projects={projects} secrets={secrets} smtp={smtp} open={open} setOpen={setOpen} onChanged={channels.refresh} now={now} />
+              ))}
+              {platform.map((c) => (
+                <tr key={c.metadata.id}>
+                  <td>
+                    {c.metadata.name}
+                    <span className="cell-detail">{channelTypeWord[c.spec.type] ?? c.spec.type}, whole platform</span>
+                  </td>
+                  <td colSpan={3}>Your rules can use it. Its settings are shown to platform readers only.</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       <ApiEquivalent request={{ method: "GET", path: "/v1/notificationchannels" }} />
     </section>
@@ -523,8 +535,7 @@ function SMTPForm({ server, secrets, onDone, onCancel }: { server?: SMTPServer; 
     if (!body.passwordSecretId) e.passwordSecretId = "Choose the Secret holding the password.";
   }
   const request: ApiRequest = creating ? { method: "POST", path: "/v1/smtpservers", body: { metadata: { name: name.trim() }, spec: body } } : { method: "PUT", path: `/v1/smtpservers/${server.metadata.id}`, body: { metadata: server.metadata, spec: body } };
-  async function submit(ev: FormEvent) {
-    ev.preventDefault();
+  async function submit() {
     setSubmitted(true);
     // Validation runs on the next render too; this repeats it for the click.
     const ok = (!creating || !dnsLabelError(name.trim(), "name")) && /^[A-Za-z0-9.-]+$/.test(body.host) && /^[^\s@]+@[^\s@]+$/.test(body.from) && body.usernameSecretId && body.passwordSecretId && Number.isInteger(body.port) && body.port >= 1 && body.port <= 65535;
@@ -540,14 +551,22 @@ function SMTPForm({ server, secrets, onDone, onCancel }: { server?: SMTPServer; 
     }
   }
   return (
-    <form className="panel form" onSubmit={submit} noValidate aria-label={creating ? "New SMTP server" : `Edit ${server.metadata.name}`}>
-      <div className="rows">
-        <p className="field-hint">
-          Free choices: a Gmail account with 2-Step Verification and an app password (smtp.gmail.com, 587 with STARTTLS or 465 with TLS; about 500 messages a day). Or a relay such as
-          Brevo (smtp-relay.brevo.com, 587, 300 a day free), which needs a domain you own and have authenticated, or mail lands in spam.
-        </p>
-        <p className="field-hint">Serendip reports “accepted by the relay”, never “delivered”: what happens after the relay is the relay's.</p>
-      </div>
+    <DialogForm
+      title={creating ? "New email server" : `Edit ${server.metadata.name}`}
+      submit={creating ? "Create email server" : "Save email server"}
+      busyLabel="Saving…"
+      busy={busy}
+      failure={failure && <Failure error={failure} what="The server wasn't saved." />}
+      request={request}
+      onSubmit={() => void submit()}
+      onCancel={onCancel}
+    >
+      <Expand title="Which one can I use?">
+        <ul>
+          <li>Gmail, with 2-Step Verification and an app password: smtp.gmail.com, about 500 messages a day.</li>
+          <li>A relay such as Brevo: smtp-relay.brevo.com, 300 a day free. It needs a domain you own, or mail lands in spam.</li>
+        </ul>
+      </Expand>
       {creating && <TextField id="smtp-name" label="Name" value={name} maxLength={63} onChange={(ev) => setName(ev.target.value)} {...(e.name ? { error: e.name } : {})} />}
       <div className="form-row">
         <TextField id="smtp-host" label="Host" mono value={spec.host} onChange={(ev) => setSpec({ ...spec, host: ev.target.value })} {...(e.host ? { error: e.host } : {})} />
@@ -555,7 +574,7 @@ function SMTPForm({ server, secrets, onDone, onCancel }: { server?: SMTPServer; 
         <SelectField
           id="smtp-tls"
           label="Encryption"
-          hint="Plain SMTP isn't offered: the password is sent only over TLS."
+          hint="The password is only ever sent encrypted."
           value={spec.tls}
           onChange={(ev) => setSpec({ ...spec, tls: ev.target.value as SMTPServerSpec["tls"] })}
           options={[
@@ -569,17 +588,7 @@ function SMTPForm({ server, secrets, onDone, onCancel }: { server?: SMTPServer; 
         <SecretField id="smtp-user" label="Username" value={spec.usernameSecretId} secrets={secrets} onChange={(v) => setSpec({ ...spec, usernameSecretId: v })} error={e.usernameSecretId} />
         <SecretField id="smtp-pass" label="Password" hint="For Gmail, the app password, not the account's." value={spec.passwordSecretId} secrets={secrets} onChange={(v) => setSpec({ ...spec, passwordSecretId: v })} error={e.passwordSecretId} />
       </div>
-      {failure && <Failure error={failure} what="The server wasn't saved." />}
-      <div className="form-actions">
-        <button type="submit" className="button button--primary" disabled={busy}>
-          {busy ? "Saving…" : creating ? "Create SMTP server" : "Save SMTP server"}
-        </button>
-        <button type="button" className="button" onClick={onCancel} disabled={busy}>
-          Cancel
-        </button>
-      </div>
-      <ApiEquivalent request={request} />
-    </form>
+    </DialogForm>
   );
 }
 
@@ -589,59 +598,56 @@ function SMTPServers({ access, smtp, secrets, onChanged }: { access: Access; smt
     <section className="section" aria-labelledby="set-smtp">
       <div className="pipeline-head">
         <h2 id="set-smtp" className="section-title">
-          SMTP servers
+          Email servers
         </h2>
-        <Guarded allowed={access.can(alertActions.smtpWrite)} label="New SMTP server" reason="SMTP servers are platform relays, set up by platform Owners.">
+        <Guarded allowed={access.can(alertActions.smtpWrite)} label="New email server" reason="Only an Owner of the whole platform sets these up.">
           <button type="button" className="button" onClick={() => setOpen({ kind: "new" })} disabled={open?.kind === "new"}>
-            New SMTP server
+            New email server
           </button>
         </Guarded>
       </div>
-      <p className="field-hint">Email channels send through one of these, so Projects can email without holding the relay's credentials.</p>
+      <p className="state-body">Email channels send through one of these (SMTP).</p>
       {open?.kind === "new" && <SMTPForm secrets={secrets} onDone={() => (setOpen(undefined), onChanged())} onCancel={() => setOpen(undefined)} />}
       {smtp.error ? (
         smtp.error instanceof ApiError && smtp.error.status === 403 ? (
-          <p className="state-body">Your roles don't allow reading the platform's SMTP servers.</p>
+          <p className="state-body">Your roles don't allow reading these.</p>
         ) : (
-          <RequestError error={smtp.error} what="SMTP servers" />
+          <RequestError error={smtp.error} what="email servers" />
         )
       ) : !smtp.data ? (
-        <LoadingState what="SMTP servers" />
+        <LoadingState what="email servers" />
       ) : smtp.data.length === 0 ? (
-        <p className="state-body">No SMTP servers yet.</p>
+        <p className="state-body">None yet.</p>
       ) : (
-        <ul className="plain-list" aria-label="SMTP servers">
+        <ul className="plain-list" aria-label="Email servers">
           {smtp.data.map((x) => {
             const mine = open && open.kind !== "new" && open.id === x.metadata.id;
             return (
-              <li key={x.metadata.id} className="panel">
-                <h3 className="subsection-title">{x.metadata.name}</h3>
-                <KeyValueList
-                  items={[
-                    ["Relay", `${x.spec.host}:${x.spec.port} (${x.spec.tls === "implicit" ? "TLS" : "STARTTLS"})`],
-                    ["From", x.spec.from],
-                    ["Username", <SecretSetText set={x.secretSet?.usernameSecretId} />],
-                    ["Password", <SecretSetText set={x.secretSet?.passwordSecretId} />],
-                  ]}
-                />
-                <div className="form-actions">
-                  <Guarded allowed={access.can(alertActions.smtpWrite)} label="Edit" reason="Only platform Owners change SMTP servers.">
-                    <button type="button" className="button" disabled={Boolean(mine)} onClick={() => setOpen({ kind: "edit", id: x.metadata.id })}>
-                      Edit
-                    </button>
-                  </Guarded>
-                  <Guarded allowed={access.can(alertActions.smtpDelete)} label="Delete" reason="Only platform Owners delete SMTP servers.">
-                    <button type="button" className="button" disabled={Boolean(mine)} onClick={() => setOpen({ kind: "delete", id: x.metadata.id })}>
-                      Delete
-                    </button>
-                  </Guarded>
+              <li key={x.metadata.id} className="panel rows">
+                <div className="card-head">
+                  <h3 className="subsection-title">{x.metadata.name}</h3>
+                  <More
+                    of={x.metadata.name}
+                    items={[
+                      { label: "Edit", onSelect: () => setOpen({ kind: "edit", id: x.metadata.id }), reason: access.can(alertActions.smtpWrite) ? undefined : "Only an Owner of the whole platform changes these." },
+                      { label: "Delete email server", danger: true, onSelect: () => setOpen({ kind: "delete", id: x.metadata.id }), reason: access.can(alertActions.smtpDelete) ? undefined : "Only an Owner of the whole platform deletes these." },
+                    ]}
+                  />
                 </div>
+                <p>
+                  Sends as {x.spec.from} through {x.spec.host}:{x.spec.port}, encrypted.
+                </p>
+                {!(x.secretSet?.usernameSecretId && x.secretSet?.passwordSecretId) && (
+                  <p>
+                    Username: <SecretSetText set={x.secretSet?.usernameSecretId} /> Password: <SecretSetText set={x.secretSet?.passwordSecretId} />
+                  </p>
+                )}
                 {mine && open.kind === "edit" && <SMTPForm server={x} secrets={secrets} onDone={() => (setOpen(undefined), onChanged())} onCancel={() => setOpen(undefined)} />}
                 {mine && open.kind === "delete" && (
                   <DeleteConfirm
                     target={{ kind: "SMTPServer", id: x.metadata.id, name: x.metadata.name }}
                     cascade={false}
-                    noun="SMTP server"
+                    noun="email server"
                     note="A server an email channel still uses can't be deleted."
                     onDeleted={(approval) => (approval ? navigate(`/approvals/${enc(approval)}`) : (setOpen(undefined), onChanged()))}
                     onCancel={() => setOpen(undefined)}
@@ -677,8 +683,7 @@ function HeartbeatForm({ hb, secrets, owner, onDone, onCancel }: { hb: Heartbeat
   };
   const e = submitted ? check() : {};
   const request: ApiRequest = { method: "PUT", path: "/v1/heartbeat", body: { ...(hb ? { metadata: hb.metadata } : {}), spec: body } };
-  async function submit(ev: FormEvent) {
-    ev.preventDefault();
+  async function submit() {
     setSubmitted(true);
     if (Object.keys(check()).length > 0) return;
     setBusy(true);
@@ -692,7 +697,17 @@ function HeartbeatForm({ hb, secrets, owner, onDone, onCancel }: { hb: Heartbeat
     }
   }
   return (
-    <form className="panel form" onSubmit={submit} noValidate aria-label="Heartbeat settings">
+    <DialogForm
+      title={hb ? "Edit the heartbeat" : "Set up a heartbeat"}
+      label="Heartbeat settings"
+      submit="Save heartbeat"
+      busyLabel="Saving…"
+      busy={busy}
+      failure={failure && <Failure error={failure} what="The heartbeat wasn't saved." />}
+      request={request}
+      onSubmit={() => void submit()}
+      onCancel={onCancel}
+    >
       <div className="form-row">
         <SecretField id="hb-url" label="Ping URL" hint="The monitor's ping URL holds its key, so it's a Secret." value={spec.urlSecretId} secrets={secrets} onChange={(v) => setSpec({ ...spec, urlSecretId: v })} error={e.url} />
         <TextField id="hb-host" label="Its host" mono value={spec.host} onChange={(ev) => setSpec({ ...spec, host: ev.target.value })} {...(e.host ? { error: e.host } : {})} />
@@ -704,24 +719,14 @@ function HeartbeatForm({ hb, secrets, owner, onDone, onCancel }: { hb: Heartbeat
       {owner && (
         <AllowanceField
           id="hb-private"
-          label="The monitor is on a private address (Gatus on a second device on the LAN, for example)"
-          hint="The cloud metadata address is never allowed."
+          label="The monitor is on a private address, such as another machine here"
+          hint="Recorded with the setting."
           value={spec.allowPrivateDestination}
           onChange={(v) => setSpec(v ? { ...spec, allowPrivateDestination: v } : (({ allowPrivateDestination: _, ...rest }) => rest)(spec))}
           error={e.allow}
         />
       )}
-      {failure && <Failure error={failure} what="The heartbeat wasn't saved." />}
-      <div className="form-actions">
-        <button type="submit" className="button button--primary" disabled={busy}>
-          {busy ? "Saving…" : "Save heartbeat"}
-        </button>
-        <button type="button" className="button" onClick={onCancel} disabled={busy}>
-          Cancel
-        </button>
-      </div>
-      <ApiEquivalent request={request} />
-    </form>
+    </DialogForm>
   );
 }
 
@@ -747,10 +752,7 @@ function HeartbeatSection({ access, secrets }: { access: Access; secrets: Secret
           Heartbeat
         </h2>
       </div>
-      <p className="field-hint">
-        Serendip pings an outside monitor while it can alert: the evaluator has run in the last 2 minutes, deliveries are running and the store answers. When the pings stop, the monitor
-        raises the alarm. The monitor must not run on this machine. healthchecks.io's free tier, Uptime Kuma's push monitors or Gatus on a second device all work.
-      </p>
+      <p className="state-body">Serendip pings a monitor outside this machine. If the pings stop, the monitor tells you.</p>
       {hb.error ? (
         hb.error instanceof ApiError && hb.error.status === 403 ? (
           <p className="state-body">Your roles don't allow reading the heartbeat: it's a platform setting.</p>
@@ -760,7 +762,14 @@ function HeartbeatSection({ access, secrets }: { access: Access; secrets: Secret
       ) : hb.data === undefined ? (
         <LoadingState what="the heartbeat" />
       ) : !h ? (
-        <p className="state-body">No heartbeat is set. If this machine stops, nothing outside it will notice.</p>
+        <>
+          <Notice>
+            <p>No heartbeat is set. If this machine stops, nobody is told.</p>
+          </Notice>
+          <Expand title="Which monitor can I use?">
+            <p>healthchecks.io's free tier, or Uptime Kuma or Gatus on another machine. It must not run on this one.</p>
+          </Expand>
+        </>
       ) : (
         <>
           <KeyValueList
@@ -772,7 +781,9 @@ function HeartbeatSection({ access, secrets }: { access: Access; secrets: Secret
               ...(h.spec.allowPrivateDestination ? ([["Private address allowed", h.spec.allowPrivateDestination.reason]] as Array<[string, string]>) : []),
             ]}
           />
-          <ConditionsTable conditions={h.status.conditions} now={now} />
+          <Expand title="Technical details">
+            <ConditionsTable conditions={h.status.conditions} now={now} />
+          </Expand>
         </>
       )}
       {hb.data !== undefined && (
@@ -789,11 +800,7 @@ function HeartbeatSection({ access, secrets }: { access: Access; secrets: Secret
                   {test.busy ? "Sending…" : "Send one now"}
                 </button>
               </Guarded>
-              <Guarded allowed={access.can(alertActions.heartbeatDelete)} label="Stop the heartbeat" reason="Only platform Owners stop the heartbeat.">
-                <button type="button" className="button" disabled={open !== undefined} onClick={() => setOpen("delete")}>
-                  Stop the heartbeat
-                </button>
-              </Guarded>
+              <More of="the heartbeat" items={[{ label: "Stop the heartbeat", danger: true, onSelect: () => setOpen("delete"), reason: access.can(alertActions.heartbeatDelete) ? undefined : "Only platform Owners stop the heartbeat." }]} />
             </>
           )}
         </div>
@@ -818,16 +825,14 @@ function HeartbeatSection({ access, secrets }: { access: Access; secrets: Secret
 
 /** NotificationsPage: Settings › Notifications. */
 export function NotificationsPage() {
-  const now = useNow();
   const access = usePermissions({});
   const projects = usePoll((s) => apiList<Project>("/v1/projects", s), 60_000, "settings-projects");
   const secrets = usePoll((s) => apiList<Secret>("/v1/secrets", s), 60_000, "settings-secrets");
   const smtp = usePoll((s) => apiList<SMTPServer>("/v1/smtpservers", s), 60_000, "settings-smtp");
   return (
     <>
-      <PageHeader crumbs={[{ label: "Settings", to: "/settings/notifications" }]} title="Notifications" meta={<UpdatedLine at={smtp.updatedAt} now={now} />} />
+      <PageHeader crumbs={[{ label: "Settings", to: "/settings/notifications" }]} title="Notifications" />
       <SettingsTabs current="notifications" />
-      <LeavesNotice />
       <Channels projects={projects.data} secrets={secrets.data} smtp={smtp.data} />
       <SMTPServers access={access} smtp={smtp} secrets={secrets.data} onChanged={smtp.refresh} />
       <HeartbeatSection access={access} secrets={secrets.data} />

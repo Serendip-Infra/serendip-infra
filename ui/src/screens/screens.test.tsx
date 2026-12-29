@@ -1,8 +1,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { leaveFor } from "../lib/leave";
 import { App } from "../App";
 import { usePoll } from "../hooks/usePoll";
-import { formatRequest } from "../components/ApiEquivalent";
 
 type Handler = (url: string, init: RequestInit) => Response | Promise<Response>;
 
@@ -26,7 +26,10 @@ function goTo(path: string) {
   window.history.replaceState(null, "", path);
 }
 
+vi.mock("../lib/leave", () => ({ leaveFor: vi.fn() }));
+
 beforeEach(() => {
+  vi.mocked(leaveFor).mockClear();
   goTo("/");
   vi.stubGlobal("scrollTo", () => {}); // jsdom doesn't implement it
 });
@@ -43,8 +46,7 @@ describe("session gate", () => {
     goTo("/applications/abc?tab=x");
     mockFetch(() => json(401, { title: "unauthorized", status: 401 }));
     render(<App />);
-    const link = await screen.findByRole("link", { name: "Sign in" });
-    expect(link.getAttribute("href")).toBe("/auth/login?return=" + encodeURIComponent("/applications/abc?tab=x"));
+    await vi.waitFor(() => expect(leaveFor).toHaveBeenCalledExactlyOnceWith("/auth/login?return=" + encodeURIComponent("/applications/abc?tab=x")));
   });
 
   it("shows the sign-in error by its fixed code only", async () => {
@@ -53,12 +55,15 @@ describe("session gate", () => {
     render(<App />);
     expect(await screen.findByText(/couldn't be verified/)).toBeTruthy();
     expect(document.body.innerHTML).not.toContain("<script>alert");
+    // It waits for the person, so a sign-in that fails each time can't go round.
+    expect(leaveFor).not.toHaveBeenCalled();
+    expect(screen.getByRole("link", { name: "Try again" }).getAttribute("href")).toBe("/auth/login?return=%2F");
   });
 
   it("sends every request with the CSRF header and no credentials in JS", async () => {
     mockFetch((url) => (url === "/v1/session" ? json(200, session) : json(200, url === "/v1/readiness" ? {} : [])));
     render(<App />);
-    await screen.findByRole("heading", { name: "Overview" });
+    await screen.findByRole("heading", { level: 1, name: "One thing needs you" });
     for (const c of calls) {
       const h = c.init.headers as Record<string, string>;
       expect(h["X-Serendip-Csrf"]).toBe("1");
@@ -75,10 +80,10 @@ describe("session gate", () => {
       return json(200, url === "/v1/readiness" ? {} : []);
     });
     render(<App />);
-    await screen.findByRole("heading", { name: "Overview" });
+    await screen.findByRole("heading", { level: 1, name: "One thing needs you" });
     ended = true;
-    fireEvent.click(screen.getByRole("link", { name: "Applications" }));
-    expect(await screen.findByText("Your session ended. Sign in again to continue.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("link", { name: "Templates" })); // one that has to ask
+    await vi.waitFor(() => expect(leaveFor).toHaveBeenCalledWith(expect.stringContaining("/auth/login?return=%2F")));
   });
 });
 
@@ -103,37 +108,6 @@ describe("errors", () => {
     mockFetch((url) => (url === "/v1/session" ? json(200, session) : Promise.reject(new TypeError("Failed to fetch"))));
     render(<App />);
     expect(await screen.findByText("Can't reach Serendip")).toBeTruthy();
-  });
-});
-
-describe("create application", () => {
-  it("sends exactly the request it shows", async () => {
-    goTo("/applications/new");
-    mockFetch((url, init) => {
-      if (url === "/v1/session") return json(200, session);
-      const created = { metadata: { id: "new-id", name: "storefront", resourceVersion: 1 }, spec: {}, status: {} };
-      if (url === "/v1/applications" && init.method === "POST") return json(201, created);
-      if (url === "/v1/applications/new-id") return json(200, created);
-      return json(200, []);
-    });
-    render(<App />);
-    fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "storefront" } });
-    const shown = screen.getByText(/POST \/v1\/applications/).textContent;
-    fireEvent.click(screen.getByRole("button", { name: "Create application" }));
-    await waitFor(() => expect(calls.some((c) => c.init.method === "POST")).toBe(true));
-    const sent = calls.find((c) => c.init.method === "POST")!;
-    expect(shown).toBe(formatRequest({ method: "POST", path: "/v1/applications", body: JSON.parse(sent.init.body as string) }));
-    expect(sent.init.headers).toMatchObject({ "X-Serendip-Csrf": "1" });
-  });
-
-  it("refuses an invalid name without sending anything", async () => {
-    goTo("/applications/new");
-    mockFetch((url) => (url === "/v1/session" ? json(200, session) : json(200, [])));
-    render(<App />);
-    fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Not Valid" } });
-    fireEvent.click(screen.getByRole("button", { name: "Create application" }));
-    expect(await screen.findByText(/Use lowercase letters/)).toBeTruthy();
-    expect(calls.some((c) => c.init.method === "POST")).toBe(false);
   });
 });
 

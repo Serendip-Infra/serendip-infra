@@ -105,7 +105,8 @@ const (
 	reasonAgentManagesAccess = "an agent can't change role assignments or role definitions"
 	reasonAgentDelete        = "an agent's delete needs an approval"
 	reasonAgentNodeVerb      = "an agent's join, drain, remove, plan apply or restore needs a person's approval"
-	reasonPersonOnly         = "only a person acting directly, not an agent or an assistant, can raise what an AI run may read"
+	reasonPersonOnly         = "only a person acting directly, not an agent or an assistant, can do this"
+	reasonTerminal           = "only a person who signed in themselves, not an agent, an assistant or an API key, can open a terminal"
 )
 
 // Describe renders the decision with the action and target, for audit rows
@@ -437,6 +438,9 @@ func (e *Engine) Decide(ctx context.Context, p Principal, a Action, target resou
 	if p.guarded() && isPersonOnly(a) {
 		return Decision{Effect: Deny, Reason: reasonPersonOnly}, nil
 	}
+	if terminalRefused(p, a) {
+		return Decision{Effect: Deny, Reason: reasonTerminal}, nil
+	}
 	if p.Run != nil {
 		// A bad grant fails every decision alike, the run action included.
 		if err := CheckRunGrants(p.Run.Grants); err != nil {
@@ -485,10 +489,14 @@ func (e *Engine) EffectivePermissions(ctx context.Context, p Principal, target r
 	for _, c := range cands {
 		for _, perm := range c.role.Permissions {
 			if p.guarded() {
-				// What Decide will answer: an agent never manages access.
+				// What Decide will answer: an agent never manages access,
+				// nor does what only a person may.
 				// (Its deletes still need an approval, which the refusal's
 				// problem type tells a client.)
-				perm.NotActions = append(slices.Clone(perm.NotActions), accessManagementActions...)
+				perm.NotActions = slices.Concat(perm.NotActions, accessManagementActions, personOnly)
+			}
+			if terminalRefused(p, Action{Name: ActionDeploymentTerminal}) {
+				perm.NotActions = append(slices.Clone(perm.NotActions), ActionDeploymentTerminal)
 			}
 			if p.Run != nil {
 				// A run reads only. Its run action at its own
@@ -580,6 +588,68 @@ func (e *Engine) CheckUnassign(ctx context.Context, caller Principal, id string)
 		return ErrLastOwner
 	}
 	return nil
+}
+
+// CheckRedefine decides whether caller may give the custom role id the
+// permissions and assignable scopes in spec (specs/035 T035). Changing a
+// role regrants it to everyone who holds it, so wherever it's assigned, or
+// named in someone's delegation, the caller must be able to assign roles
+// there without a delegation of their own: otherwise they could widen a role
+// they hold, or one they may hand out, past what they were given. The new
+// role must still be assignable where it's assigned, and stay one an agent
+// may hold while an agent holds it. Whether the caller may write the
+// definition itself is the caller's own check. Hold LockAssignments across
+// this check and the write.
+func (e *Engine) CheckRedefine(ctx context.Context, caller Principal, id string, spec resource.RoleDefinitionSpec) error {
+	if caller.guarded() {
+		return fmt.Errorf("%w: %s", ErrForbidden, reasonAgentManagesAccess)
+	}
+	all, err := e.Assignments(ctx)
+	if err != nil {
+		return err
+	}
+	free := map[resource.Scope]bool{}
+	for _, a := range all {
+		holds := a.Spec.RoleDefinitionID == id
+		if !holds && (a.Spec.Delegation == nil || !slices.Contains(a.Spec.Delegation.RoleDefinitionIDs, id)) {
+			continue
+		}
+		ok, seen := free[a.Spec.Scope]
+		if !seen {
+			if ok, err = e.assignsFreely(ctx, caller, a.Spec.Scope); err != nil {
+				return err
+			}
+			free[a.Spec.Scope] = ok
+		}
+		if !ok {
+			return fmt.Errorf("%w: the role is in use, so changing it takes assigning roles without a delegation everywhere it's used", ErrForbidden)
+		}
+		if !holds {
+			continue
+		}
+		if err := e.checkAssignable(ctx, spec, a.Spec.Scope); errors.Is(err, ErrNotAssignable) {
+			return fmt.Errorf("%w: it's still assigned at %s, which the new assignable scopes leave out; remove that assignment first", ErrNotAssignable, a.Spec.Scope)
+		} else if err != nil {
+			return err
+		}
+		if a.Spec.Principal.Type == resource.PrincipalAgent && !AgentMayHold(spec) {
+			return fmt.Errorf("%w: agent %s holds this role, and an agent can't hold one that can change role assignments or role definitions",
+				ErrAgentGuardrail, a.Spec.Principal.ID)
+		}
+	}
+	return nil
+}
+
+// assignsFreely reports whether caller may assign any role at the scope: a
+// grant of roleAssignments/write there that carries no delegation.
+func (e *Engine) assignsFreely(ctx context.Context, caller Principal, at resource.Scope) (bool, error) {
+	cands, err := e.applicable(ctx, caller, at)
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(cands, func(c candidate) bool {
+		return c.spec.Delegation == nil && Allows(c.role.Permissions, Action{Name: ActionRoleAssignmentsWrite})
+	}), nil
 }
 
 // isSelf reports whether an assignment's principal is the caller or one of
@@ -709,7 +779,7 @@ func (e *Engine) RoleInUse(ctx context.Context, roleID string) (bool, error) {
 // GrantedAnywhere reports whether some assignment that applies to p, at any
 // scope, grants a: whether p can do it somewhere, such as assign roles.
 func (e *Engine) GrantedAnywhere(ctx context.Context, p Principal, a Action) (bool, error) {
-	if p.guarded() && (managesAccess(a) || isPersonOnly(a)) {
+	if p.guarded() && (managesAccess(a) || isPersonOnly(a)) || terminalRefused(p, a) {
 		return false, nil
 	}
 	if p.Run != nil {
@@ -751,6 +821,33 @@ func (e *Engine) GrantedAnywhere(ctx context.Context, p Principal, a Action) (bo
 		}
 	}
 	return false, nil
+}
+
+// AssignedScopes are the scopes p holds a role at, whatever the role: nothing
+// outside them, and what's under them, is p's to read. A run with grants has
+// theirs.
+func (e *Engine) AssignedScopes(ctx context.Context, p Principal) ([]resource.Scope, error) {
+	seen := map[resource.Scope]bool{}
+	if p.Run != nil && len(p.Run.Grants) > 0 {
+		if err := CheckRunGrants(p.Run.Grants); err != nil {
+			return nil, err
+		}
+		for _, g := range p.Run.Grants {
+			seen[g.Scope] = true
+		}
+	} else {
+		if err := e.refresh(ctx); err != nil {
+			return nil, err
+		}
+		e.mu.RLock()
+		for _, a := range e.byID {
+			if appliesTo(a.Spec, p) {
+				seen[a.Spec.Scope] = true
+			}
+		}
+		e.mu.RUnlock()
+	}
+	return slices.SortedFunc(maps.Keys(seen), func(a, b resource.Scope) int { return strings.Compare(a.String(), b.String()) }), nil
 }
 
 // SponsorOf returns the person accountable for agentID: the sponsor its

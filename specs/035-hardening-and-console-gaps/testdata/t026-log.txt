@@ -1,0 +1,88 @@
+# ---- t026-fresh: a fresh install
+22:05:47 PASS install.sh (new, preview-20261227-8bf67b1-dirty)
+22:05:47 PASS the cluster knows serendipd's kubeconfig as serendip:control-plane (serendip:control-plane)
+22:05:48 PASS it is 0600 and the user serendip's
+22:05:48 PASS it holds nothing of the administrator's
+22:05:48 PASS serendipd runs as serendip:control-plane
+22:07:48 PASS installed in 120 s
+22:07:49 PASS the cluster knows serendipd's kubeconfig as serendip:control-plane (serendip:control-plane)
+22:07:49 PASS it is 0600 and the user serendip's
+22:07:49 PASS it holds nothing of the administrator's
+22:07:49 PASS serendipd runs as serendip:control-plane
+22:07:49 PASS Activity has an entry for this certificate
+22:07:49 PASS the cluster's objects name serendip as field manager (['before-first-apply', 'deploy@t026-fresh', 'helm', 'k3s', 'kgateway.dev/kgateway', 'serendip'])
+22:07:49 failures: none
+22:07:57 PASS a restart keeps the certificate
+22:07:57 PASS the cluster knows serendipd's kubeconfig as serendip:control-plane (serendip:control-plane)
+22:07:57 PASS it is 0600 and the user serendip's
+22:07:57 PASS it holds nothing of the administrator's
+22:07:57 PASS serendipd runs as serendip:control-plane
+22:07:57 PASS Activity has an entry for this certificate
+22:07:57 PASS the cluster's objects name serendip as field manager (['before-first-apply', 'deploy@t026-fresh', 'helm', 'k3s', 'kgateway.dev/kgateway', 'serendip'])
+22:09:30 PASS create and deploy an app (36 s)
+22:09:30 PASS the app answers at http://development-web-t024-4f7a.localhost:30080/
+22:09:32 PASS a vault (2 s)
+22:10:28 PASS back up the platform (every part is in the vault)
+22:10:28 failures: none
+
+# ---- t026-up: an upgrade from main's build, and back
+22:11:09 PASS install.sh (old, preview-20261226-ca62bc3)
+22:11:09 PASS serendipd's kubeconfig is an administrator's (system:admin)
+22:13:22 PASS installed in 133 s
+22:13:57 PASS create and deploy an app (33 s)
+22:13:57 PASS the app answers at http://env-c6eedcc6f4-openchoreo-control-plane.localhost:30080/cmp-48616edbed-http
+22:13:57 failures: none
+22:14:08 PASS moved to new (preview-20261227-8bf67b1-dirty)
+22:14:08 PASS GET /v1/setup gives that release ({'state': 'installed', 'version': 'preview-20261227-8bf67b1-dirty'})
+22:14:19 PASS the app from before is Ready (0 s)
+22:14:47 PASS and a new version of it is deployed (27 s)
+22:14:47 PASS the cluster knows serendipd's kubeconfig as serendip:control-plane (serendip:control-plane)
+22:14:47 PASS it is 0600 and the user serendip's
+22:14:47 PASS it holds nothing of the administrator's
+22:14:47 PASS serendipd runs as serendip:control-plane
+22:14:47 PASS Activity has an entry for this certificate
+22:14:50 PASS the cluster's objects name serendip as field manager (['Go-http-client', 'before-first-apply', 'deploy@t026-up', 'helm', 'k3s', 'kgateway.dev/kgateway', 'renderedrelease-controller', 'serendip'])
+22:14:52 PASS a vault (2 s)
+22:15:50 PASS back up the platform (every part is in the vault)
+22:15:50 failures: none
+22:16:04 PASS moved to old (preview-20261226-ca62bc3)
+22:16:04 PASS GET /v1/setup gives that release ({'state': 'installed', 'version': 'preview-20261226-ca62bc3'})
+22:16:05 PASS serendipd's kubeconfig is an administrator's (system:admin)
+22:16:20 PASS the app from before is Ready (0 s)
+22:16:44 PASS and a new version of it is deployed (24 s)
+22:16:44 failures: none
+
+# ---- t026-wiz: a restore through the wizard
+22:17:24 PASS install.sh (new, preview-20261227-8bf67b1-dirty)
+22:17:24 PASS the cluster knows serendipd's kubeconfig as serendip:control-plane (serendip:control-plane)
+22:17:24 PASS it is 0600 and the user serendip's
+22:17:24 PASS it holds nothing of the administrator's
+22:17:24 PASS serendipd runs as serendip:control-plane
+22:17:44 PASS the restore starts
+22:19:42 PASS serendipd exited with 75, and systemd started it paused
+22:21:41 PASS restored, and resumed
+22:22:43 PASS the app from before is Ready (61 s)
+22:22:58 PASS and a new version of it is deployed (15 s)
+22:22:58 PASS the cluster knows serendipd's kubeconfig as serendip:control-plane (serendip:control-plane)
+22:22:58 PASS it is 0600 and the user serendip's
+22:22:58 PASS it holds nothing of the administrator's
+22:22:58 PASS serendipd runs as serendip:control-plane
+22:22:58 PASS Activity has an entry for this certificate
+22:22:59 PASS the cluster's objects name serendip as field manager (['before-first-apply', 'deploy@t026-wiz', 'helm', 'k3s', 'kgateway.dev/kgateway', 'renderedrelease-controller', 'serendip'])
+22:22:59 failures: none
+
+# ---- t026-cmd: a restore with serendipd restore
+22:23:57 PASS install.sh (new, preview-20261227-8bf67b1-dirty)
+22:26:01 PASS serendipd restore
+22:26:01 PASS it has nothing to say about its kubeconfig
+22:27:52 PASS restored, and resumed
+22:29:04 PASS the app from before is Ready (72 s)
+22:29:42 PASS and a new version of it is deployed (37 s)
+22:29:42 PASS the cluster knows serendipd's kubeconfig as serendip:control-plane (serendip:control-plane)
+22:29:42 PASS it is 0600 and the user serendip's
+22:29:42 PASS it holds nothing of the administrator's
+22:29:42 PASS serendipd runs as serendip:control-plane
+22:29:42 PASS Activity has an entry for this certificate
+22:29:43 PASS the cluster's objects name serendip as field manager (['before-first-apply', 'deploy@t026-cmd', 'helm', 'k3s', 'kgateway.dev/kgateway', 'renderedrelease-controller', 'serendip'])
+22:29:43 failures: none
+

@@ -333,6 +333,8 @@ func TestApprovals_DrainByOwnerAndByAgent(t *testing.T) {
 	// Revoking a credential has no approval to ask for: a person does it.
 	w.expect("tok-agent", http.MethodPost, "/v1/nodes/"+w.worker+"/revokeCredential", nil, http.StatusForbidden)
 	w.expect("tok-owner", http.MethodPost, "/v1/nodes/"+w.worker+"/revokeCredential", nil, http.StatusOK)
+	// The primary's stays: it couldn't join again for a new one.
+	w.expect("tok-owner", http.MethodPost, "/v1/nodes/"+w.primary+"/revokeCredential", nil, http.StatusConflict)
 	p := w.request("tok-agent", nodeVerb(resource.ApprovalVerbApply, resource.KindTopologyPlan, w.plan, "make it HA"), http.StatusCreated)
 	if p.Status.Phase != resource.ApprovalPending || p.Status.Preview == nil || p.Status.Preview.Steps != 1 {
 		t.Fatalf("agent's apply: %+v, want pending with the plan's step count", p.Status)

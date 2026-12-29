@@ -80,7 +80,8 @@ func (a *authorizer) nodeGate(pattern string, ru rule, next http.HandlerFunc) ht
 			if kind == "" {
 				kind = resource.KindNode
 			}
-			if err := a.db(r.Context(), kind, r.PathValue("id"), "deny: "+detail); err != nil {
+			on, id := refusedOn(kind, ru, r)
+			if err := a.db(r.Context(), on, id, "deny: "+detail); err != nil {
 				log.Printf("api: audit a refused %s %s (request %s): %v", r.Method, r.URL.Path, reqID, err)
 			}
 		}

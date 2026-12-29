@@ -1,24 +1,19 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError, apiFetch, apiList, isShown, type NetworkError } from "../api/client";
-import type { Application, Component, Deployment, Environment, LogLine, LogSearchPage, Metrics, Project, StoredLogLine } from "../api/types";
+import type { Application, Component, Environment, LogLine, LogSearchPage, Metrics, Project, StoredLogLine } from "../api/types";
 import { ApiEquivalent } from "../components/ApiEquivalent";
 import { AvailabilityGate } from "../components/Availability";
 import { SelectField, TextField } from "../components/Field";
 import { LogView } from "../components/LogView";
-import { MetricChart } from "../components/MetricChart";
+import { MetricChart } from "../components/charts/MetricChart";
 import { RequestError } from "../components/RequestError";
 import { EmptyState, LoadingState, Notice } from "../components/States";
 import { StatusText } from "../components/Status";
 import { useOptional } from "../hooks/useOptional";
-import { usePermissions } from "../hooks/usePermissions";
 import { usePoll } from "../hooks/usePoll";
 import { availability } from "../lib/health";
-import { readLogs } from "../lib/permissions";
 import { orderEnvironments, ownerOf } from "../lib/pipeline";
-import { readTraces } from "../lib/networking";
-import { ComponentAlerts } from "./Alerts";
-import { useDeployData } from "./Deploy";
-import { FlowsSection, RequestsBlock, TracesSection } from "./Networking";
+import { RequestsBlock } from "./Networking";
 
 // Spec 023's console: stored logs, searched by text and time, and a
 // Deployment's CPU and memory, once the observability package is ready.
@@ -67,95 +62,6 @@ export function splitUnavailable(item: string): { what: string; why: string } {
   return { what: named[what] ?? `${what.charAt(0).toUpperCase()}${what.slice(1)}`, why };
 }
 
-/**
- * ObservabilityTab: one Component's stored logs and its CPU and memory,
- * per Environment it's deployed to (spec 023). Greyed out until the
- * observability package is ready.
- */
-export function ObservabilityTab({ app, comp }: { app: Application; comp: Component }) {
-  const opt = useOptional("observability");
-  if (!opt.loaded) return <LoadingState what="package availability" />;
-  if (availability(opt.readiness) !== "ready") {
-    return (
-      <>
-        <AvailabilityGate title="Stored logs and metrics" id="obs-title" readiness={opt.readiness} packageName={opt.packageName} what="stored logs and metrics" />
-        <p className="field-hint">Recent logs and events don't need this package: they're on the Runtime tab.</p>
-      </>
-    );
-  }
-  return (
-    <>
-      <ComponentObservability app={app} comp={comp} />
-      <ComponentAlertsFor app={app} comp={comp} />
-    </>
-  );
-}
-
-/** The Component's alert rules and Alerts, with the Project's Environments for the rule form. */
-function ComponentAlertsFor({ app, comp }: { app: Application; comp: Component }) {
-  const projectId = ownerOf(app.metadata, "Project");
-  const data = useDeployData(projectId, comp.metadata.id);
-  if (projectId && !data.data) return null;
-  const envs = data.data ? orderEnvironments(data.data.project.spec.pipeline, data.data.envs).map(({ env }) => env) : [];
-  return <ComponentAlerts comp={comp} envs={envs} />;
-}
-
-function ComponentObservability({ app, comp }: { app: Application; comp: Component }) {
-  const projectId = ownerOf(app.metadata, "Project");
-  const data = useDeployData(projectId, comp.metadata.id);
-  const [chosen, setChosen] = useState<string>();
-  const [range, setRange] = useState("1h");
-
-  if (data.error) return <RequestError error={data.error} what="deployments" />;
-  if (projectId && !data.data) return <LoadingState what="deployments" />;
-  const ordered = data.data ? orderEnvironments(data.data.project.spec.pipeline, data.data.envs) : [];
-  const deployed = ordered.flatMap(({ env }) => {
-    const d = data.data?.deployments.find((x) => ownerOf(x.metadata, "Environment") === env.metadata.id);
-    return d ? [{ env: env.metadata.name, d }] : [];
-  });
-  if (deployed.length === 0) return <EmptyState title="Not deployed anywhere">Deploy the component to an Environment to see its stored logs and metrics.</EmptyState>;
-  const current = deployed.find((x) => x.d.metadata.id === chosen) ?? deployed[0]!;
-
-  return (
-    <>
-      <div className="form-row">
-        {deployed.length > 1 && (
-          <SelectField
-            id="obs-env"
-            label="Environment"
-            value={current.d.metadata.id}
-            onChange={(e) => setChosen(e.target.value)}
-            options={deployed.map((x) => ({ value: x.d.metadata.id, label: x.env }))}
-          />
-        )}
-        <RangeField id="obs-range" value={range} onChange={setRange} />
-      </div>
-      <DeploymentObservability key={current.d.metadata.id} d={current.d} envName={current.env} range={range} />
-    </>
-  );
-}
-
-function DeploymentObservability({ d, envName, range }: { d: Deployment; envName: string; range: string }) {
-  const id = d.metadata.id;
-  const access = usePermissions({ kind: "Deployment", id });
-  return (
-    <>
-      <MetricsSection id={id} envName={envName} range={range} allowed={access.can(readObservability)} />
-      <FlowsSection id={id} envId={ownerOf(d.metadata, "Environment") ?? ""} envName={envName} range={range} allowed={access.can(readObservability)} />
-      <TracesSection id={id} envName={envName} range={range} allowed={access.can(readTraces)} />
-      <LogSearch
-        idPrefix="obs"
-        title={`Stored logs in ${envName}`}
-        path={`/v1/deployments/${enc(id)}/logs/search`}
-        shownPath={`/v1/deployments/${id}/logs/search`}
-        range={range}
-        allowed={access.can(readLogs)}
-        source={(l) => l.instance}
-      />
-    </>
-  );
-}
-
 /** A read that keeps what it showed while the next one loads (dataviz: refetch keeps the frame). */
 export function useQuery<T>(path: string | undefined, key: string) {
   const [data, setData] = useState<T>();
@@ -180,7 +86,8 @@ export function useQuery<T>(path: string | undefined, key: string) {
   return { data, error, loading, refresh: () => setTick((t) => t + 1) };
 }
 
-function MetricsSection({ id, envName, range, allowed }: { id: string; envName: string; range: string; allowed: boolean | undefined }) {
+/** A Deployment's CPU, memory and requests over a range. */
+export function MetricsSection({ id, range, allowed, filters }: { id: string; range: string; allowed: boolean | undefined; filters: ReactNode }) {
   // The range ends now when it's read; Refresh reads it again.
   const [w, setW] = useState(() => ({ range, ...rangeEnding(range) }));
   // A new preset is a new range, set while rendering so it's read once.
@@ -190,17 +97,15 @@ function MetricsSection({ id, envName, range, allowed }: { id: string; envName: 
   const m = q.data;
 
   return (
-    <section className="section" aria-labelledby="obs-metrics" aria-busy={q.loading}>
-      <div className="pipeline-head">
-        <h2 id="obs-metrics" className="section-title">
-          CPU, memory and requests in {envName}
-        </h2>
-        {allowed && (
+    <section className="section" aria-label="CPU, memory and requests" aria-busy={q.loading}>
+      {allowed && (
+        <div className="form-row">
+          {filters}
           <button type="button" className="button" onClick={() => (setW({ range, ...rangeEnding(range) }), q.refresh())} disabled={q.loading}>
             {q.loading ? "Reading…" : "Refresh"}
           </button>
-        )}
-      </div>
+        </div>
+      )}
       {allowed === false ? (
         <p className="state-body">Your roles here don't allow reading metrics.</p>
       ) : allowed === undefined ? (
@@ -211,7 +116,7 @@ function MetricsSection({ id, envName, range, allowed }: { id: string; envName: 
         <LoadingState what="metrics" />
       ) : (
         <>
-          <p className="field-hint">All instances together, against what the component asks for (request) and the most it may use (limit).</p>
+          <p className="field-hint">All instances together.</p>
           <div className={q.loading ? "chart-grid-2 chart-grid-2--stale" : "chart-grid-2"}>
             <MetricChart id="obs-cpu" title="CPU, millicores" points={m.cpu ?? []} from={m.from} to={m.to} request={m.cpuRequest} limit={m.cpuLimit} format={millicores} />
             <MetricChart id="obs-mem" title="Memory, MiB" points={m.memory ?? []} from={m.from} to={m.to} request={m.memoryRequest} limit={m.memoryLimit} format={mebibytes} />
@@ -237,6 +142,8 @@ function MetricsSection({ id, envName, range, allowed }: { id: string; envName: 
   );
 }
 
+export const noLogs = "Logs can hold sensitive data. Reading them needs the Log Reader role, which you don't have here.";
+
 /** At most this many empty pages are read on in a row before "older" is offered: a page can be empty with more behind it. */
 const EMPTY_HOPS = 4;
 
@@ -245,9 +152,10 @@ const EMPTY_HOPS = 4;
  * search's range is frozen when it starts, so "Show older lines" pages
  * through the same lines; only an empty next ends it.
  */
-function LogSearch({
+export function LogSearch({
   idPrefix,
   title,
+  bare,
   path: base,
   shownPath,
   params = {},
@@ -259,6 +167,8 @@ function LogSearch({
 }: {
   idPrefix: string;
   title: string;
+  /** The page says what this is already. */
+  bare?: boolean;
   /** The search route, IDs encoded. */
   path: string;
   /** The same, as "Same request through the API" shows it. */
@@ -347,13 +257,11 @@ function LogSearch({
   const explained = error && explain?.(error);
   const id = `${idPrefix}-search`;
   return (
-    <section className="section" aria-labelledby={id} aria-busy={busy}>
-      <h2 id={id} className="section-title">
-        {title}
-      </h2>
+    <section className="section" aria-label={title} aria-busy={busy}>
+      {!bare && <h2 className="section-title">{title}</h2>}
       {children}
       {allowed === false ? (
-        <p className="state-body">Logs can hold sensitive data, so reading them needs its own permission (the Log Reader role), which your roles here don't include.</p>
+        <p className="state-body">{noLogs}</p>
       ) : allowed === undefined ? (
         <LoadingState what="your access" />
       ) : (
@@ -367,14 +275,14 @@ function LogSearch({
             </div>
           </form>
           <p className="field-hint" role="status">
-            {busy ? "Searching…" : "Lines containing the phrase, or every line when it's empty, newest first. Lines stay searchable after their instance is replaced, until they reach the package's retention period."}
+            {busy ? "Searching…" : "Newest first."}
           </p>
           {omitted > 0 && (
             <Notice>
-              {omitted === 1 ? "1 component's logs aren't searched" : `${omitted} components' logs aren't searched`}: your roles don't allow reading them.
+              {omitted === 1 ? "1 app's logs aren't searched" : `${omitted} apps' logs aren't searched`}: your roles don't allow reading them.
             </Notice>
           )}
-          {explained ? <p className="state-body">{explained}</p> : error ? <RequestError error={error} what="logs" /> : !lines ? <LoadingState what="logs" /> : <LogView lines={lines} label={title} following={false} />}
+          {explained ? <p className="state-body">{explained}</p> : error ? <RequestError error={error} what="logs" /> : !lines ? <LoadingState what="logs" /> : <LogView lines={lines} label={title} />}
           {truncated && <Notice>Some lines were cut short, or a limit on the search was reached.</Notice>}
           {next && !error && (
             <div className="form-actions">
@@ -392,8 +300,8 @@ function LogSearch({
 
 /** A 403 on an Application's search: every Deployment here is one the caller can't read. */
 function explainAppSearch(err: ApiError | NetworkError): string | undefined {
-  if (err instanceof ApiError && err.status === 403) return "Your roles don't allow reading the logs of any component in this Environment (the Log Reader role).";
-  if (err instanceof ApiError && err.status === 422) return "This Application has more components here than one search reads (20). Search a component's logs from its Observability tab instead.";
+  if (err instanceof ApiError && err.status === 403) return "Your roles don't allow reading the logs of any app in this environment (the Log Reader role).";
+  if (err instanceof ApiError && err.status === 422) return "One search reads 20 apps, and there are more here. Search each app's logs on its own Logs page instead.";
   return undefined;
 }
 
@@ -402,16 +310,16 @@ function explainAppSearch(err: ApiError | NetworkError): string | undefined {
  * Environment (spec 023). Only Deployments whose logs the caller may read
  * are searched; how many were left out is said, not who.
  */
-export function ApplicationLogSearch({ app, comps }: { app: Application; comps: Component[] | undefined }) {
+export function ApplicationLogSearch({ app, comps, env }: { app: Application; comps: Component[] | undefined; /** The environment in the switch. */ env?: string | undefined }) {
   const opt = useOptional("observability");
   if (!opt.loaded) return null;
   if (availability(opt.readiness) !== "ready") {
-    return <AvailabilityGate title="Log search" id="app-logs-title" readiness={opt.readiness} packageName={opt.packageName} what="log search" />;
+    return <AvailabilityGate bare title="Log search" id="app-logs-title" readiness={opt.readiness} packageName={opt.packageName} what="log search" />;
   }
-  return <AppSearch app={app} comps={comps} />;
+  return <AppSearch app={app} comps={comps} chosen={env} />;
 }
 
-function AppSearch({ app, comps }: { app: Application; comps: Component[] | undefined }) {
+function AppSearch({ app, comps, chosen }: { app: Application; comps: Component[] | undefined; chosen: string | undefined }) {
   const projectId = ownerOf(app.metadata, "Project");
   const envs = usePoll(
     async (s) => {
@@ -426,26 +334,17 @@ function AppSearch({ app, comps }: { app: Application; comps: Component[] | unde
   const [range, setRange] = useState("1h");
   const names = new Map((comps ?? []).map((c) => [c.metadata.id, c.metadata.name]));
 
-  if (!projectId) {
-    return (
-      <section className="section" aria-labelledby="app-logs">
-        <h2 id="app-logs" className="section-title">
-          Log search
-        </h2>
-        <p className="state-body">This application isn't in a Project, so it has no Environments to search.</p>
-      </section>
-    );
-  }
   if (envs.error) return <RequestError error={envs.error} what="environments" />;
   if (!envs.data) return <LoadingState what="environments" />;
-  if (envs.data.length === 0) return null;
-  const current = envs.data.find((e) => e.metadata.id === env) ?? envs.data[0]!;
+  if (envs.data.length === 0) return <EmptyState title="No environments yet">Apps write logs once they run in one.</EmptyState>;
+  const current = envs.data.find((e) => e.metadata.id === (chosen ?? env)) ?? envs.data[0]!;
   const appId = app.metadata.id;
 
   return (
     <LogSearch
       idPrefix="app-logs"
       title="Log search"
+      bare
       path={`/v1/applications/${enc(appId)}/logs/search`}
       shownPath={`/v1/applications/${appId}/logs/search`}
       params={{ environment: current.metadata.id }}
@@ -455,7 +354,7 @@ function AppSearch({ app, comps }: { app: Application; comps: Component[] | unde
       explain={explainAppSearch}
     >
       <div className="form-row">
-        <SelectField id="app-logs-env" label="Environment" value={current.metadata.id} onChange={(e) => setEnv(e.target.value)} options={envs.data.map((e) => ({ value: e.metadata.id, label: e.metadata.name }))} />
+        {!chosen && <SelectField id="app-logs-env" label="Environment" value={current.metadata.id} onChange={(e) => setEnv(e.target.value)} options={envs.data.map((e) => ({ value: e.metadata.id, label: e.metadata.name }))} />}
         <RangeField id="app-logs-range" value={range} onChange={setRange} />
       </div>
     </LogSearch>

@@ -217,12 +217,18 @@ type revokeCredentialAnswer struct {
 
 // revokeCredential revokes the Node's agent credential (plan decision 3):
 // its next request is refused. Revoking again answers revoked false.
-// The store audits it under the Node's ID.
+// The store audits it under the Node's ID. The primary's is refused: it
+// can't be removed and joined again, so nothing would give it a new one.
 func (h *NodeHandler) revokeCredential(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	id := r.PathValue("id")
-	if _, err := h.nodes.Get(ctx, id); err != nil {
+	n, err := h.nodes.Get(ctx, id)
+	if err != nil {
 		h.writeStoreError(w, r, err)
+		return
+	}
+	if n.Status.Primary {
+		conflict(w, r, "it runs Serendip's control plane (the primary), which can't join again to get a new credential")
 		return
 	}
 	revoked, err := sqlite.RevokeNodeCredential(ctx, h.db, id)

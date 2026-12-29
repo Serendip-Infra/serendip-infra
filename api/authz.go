@@ -55,6 +55,9 @@ const (
 	// targetRole is each assignable scope of the custom role named by
 	// {id}.
 	targetRole
+	// targetRoleChange is each scope the custom role named by {id} is
+	// assignable at now, and each one the body gives it.
+	targetRoleChange
 	// targetApprovalBody is the delete an approval request asks for, from
 	// the body: the same checks as the DELETE itself (spec 019).
 	targetApprovalBody
@@ -201,6 +204,7 @@ var nestedPaths = map[resource.Kind]string{
 	// removal is a delete with an Approval naming it.
 	resource.KindHTTPS:               "platform/https",
 	resource.KindImportedCertificate: "platform/certificates",
+	resource.KindProtection:          "platform/protection",
 }
 
 // approvableNested are the nestedPaths kinds an approval request may name:
@@ -284,7 +288,9 @@ func routeTable() map[string]rule {
 		"GET /v1/authorization/roleDefinitions":         {authOnly: true},
 		"GET /v1/authorization/roleDefinitions/{id}":    {authOnly: true},
 		"POST /v1/authorization/roleDefinitions":        {action: authzAction("roleDefinitions", "write"), target: targetRoleBody, kind: resource.KindRoleDefinition},
+		"PUT /v1/authorization/roleDefinitions/{id}":    {action: authzAction("roleDefinitions", "write"), target: targetRoleChange, kind: resource.KindRoleDefinition},
 		"DELETE /v1/authorization/roleDefinitions/{id}": {action: authzAction("roleDefinitions", "delete"), target: targetRole, kind: resource.KindRoleDefinition},
+		"GET /v1/authorization/actions":                 {authOnly: true},
 		"GET /v1/authorization/roleAssignments":         {list: true, kind: resource.KindRoleAssignment},
 		"GET /v1/authorization/roleAssignments/{id}":    {action: authzAction("roleAssignments", "read"), target: targetAssignment, kind: resource.KindRoleAssignment},
 		"POST /v1/authorization/roleAssignments":        {action: authzAction("roleAssignments", "write"), target: targetAssignmentBody, kind: resource.KindRoleAssignment},
@@ -307,9 +313,15 @@ func routeTable() map[string]rule {
 		// Declared dependencies and topology, and the platform (spec 020).
 		"GET /v1/components/{id}/dependencies": {action: action(resource.KindComponent, "read"), target: targetResource, kind: resource.KindComponent},
 		"GET /v1/applications/{id}/topology":   {action: action(resource.KindApplication, "read"), target: targetResource, kind: resource.KindApplication},
-		"GET /v1/packages":                     {action: action(resource.KindProviderInstance, "read"), target: targetRoot},
-		"GET /v1/packages/{name}":              {action: action(resource.KindProviderInstance, "read"), target: targetRoot},
-		"GET /v1/platform":                     {action: policy.Action{Name: policy.ActionPlatformRead}, target: targetRoot},
+		// Filtered part by part by its handler, so someone with a role on one
+		// Environment sees that one (spec 035 plan decision 3).
+		"GET /v1/projects/{id}/overview": {list: true, kind: resource.KindProject},
+		// It makes Serendip ask a registry, so it takes what creating an app
+		// there takes, not a read (spec 035 item 48).
+		"GET /v1/projects/{id}/imagePorts": {action: action(resource.KindComponent, "write"), target: targetResource, kind: resource.KindProject},
+		"GET /v1/packages":                 {action: action(resource.KindProviderInstance, "read"), target: targetRoot},
+		"GET /v1/packages/{name}":          {action: action(resource.KindProviderInstance, "read"), target: targetRoot},
+		"GET /v1/platform":                 {action: policy.Action{Name: policy.ActionPlatformRead}, target: targetRoot},
 		// A package's settings (spec 036) are its ProviderInstance's: written
 		// as installing it is, at "/".
 		"PUT /v1/packages/{name}": {action: action(resource.KindProviderInstance, "write"), target: targetRoot, kind: resource.KindProviderInstance},
@@ -320,6 +332,14 @@ func routeTable() map[string]rule {
 		"GET /v1/deployments/{id}/runtime": {action: policy.Action{Name: policy.ActionComponentRuntimeRead}, target: targetResource, kind: resource.KindDeployment},
 		"GET /v1/deployments/{id}/events":  {action: policy.Action{Name: policy.ActionComponentRuntimeRead}, target: targetResource, kind: resource.KindDeployment},
 		"GET /v1/deployments/{id}/logs":    {action: policy.Action{Name: policy.ActionComponentLogsRead}, target: targetResource, kind: resource.KindDeployment},
+		// Terminals (spec 035 plan decision 14). The session's own checks go
+		// further: the Environment's setting, and every 30 seconds again.
+		"GET /v1/deployments/{id}/terminals":              terminalRule,
+		"POST /v1/deployments/{id}/terminals":             terminalRule,
+		"GET /v1/deployments/{id}/terminals/{sid}/output": terminalRule,
+		"POST /v1/deployments/{id}/terminals/{sid}/input": terminalRule,
+		"POST /v1/deployments/{id}/terminals/{sid}/size":  terminalRule,
+		"POST /v1/deployments/{id}/terminals/{sid}/close": terminalRule,
 		// Promote reads the source Deployment; the handler checks writing
 		// deployments at the target Environment (spec 020).
 		"POST /v1/deployments/{id}/promote": {action: action(resource.KindDeployment, "read"), target: targetResource, kind: resource.KindDeployment},
@@ -424,6 +444,8 @@ func routeTable() map[string]rule {
 	maps.Copy(t, setupRoutes())
 	maps.Copy(t, setupRestoreRoutes())
 	maps.Copy(t, httpsRoutes())
+	maps.Copy(t, protectionRoutes())
+	maps.Copy(t, activityRoutes())
 	// Built-in templates are readable by anyone signed in (spec 027 plan
 	// decision 5); a stored one is read at its scope as usual.
 	tp := resourcePaths[resource.KindTemplate]
@@ -644,7 +666,7 @@ func (m *authzMux) HandleFunc(pattern string, h func(http.ResponseWriter, *http.
 		panic(fmt.Sprintf("api: route %q has no authorization rule (api/authz.go routeTable)", pattern))
 	}
 	m.patterns = append(m.patterns, pattern)
-	m.mux.HandleFunc(pattern, m.a.nodeGate(pattern, ru, runGate(pattern, ru, m.a.wrap(ru, setupGateFor(pattern, ru, m.setup, m.a.db, pauseGate(pattern, ru, m.pause, m.a.db, h))))))
+	m.mux.HandleFunc(pattern, asksFor(m.a.nodeGate(pattern, ru, runGate(pattern, ru, m.a.wrap(ru, setupGateFor(pattern, ru, m.setup, m.a.db, pauseGate(pattern, ru, m.pause, m.a.db, h)))))))
 }
 
 // callerKey carries the authenticated caller as the policy sees it.
@@ -707,7 +729,10 @@ func (a *authorizer) wrap(ru rule, h http.HandlerFunc) http.HandlerFunc {
 			if ru.setupOnly {
 				what = "this route needs the setup code (Authorization: Setup <code>)"
 			}
-			a.refuse(w, r, ru, r.PathValue("id"), errors.New(what))
+			on := ru
+			var id string
+			on.kind, id = refusedOn(ru.kind, ru, r)
+			a.refuse(w, r, on, id, errors.New(what))
 			return
 		}
 		if ru.setupOnly {
@@ -784,7 +809,9 @@ func (a *authorizer) wrap(ru rule, h http.HandlerFunc) http.HandlerFunc {
 			if d.Effect == policy.NeedsApproval && ru.allowNeedsApproval {
 				needsApproval = true
 			} else if d.Effect != policy.Allow {
-				a.deny(w, r.WithContext(ctx), ru, c, resourceID, d)
+				on := ru
+				on.kind, resourceID = refusedCheck(ru.kind, resourceID, c, checks)
+				a.deny(w, r.WithContext(ctx), on, c, resourceID, d)
 				return
 			}
 			decisions = append(decisions, d.Describe(c.action, c.scope))
@@ -973,6 +1000,19 @@ func (a *authorizer) checks(ctx context.Context, r *http.Request, ru rule) ([]ch
 			return []check{{ru.action, resource.RootScope}}, id, nil
 		}
 		return scopeChecks(ru.action, role.AssignableScopes), id, nil
+	case targetRoleChange:
+		role, ok, err := a.engine.Role(ctx, id)
+		if err != nil {
+			return nil, "", err
+		}
+		if !ok || policy.IsBuiltIn(id) {
+			return []check{{ru.action, resource.RootScope}}, id, nil
+		}
+		doc, err := bodyDoc(r)
+		if err != nil {
+			return nil, "", err
+		}
+		return append(scopeChecks(ru.action, role.AssignableScopes), scopeChecks(ru.action, doc.Spec.AssignableScopes)...), id, nil
 	case targetParent:
 		owners, err := bodyOwners(r)
 		if err != nil {
@@ -1176,6 +1216,58 @@ type needsApprovalKey struct{}
 func needsApprovalFrom(ctx context.Context) bool {
 	v, _ := ctx.Value(needsApprovalKey{}).(bool)
 	return v
+}
+
+// asksFor puts what the request asks for on its context, for the audit row
+// if it's refused.
+func asksFor(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var v audit.Verb
+		switch r.Method {
+		case http.MethodDelete:
+			v = audit.VerbDelete
+		case http.MethodPut, http.MethodPatch:
+			v = audit.VerbUpdate
+		}
+		if v != "" {
+			r = r.WithContext(audit.WithRequestVerb(r.Context(), v))
+		}
+		next(w, r)
+	}
+}
+
+// refusedOn is the resource a request refused before its checks was about:
+// the one its rule's kind names, which on a nested route isn't {id}.
+func refusedOn(kind resource.Kind, ru rule, r *http.Request) (resource.Kind, string) {
+	switch ru.target {
+	case targetIncidentComment:
+		return kind, r.PathValue("commentId")
+	case targetInvestigation:
+		return kind, r.PathValue("iid")
+	case targetConversation:
+		return kind, r.PathValue("cid")
+	case targetMessage:
+		return kind, r.PathValue("mid")
+	case targetTemplateVersion:
+		// Named by its number: its ID takes a lookup, the Template doesn't.
+		return resource.KindTemplate, r.PathValue("id")
+	}
+	return kind, r.PathValue("id")
+}
+
+// refusedCheck is the resource a request refused on failed was about. A rule
+// without a kind (an approval request) is about the resource its checks have
+// under id; failed may be another one that it takes along.
+func refusedCheck(kind resource.Kind, id string, failed check, checks []check) (resource.Kind, string) {
+	if kind != "" {
+		return kind, id
+	}
+	for _, c := range checks {
+		if id != "" && c.scope.ID == id {
+			return c.scope.Kind, id
+		}
+	}
+	return failed.scope.Kind, failed.scope.ID
 }
 
 // refusal is a request refused before any permission check, by a rule

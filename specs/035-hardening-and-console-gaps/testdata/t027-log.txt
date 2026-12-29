@@ -1,0 +1,113 @@
+05:21:42 serendipd started, PID 33112
+05:24:28 PASS installed in 165 s
+05:24:28 PASS a new install enforces (0 s): enforce, {'observedGeneration': 1, 'inCluster': 'enforce', 'conditions': [{'type': 'Protected', 'status': 'True', 'reason': 'Enforced', 'message': "the cluster refuses changes to the platform's objects that aren't Serendip's. A cluster administrator can still remove this", 'lastTransitionTime': '2026-12-27T23:51:43.1333512Z'}, {'type': 'Identity', 'status': 'True', 'reason': 'OwnName', 'message': 'the cluster knows Serendip as serendip:control-plane', 'lastTransitionTime': '2026-12-27T23:51:43.1333512Z'}]}
+05:24:28 PASS generation 1, changed by nobody
+05:24:28 PASS both bindings refuse ({'serendip-platform-containers': ['Deny', 'Audit'], 'serendip-platform-objects': ['Deny', 'Audit']})
+05:24:28 the API server's type check: no warnings
+05:25:34 PASS a pass with nothing to do writes nothing
+05:25:52 PASS create and deploy an app (18 s)
+05:25:52 PASS the app answers at http://development-web-t024-e249.localhost:30081/
+05:25:52 failures: none
+05:28:23 serendipd stopped, PID 33112
+05:28:23 failures: none
+05:28:35 serendipd started, PID 7848
+05:29:21 PASS a new version is deployed (32 s)
+05:29:35 PASS promote to production (14 s)
+05:29:53 PASS roll back (18 s)
+05:30:10 PASS a configuration change restarts the app with a new pod (there's no Restart in Serendip yet) (14 s)
+05:30:59 PASS install the package secretfiles (49 s)
+05:30:59 PASS Serendip forgets the package secretfiles (0 s)
+05:30:59 PASS remove the package secretfiles: its Helm release is gone (0 s)
+05:31:24 PASS change the domain to t035.test (25 s)
+05:31:24 PASS the app is Ready after it (0 s)
+05:31:36 PASS and back to localhost (13 s)
+05:31:43 PASS the app is Ready after it (6 s)
+05:31:43 PASS refused: edit a Component
+05:31:43 PASS refused: patch a Component
+05:31:44 PASS refused: patch a DataPlane's status
+05:31:44 PASS refused: create a Project
+05:31:44 PASS refused: delete a Component
+05:31:44 PASS refused: delete every ReleaseBinding
+05:31:44 PASS refused: delete the platform's Namespace
+05:31:44 PASS refused: delete an app's Namespace
+05:31:44 PASS refused: delete a CRD
+05:31:44 PASS refused: patch the policy that closes the API
+05:31:45 PASS refused: delete the policy that closes the API
+05:31:45 PASS reading works
+05:31:51 PASS other Namespaces can be made and deleted
+05:31:51 PASS break-glass (a), --as serendip:control-plane, passes
+05:31:51 wrote t027-refused.txt - what an administrator's kubectl gets
+05:32:06 PASS a deleted binding is put back (14 s)
+05:32:06 PASS Activity has the gap and its end ([('enforce', 'missing'), ('missing', 'enforce')])
+05:32:35 PASS a loosened policy is corrected
+05:32:35 PASS and it enforces (0 s): enforce, {'observedGeneration': 1, 'inCluster': 'enforce', 'conditions': [{'type': 'Protected', 'status': 'True', 'reason': 'Enforced', 'message': "the cluster refuses changes to the platform's objects that aren't Serendip's. A cluster administrator can still remove this", 'lastTransitionTime': '2026-12-28T00:02:35.0696345Z'}, {'type': 'Identity', 'status': 'True', 'reason': 'OwnName', 'message': 'the cluster knows Serendip as serendip:control-plane', 'lastTransitionTime': '2026-12-27T23:51:43.1333512Z'}]}
+05:32:35 PASS an administrator's change is refused again: Error from server (Forbidden): components.openchoreo.dev "web-75b9" is forbidden: ValidatingAdmissionPolicy 'serendip-platform-objects' with binding 'serendip-platform-objects' denied request: Serendip manages this object. Change
+05:32:35 serendipd stopped, PID 7848
+05:32:36 PASS with Serendip stopped, a change is refused: Error from server (Forbidden): components.openchoreo.dev "web-75b9" is forbidden: ValidatingAdmissionPolicy 'serendip-platform-objects' with binding 'serendip-platform-objects' denied request: Serendip manages this object. Change
+05:32:36 PASS with Serendip stopped, the app answers
+05:32:36 serendipd started, PID 24124
+05:34:37 PASS install the package openchoreo-workflow-plane (107 s)
+05:35:44 PASS build from source
+05:36:20 PASS deploy what was built (36 s)
+05:36:21 PASS Serendip forgets the package openchoreo-workflow-plane (0 s)
+05:36:25 PASS remove the package openchoreo-workflow-plane: its Helm release is gone (4 s)
+05:36:25 serendipd stopped, PID 24124
+05:36:44 PASS Serendip's certificate still works after the node's restart (serendip:control-plane)
+05:36:44 PASS the policies are still there and enforce
+05:36:44 serendipd started, PID 16596
+05:38:15 PASS the app is Ready again (57 s)
+05:38:15 PASS the app answers 98 s after the restart
+05:38:15 serendipd stopped, PID 16596
+05:38:16 serendipd started, PID 18256
+05:38:29 PASS under the administrator's name it isn't applied (0 s): enforce, {'observedGeneration': 1, 'inCluster': 'missing', 'conditions': [{'type': 'Protected', 'status': 'False', 'reason': 'Missing', 'message': "the cluster doesn't hold all of the protection. The setting (enforce) isn't applied: it waits until Serendip goes by its own name there", 'lastTransitionTime': '2026-12-28T00:08:16.0248058Z'}, {'type': 'Identity', 'status': 'False', 'reason': 'NotItsOwn', 'message': "the cluster knows Serendip as kubernetes-admin, which it can't tell from an administrator: make Serendip's own with `serendipd cluster-identity ensure`, then restart it", 'lastTransitionTime': '2026-12-28T00:08:16.0248058Z'}]}
+05:39:05 PASS nor at the next pass ({})
+05:39:05 serendipd stopped, PID 18256
+05:39:05 serendipd started, PID 25496
+05:39:19 PASS under its own name again it is (0 s): enforce, {'observedGeneration': 1, 'inCluster': 'enforce', 'conditions': [{'type': 'Protected', 'status': 'True', 'reason': 'Enforced', 'message': "the cluster refuses changes to the platform's objects that aren't Serendip's. A cluster administrator can still remove this", 'lastTransitionTime': '2026-12-28T00:09:05.5102701Z'}, {'type': 'Identity', 'status': 'True', 'reason': 'OwnName', 'message': 'the cluster knows Serendip as serendip:control-plane', 'lastTransitionTime': '2026-12-28T00:09:05.5102701Z'}]}
+05:39:19 serendipd stopped, PID 25496
+05:39:20 serendipd started, PID 12500
+05:39:33 PASS refused by its own rules under the administrator's (0 s): enforce, {'observedGeneration': 1, 'inCluster': 'enforce', 'conditions': [{'type': 'Protected', 'status': 'True', 'reason': 'Enforced', 'message': "the cluster refuses changes to the platform's objects, Serendip's own too while it doesn't go by its own name", 'lastTransitionTime': '2026-12-28T00:09:05.5102701Z'}, {'type': 'Identity', 'status': 'False', 'reason': 'NotItsOwn', 'message': "the cluster knows Serendip as kubernetes-admin, which it can't tell from an administrator: make Serendip's own with `serendipd cluster-identity ensure`, then restart it", 'lastTransitionTime': '2026-12-28T00:09:19.8308889Z'}]}
+05:39:34 PASS an Owner's change to report still lifts them (1 s): report, {'observedGeneration': 2, 'inCluster': 'report', 'conditions': [{'type': 'Protected', 'status': 'False', 'reason': 'ReportOnly', 'message': "the cluster warns about changes that aren't Serendip's, and lets them through", 'lastTransitionTime': '2026-12-28T00:09:33.6362418Z'}, {'type': 'Identity', 'status': 'False', 'reason': 'NotItsOwn', 'message': "the cluster knows Serendip as kubernetes-admin, which it can't tell from an administrator: make Serendip's own with `serendipd cluster-identity ensure`, then restart it", 'lastTransitionTime': '2026-12-28T00:09:19.8308889Z'}]}
+05:39:34 serendipd stopped, PID 12500
+05:39:35 serendipd started, PID 7264
+05:39:49 PASS and under its own name it enforces (0 s): enforce, {'observedGeneration': 3, 'inCluster': 'enforce', 'conditions': [{'type': 'Protected', 'status': 'True', 'reason': 'Enforced', 'message': "the cluster refuses changes to the platform's objects that aren't Serendip's. A cluster administrator can still remove this", 'lastTransitionTime': '2026-12-28T00:09:35.1126515Z'}, {'type': 'Identity', 'status': 'True', 'reason': 'OwnName', 'message': 'the cluster knows Serendip as serendip:control-plane', 'lastTransitionTime': '2026-12-28T00:09:35.1126515Z'}]}
+05:39:49 serendipd stopped, PID 7264
+05:40:25 serendipd started, PID 4184
+05:40:39 PASS delete a Deployment (0 s)
+05:40:39 PASS delete an environment (0 s)
+05:40:39 PASS delete the Project with all in it (0 s)
+05:41:07 PASS its namespaces are gone
+05:41:07 serendipd stopped, PID 4184
+05:41:07 failures: none
+05:42:32 serendipd started, PID 8888
+05:45:08 PASS installed in 155 s
+05:45:26 PASS create and deploy an app (18 s)
+05:45:26 PASS the app answers at http://development-web-t024-837c.localhost:30081/
+05:45:26 PASS before the upgrade the cluster has no protection ({})
+05:45:27 serendipd stopped, PID 8888
+05:45:38 PASS before the upgrade the cluster has no protection ({})
+05:45:39 serendipd started, PID 19428
+05:45:53 PASS an install from before the setting only warns (0 s): report, {'observedGeneration': 1, 'inCluster': 'report', 'conditions': [{'type': 'Protected', 'status': 'False', 'reason': 'ReportOnly', 'message': "the cluster warns about changes that aren't Serendip's, and lets them through", 'lastTransitionTime': '2026-12-28T00:15:39.2785348Z'}, {'type': 'Identity', 'status': 'True', 'reason': 'OwnName', 'message': 'the cluster knows Serendip as serendip:control-plane', 'lastTransitionTime': '2026-12-28T00:15:39.2785348Z'}]}
+05:45:53 PASS an administrator's change goes through, with the warning: Warning: Validation failed for ValidatingAdmissionPolicy 'serendip-platform-objects' with binding 'serendip-platform-objects': Serendip manages this object. Change it in Serendip (console, CLI or API). If Serendip is broken, see '
+05:45:53 PASS a stale change is refused (409)
+05:45:54 PASS an Owner turns enforcing on (1 s): enforce, {'observedGeneration': 2, 'inCluster': 'enforce', 'conditions': [{'type': 'Protected', 'status': 'True', 'reason': 'Enforced', 'message': "the cluster refuses changes to the platform's objects that aren't Serendip's. A cluster administrator can still remove this", 'lastTransitionTime': '2026-12-28T00:15:53.6082281Z'}, {'type': 'Identity', 'status': 'True', 'reason': 'OwnName', 'message': 'the cluster knows Serendip as serendip:control-plane', 'lastTransitionTime': '2026-12-28T00:15:39.2785348Z'}]}
+05:45:54 in force 1 s after the request, by person:admin
+05:45:54 PASS and the same change is refused: Error from server (Forbidden): components.openchoreo.dev "web-b1e1" is forbidden: ValidatingAdmissionPolicy 'serendip-platform-objects' with binding 'serendip-platform-objects' denied request: Serendip manages this object. Change
+05:45:54 PASS Activity says who turned it on (('person:admin', 0, '{"mode":"report"}', '{"mode":"enforce"}'))
+05:45:55 PASS refused: edit a Component
+05:45:56 PASS refused: patch a Component
+05:45:56 PASS refused: patch a DataPlane's status
+05:45:56 PASS refused: create a Project
+05:45:56 PASS refused: delete a Component
+05:45:56 PASS refused: delete every ReleaseBinding
+05:45:56 PASS refused: delete the platform's Namespace
+05:45:56 PASS refused: delete an app's Namespace
+05:45:57 PASS refused: delete a CRD
+05:45:57 PASS refused: patch the policy that closes the API
+05:45:57 PASS refused: delete the policy that closes the API
+05:45:57 PASS reading works
+05:46:03 PASS other Namespaces can be made and deleted
+05:46:03 PASS break-glass (a), --as serendip:control-plane, passes
+05:46:04 wrote t027-refused.txt - what an administrator's kubectl gets
+05:46:04 serendipd stopped, PID 19428
+05:46:04 failures: none

@@ -89,6 +89,7 @@ const answer = msg(
 
 const page = (extra: Record<string, Route> = {}) => ({
   "/v1/session": { actor: "person:pat", method: "session" },
+  "/v1/projects/p1": { metadata: { id: "p1", name: "shop" }, spec: {}, status: {} },
   "/v1/incidents/i1": incident,
   "/v1/incidents/i1/timeline": { incidentId: "i1", from: at, to: at, entries: [] },
   "/v1/incidents/i1/history": { incidentId: "i1", causes: [] },
@@ -111,7 +112,7 @@ describe("the chat card", () => {
     expect(acts.textContent).toContain("POST /v1/deployments/d1/promote");
     fireEvent.click(within(acts).getByRole("button", { name: "Apply" }));
     expect(sent("POST", `${M}/a1/actions/1/apply`)).toBeUndefined();
-    fireEvent.click(within(within(acts).getByRole("group", { name: "Apply deployments_promote" })).getByRole("button", { name: "Apply" }));
+    fireEvent.click(within(within(acts).getByRole("dialog", { name: "Apply deployments_promote" })).getByRole("button", { name: "Apply" }));
     await within(acts).findByText(/answered 200/);
     expect(within(c).getByText(/Answered by a watcher/)).toBeTruthy();
   });
@@ -148,8 +149,8 @@ describe("the chat card", () => {
     fireEvent.change(box, { target: { value: "Is the database fine?" } });
     fireEvent.click(within(c).getByRole("button", { name: "Ask" }));
     await waitFor(() => expect(sent("POST", M)?.body).toEqual({ text: "Is the database fine?" }));
-    await within(c).findByText(/No runner is available to answer/);
-    expect(within(c).getByRole("link", { name: "AI settings page" })).toBeTruthy();
+    await within(c).findByText(/No AI is connected to answer/);
+    expect(within(c).getByRole("link", { name: "AI settings" })).toBeTruthy();
   });
 
   it("lets its owner allow cluster reads, and holds it back from someone who can't", async () => {
@@ -157,7 +158,7 @@ describe("the chat card", () => {
     render(<App />);
     let c = await card();
     fireEvent.click(await within(c).findByRole("button", { name: "Allow cluster reads" }));
-    const confirm = within(c).getByRole("group", { name: "Allow cluster reads" });
+    const confirm = within(c).getByRole("dialog", { name: "Allow cluster reads" });
     fireEvent.click(within(confirm).getByRole("button", { name: "Allow cluster reads" }));
     await waitFor(() => expect(sent("POST", `${C}/c1/access`)?.body).toEqual({ level: "cluster" }));
     cleanup();
@@ -173,7 +174,7 @@ describe("the chat card", () => {
     mockFetch(page({ [C]: [], [`POST ${C}`]: conv("c9", "About INC-7") }));
     render(<App />);
     const c = await card();
-    await within(c).findByText(/No conversations yet/);
+    await within(c).findByText(/Ask anything about it/);
     fireEvent.click(within(c).getByRole("button", { name: "New conversation" }));
     await waitFor(() => expect(sent("POST", C)).toBeTruthy());
   });

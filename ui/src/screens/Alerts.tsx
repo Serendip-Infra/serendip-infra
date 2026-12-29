@@ -6,10 +6,11 @@ import { KeyValueList } from "../components/Data";
 import { DeleteConfirm } from "../components/Delete";
 import { SelectField, TextField } from "../components/Field";
 import { Guarded } from "../components/Guarded";
+import { AvailabilityGate } from "../components/Availability";
 import { RequestError } from "../components/RequestError";
 import { PageHeader } from "../components/Shell";
-import { EmptyState, LoadingState, Notice } from "../components/States";
-import { StatusText, type StatusKind } from "../components/Status";
+import { LoadingState, Notice } from "../components/States";
+import { StatusText } from "../components/Status";
 import { useOptional } from "../hooks/useOptional";
 import { usePermissions, type Access } from "../hooks/usePermissions";
 import { useNow, usePoll } from "../hooks/usePoll";
@@ -18,42 +19,28 @@ import {
   channelTarget,
   channelTypeWord,
   conditionText,
-  deliveryWords,
   formatValue,
   isPlatformCondition,
-  resolvedWords,
   ruleStateWords,
   severities,
   severityWord,
   silencePresets,
   silenceUntil,
-  sortAlerts,
 } from "../lib/alerts";
 import { availability } from "../lib/health";
 import { ownerOf } from "../lib/pipeline";
 import { Link, navigate } from "../lib/router";
 import { formatAge } from "../lib/time";
-import { dnsLabelError, UpdatedLine } from "./common";
-import { AlertIncident } from "./Incidents";
+import { dnsLabelError, Failure } from "./common";
+import { SeverityText } from "./alerts/Alert";
+import { AlertsBeside } from "./alerts/List";
 
 // Spec 024's console (plan decision 14): a Component's and an
-// Application's rules and Alerts, acknowledge and silence, the rule form,
-// and the Alerts page the bell links to. The evaluator and the delivery
+// Application's rules and Alerts, the platform's rules, silencing, and the
+// rule form. Lists of Alerts are in alerts/. The evaluator and the delivery
 // loop are serendipd's; these screens only read and write through the API.
 
 const enc = encodeURIComponent;
-export const alertPath = (id: string) => `/alerts/${enc(id)}`;
-
-const severityKind: Record<Severity, StatusKind> = { critical: "error", warning: "warn", info: "unknown" };
-
-export function SeverityText({ severity }: { severity: Severity }) {
-  return <StatusText kind={severityKind[severity] ?? "unknown"}>{severityWord[severity] ?? severity}</StatusText>;
-}
-
-export function AlertStateText({ alert }: { alert: Alert }) {
-  if (alert.status.state === "resolved") return <StatusText kind="ok">Resolved</StatusText>;
-  return <StatusText kind={severityKind[alert.spec.severity] ?? "warn"}>Firing</StatusText>;
-}
 
 function RuleState({ rule, now }: { rule: AlertRule; now: Date }) {
   const s = ruleStateWords(rule, now);
@@ -62,22 +49,6 @@ function RuleState({ rule, now }: { rule: AlertRule; now: Date }) {
       <StatusText kind={s.kind}>{s.word}</StatusText>
       {s.detail && <span className="field-hint"> {s.detail}</span>}
     </>
-  );
-}
-
-/** An inline failure: what the server said, and the request ID. */
-function Failure({ error, what }: { error: ApiError | NetworkError; what: string }) {
-  return (
-    <Notice tone="danger">
-      <p>
-        {error.message} {what}
-      </p>
-      {"requestId" in error && error.requestId && (
-        <p className="request-id">
-          Request ID <span className="mono">{error.requestId}</span>
-        </p>
-      )}
-    </Notice>
   );
 }
 
@@ -98,91 +69,6 @@ function useAction() {
     }
   }
   return { busy, failure, run };
-}
-
-// ---- Alerts ----
-
-function AckButton({ alert, access, onDone }: { alert: Alert; access: Access; onDone: () => void }) {
-  const a = useAction();
-  if (alert.status.acknowledged) return <span className="field-hint">Acknowledged by {alert.status.acknowledged.by.replace(/^person:/, "")}</span>;
-  if (alert.status.state !== "firing") return null;
-  return (
-    <>
-      <Guarded allowed={access.can(alertActions.acknowledge)} label="Acknowledge" reason="Your roles don't allow acknowledging alerts here.">
-        <button type="button" className="button" disabled={a.busy} onClick={() => void a.run(`/v1/alerts/${enc(alert.metadata.id)}/acknowledge`, undefined, onDone)}>
-          {a.busy ? "Acknowledging…" : "Acknowledge"}
-        </button>
-      </Guarded>
-      {a.failure && <Failure error={a.failure} what="It wasn't acknowledged." />}
-    </>
-  );
-}
-
-/**
- * Acknowledge decided at the Alert's rule, for a list that spans scopes
- * (the Alerts page). An Alert inherits its rule's access, and the
- * permissions route takes only kinds with routes of their own.
- */
-function ScopedAck({ alert, onDone }: { alert: Alert; onDone: () => void }) {
-  const access = usePermissions({ kind: "AlertRule", id: alert.spec.ruleId });
-  return <AckButton alert={alert} access={access} onDone={onDone} />;
-}
-
-/**
- * AlertTable lists Alerts with their state, value and acknowledge. names
- * maps Component and Environment IDs to names when known. Without access,
- * each firing Alert's acknowledge is decided at the Alert.
- */
-function AlertTable({ alerts, names, access, now, onChanged, caption }: { alerts: Alert[]; names: Map<string, string>; access?: Access; now: Date; onChanged: () => void; caption: string }) {
-  return (
-    <div className="table-wrap">
-      <table className="table">
-        <caption className="visually-hidden">{caption}</caption>
-        <thead>
-          <tr>
-            <th scope="col">Alert</th>
-            <th scope="col">Severity</th>
-            <th scope="col">State</th>
-            <th scope="col">Where</th>
-            <th scope="col">Value</th>
-            <th scope="col">Started</th>
-            <th scope="col">Acknowledge</th>
-          </tr>
-        </thead>
-        <tbody>
-          {sortAlerts(alerts).map((a) => (
-            <tr key={a.metadata.id}>
-              <td>
-                <Link to={alertPath(a.metadata.id)}>{a.spec.summary}</Link>
-              </td>
-              <td>
-                <SeverityText severity={a.spec.severity} />
-              </td>
-              <td>
-                <AlertStateText alert={a} />
-              </td>
-              <td>
-                {[a.spec.nodeId && `Node ${names.get(a.spec.nodeId) ?? a.spec.nodeId}`, a.spec.componentId && (names.get(a.spec.componentId) ?? a.spec.componentId), a.spec.environmentId && (names.get(a.spec.environmentId) ?? a.spec.environmentId)]
-                  .filter(Boolean)
-                  .join(" · ") || "Platform"}
-              </td>
-              <td className="mono">
-                {formatValue(a.status.value, undefined)} (threshold {formatValue(a.status.threshold, undefined)})
-              </td>
-              <td>
-                <time dateTime={a.status.startedAt} title={a.status.startedAt}>
-                  {formatAge(a.status.startedAt, now)}
-                </time>
-              </td>
-              <td>
-                {access || a.status.state !== "firing" || a.status.acknowledged ? <AckButton alert={a} access={access ?? { can: () => undefined }} onDone={onChanged} /> : <ScopedAck alert={a} onDone={onChanged} />}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
 }
 
 // ---- Rules ----
@@ -567,7 +453,7 @@ export function RuleForm({ owner, envs, nodes, channels, rule, idPrefix, onDone,
           ]}
         />
       )}
-      {platform && s.type === "certificateHealth" && <p className="field-hint">Fires while any certificate the platform serves can't be renewed, has under 21 days left and isn't renewing, or has ended.</p>}
+      {platform && s.type === "certificateHealth" && <p className="field-hint">Fires when a platform certificate has ended, can't be renewed, or nears its end without renewing.</p>}
       {platform && s.type === "platformBackupHealth" && <p className="field-hint">Fires while Serendip's own backup failed, is overdue, or needs a person to save its recovery kit.</p>}
       {platform && s.type === "nodeHealth" && (
         <SelectField
@@ -685,7 +571,7 @@ export function RuleForm({ owner, envs, nodes, channels, rule, idPrefix, onDone,
             onChange={(e) => update({ grouping: e.target.value as IncidentGrouping })}
             options={[
               { value: "none", label: "No: one incident each" },
-              { value: "applicationEnvironment", label: "Same application and environment" },
+              { value: "applicationEnvironment", label: "Same group and environment" },
               { value: "rule", label: "Same rule" },
             ]}
           />
@@ -719,8 +605,7 @@ function useChannels() {
 }
 
 /**
- * ComponentAlerts: the Component's rules and open Alerts, in the
- * Observability tab (decision 14). Shown once the package is ready, since
+ * ComponentAlerts: an app's Alerts page, its rules and what's firing. Shown once the package is ready, since
  * rules evaluate stored metrics and logs.
  */
 export function ComponentAlerts({ comp, envs }: { comp: Component; envs: Environment[] }) {
@@ -730,23 +615,25 @@ export function ComponentAlerts({ comp, envs }: { comp: Component; envs: Environ
   const alerts = usePoll((s) => apiList<Alert>(`/v1/alerts?componentId=${enc(id)}&state=firing`, s), 30_000, `comp-alerts-${id}`);
   const channels = useChannels();
   const [creating, setCreating] = useState(false);
-  const now = useNow();
   const names = new Map<string, string>([[id, comp.metadata.name], ...envs.map((e) => [e.metadata.id, e.metadata.name] as [string, string])]);
   const refresh = () => (rules.refresh(), alerts.refresh());
   return (
-    <section className="section" aria-labelledby="comp-alerts">
-      <div className="pipeline-head">
-        <h2 id="comp-alerts" className="section-title">
-          Alerts
-        </h2>
-        <Guarded allowed={access.can(alertActions.ruleWrite)} label="New rule" reason="Your roles here don't allow creating alert rules.">
-          <button type="button" className="button" onClick={() => setCreating(true)} disabled={creating}>
-            New rule
-          </button>
-        </Guarded>
-      </div>
+    <>
+      <PageHeader
+        title="Alerts"
+        actions={
+          <Guarded allowed={access.can(alertActions.ruleWrite)} label="New rule" reason="Your roles here don't allow creating alert rules.">
+            <button type="button" className="button button--primary" onClick={() => setCreating(true)} disabled={creating}>
+              New rule
+            </button>
+          </Guarded>
+        }
+      />
+      <AlertsBeside alerts={alerts.data ?? []} names={names} onChanged={refresh} caption={`Alerts firing for ${comp.metadata.name}`}>
+        {(table) => (
+          <>
       {creating && <RuleForm idPrefix="rule-new" owner={{ kind: "Component", id }} envs={envs} channels={channels.data} onDone={() => (setCreating(false), refresh())} onCancel={() => setCreating(false)} />}
-      <h3 className="subsection-title">Firing</h3>
+      <h2 className="section-title">Firing</h2>
       {alerts.error ? (
         <RequestError error={alerts.error} what="alerts" />
       ) : !alerts.data ? (
@@ -754,9 +641,9 @@ export function ComponentAlerts({ comp, envs }: { comp: Component; envs: Environ
       ) : alerts.data.length === 0 ? (
         <p className="state-body">Nothing firing.</p>
       ) : (
-        <AlertTable alerts={alerts.data} names={names} access={access} now={now} onChanged={refresh} caption={`Alerts firing for ${comp.metadata.name}`} />
+        table
       )}
-      <h3 className="subsection-title">Rules</h3>
+      <h2 className="section-title">Rules</h2>
       {rules.error ? (
         <RequestError error={rules.error} what="alert rules" />
       ) : !rules.data ? (
@@ -764,16 +651,26 @@ export function ComponentAlerts({ comp, envs }: { comp: Component; envs: Environ
       ) : (
         <RuleList idPrefix="comp-rule" rules={rules.data} envNames={names} access={access} channels={channels.data} owner={{ kind: "Component", id }} envs={envs} onChanged={refresh} />
       )}
+          </>
+        )}
+      </AlertsBeside>
       <ApiEquivalent request={{ method: "GET", path: `/v1/alerts?componentId=${id}&state=firing` }} />
-    </section>
+    </>
   );
 }
 
 /** ApplicationAlerts: an Application's own rules and every firing Alert of its Components. */
 export function ApplicationAlerts({ app, comps }: { app: Application; comps: Component[] | undefined }) {
   const opt = useOptional("observability");
-  // Rules evaluate stored metrics and logs; without the package the log search's gate says so.
-  if (!opt.loaded || availability(opt.readiness) !== "ready") return null;
+  if (!opt.loaded) return <LoadingState what="alerts" />;
+  // Rules evaluate stored metrics and logs, so they need the same package.
+  if (availability(opt.readiness) !== "ready")
+    return (
+      <>
+        <PageHeader title="Alerts" />
+        <AvailabilityGate bare title="Alerts" id="app-alerts" readiness={opt.readiness} packageName={opt.packageName} what="alerts" />
+      </>
+    );
   return <AppAlerts app={app} comps={comps} />;
 }
 
@@ -785,221 +682,83 @@ function AppAlerts({ app, comps }: { app: Application; comps: Component[] | unde
   const alerts = usePoll((s) => apiList<Alert>(`/v1/alerts?applicationId=${enc(id)}&state=firing`, s), 30_000, `app-alerts-${id}`);
   const envs = usePoll((s) => (projectId ? apiList<Environment>(`/v1/environments?ownerId=${enc(projectId)}`, s) : Promise.resolve([])), 60_000, `app-alert-envs-${projectId ?? ""}`);
   const channels = useChannels();
-  const now = useNow();
   const names = new Map<string, string>([...(comps ?? []).map((c) => [c.metadata.id, c.metadata.name] as [string, string]), ...(envs.data ?? []).map((e) => [e.metadata.id, e.metadata.name] as [string, string])]);
   const refresh = () => (rules.refresh(), alerts.refresh());
   return (
-    <section className="section" aria-labelledby="app-alerts">
-      <h2 id="app-alerts" className="section-title">
-        Alerts
-      </h2>
-      {alerts.error ? (
-        <RequestError error={alerts.error} what="alerts" />
-      ) : !alerts.data ? (
-        <LoadingState what="alerts" />
-      ) : alerts.data.length === 0 ? (
-        <p className="state-body">Nothing firing in this application.</p>
-      ) : (
-        <AlertTable alerts={alerts.data} names={names} access={access} now={now} onChanged={refresh} caption={`Alerts firing in ${app.metadata.name}`} />
-      )}
-      {rules.data && rules.data.length > 0 && (
-        <>
-          <h3 className="subsection-title">The application's rules</h3>
-          <RuleList idPrefix="app-rule" rules={rules.data} envNames={names} access={access} channels={channels.data} owner={{ kind: "Application", id }} envs={envs.data ?? []} onChanged={refresh} />
-        </>
-      )}
-      <p className="field-hint">A component's own rules are on its Observability tab.</p>
-      <ApiEquivalent request={{ method: "GET", path: `/v1/alerts?applicationId=${id}&state=firing` }} />
-    </section>
-  );
-}
-
-// ---- The Alerts page ----
-
-/** AlertsPage: every Alert the caller can read, filtered by state and severity; the bell links here. */
-export function AlertsPage({ query }: { query: URLSearchParams }) {
-  const state = query.get("state") ?? "firing";
-  const severity = query.get("severity") ?? "";
-  const params = new URLSearchParams();
-  if (state) params.set("state", state);
-  if (severity) params.set("severity", severity);
-  const path = `/v1/alerts${params.toString() ? `?${params}` : ""}`;
-  const alerts = usePoll((s) => apiList<Alert>(path, s), 15_000, `alerts-${path}`);
-  const rules = usePoll((s) => apiList<AlertRule>("/v1/alertrules", s), 60_000, "alerts-rules");
-  const builtIn = rules.data?.filter((r) => r.spec.builtIn);
-  const nodeRules = rules.data?.filter((r) => isPlatformCondition(r.spec.condition.type));
-  const nodes = usePoll((s) => apiList<NodeResource>("/v1/nodes", s), 60_000, "alerts-nodes");
-  const [creatingNodeRule, setCreatingNodeRule] = useState(false);
-  const channels = useChannels();
-  const rootAccess = usePermissions({});
-  const now = useNow();
-  // Names for "Where": the Components and Environments the caller can
-  // read. Anything else stays an ID (spec 024 T010).
-  const places = usePoll(
-    async (s) => {
-      const [comps, envs, machines] = await Promise.all([apiList<Component>("/v1/components", s), apiList<Environment>("/v1/environments", s), apiList<NodeResource>("/v1/nodes", s).catch(() => [])]);
-      return new Map<string, string>([...comps, ...envs, ...machines].map((r) => [r.metadata.id, r.metadata.name] as [string, string]));
-    },
-    60_000,
-    "alerts-places",
-  );
-
-  function setFilter(k: string, v: string) {
-    const q = new URLSearchParams(query);
-    q.set(k, v);
-    navigate(`/alerts?${q}`, { replace: true });
-  }
-
-  return (
     <>
-      <PageHeader title="Alerts" meta={<UpdatedLine at={alerts.updatedAt} now={now} />} />
-      <div className="form-row">
-        <SelectField
-          id="alerts-state"
-          label="State"
-          value={state}
-          onChange={(e) => setFilter("state", e.target.value)}
-          options={[
-            { value: "firing", label: "Firing" },
-            { value: "resolved", label: "Resolved" },
-            { value: "", label: "Any" },
-          ]}
-        />
-        <SelectField id="alerts-severity" label="Severity" value={severity} onChange={(e) => setFilter("severity", e.target.value)} options={[{ value: "", label: "Any" }, ...severities.map((v) => ({ value: v, label: severityWord[v] }))]} />
-      </div>
+      <PageHeader title="Alerts" />
+      <AlertsBeside alerts={alerts.data ?? []} names={names} onChanged={refresh} caption={`Alerts firing in ${app.metadata.name}`}>
+        {(table) => (
+          <>
+      <h2 className="section-title">Firing</h2>
       {alerts.error ? (
         <RequestError error={alerts.error} what="alerts" />
       ) : !alerts.data ? (
         <LoadingState what="alerts" />
       ) : alerts.data.length === 0 ? (
-        <EmptyState title={state === "firing" ? "Nothing firing" : "No alerts"}>Alerts you can read appear here, from the rules on components' Observability tabs and the packages' built-in rules.</EmptyState>
+        <p className="state-body">Nothing firing.</p>
       ) : (
-        <AlertTable alerts={alerts.data} names={places.data ?? new Map()} now={now} onChanged={alerts.refresh} caption="Alerts" />
+        table
       )}
-      <ApiEquivalent request={{ method: "GET", path }} />
-      <section className="section" aria-labelledby="alerts-nodes">
-        <div className="pipeline-head">
-          <h2 id="alerts-nodes" className="section-title">
-            Platform health
-          </h2>
-          <Guarded allowed={rootAccess.can(alertActions.ruleWrite)} label="New platform rule" reason="Your roles at the platform don't allow creating alert rules.">
-            <button type="button" className="button" onClick={() => setCreatingNodeRule(true)} disabled={creatingNodeRule}>
-              New platform rule
-            </button>
-          </Guarded>
-        </div>
-        <p className="field-hint">Alerts when a machine stays unhealthy, Serendip's own backup fails, or a certificate can't be renewed. They work without the observability package.</p>
-        {creatingNodeRule && (
-          <RuleForm idPrefix="node-rule-new" owner={null} envs={[]} nodes={nodes.data} channels={channels.data} onDone={() => (setCreatingNodeRule(false), rules.refresh())} onCancel={() => setCreatingNodeRule(false)} />
-        )}
-        {rules.error ? (
-          <RequestError error={rules.error} what="alert rules" />
-        ) : !nodeRules ? (
-          <LoadingState what="platform rules" />
-        ) : (
-          <RuleList idPrefix="node-rule" rules={nodeRules} envNames={new Map()} access={rootAccess} channels={channels.data} owner={null} envs={[]} nodes={nodes.data} onChanged={rules.refresh} />
-        )}
-      </section>
-      {builtIn && builtIn.length > 0 && (
-        <section className="section" aria-labelledby="alerts-builtin">
-          <h2 id="alerts-builtin" className="section-title">
-            Packages' built-in rules
-          </h2>
-          <p className="field-hint">They go with their package. Change the threshold, silence or turn them off; they can't be deleted.</p>
-          <RuleList idPrefix="builtin-rule" rules={builtIn} envNames={new Map()} access={rootAccess} channels={channels.data} owner={{ kind: "ProviderInstance", id: "" }} envs={[]} onChanged={rules.refresh} />
-        </section>
+      <h2 className="section-title">Rules</h2>
+      {rules.error ? (
+        <RequestError error={rules.error} what="alert rules" />
+      ) : !rules.data ? (
+        <LoadingState what="alert rules" />
+      ) : rules.data.length === 0 ? (
+        <p className="state-body">None for the group as a whole. An app's own rules are on its Alerts page.</p>
+      ) : (
+        <RuleList idPrefix="app-rule" rules={rules.data} envNames={names} access={access} channels={channels.data} owner={{ kind: "Application", id }} envs={envs.data ?? []} onChanged={refresh} />
       )}
+          </>
+        )}
+      </AlertsBeside>
+      <ApiEquivalent request={{ method: "GET", path: `/v1/alerts?applicationId=${id}&state=firing` }} />
     </>
   );
 }
 
-/** AlertDetail: one Alert, what was sent about it and to where; the notifications' "View in console" opens it. */
-export function AlertDetail({ id }: { id: string }) {
-  const now = useNow();
-  const alert = usePoll((s) => apiFetch<Alert>("GET", `/v1/alerts/${enc(id)}`, undefined, s), 15_000, `alert-${id}`);
-  if (alert.error) return <RequestError error={alert.error} what="alert" action={<Link to="/alerts">Back to alerts</Link>} />;
-  if (!alert.data) return <LoadingState what="the alert" />;
-  return <AlertView a={alert.data} id={id} updatedAt={alert.updatedAt} refresh={alert.refresh} now={now} />;
-}
+// ---- The platform's rules ----
 
-function AlertView({ a, id, updatedAt, refresh, now }: { a: Alert; id: string; updatedAt: Date | undefined; refresh: () => void; now: Date }) {
-  // An Alert inherits its rule's access (see ScopedAck).
-  const access = usePermissions({ kind: "AlertRule", id: a.spec.ruleId });
+/** PlatformRules: what watches the platform itself, and the rules packages brought. */
+export function PlatformRules() {
+  const rules = usePoll((s) => apiList<AlertRule>("/v1/alertrules", s), 30_000, "alerts-rules");
+  const nodes = usePoll((s) => apiList<NodeResource>("/v1/nodes", s), 60_000, "alerts-nodes");
   const channels = useChannels();
-  const rule = usePoll((s) => apiFetch<AlertRule>("GET", `/v1/alertrules/${enc(a.spec.ruleId)}`, undefined, s), 60_000, `alert-rule-${a.spec.ruleId}`);
-  const deliveries = a.status.deliveries ?? [];
+  const access = usePermissions({});
+  const [creating, setCreating] = useState(false);
+  const builtIn = rules.data?.filter((r) => r.spec.builtIn) ?? [];
+  const own = rules.data?.filter((r) => isPlatformCondition(r.spec.condition.type));
   return (
     <>
       <PageHeader
-        crumbs={[{ label: "Alerts", to: "/alerts" }]}
-        title={a.spec.summary}
-        status={
-          <span role="status">
-            <AlertStateText alert={a} />
-          </span>
+        title="Platform rules"
+        meta={<Link to="/alerts">All alerts</Link>}
+        actions={
+          <Guarded allowed={access.can(alertActions.ruleWrite)} label="New rule" reason="Your roles at the platform don't allow creating alert rules.">
+            <button type="button" className="button button--primary" onClick={() => setCreating(true)} disabled={creating}>
+              New rule
+            </button>
+          </Guarded>
         }
-        actions={<AckButton alert={a} access={access} onDone={refresh} />}
-        meta={<UpdatedLine at={updatedAt} now={now} />}
       />
-      <section className="section" aria-labelledby="alert-facts">
-        <h2 id="alert-facts" className="section-title">
-          What happened
-        </h2>
-        <KeyValueList
-          items={[
-            ["Severity", <SeverityText severity={a.spec.severity} />],
-            ["Value", `${formatValue(a.status.value, undefined)} (threshold ${formatValue(a.status.threshold, undefined)})`],
-            ["Started", `${new Date(a.status.startedAt).toLocaleString()} (${formatAge(a.status.startedAt, now)})`],
-            ...(a.status.resolvedAt ? ([["Resolved", `${new Date(a.status.resolvedAt).toLocaleString()}: ${resolvedWords(a.status.resolvedReason)}`]] as Array<[string, string]>) : []),
-            ["Acknowledged", a.status.acknowledged ? `by ${a.status.acknowledged.by.replace(/^person:/, "")}, ${formatAge(a.status.acknowledged.at, now)}` : "No"],
-            ["Rule", rule.data?.metadata?.name ?? <span className="mono">{a.spec.ruleId}</span>],
-          ]}
-        />
-      </section>
-      <AlertIncident alert={a} />
-      <section className="section" aria-labelledby="alert-deliveries">
-        <h2 id="alert-deliveries" className="section-title">
-          Notifications
-        </h2>
-        {deliveries.length === 0 ? (
-          <p className="state-body">Nothing sent yet.</p>
-        ) : (
-          <div className="table-wrap">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th scope="col">Channel</th>
-                  <th scope="col">Event</th>
-                  <th scope="col">State</th>
-                  <th scope="col">Last error</th>
-                  <th scope="col">When</th>
-                </tr>
-              </thead>
-              <tbody>
-                {deliveries.map((d, i) => {
-                  const w = deliveryWords(d);
-                  return (
-                    <tr key={`${d.channelId}-${d.event}-${i}`}>
-                      <td>{channels.data?.find((c) => c.metadata.id === d.channelId)?.metadata.name ?? d.channelId}</td>
-                      <td>{d.event === "firing" ? "Firing" : "Resolved"}</td>
-                      <td>
-                        <StatusText kind={w.kind}>{w.word}</StatusText>
-                      </td>
-                      <td>{d.lastError ?? ""}</td>
-                      <td>
-                        <time dateTime={d.at} title={d.at}>
-                          {formatAge(d.at, now)}
-                        </time>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-      <ApiEquivalent request={{ method: "GET", path: `/v1/alerts/${id}` }} />
+      {creating && <RuleForm idPrefix="node-rule-new" owner={null} envs={[]} nodes={nodes.data} channels={channels.data} onDone={() => (setCreating(false), rules.refresh())} onCancel={() => setCreating(false)} />}
+      <p>They watch machines, backup and certificates. An app's rules are on its own page.</p>
+      {rules.error ? (
+        <RequestError error={rules.error} what="alert rules" />
+      ) : !own ? (
+        <LoadingState what="alert rules" />
+      ) : (
+        <RuleList idPrefix="node-rule" rules={own} envNames={new Map()} access={access} channels={channels.data} owner={null} envs={[]} nodes={nodes.data} onChanged={rules.refresh} />
+      )}
+      {builtIn.length > 0 && (
+        <>
+          <h2 className="section-title">From packages</h2>
+          <p className="field-hint">They go when their package goes. You can change, silence or turn them off.</p>
+          <RuleList idPrefix="builtin-rule" rules={builtIn} envNames={new Map()} access={access} channels={channels.data} owner={{ kind: "ProviderInstance", id: "" }} envs={[]} onChanged={rules.refresh} />
+        </>
+      )}
+      <ApiEquivalent request={{ method: "GET", path: "/v1/alertrules" }} />
     </>
   );
 }

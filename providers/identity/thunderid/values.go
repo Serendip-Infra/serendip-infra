@@ -8,12 +8,12 @@ import (
 )
 
 // Chart coordinates and the names everything else is derived from. The
-// chart's appVersion and the image tag are pinned together (T001: chart
-// 1.0.1 ships appVersion 1.0.1).
+// chart's appVersion and the image tag are pinned together (chart
+// 1.0.4 ships appVersion 1.0.4).
 const (
 	Chart        = "oci://ghcr.io/thunder-id/helm-charts/thunderid"
-	ChartVersion = "1.0.1"
-	ImageTag     = "1.0.1"
+	ChartVersion = "1.0.4"
+	ImageTag     = "1.0.4"
 
 	Namespace = "serendip-identity"
 	Release   = "thunderid"
@@ -35,6 +35,10 @@ const (
 	// grant too (spec 021 T004); a token from signing in to it directly is
 	// refused by serendipd.
 	DelegateClientID = "serendip-mcp"
+	// ConfirmClientID is the public client a person proves again through
+	// that it's them (spec 035 plan decision 35, confirm.go). serendipd
+	// takes nothing from it as a sign-in.
+	ConfirmClientID = "serendip-confirm"
 	// DelegatedTokenLifetime is how long an exchanged token lasts, in
 	// seconds: how long an assistant outlives its person's sign-out at most.
 	DelegatedTokenLifetime = 300

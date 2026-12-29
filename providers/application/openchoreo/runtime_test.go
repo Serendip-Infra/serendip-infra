@@ -154,7 +154,7 @@ func newRuntimeProvider(t *testing.T, dp *dataPlane) (*Provider, resource.Deploy
 	t.Helper()
 	d := resource.Deployment{Metadata: resource.Metadata{ID: "dep-1"}, Spec: resource.DeploymentSpec{Component: "comp-1"}}
 	env := resource.Environment{Metadata: resource.Metadata{ID: "env-1"}}
-	client := newTestKubeClient(t, dp.handler(t, deploymentBindingName("comp-1", "env-1")))
+	client := newTestKubeClient(t, dp.handler(t, objectNames{}.deploymentBindingName("comp-1", "env-1")))
 	return NewProvider(client, testGateway), d, env
 }
 
@@ -202,6 +202,18 @@ func TestPodHealth(t *testing.T) {
 
 // A restarted container's previous run says why it ended, so an
 // out-of-memory kill is named, not only counted (spec 029 T018).
+func TestPodHealth_NoRoom(t *testing.T) {
+	for status, want := range map[string]string{
+		`{"phase":"Pending","conditions":[{"type":"PodScheduled","status":"False","reason":"Unschedulable","message":"0/1 nodes are available: 1 Insufficient cpu."}]}`: "Unschedulable: 0/1 nodes are available: 1 Insufficient cpu.",
+		`{"phase":"Pending","conditions":[{"type":"PodScheduled","status":"True"}]}`:                                                                                    "",
+		`{"phase":"Pending","conditions":[{"type":"PodScheduled","status":"False","reason":"SchedulingGated","message":"waiting"}]}`:                                    "",
+	} {
+		if health, msg := podHealth(podObject(status)); health != "Progressing" || msg != want {
+			t.Errorf("%s: health %s, message %q, want Progressing, %q", status, health, msg, want)
+		}
+	}
+}
+
 func TestPodHealth_LastExit(t *testing.T) {
 	health, msg := podHealth(podObject(`{"phase":"Running","containerStatuses":[{"ready":true,"restartCount":30,
 		"state":{"running":{}},"lastState":{"terminated":{"reason":"OOMKilled","exitCode":137}}}]}`))

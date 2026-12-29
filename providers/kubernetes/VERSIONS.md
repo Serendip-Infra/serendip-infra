@@ -7,9 +7,11 @@ used by every Kubernetes-facing provider.
 |---|---|---|
 | Kubeconfig | client certificate or bearer token, one cluster, one user | `config.go` |
 | REST | core `v1` and any group/version a caller names by path; server-side apply (`application/apply-patch+yaml`, field manager `serendip`) | `client.go` |
+| Serendip's own certificate | `certificates.k8s.io/v1` with the signer `kubernetes.io/kube-apiserver-client` (at least 10 minutes; the cluster may give less than asked), `authentication.k8s.io/v1` SelfSubjectReview (Kubernetes 1.28 or later). Seen on kind 1.34.0 and, by hand (spec 035 T024), K3s 1.36.4 | `clusteridentity.go` |
 | Service proxy | `/api/v1/namespaces/{ns}/services/{name}:{port}/proxy`, and `…/services/https:{name}:{port}/proxy` for a TLS-only backend (not verified by the API server) | `client.go` `ProxyURL`, `HTTPSProxyURL` |
 | Port-forward | the kubelet's WebSocket channel protocol, subprotocol `v4.channel.k8s.io` | `websocket.go`, `portforward.go` |
 | Exec | the same WebSocket channel protocol | `exec.go` |
+| Terminal | the same, with `tty=true`, no `stderr`, and sizes on channel 4 as `{"Width":80,"Height":24}` | `terminal.go`, live check `terminal_live_test.go` |
 
 ## The Service proxy strips `Authorization`
 

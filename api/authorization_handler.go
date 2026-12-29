@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -47,7 +48,9 @@ func (h *AuthorizationHandler) Register(mux Mux) {
 	mux.HandleFunc("GET /v1/authorization/roleDefinitions", h.listDefinitions)
 	mux.HandleFunc("GET /v1/authorization/roleDefinitions/{id}", h.getDefinition)
 	mux.HandleFunc("POST /v1/authorization/roleDefinitions", h.createDefinition)
+	mux.HandleFunc("PUT /v1/authorization/roleDefinitions/{id}", h.updateDefinition)
 	mux.HandleFunc("DELETE /v1/authorization/roleDefinitions/{id}", h.deleteDefinition)
+	mux.HandleFunc("GET /v1/authorization/actions", h.listActions)
 	mux.HandleFunc("GET /v1/authorization/roleAssignments", h.listAssignments)
 	mux.HandleFunc("GET /v1/authorization/roleAssignments/{id}", h.getAssignment)
 	mux.HandleFunc("POST /v1/authorization/roleAssignments", h.createAssignment)
@@ -133,24 +136,8 @@ func (h *AuthorizationHandler) createDefinition(w http.ResponseWriter, r *http.R
 			return
 		}
 	}
-	// Role names are unique, built-in ones included, compared without case.
-	taken := func(name string) bool { return strings.EqualFold(name, d.Spec.RoleName) }
-	for _, b := range policy.BuiltInRoles() {
-		if taken(b.RoleName) {
-			conflict(w, r, fmt.Sprintf("a built-in role is named %q", b.RoleName))
-			return
-		}
-	}
-	custom, err := h.definitions.List(r.Context(), store.ListOptions{})
-	if err != nil {
-		writeStoreErr(w, r, err)
+	if !h.roleNameFree(w, r, "", d.Spec.RoleName) {
 		return
-	}
-	for _, c := range custom {
-		if taken(c.Spec.RoleName) {
-			conflict(w, r, fmt.Sprintf("role %s is already named %q", c.Metadata.ID, c.Spec.RoleName))
-			return
-		}
 	}
 	if d.Metadata.Name == "" {
 		d.Metadata.Name = d.Spec.RoleName
@@ -165,6 +152,111 @@ func (h *AuthorizationHandler) createDefinition(w http.ResponseWriter, r *http.R
 	writeJSON(w, http.StatusCreated, customView(created))
 }
 
+// roleNameFree answers 409 when another role than id has the name. Role
+// names are unique, built-in ones included, compared without case.
+func (h *AuthorizationHandler) roleNameFree(w http.ResponseWriter, r *http.Request, id, name string) bool {
+	for _, b := range policy.BuiltInRoles() {
+		if strings.EqualFold(b.RoleName, name) {
+			conflict(w, r, fmt.Sprintf("a built-in role is named %q", b.RoleName))
+			return false
+		}
+	}
+	custom, err := h.definitions.List(r.Context(), store.ListOptions{})
+	if err != nil {
+		writeStoreErr(w, r, err)
+		return false
+	}
+	for _, c := range custom {
+		if c.Metadata.ID != id && strings.EqualFold(c.Spec.RoleName, name) {
+			conflict(w, r, fmt.Sprintf("role %s is already named %q", c.Metadata.ID, c.Spec.RoleName))
+			return false
+		}
+	}
+	return true
+}
+
+// updateDefinition changes a custom role (specs/035 T035; Azure: Role
+// Definitions - Create Or Update, az role definition update). Everyone who
+// holds it gets the change at once, so a change to what it grants or where
+// is checked against its assignments (policy.CheckRedefine).
+func (h *AuthorizationHandler) updateDefinition(w http.ResponseWriter, r *http.Request) {
+	ctx, id := r.Context(), r.PathValue("id")
+	caller, ok := callerFrom(ctx)
+	if !ok {
+		WriteProblem(w, http.StatusUnauthorized, "unauthorized", "missing or invalid bearer token", audit.RequestIDFrom(ctx))
+		return
+	}
+	if policy.IsBuiltIn(id) {
+		WriteProblem(w, http.StatusBadRequest, "validation failed", "built-in roles can't be changed", audit.RequestIDFrom(ctx))
+		return
+	}
+	var d resource.RoleDefinition
+	if !decodeResourceBody(w, r, &d) {
+		return
+	}
+	if err := resource.ValidateRoleDefinition(d.Spec, true); err != nil {
+		writeStoreErr(w, r, err)
+		return
+	}
+	unlock := h.engine.LockAssignments()
+	defer unlock()
+	current, err := h.definitions.Get(ctx, id)
+	if err != nil {
+		writeStoreErr(w, r, err)
+		return
+	}
+	if !h.stillMayAt(w, r, "write", current) {
+		return
+	}
+	// One it already has may be gone since: that doesn't hold the rest back.
+	for _, s := range d.Spec.AssignableScopes {
+		if !slices.Contains(current.Spec.AssignableScopes, s) && !h.scopeExists(w, r, s) {
+			return
+		}
+	}
+	if !h.roleNameFree(w, r, id, d.Spec.RoleName) {
+		return
+	}
+	// Its name counts too: people hand a role out by what it's called.
+	if d.Spec.RoleName != current.Spec.RoleName || !reflect.DeepEqual(d.Spec.Permissions, current.Spec.Permissions) || !slices.Equal(d.Spec.AssignableScopes, current.Spec.AssignableScopes) {
+		if err := h.engine.CheckRedefine(ctx, caller, id, d.Spec); err != nil {
+			h.refuse(w, r, resource.KindRoleDefinition, id, err)
+			return
+		}
+	}
+	next := current
+	next.Metadata.ResourceVersion = d.Metadata.ResourceVersion
+	if current.Metadata.Name == current.Spec.RoleName {
+		next.Metadata.Name = d.Spec.RoleName
+	}
+	next.Spec = d.Spec
+	updated, err := h.definitions.Update(ctx, next)
+	if err != nil {
+		writeStoreErr(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, customView(updated))
+}
+
+// stillMayAt checks the caller's right to the role again, at the scopes it
+// has now: the authorizer checked before the lock, and a change in between
+// may have made it assignable somewhere the caller has no say.
+func (h *AuthorizationHandler) stillMayAt(w http.ResponseWriter, r *http.Request, verb string, role resource.RoleDefinition) bool {
+	need := authzAction("roleDefinitions", verb)
+	for _, s := range role.Spec.AssignableScopes {
+		ok, err := allowedAt(r.Context(), need, s)
+		if err != nil {
+			writeStoreErr(w, r, err)
+			return false
+		}
+		if !ok {
+			h.refuse(w, r, resource.KindRoleDefinition, role.Metadata.ID, fmt.Errorf("%w: missing %s at %s", policy.ErrForbidden, need.Name, s))
+			return false
+		}
+	}
+	return true
+}
+
 func (h *AuthorizationHandler) deleteDefinition(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if policy.IsBuiltIn(id) {
@@ -173,6 +265,14 @@ func (h *AuthorizationHandler) deleteDefinition(w http.ResponseWriter, r *http.R
 	}
 	unlock := h.engine.LockAssignments()
 	defer unlock()
+	current, err := h.definitions.Get(r.Context(), id)
+	if err != nil {
+		writeStoreErr(w, r, err)
+		return
+	}
+	if !h.stillMayAt(w, r, "delete", current) {
+		return
+	}
 	inUse, err := h.engine.RoleInUse(r.Context(), id)
 	if err != nil {
 		writeStoreErr(w, r, err)
@@ -304,7 +404,7 @@ func (h *AuthorizationHandler) createAssignment(w http.ResponseWriter, r *http.R
 		}
 	}
 	if err := h.engine.CheckAssign(ctx, caller, a.Spec); err != nil {
-		h.refuse(w, r, "", err)
+		h.refuse(w, r, resource.KindRoleAssignment, "", err)
 		return
 	}
 	// Decided first (CheckAssign), so only a caller who may assign here
@@ -389,7 +489,7 @@ func (h *AuthorizationHandler) deleteAssignment(w http.ResponseWriter, r *http.R
 	unlock := h.engine.LockAssignments()
 	defer unlock()
 	if err := h.engine.CheckUnassign(ctx, caller, id); err != nil {
-		h.refuse(w, r, id, err)
+		h.refuse(w, r, resource.KindRoleAssignment, id, err)
 		return
 	}
 	if err := h.assignments.Delete(ctx, id, false); err != nil {
@@ -572,19 +672,19 @@ func (h *AuthorizationHandler) scopeExists(w http.ResponseWriter, r *http.Reques
 // caller may, the state forbids it), 403 for a delegation or permission
 // refusal, which is audited as a refused mutation, and the store mapping
 // for the rest.
-func (h *AuthorizationHandler) refuse(w http.ResponseWriter, r *http.Request, id string, err error) {
+func (h *AuthorizationHandler) refuse(w http.ResponseWriter, r *http.Request, kind resource.Kind, id string, err error) {
 	ctx := r.Context()
 	switch {
 	case errors.Is(err, policy.ErrLastOwner):
 		// A state refusal, not a missing permission, but an attempt to
 		// remove the last Owner is worth a row all the same.
-		if aerr := h.recordDenied(ctx, resource.KindRoleAssignment, id, "deny: "+err.Error()); aerr != nil {
-			log.Printf("api: audit a refused role assignment change (request %s): %v", audit.RequestIDFrom(ctx), aerr)
+		if aerr := h.recordDenied(ctx, kind, id, "deny: "+err.Error()); aerr != nil {
+			log.Printf("api: audit a refused access change (request %s): %v", audit.RequestIDFrom(ctx), aerr)
 		}
 		conflict(w, r, err.Error())
 	case errors.Is(err, policy.ErrForbidden):
-		if aerr := h.recordDenied(ctx, resource.KindRoleAssignment, id, "deny: "+err.Error()); aerr != nil {
-			log.Printf("api: audit a refused role assignment change (request %s): %v", audit.RequestIDFrom(ctx), aerr)
+		if aerr := h.recordDenied(ctx, kind, id, "deny: "+err.Error()); aerr != nil {
+			log.Printf("api: audit a refused access change (request %s): %v", audit.RequestIDFrom(ctx), aerr)
 		}
 		WriteProblem(w, http.StatusForbidden, "forbidden", strings.TrimPrefix(err.Error(), policy.ErrForbidden.Error()+": "), audit.RequestIDFrom(ctx))
 	default:

@@ -36,6 +36,9 @@ type DeployExtras struct {
 	// DetachClaims are claims the pods mounted and no longer should; the
 	// observation says which of them are free (DetachedClaims).
 	DetachClaims []string
+	// Addresses are the names the open ports are reached at (spec 035
+	// T040); a port without one keeps the platform's own address.
+	Addresses []AppAddress
 }
 
 // PodIdentity is what the platform puts in a Deployment's pods.

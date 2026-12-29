@@ -909,7 +909,7 @@ func RecordDenied(ctx context.Context, db *sql.DB, kind resource.Kind, resourceI
 		return fmt.Errorf("sqlite: record denied mutation: %w", err)
 	}
 	defer tx.Rollback()
-	if err := writeAudit(ctx, tx, audit.Record{
+	rec := audit.Record{
 		ID:             id.New(),
 		Actor:          audit.ActorFrom(ctx),
 		Interface:      audit.InterfaceFrom(ctx),
@@ -921,10 +921,44 @@ func RecordDenied(ctx context.Context, db *sql.DB, kind resource.Kind, resourceI
 		ActorSubject:   audit.SubjectFrom(ctx),
 		ActorSponsor:   audit.SponsorFrom(ctx),
 		Cause:          audit.CauseFrom(ctx),
-	}); err != nil {
+	}
+	// The decision may name no action ("paused"): the request then says it.
+	if rec.Classify(); rec.Verb == audit.VerbAction {
+		if v := audit.RequestVerbFrom(ctx); v != "" {
+			rec.Verb = v
+		}
+	}
+	if err := writeAudit(ctx, tx, rec); err != nil {
 		return err
 	}
 	return tx.Commit()
+}
+
+// RecordRead writes the audit row for a read that leaves one: a Secret's
+// value (spec 035). It says who read what, never what the answer held, and
+// changes nothing else, so the resource's version stays as it is.
+func RecordRead(ctx context.Context, db *sql.DB, kind resource.Kind, resourceID string) error {
+	if kind == "" || resourceID == "" {
+		return errors.New("sqlite: a read's audit row needs a kind and a resource ID")
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("sqlite: record a read: %w", err)
+	}
+	defer tx.Rollback()
+	if err := writeAudit(ctx, tx, audit.Record{
+		ID: id.New(), Actor: audit.ActorFrom(ctx), Interface: audit.InterfaceFrom(ctx),
+		Kind: string(kind), ResourceID: resourceID, At: time.Now().UTC(),
+		Verb: audit.VerbRead, Result: audit.ResultDone,
+		PolicyDecision: audit.PolicyDecisionFrom(ctx), RequestID: audit.RequestIDFrom(ctx),
+		ActorSubject: audit.SubjectFrom(ctx), ActorSponsor: audit.SponsorFrom(ctx), Cause: audit.CauseFrom(ctx),
+	}); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("sqlite: record a read: %w", err)
+	}
+	return nil
 }
 
 // writeAudit inserts one audit_log row as part of tx -- always called
@@ -935,16 +969,27 @@ func writeAudit(ctx context.Context, tx *sql.Tx, rec audit.Record) error {
 	if rec.PolicyDecision != nil {
 		policyDecision = *rec.PolicyDecision
 	}
-	_, err := tx.ExecContext(ctx, `
-		INSERT INTO audit_log (id, actor, interface, kind, resource_id, before, after, at, policy_decision, request_id, actor_subject, actor_sponsor, cause)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		rec.ID, rec.Actor, rec.Interface, rec.Kind, rec.ResourceID,
-		nullableJSON(rec.Before), nullableJSON(rec.After), rec.At.Format(timeLayout), policyDecision,
-		nullableString(rec.RequestID), nullableString(rec.ActorSubject), nullableString(rec.ActorSponsor), nullableString(rec.Cause))
+	rec.Classify()
+	places, err := newScopeResolver(tx).placesOf(ctx, rec)
 	if err != nil {
 		return fmt.Errorf("sqlite: write audit record: %w", err)
 	}
-	return nil
+	path, err := places.pathJSON()
+	if err != nil {
+		return fmt.Errorf("sqlite: write audit record: %w", err)
+	}
+	at := rec.At.Format(timeLayout)
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO audit_log (id, actor, interface, kind, resource_id, before, after, at, policy_decision, request_id, actor_subject, actor_sponsor, cause,
+			verb, result, actor_type, status_only, owner_path)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		rec.ID, rec.Actor, rec.Interface, rec.Kind, rec.ResourceID,
+		nullableJSON(rec.Before), nullableJSON(rec.After), at, policyDecision,
+		nullableString(rec.RequestID), nullableString(rec.ActorSubject), nullableString(rec.ActorSponsor), nullableString(rec.Cause),
+		string(rec.Verb), string(rec.Result), string(rec.ActorType), rec.StatusOnly, path); err != nil {
+		return fmt.Errorf("sqlite: write audit record: %w", err)
+	}
+	return linkScopes(ctx, tx, rec, at, places.scopes)
 }
 
 func nullableJSON(b json.RawMessage) any {

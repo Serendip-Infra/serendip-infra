@@ -1,6 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
+import { forgetShared } from "../api/shared";
+import { overviewOf } from "../test-overview";
 
 // Spec 036 T013: a Deployment's identity and secret files on its configure
 // form and stage view, the Component's secret files, the Workload
@@ -115,11 +117,13 @@ const routes: Record<string, unknown> = {
   "/v1/applications/app1": app,
   "/v1/applications": [app],
   "/v1/projects": [project],
+  "/v1/components": [comp],
   "/v1/components/c1": comp,
   "/v1/components/c1/schemas": { environment: {}, traits: {} },
   "/v1/deployments": [devDeploy, stgDeploy],
   "/v1/deployments/d1": devDeploy,
   "/v1/deployments/d2": stgDeploy,
+  "/v1/projects/p1/overview": overviewOf(project, envs, [app], [comp], [devDeploy, stgDeploy]),
   "/v1/secrets": [secret],
   "/v1/secrets/s1": secret,
 };
@@ -129,7 +133,7 @@ describe("a Deployment's identity on its configure form", () => {
     goTo("/applications/app1/components/c1/deployments/d2/configure");
     mockFetch(routes, (_u, init) => (init.method === "PUT" ? json(200, stgDeploy) : undefined));
     render(<App />);
-    const box = await screen.findByRole("checkbox", { name: "Give this deployment its own identity" });
+    const box = await screen.findByRole("checkbox", { name: "Give it its own identity here" });
     expect((box as HTMLInputElement).checked).toBe(false);
     fireEvent.click(box);
     expect(screen.getByText(/Its principal ID is made when you save/)).toBeTruthy();
@@ -146,9 +150,9 @@ describe("a Deployment's identity on its configure form", () => {
     const group = await screen.findByRole("group", { name: "Identity" });
     expect(within(group).getByText("wp1")).toBeTruthy();
     expect(within(group).getByText("On, ready: the identity reaches 1 Secret(s)")).toBeTruthy();
-    expect(within(group).getByRole("link", { name: "Assign it a role in the Project" }).getAttribute("href")).toBe("/access?scope=Project%2Fp1&principalType=workload&principal=wp1");
+    expect(within(group).getByRole("link", { name: "Assign it a role in the Project" }).getAttribute("href")).toBe("/projects/p1/access?principalType=workload&principal=wp1");
     fireEvent.click(within(group).getByRole("checkbox"));
-    expect(within(group).getByText(/Turning it off removes the identity, every role assignment it holds/)).toBeTruthy();
+    expect(within(group).getByText(/The identity goes, with every role it holds/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(sent("PUT")).toBeDefined());
     const body = sent("PUT");
@@ -159,24 +163,32 @@ describe("a Deployment's identity on its configure form", () => {
   });
 });
 
+/** Opens the dialog that adds a file, and picks the Secret db in it. */
+async function addFile(files: HTMLElement) {
+  fireEvent.click(within(files).getByRole("button", { name: "Add secret file" }));
+  const box = await screen.findByRole("dialog", { name: "Add secret file" });
+  await within(box).findByRole("option", { name: "db" });
+  fireEvent.change(within(box).getByLabelText("Secret"), { target: { value: "s1" } });
+  return box;
+}
+
 describe("secret files on a Deployment", () => {
   it("adds one, refuses a reserved directory, and sends names only", async () => {
     goTo("/applications/app1/components/c1/deployments/d2/configure");
     mockFetch(routes, (_u, init) => (init.method === "PUT" ? json(200, stgDeploy) : undefined));
     render(<App />);
     const files = await screen.findByRole("group", { name: "Secret files for staging" });
-    expect(within(files).getByText(/The component mounts tls.key in every environment/)).toBeTruthy();
-    expect(within(files).getByText(/Files need this deployment's identity/)).toBeTruthy();
+    expect(within(files).getByText(/Everywhere: tls.key/)).toBeTruthy();
+    expect(within(files).getByText(/need the app's identity/)).toBeTruthy();
     // Without the package, the form says files won't be delivered.
     expect(await within(files).findByText(/package isn't installed/)).toBeTruthy();
-    await within(files).findByRole("option", { name: "db" });
-    fireEvent.change(within(files).getByLabelText("Secret"), { target: { value: "s1" } });
-    fireEvent.change(within(files).getByLabelText("Key"), { target: { value: "password" } });
-    fireEvent.change(within(files).getByLabelText("File name"), { target: { value: ".pw" } });
-    fireEvent.click(within(files).getByRole("button", { name: "Add secret file" }));
-    expect(await within(files).findByText(/not starting with '.'/)).toBeTruthy();
-    fireEvent.change(within(files).getByLabelText("File name"), { target: { value: "db.pw" } });
-    fireEvent.click(within(files).getByRole("button", { name: "Add secret file" }));
+    const box = await addFile(files);
+    fireEvent.change(within(box).getByLabelText("Key"), { target: { value: "password" } });
+    fireEvent.change(within(box).getByLabelText("File name"), { target: { value: ".pw" } });
+    fireEvent.click(within(box).getByRole("button", { name: "Add" }));
+    expect(await within(box).findByText(/not starting with '.'/)).toBeTruthy();
+    fireEvent.change(within(box).getByLabelText("File name"), { target: { value: "db.pw" } });
+    fireEvent.click(within(box).getByRole("button", { name: "Add" }));
     expect(await within(files).findByRole("button", { name: "Remove secret file db.pw from this form" })).toBeTruthy();
 
     fireEvent.change(within(files).getByLabelText("Directory"), { target: { value: "/var/run/secrets/app" } });
@@ -219,24 +231,24 @@ describe("the stage view", () => {
 });
 
 describe("secret files on a Component", () => {
-  it("lists them on its page and adds one on its form", async () => {
-    goTo("/applications/app1/components/c1");
-    mockFetch(routes);
+  it("lists them for someone who may only read, and adds one on its form", async () => {
+    goTo("/projects/p1/applications/app1/components/c1/configuration");
+    mockFetch(routes, (url) => (url.startsWith("/v1/authorization/permissions?") ? json(200, { scope: "/", permissions: [{ actions: ["*/read"] }] }) : undefined));
     const { unmount } = render(<App />);
     const table = await screen.findByRole("table", { name: "Secret files" });
     expect(within(table).getByText("tls.key")).toBeTruthy();
     expect((await within(table).findByRole("link", { name: "db" })).getAttribute("href")).toBe("/secrets/s1");
     unmount();
+    forgetShared(); // what this reader may do isn't what the next may
 
     goTo("/applications/app1/components/c1/edit");
     mockFetch(routes, (_u, init) => (init.method === "PUT" ? json(200, comp) : undefined));
     render(<App />);
     const files = await screen.findByRole("group", { name: "Secret files" });
-    await within(files).findByRole("option", { name: "db" });
-    fireEvent.change(within(files).getByLabelText("Secret"), { target: { value: "s1" } });
-    fireEvent.change(within(files).getByLabelText("Key"), { target: { value: "cert" } });
-    fireEvent.change(within(files).getByLabelText("File name"), { target: { value: "tls.crt" } });
-    fireEvent.click(within(files).getByRole("button", { name: "Add secret file" }));
+    const box = await addFile(files);
+    fireEvent.change(within(box).getByLabelText("Key"), { target: { value: "cert" } });
+    fireEvent.change(within(box).getByLabelText("File name"), { target: { value: "tls.crt" } });
+    fireEvent.click(within(box).getByRole("button", { name: "Add" }));
     await within(files).findByRole("button", { name: "Remove secret file tls.crt from this form" });
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(sent("PUT")).toBeDefined());
@@ -259,7 +271,7 @@ const workload = { type: "workload", id: "wp1", displayName: "web in development
 
 describe("the Workload principal on the Access screen", () => {
   it("fills in the add form from a deployment's link, offers only Secrets roles, and assigns one", async () => {
-    goTo("/access?scope=Project%2Fp1&principalType=workload&principal=wp1");
+    goTo("/projects/p1/access?principalType=workload&principal=wp1");
     const assignment = { metadata: meta("ra1", "", "RoleAssignment"), spec: { principal: { type: "workload", id: "wp1" }, roleDefinitionId: "r-user", scope: { kind: "Secret", id: "s1" } }, status: {}, inherited: false };
     mockFetch(
       {
@@ -271,18 +283,18 @@ describe("the Workload principal on the Access screen", () => {
       (url, init) => (init.method === "POST" && url === "/v1/authorization/roleAssignments" ? json(201, assignment) : undefined),
     );
     render(<App />);
-    // Shown by its component and environment, typed as a workload.
+    // Shown by its app and environment, as an app.
     const row = (await screen.findByText("web in development")).closest("tr")!;
-    expect(within(row).getByText("Workload")).toBeTruthy();
+    expect(within(row).getByText(/^App/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "shop" }).getAttribute("href")).toBe("/projects/p1");
 
-    const form = screen.getByRole("form", { name: "Add a role assignment" });
-    expect((within(form).getByLabelText("Principal type") as HTMLSelectElement).value).toBe("workload");
-    expect((within(form).getByLabelText("Deployment") as HTMLInputElement).value).toBe("wp1");
+    const form = await screen.findByRole("form", { name: "Give access" });
+    expect((within(form).getByLabelText("To") as HTMLSelectElement).value).toBe("workload");
+    expect((within(form).getByLabelText("App") as HTMLInputElement).value).toBe("wp1");
     const options = within(within(form).getByLabelText("Role")).getAllByRole("option").map((o) => o.textContent);
-    expect(options).toEqual(["Secrets Officer", "Secrets User"]);
+    expect(options).toEqual(["Choose a role", "Secrets Officer", "Secrets User"]);
     fireEvent.change(within(form).getByLabelText("Role"), { target: { value: "r-user" } });
-    fireEvent.click(within(form).getByRole("button", { name: "Assign role" }));
+    fireEvent.click(within(form).getByRole("button", { name: "Give access" }));
     await waitFor(() => expect(sent("POST", "/v1/authorization/roleAssignments")).toBeDefined());
     expect(sent("POST", "/v1/authorization/roleAssignments").spec).toEqual({ principal: { type: "workload", id: "wp1" }, roleDefinitionId: "r-user", scope: { kind: "Project", id: "p1" } });
   });
@@ -299,39 +311,58 @@ const accessPage = {
 };
 
 describe("the Secret page", () => {
-  it("shows where the value is kept, who wrote it, and its access log, never a value", async () => {
+  it("opens in its Project with a menu of its own, says who wrote it and what uses it, never a value", async () => {
     goTo("/secrets/s1");
     mockFetch(routes, (url) => (url.startsWith("/v1/secrets/s1/accesslog?") ? json(200, accessPage) : undefined));
     render(<App />);
     expect(await screen.findByText("secret/data/s1/db")).toBeTruthy();
+    expect(window.location.pathname).toBe("/projects/p1/secrets/s1");
+    const menu = screen.getByRole("navigation", { name: "Menu" });
+    expect(within(menu).getAllByRole("link").map((a) => a.textContent?.trim())).toEqual(["Serendip", "All secrets", "Overview", "Activity", "Access control", "Used by", "Reads"]);
     expect((await screen.findByRole("link", { name: "Project shop" })).getAttribute("href")).toBe("/projects/p1");
-    expect(screen.getByText(/A workload \(inferred/)).toBeTruthy();
-    const log = await screen.findByRole("table", { name: "Access log" });
+    expect(screen.getByText(/by an app \(inferred/)).toBeTruthy();
+    fireEvent.click(within(menu).getByRole("link", { name: "Used by" }));
+    const uses = await screen.findByRole("table", { name: "What uses it" });
+    const rows = within(uses).getAllByRole("row").slice(1).map((x) => within(x).getAllByRole("cell").map((c) => c.textContent));
+    expect(rows).toEqual([
+      ["web", "the file tls.key", "Every environment, unless one has its own"],
+      ["web", "the file extra", "Only development"],
+    ]);
+    noValueReads();
+  });
+
+  it("lists who read or wrote its value", async () => {
+    goTo("/secrets/s1/reads");
+    mockFetch(routes, (url) => (url.startsWith("/v1/secrets/s1/accesslog?") ? json(200, accessPage) : undefined));
+    render(<App />);
+    const log = await screen.findByRole("table", { name: "Reads" });
+    expect(window.location.pathname).toBe("/projects/p1/secrets/s1/reads");
     expect(await within(log).findByText(/web in development/)).toBeTruthy();
     expect(within(log).getByText("wp9")).toBeTruthy();
     expect(within(log).getByText("Denied")).toBeTruthy();
     expect(within(log).getByText("Serendip")).toBeTruthy();
-    expect(screen.getByText("Audit on")).toBeTruthy();
+    expect(screen.getByText("Being recorded")).toBeTruthy();
     const read = calls.find((c) => c.url.startsWith("/v1/secrets/s1/accesslog?"))!;
     expect(read.url).toMatch(/from=.*&to=/);
     noValueReads();
   });
 
   it("says when the audit is off, so an empty log isn't read as nobody", async () => {
-    goTo("/secrets/s1");
+    goTo("/secrets/s1/reads");
     mockFetch(routes, (url) => (url.startsWith("/v1/secrets/s1/accesslog?") ? json(200, { entries: [], audit: { state: "off" } }) : undefined));
     render(<App />);
-    expect(await screen.findByText(/The workload audit is off/)).toBeTruthy();
-    expect(screen.getByText("No recorded access in this range.")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Settings › Secrets" }).getAttribute("href")).toBe("/settings/secrets");
+    expect(await screen.findByText(/Apps' own reads aren't recorded/)).toBeTruthy();
+    expect(screen.getByText("No recorded reads in this time.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Secrets settings" }).getAttribute("href")).toBe("/settings/secrets");
   });
 
   it("explains a missing logs package, and doesn't read without Log Reader", async () => {
-    goTo("/secrets/s1");
+    goTo("/secrets/s1/reads");
     mockFetch(routes, (url) => (url.startsWith("/v1/secrets/s1/accesslog?") ? json(503, { title: "service unavailable", detail: "the observability package isn't installed" }) : undefined));
     const { unmount } = render(<App />);
     expect(await screen.findByText("the observability package isn't installed")).toBeTruthy();
     unmount();
+    forgetShared(); // someone else signs in, on a newly loaded page
 
     mockFetch(routes, undefined, { "Secret/s1": [{ actions: ["serendip/secrets/read"] }] });
     render(<App />);
@@ -340,7 +371,7 @@ describe("the Secret page", () => {
   });
 
   it("shows an unexpected answer as an error, not a crash", async () => {
-    goTo("/secrets/s1");
+    goTo("/secrets/s1/reads");
     mockFetch(routes);
     render(<App />);
     expect(await screen.findByText(/didn't answer an access log/)).toBeTruthy();
@@ -357,9 +388,9 @@ describe("the workload audit switch", () => {
     );
     render(<App />);
     expect(await screen.findByText("Can't connect")).toBeTruthy();
-    fireEvent.click(await screen.findByRole("button", { name: "Turn it on" }));
-    const confirm = screen.getByRole("group", { name: "Turn the workload audit on" });
-    fireEvent.click(within(confirm).getByRole("button", { name: "Turn it on" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Start recording" }));
+    const confirm = screen.getByRole("dialog", { name: "Start recording" });
+    fireEvent.click(within(confirm).getByRole("button", { name: "Start recording" }));
     await waitFor(() => expect(sent("PUT", "/v1/secrets/settings")).toBeDefined());
     expect(sent("PUT", "/v1/secrets/settings")).toEqual({ metadata: { resourceVersion: 8 }, spec: { workloadAudit: true } });
   });
@@ -369,7 +400,7 @@ describe("the workload audit switch", () => {
     mockFetch({ ...routes, "/v1/secrets/settings": settingsOff }, undefined, { "/": [{ actions: ["*/read"] }] });
     render(<App />);
     expect(await screen.findByText("Only an Owner of the whole platform can change this.")).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Turn it on" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Start recording" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
 
@@ -395,9 +426,12 @@ describe("the secret-files package", () => {
     expect(await screen.findByText("web in development (Deployment)")).toBeTruthy();
     // A small package's idle CPU isn't rounded to nothing.
     expect(screen.getByText("Idle: 25 MiB of memory and 0.002 CPU cores.")).toBeTruthy();
-    expect(screen.getByText(/On: mounted files are read again every 2m/)).toBeTruthy();
-    fireEvent.click(await screen.findByRole("button", { name: "Change settings" }));
-    const form = screen.getByRole("form", { name: "Settings of secretfiles" });
+    expect(screen.getByText(/On: a changed value reaches mounted files within 2m/)).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "More for Secrets as files" }));
+    const item = screen.getByRole("menuitem", { name: /^Change settings/ });
+    await waitFor(() => expect(item.getAttribute("aria-disabled")).toBeNull());
+    fireEvent.click(item);
+    const form = screen.getByRole("form", { name: "Settings of Secrets as files" });
     fireEvent.change(within(form).getByLabelText("Read values again every"), { target: { value: "2 minutes" } });
     fireEvent.click(within(form).getByRole("button", { name: "Save settings" }));
     expect(await within(form).findByText(/A whole number of seconds, minutes or hours/)).toBeTruthy();

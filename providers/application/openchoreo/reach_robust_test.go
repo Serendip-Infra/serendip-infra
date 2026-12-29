@@ -47,7 +47,7 @@ func putExposedDeployment(api *fakeAPI) {
 		}),
 	})
 	api.put(nsItem("componentreleases", "rel-1"), kubernetes.Object{
-		Spec: mustJSON(map[string]any{"workload": desiredWorkload(projectName(testAppID), componentName(testCompID), exposedSpec)}),
+		Spec: mustJSON(map[string]any{"workload": objectNames{}.desiredWorkload(projectName(testAppID), componentName(testCompID), exposedSpec)}),
 	})
 	api.put(nsItem("projectreleasebindings", projectReleaseBindingName(testAppID)), kubernetes.Object{Status: mustJSON(map[string]any{"namespace": testCellNamespace})})
 }

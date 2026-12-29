@@ -13,6 +13,7 @@ import (
 	"os"
 	"slices"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -56,8 +57,10 @@ const defaultReensureInterval = 5 * time.Minute
 // providers up.
 type kubeWiring struct {
 	// client and deployments are what backups run on (spec 032).
-	client      *kubernetes.Client
-	deployments reconcile.DeploymentProvider
+	client *kubernetes.Client
+	// clusterIdentity is who client is to the cluster (spec 035).
+	clusterIdentity reconcile.ClusterIdentity
+	deployments     reconcile.DeploymentProvider
 	// platform is the application platform, whose releases a platform
 	// backup saves (spec 038).
 	platform         reconcile.ReleaseKeeper
@@ -81,6 +84,8 @@ type kubeWiring struct {
 	models   func(baseURL, apiKey string) ai.ChatModel
 	// runtime reads what Deployments run as, once the platform is ready.
 	runtime *lazyRuntime
+	// terminals opens terminals in them (spec 035), once it's ready too.
+	terminals *lazyTerminals
 	// schemas checks configuration, once the platform is ready.
 	schemas *lazySchemas
 	// platformView describes the platform, once it's ready.
@@ -99,7 +104,9 @@ type kubeWiring struct {
 	login  *lazyLogin
 	// tlsLogin is the console's login over TLS, under https://<domain>
 	// (spec 034 T012).
-	tlsLogin  *lazyLogin
+	tlsLogin *lazyLogin
+	// confirm has a person enter their password again (spec 035 T054).
+	confirm   *confirms
 	directory *lazyDirectory
 	// identityHTTPS is the identity provider's part of HTTPS (spec 034
 	// T012).
@@ -177,6 +184,10 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 	client, err := kubernetes.NewClient(cfg)
 	if err != nil {
 		return nil, fmt.Errorf("build client: %w", err)
+	}
+	names, err := sqlite.LoadPlatformNames(context.Background(), db)
+	if err != nil {
+		return nil, err
 	}
 	compute := newCompute(client, registry)
 	nodePort, err := parseNodePort(os.Getenv("SERENDIP_GATEWAY_NODE_PORT"))
@@ -282,6 +293,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 
 	storage, secrets, platform, authn := &lazyStorage{}, &lazySecrets{}, &lazyPlatform{}, &lazyAuthenticator{}
 	deployments, runtime, schemas, platformView := &lazyDeployments{}, &lazyRuntime{}, &lazySchemas{}, &lazyPlatformView{}
+	terminals := &lazyTerminals{}
 	directory := &lazyDirectory{}
 	gatewayHTTPS := &lazyGatewayHTTPS{}
 	login, tlsLogin := &lazyLogin{}, &lazyLogin{}
@@ -310,6 +322,9 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 	// identityHTTPS moves sign-in to https and back (spec 034 T012); set
 	// below, once useIssuer exists.
 	var identityHTTPS *thunderid.HTTPS
+	confirm := newConfirms(client, db, console.callback, func(ctx context.Context, issuer, callback string) (bool, error) {
+		return identityHTTPS.EnsureConfirm(ctx, issuer, callback)
+	})
 	// registerFailedAt is when registering the console's URIs last failed
 	// (UnixNano, 0 for never): a management sign-in through the
 	// port-forward, tried again at most once a minute.
@@ -360,6 +375,41 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 		login.set(rp)
 		log.Printf("serendipd: console login enabled (callback %s, issuer %s)", console.callback, issuer)
 	}
+	// ensureSignInDesign gives the sign-in page Serendip's look, once per
+	// start (spec 035 plan decision 33). Sign-in works without it, so a
+	// failure is only logged, and tried again at most every five minutes.
+	var (
+		designMu sync.Mutex
+		designAt time.Time
+		designed bool
+		unnoted  bool // written, but its audit row isn't yet
+	)
+	ensureSignInDesign := func(ctx context.Context, issuer string) {
+		designMu.Lock()
+		defer designMu.Unlock()
+		if designed || time.Since(designAt) < 5*time.Minute {
+			return
+		}
+		designAt = time.Now()
+		wrote, err := identityHTTPS.EnsureDesign(ctx, issuer)
+		if err != nil {
+			log.Printf("serendipd: the sign-in page keeps its old look for now: %v", err)
+			return
+		}
+		if wrote {
+			log.Print("serendipd: gave the identity provider's sign-in page Serendip's theme, layout and words")
+			unnoted = true
+		}
+		if unnoted {
+			ctx := audit.WithInterface(audit.WithActor(ctx, reconcile.ActorName), reconcile.InterfaceName)
+			if err := sqlite.RecordSignInPage(ctx, db, thunderid.Design()); err != nil {
+				log.Printf("serendipd: the sign-in page's new look isn't in Activity yet: %v", err)
+				return
+			}
+			unnoted = false
+		}
+		designed = true
+	}
 	// useIssuer makes serendipd take issuer, once the provider serves it:
 	// the token verifier (tokens under another issuer are refused from
 	// here on, RP-306), the console's logins (over TLS under domain, ""
@@ -404,11 +454,14 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 		ensureConsoleLogin(ctx, issuer)
 		if tlsRP == nil {
 			tlsLogin.clear()
+			confirm.serveTLS("")
 		} else {
 			tlsLogin.set(tlsRP)
+			confirm.serveTLS(tls.Callback)
 			log.Printf("serendipd: console login over TLS enabled (callback %s, issuer %s)", tls.Callback, issuer)
 		}
 		directory.set(thunderid.NewDirectory(client, issuer, identityDeployer.AdminUsername()))
+		confirm.follow(ctx, issuer)
 		return nil
 	}
 	identityHTTPS = thunderid.NewHTTPS(identityDeployer, thunderid.HTTPSOptions{
@@ -506,12 +559,13 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 			if err := openchoreo.CheckReady(ctx, client); err != nil {
 				return fmt.Errorf("readiness: %w", err)
 			}
-			p := openchoreo.NewProvider(client, ep)
+			p := openchoreo.NewProvider(client, ep).UseNames(names)
 			endpoint.attach(p)
 			registry.Register(capAppPlatform, p)
 			platform.set(p)
 			deployments.set(p)
 			runtime.set(p)
+			terminals.set(p)
 			schemas.set(p)
 			platformView.set(p)
 			network.platformReady(p)
@@ -543,6 +597,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 				return err
 			}
 			identityHTTPS.SetUp(ctx, ep, issuer, domain)
+			ensureSignInDesign(ctx, issuer)
 			// The directory is optional: if a read fails, lookups fall back to
 			// principals seen at sign-in, and later calls retry. One read in
 			// the background reports whether it works, without holding up
@@ -562,7 +617,11 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 		},
 		identityFoundations: func(ctx context.Context, ep reconcile.GatewayEndpoint) error {
 			// Under the current issuer, which a switch may have moved.
-			return identityHTTPS.Foundations(ctx, ensureConsoleLogin)
+			return identityHTTPS.Foundations(ctx, func(ctx context.Context, issuer string) {
+				ensureConsoleLogin(ctx, issuer)
+				ensureSignInDesign(ctx, issuer)
+				confirm.follow(ctx, issuer)
+			})
 		},
 		gatewayFoundations: func(ctx context.Context) error {
 			// The CRDs are the gateway's foundation; ensuring them here
@@ -586,9 +645,10 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 		return ""
 	}
 	cleaners := map[resource.Kind]reconcile.CleanupFunc{
-		resource.KindDeployment:  reconcile.UndeployCleanup(deployments, revoke),
-		resource.KindEnvironment: reconcile.EnvironmentCleanup(deployments),
-		resource.KindProject:     reconcile.PipelineCleanup(deployments),
+		resource.KindDeployment: reconcile.FreeAddresses(sqlite.NewAppAddresses(db), reconcile.UndeployCleanup(deployments, revoke)),
+		resource.KindEnvironment: reconcile.EnvironmentCleanup(deployments, sqlite.NewStore[resource.ProjectSpec, resource.ProjectStatus](db, resource.KindProject).SetBus(bus),
+			sqlite.NewStore[resource.EnvironmentSpec, resource.EnvironmentStatus](db, resource.KindEnvironment)),
+		resource.KindProject: reconcile.PipelineCleanup(deployments),
 		// A restore into it stops first (spec 032).
 		resource.KindVolume: reconcile.RestoreCleanup(restic.NewRunner(client), reconcile.VolumeCleanup(storage, deployments)),
 	}
@@ -615,17 +675,17 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 	packages := packageCatalogue(buildInstaller, obsPackage, tracingPkg, localModel, filesInstaller, hardware.fits)
 	replicatedClaims := longhorn.NewClaims(client)
 	packages[capReplicatedStorage] = replicatedStoragePackage(replicatedInstaller, replicatedInstaller.Fits)
-	obsProvider := obsplane.NewProvider(client).WithDiskUsage(obsInstaller, obsplane.Requirements.Disk.BudgetMiB).WithRequestMetrics(network.RequestMetrics)
+	obsProvider := obsplane.NewProvider(client).UseNames(names.Of).WithDiskUsage(obsInstaller, obsplane.Requirements.Disk.BudgetMiB).WithRequestMetrics(network.RequestMetrics)
 	workloads := graph.NewSQLiteGraph(db)
 	cleaners[resource.KindProviderInstance] = registerPackages(db, bus, engine, registry, packages, onReadiness{
 		capBuild:             buildHandle(registry, builds, buildProvider),
 		capObservability:     observabilityHandle(registry, observability, obsProvider),
-		capTracing:           tracingHandle(registry, tracing, obsplane.NewTracing(client)),
+		capTracing:           tracingHandle(registry, tracing, obsplane.NewTracing(client).UseNames(names.Of)),
 		capReplicatedStorage: packageHandle[claimMaker](registry, capReplicatedStorage, "longhorn", &storage.replicated, replicatedClaims),
 	})
-	return &kubeWiring{client: client, deployments: deployments, platform: platform, volumes: volumeReconciler, secretReconciler: secretReconciler, secrets: secrets, secretEnvChanged: enqueueComponentDeployments(workloads, engine.Enqueue), cleaners: cleaners, packages: packages, builds: builds, observability: observability, runtime: runtime, schemas: schemas, platformView: platformView, authn: authn, login: login, tlsLogin: tlsLogin, directory: directory, identityHTTPS: identityHTTPS, plan: plan, adminSubject: thunderid.AdminSubject, firstAdmin: identityDeployer, certificates: certificates, gatewayHTTPS: gatewayHTTPS, consoleBackend: findConsole, gatewayAddresses: gwAddresses, keyPairs: kubeKeyPairs(client), apps: dataPlane, issuer: issuer,
+	return &kubeWiring{client: client, clusterIdentity: kubernetes.NewClusterIdentity(client, cfg, kubeconfigPath), deployments: deployments, platform: platform, volumes: volumeReconciler, secretReconciler: secretReconciler, secrets: secrets, secretEnvChanged: enqueueComponentDeployments(workloads, engine.Enqueue), cleaners: cleaners, packages: packages, builds: builds, observability: observability, runtime: runtime, terminals: terminals, schemas: schemas, platformView: platformView, authn: authn, login: login, tlsLogin: tlsLogin, confirm: confirm, directory: directory, identityHTTPS: identityHTTPS, plan: plan, adminSubject: thunderid.AdminSubject, firstAdmin: identityDeployer, certificates: certificates, gatewayHTTPS: gatewayHTTPS, consoleBackend: findConsole, gatewayAddresses: gwAddresses, keyPairs: kubeKeyPairs(client), apps: dataPlane, issuer: issuer,
 		clusterRanges: network.clusterRanges(client.ClusterRanges), network: network, tracing: tracing,
-		hardware: hardware, models: chatModels(client), costs: wireCostCollector(db, client, observability, rollupAfter), compute: compute, copies: replicatedClaims}, nil
+		hardware: hardware, models: chatModels(client), costs: wireCostCollector(db, client, names, observability, rollupAfter), compute: compute, copies: replicatedClaims}, nil
 }
 
 // wireBudgets adds the budget evaluator (spec 030 T022) to the cost
@@ -707,7 +767,7 @@ func newCompute(client *kubernetes.Client, registry *provider.Registry) *compute
 // sampler over the cluster, the cost store, holder snapshots from the
 // resource stores, the use fill, and the daily rollup and retention pass
 // (rollupAfter 0 is the default 35 days).
-func wireCostCollector(db *sql.DB, client *kubernetes.Client, use reconcile.UsageReader, rollupAfter time.Duration) *reconcile.CostCollector {
+func wireCostCollector(db *sql.DB, client *kubernetes.Client, names openchoreo.Names, use reconcile.UsageReader, rollupAfter time.Duration) *reconcile.CostCollector {
 	deployments := sqlite.NewStore[resource.DeploymentSpec, resource.DeploymentStatus](db, resource.KindDeployment)
 	listDeployments := func(ctx context.Context) ([]resource.Deployment, error) {
 		return deployments.List(ctx, store.ListOptions{})
@@ -719,7 +779,7 @@ func wireCostCollector(db *sql.DB, client *kubernetes.Client, use reconcile.Usag
 		Environments: sqlite.NewStore[resource.EnvironmentSpec, resource.EnvironmentStatus](db, resource.KindEnvironment),
 		Projects:     sqlite.NewStore[resource.ProjectSpec, resource.ProjectStatus](db, resource.KindProject),
 	}
-	sampler := openchoreo.NewSampler(client, listDeployments, costPlatformNamespaces())
+	sampler := openchoreo.NewSampler(client, listDeployments, costPlatformNamespaces()).UseNames(names)
 	costs := sqlite.NewCosts(db)
 	return reconcile.NewCostCollector(sampler, costs, holders, time.Now).
 		OnApplied(reconcile.NewCostUse(use, costs, time.Now).OnApplied).
@@ -779,7 +839,7 @@ func registerKubernetesReconcilers(db *sql.DB, bus event.Bus, engine *reconcile.
 	builds reconcile.BuildProvider, authz *policy.Engine, revoke reconcile.RevokeIdentityFunc,
 ) (*reconcile.SecretReconciler, *reconcile.VolumeReconciler) {
 	volumes := sqlite.NewStore[resource.VolumeSpec, resource.VolumeStatus](db, resource.KindVolume).SetBus(bus).SetUniqueKey(resource.VolumeKey)
-	secretStore := sqlite.NewStore[resource.SecretSpec, resource.SecretStatus](db, resource.KindSecret).SetBus(bus)
+	secretStore := sqlite.NewStore[resource.SecretSpec, resource.SecretStatus](db, resource.KindSecret).SetResourceUniqueKey(resource.SecretKey).SetBus(bus)
 	secretReconciler := reconcile.NewSecretReconciler(secretStore, secrets)
 	// A value written reaches the Deployments whose secret variables or
 	// files use it without waiting for resync (spec 026 plan decision 4,
@@ -824,7 +884,10 @@ func registerKubernetesReconcilers(db *sql.DB, bus event.Bus, engine *reconcile.
 		UseBackups(sqlite.NewStore[resource.RecoveryPointSpec, resource.RecoveryPointStatus](db, resource.KindRecoveryPoint), time.Now).
 		// Spec 036: secret files need the secret-files package.
 		UseSecretFiles(secretFilesSupport(sqlite.NewStore[resource.ProviderInstanceSpec, resource.ProviderInstanceStatus](db, resource.KindProviderInstance))).
-		UseRestoredImages(restoredImages).UseRestoredReleases(restoredReleases)
+		UseRestoredImages(restoredImages).UseRestoredReleases(restoredReleases).
+		NumberReleases(sqlite.NewReleaseNumbers(db)).
+		// Spec 035 T040: each app gets an address of its own.
+		UseAddresses(sqlite.NewAppAddresses(db), projects, openchoreo.PlatformLabel)
 	if authz != nil {
 		deploymentReconciler.UseIdentity(authz, revoke)
 		// Spec 036: a value that moved without a write through Serendip,
@@ -843,7 +906,7 @@ func registerKubernetesReconcilers(db *sql.DB, bus event.Bus, engine *reconcile.
 	}
 	engine.Register(resource.KindVolume, volumeReconciler, lister(volumes, resource.KindVolume))
 	engine.Register(resource.KindDeployment, deploymentReconciler, lister(deploymentStore, resource.KindDeployment))
-	engine.Register(resource.KindProject, reconcile.NewProjectReconciler(projects, deployments), lister(projects, resource.KindProject))
+	engine.Register(resource.KindProject, reconcile.NewProjectReconciler(projects, deployments).DropDeletedStages(envs), lister(projects, resource.KindProject))
 
 	return secretReconciler, volumeReconciler
 }
@@ -1051,6 +1114,21 @@ func backfillDeliveries(ctx context.Context, db *sql.DB) {
 		log.Printf("serendipd: delivery backfill: %v (tried again at the next start)", err)
 	case ran:
 		log.Printf("serendipd: delivery backfill: %d earlier deploys rebuilt from the audit log in %v", added, time.Since(start).Round(time.Millisecond))
+	}
+}
+
+// fillActivity gives audit rows from before spec 035 what the activity log
+// is read by. It runs beside everything else and can stop anywhere: the next
+// start goes on with what's left.
+func fillActivity(ctx context.Context, db *sql.DB) {
+	start := time.Now()
+	n, err := sqlite.FillActivity(ctx, db)
+	switch {
+	case ctx.Err() != nil:
+	case err != nil:
+		log.Printf("serendipd: older activity: %v (%d entries done; the next start goes on)", err, n)
+	case n > 0:
+		log.Printf("serendipd: older activity: %d entries filled in, in %v", n, time.Since(start).Round(time.Millisecond))
 	}
 }
 

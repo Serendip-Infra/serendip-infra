@@ -441,6 +441,8 @@ type LimitationInput struct {
 	// Chosen is true when the reader picked the Environment, false when
 	// it defaulted to the pipeline's last (or only) one.
 	Chosen bool
+	// Production is true when the Environment is marked as production.
+	Production bool
 	// WithoutCommit counts counted deploys with no commit time.
 	WithoutCommit int
 	// Partial is true when some deploys were rebuilt from the audit log
@@ -459,11 +461,13 @@ func Limitations(in LimitationInput) []Limitation {
 	}
 	out := []Limitation{
 		{Code: "environment", Text: "Environment " + in.Environment + " (" + how + ")"},
-		{Code: "notProduction", Text: "the Environment may not be production: Serendip has no production marker"},
 		{Code: "noHotfix", Text: "no hotfix detection, and no deployment rework rate"},
 		{Code: "interventionsOnly", Text: "the change fail rate counts only interventions Serendip sees: a rollback, or a new deploy replacing a failed or timed-out one"},
 		{Code: "withoutCommit", Text: strconv.Itoa(in.WithoutCommit) + " deploys without a commit time are not in the lead time"},
 		{Code: "perApplication", Text: "each metric is for one Environment and one Application, with no rating and no comparison between teams"},
+	}
+	if !in.Production {
+		out = append(out, Limitation{Code: "notProduction", Text: "the Environment may not be production"})
 	}
 	// From when the metrics are complete is always said (criterion 28),
 	// so a reader never has to infer it from a missing line.

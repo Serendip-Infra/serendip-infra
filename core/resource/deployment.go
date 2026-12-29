@@ -101,9 +101,17 @@ type DeploymentOverrides struct {
 // DeploymentStatus is what the platform reports for the Deployment.
 type DeploymentStatus struct {
 	Status
-	// Release is the release actually running.
-	Release   string                    `json:"release,omitempty"`
-	Endpoints []ComponentEndpointStatus `json:"endpoints,omitempty"`
+	// Release is the release actually running, or the last one that did
+	// while another is being rolled out.
+	Release string `json:"release,omitempty"`
+	// RollingOut is the release the platform was given that hasn't run here
+	// yet (spec 035): on its way, or failing to start. Empty once Release
+	// is what was asked for.
+	RollingOut string `json:"rollingOut,omitempty"`
+	// ReleasedAt is when it started running here (spec 035); nil for one
+	// that ran before this was recorded.
+	ReleasedAt *time.Time                `json:"releasedAt,omitempty"`
+	Endpoints  []ComponentEndpointStatus `json:"endpoints,omitempty"`
 	// History is the releases this Deployment ran before, newest first, at
 	// most MaxDeploymentHistory: what it may roll back to.
 	History []string `json:"history,omitempty"`
@@ -281,19 +289,50 @@ type PromotionPath struct {
 	To   []string `json:"to"`
 }
 
-// Environments lists every Environment the pipeline names, in first-seen
-// order.
+// Environments lists every Environment the pipeline names, in the order
+// versions move: the first, then each with what it leads to right after it,
+// and none before all that lead to it. Those in a loop, which
+// ValidatePipeline refuses, come last.
 func (p Pipeline) Environments() []string {
-	var out []string
+	var named, out []string
 	add := func(id string) {
-		if !slices.Contains(out, id) {
-			out = append(out, id)
+		if !slices.Contains(named, id) {
+			named = append(named, id)
 		}
 	}
 	for _, path := range p.Paths {
 		add(path.From)
 		for _, t := range path.To {
 			add(t)
+		}
+	}
+	var visit func(id string)
+	visit = func(id string) {
+		if slices.Contains(out, id) {
+			return
+		}
+		for _, path := range p.Paths {
+			if slices.Contains(path.To, id) && !slices.Contains(out, path.From) {
+				return // the last that leads to it comes back here
+			}
+		}
+		out = append(out, id)
+		for _, path := range p.Paths {
+			if path.From == id {
+				for _, t := range path.To {
+					visit(t)
+				}
+			}
+		}
+	}
+	for _, id := range named {
+		if !p.targeted(id) {
+			visit(id)
+		}
+	}
+	for _, id := range named {
+		if !slices.Contains(out, id) {
+			out = append(out, id)
 		}
 	}
 	return out
@@ -311,8 +350,9 @@ func (p Pipeline) First() string {
 	return ""
 }
 
-// Last is the pipeline's last stage among existing: the last Environment,
-// in Environments' order, that promotes nowhere. It's the delivery
+// Last is the pipeline's last stage among existing: of the Environments
+// that promote nowhere, the one the most promotions away from the first, and
+// of several the last in Environments' order. It's the delivery
 // insights' default Environment (spec 030 item 10). "" when none of the
 // pipeline's final stages exists, or for an empty pipeline.
 func (p Pipeline) Last(existing []string) string {
@@ -322,13 +362,88 @@ func (p Pipeline) Last(existing []string) string {
 			promotes[path.From] = true
 		}
 	}
-	last := ""
+	last, steps := "", map[string]int{}
 	for _, id := range p.Environments() {
-		if !promotes[id] && slices.Contains(existing, id) {
+		for _, path := range p.Paths {
+			if path.From == id {
+				for _, t := range path.To {
+					steps[t] = max(steps[t], steps[id]+1)
+				}
+			}
+		}
+		if !promotes[id] && slices.Contains(existing, id) && (last == "" || steps[id] >= steps[last]) {
 			last = id
 		}
 	}
 	return last
+}
+
+// Without is p with the Environment id taken out: what promoted into it now
+// promotes to what it promoted to. When SplitBy(id), the first of those left
+// starts the order and leads to the others: valid, but nobody chose it, so a
+// delete is refused before it comes to that.
+func (p Pipeline) Without(id string) Pipeline {
+	out, starts := p.without(id)
+	if len(starts) > 1 {
+		out.link(starts[0], starts[1:])
+	}
+	return out
+}
+
+// SplitBy reports whether taking id out would leave several Environments
+// that could each be the first.
+func (p Pipeline) SplitBy(id string) bool {
+	_, starts := p.without(id)
+	return len(starts) > 1
+}
+
+// link lets from promote to each of to as well.
+func (p *Pipeline) link(from string, to []string) {
+	i := slices.IndexFunc(p.Paths, func(x PromotionPath) bool { return x.From == from })
+	if i < 0 {
+		p.Paths = append(p.Paths, PromotionPath{From: from})
+		i = len(p.Paths) - 1
+	}
+	for _, t := range to {
+		if t != from && !slices.Contains(p.Paths[i].To, t) {
+			p.Paths[i].To = append(p.Paths[i].To, t)
+		}
+	}
+}
+
+// without is p joined up around id, and, when id was the first, which of
+// those it led to nothing else leads to.
+func (p Pipeline) without(id string) (out Pipeline, starts []string) {
+	var next []string
+	for _, path := range p.Paths {
+		if path.From == id {
+			next = path.To
+		}
+	}
+	for _, path := range p.Paths {
+		if path.From == id {
+			continue
+		}
+		var to []string
+		for _, t := range path.To {
+			if t == id {
+				to = append(to, next...)
+			} else {
+				to = append(to, t)
+			}
+		}
+		if len(to) > 0 {
+			out.link(path.From, to)
+		}
+	}
+	if !p.targeted(id) {
+		for _, t := range next {
+			if !out.targeted(t) {
+				starts = append(starts, t)
+			}
+		}
+	}
+	return out, starts
 }
 
 func (p Pipeline) targeted(id string) bool {

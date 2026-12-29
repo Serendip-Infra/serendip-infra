@@ -51,7 +51,7 @@ purpose), **Closed** (fixed).
 | RP-028 | Migration 0008 re-parents Applications and changes what Environment-scope assignments cover, without audit rows | Audit | Decided | Spec 020 T003 |
 | RP-029 | Release listing scans every release, and a component-type change re-releases every Component | Performance | Accepted | Spec 020 T005 review |
 | RP-030 | Deployment writes scan every Deployment; platform failures wait for a resync | Performance, resilience | Accepted | Spec 020 T006 review |
-| RP-031 | Log reads aren't audited; following logs holds connections open | Security, performance | Accepted | Spec 020 T007 |
+| RP-031 | Log reads aren't audited; following logs holds connections open | Security, performance | Accepted; reads of Secret values are recorded since spec 035 | Spec 020 T007 |
 | RP-032 | A Deployment's unchanged configuration isn't checked again | Correctness | Accepted | Spec 020 T008 review |
 | RP-033 | Two simultaneous package installs could both pass the one-per-capability check | Correctness | Closed (spec 022 T003) | Spec 020 T010 |
 | RP-034 | The console couldn't state a package's measured cost (stated since spec 022); follows reconnect; the Deploy tab lists every Deployment | Honesty, performance | Accepted (cost part closed, spec 022) | Spec 020 T012 |
@@ -277,7 +277,7 @@ purpose), **Closed** (fixed).
 | RP-254 | A restore needs room for both copies | Cost | Accepted | Spec 032 T011, 2026-12-19 |
 | RP-255 | An incomplete backup can stay in the vault | Risk | Accepted | Spec 032 T014, 2026-12-20 |
 | RP-256 | Two installs on one vault prefix | Risk | Accepted | Spec 032 T014, 2026-12-20 |
-| RP-257 | What a search shows | Risk | Accepted | Spec 032 T014, 2026-12-20 |
+| RP-257 | What a search shows | Risk | Accepted for good (spec 035) | Spec 032 T014, 2026-12-20 |
 | RP-258 | A replicated volume isn't an empty directory | Behaviour | Accepted | Spec 032 T015, 2026-12-20 |
 | RP-259 | The app's group gets a replicated volume's files | Behaviour | Accepted | Spec 032 T015, 2026-12-20 |
 | RP-260 | Copies share the node's system disk | Performance | Accepted | Spec 032 T015, 2026-12-20 |
@@ -315,7 +315,7 @@ purpose), **Closed** (fixed).
 | RP-292 | The wizard's restore moves the store under a running serendipd | Reliability, security | Accepted | Spec 033 T012, 2026-12-23 |
 | RP-293 | The console keeps the setup code in sessionStorage | Security | Accepted | Spec 033 T014, 2026-12-23 |
 | RP-294 | GET /v1/setup tells anyone which build answers | Security | Fixed | Spec 033 T015, 2026-12-23; fixed in spec 034 T008, 2026-12-24 |
-| RP-295 | serendipd reads a copy of K3s's kubeconfig, taken at each start | Operational | Accepted | Spec 033 T016, 2026-12-23 |
+| RP-295 | serendipd reads a copy of K3s's kubeconfig, taken at each start | Operational | Closed (spec 035 T026) | Spec 033 T016, 2026-12-23 |
 | RP-296 | serendipd's unit is sandboxed: a write outside its folders fails | Operational | Accepted | Spec 033 T016, 2026-12-23 |
 | RP-297 | The one-command install trusts GitHub's HTTPS and the repo's owners, with no signature | Security (supply chain) | Accepted | Spec 033 plan, T020, 2026-12-24 |
 | RP-298 | Root or serendipd's user can set up a new install with the code's file | Security | Accepted | Spec 033 plan, T020, 2026-12-24 |
@@ -360,6 +360,34 @@ purpose), **Closed** (fixed).
 | RP-337 | The internal CA has no name constraints: an Owner's domain choice is what clients trusting it trust | Security | Accepted | Spec 034 T022, 2026-12-26 |
 | RP-338 | A join code an old agent sends over plain HTTP is refused unread, so it stays redeemable | Security | Accepted | Spec 034 T022, 2026-12-26 |
 | RP-339 | Replacing the internal CA isn't handled: the agent channel hands out the old CA until its own certificate is reissued | Correctness | Watch | Spec 034 T022, 2026-12-26 |
+| RP-340 | Version numbers given to releases from before the upgrade are a best effort, and permanent | Correctness | Accepted | Spec 035 T006, 2026-12-26 |
+| RP-341 | An alert that fires while a delete waits for approval makes that approval fail | Correctness | Watch | Spec 035 T012, 2026-12-26 |
+| RP-342 | A web app that asks for its files from the root opens as a blank page | Correctness | Closed | Spec 035 T018, 2026-12-27 |
+| RP-343 | An app's address can be guessed from its name | Security | Accepted | Spec 035 T040, 2026-12-27 |
+| RP-344 | Serendip sends each app one request after a rollout | Correctness | Accepted | Spec 035 T041, 2026-12-27 |
+| RP-345 | OpenChoreo 1.4 renames its API group and template functions | Maintenance | Open | Spec 035, 2026-12-27 |
+| RP-346 | Apps from before spec 035 keep hashes for names in the cluster | Operability | Accepted | Spec 035 T042 |
+| RP-347 | Repairing an old promotion order can choose its first environment | Behaviour | Accepted | Spec 035, 2026-12-27 |
+| RP-348 | An image's name makes Serendip connect to the host it names | Security (low) | Accepted | Spec 035 T041 |
+| RP-349 | The Logs page guesses a line's level, and holds a live stream while it's open | Correctness | Accepted | Spec 035 T045 |
+| RP-350 | Image tags don't say everything a build was made from | Correctness | Open | Spec 035 T049 |
+| RP-351 | Changes write a few more short rows for Activity | Performance | Accepted | Spec 035 T019, T021 |
+| RP-352 | A page of Activity can be short, and a narrow role sees only its own part | Behaviour | Accepted | Spec 035 T020, T021 |
+| RP-353 | Activity shows an Approval's reason, and titles and summaries people write | Security (low) | Accepted | Spec 035 T020 |
+| RP-354 | A new version of the platform can bring a writer the protection doesn't know | Correctness | Accepted | Spec 035 T024 |
+| RP-355 | Serendip's own certificate can't be revoked, and has every right in the cluster | Security | Accepted | Spec 035 T025 |
+| RP-356 | A release whose protection rules differ shows in Activity as a gap | Operational | Accepted | Spec 035 T027 |
+| RP-357 | The report of direct changes goes by the name a tool gives itself | Honesty | Accepted | Spec 035 T028 |
+| RP-358 | A process can be made to outlive the terminal it was started from | Security (low) | Accepted | Spec 035 T030 |
+| RP-359 | A terminal whose network vanished can stay open on the server for up to 10 minutes | Security (low) | Accepted | Spec 035 T032 |
+| RP-360 | Two secrets in one place could have the same name | Behaviour (naming) | Closed | Spec 035 T034 |
+| RP-361 | Changing a default provider replaces nothing that runs | Behaviour (providers) | Accepted | Spec 035 T035 |
+| RP-362 | A person's own AI tool can drive the CLI's terminal as that person | Security | Accepted | Spec 035 plan, T037 |
+| RP-363 | Serendip's words on the sign-in page show for every application of ThunderID's | Behaviour | Accepted | Spec 035 T039 review |
+| RP-364 | Several sign-ins of one person in the same second can fail | Behaviour | Accepted | Spec 035 T039 |
+| RP-365 | The protection's rules don't go by which application platform is chosen | Limit | Accepted | Spec 035 T039 review |
+| RP-366 | A new version that fails after its first 10 seconds still replaces the working one | Availability | Accepted | Spec 035 T039, 2026-12-28 |
+| RP-367 | Asking for the password again guards a secret's value, not every way to it | Security | Accepted | Spec 035 T054, 2026-12-28 |
 
 ---
 
@@ -645,9 +673,10 @@ purpose), **Closed** (fixed).
   - **Still to verify live:** K3s enforcement, on the first K3s run.
 - **Residual risk:** the policy matches only by the pods' label
   (`app.kubernetes.io/component=api-server`). A future chart that
-  relabels them would silently re-open the API. `VERSIONS.md` requires a
-  re-check on every OpenChoreo upgrade. A foundations-time check that the
-  selector matches a pod would be stronger, later.
+  relabels them would re-open the API. `VERSIONS.md` requires a
+  re-check on every OpenChoreo upgrade. Since spec 035 T028 it isn't silent:
+  the protection's `PlatformAPIClosed` condition finds the API's pods by what
+  they run, and is False when one isn't covered.
 
 ## RP-019 — A local AI assistant can read its person's CLI sign-in
 
@@ -923,8 +952,8 @@ purpose), **Closed** (fixed).
   - **Reading a Deployment's logs leaves no audit row.** Logs can hold
     sensitive data, which is why they have their own permission
     (`serendip/components/logs/read`, outside Reader). Who read them
-    isn't recorded, the same as Secret value reads
-    (`docs/architecture/secrets.md`, "reads don't").
+    isn't recorded. Secret value reads were the same until spec 035's
+    T022, which records them (`docs/architecture/secrets.md`).
   - **Each followed stream holds open:**
     - a client connection;
     - one platform stream per instance (up to 10);
@@ -933,8 +962,8 @@ purpose), **Closed** (fixed).
     That's capped at 3 per caller and 20 per server, for at most 10
     minutes, ending after 5 idle.
 - **Why accepted:**
-  - The constitution audits mutations. Auditing reads needs a
-    `core/audit` extension, which is already deferred for Secrets.
+  - The constitution audits mutations. Spec 035 added recorded reads
+    for Secret values only: logs are read far more often.
   - The caps bound the cost on a T470: at most 200 platform streams.
 - **Also accepted:**
   - **A stalled client** keeps its stream and its place until the
@@ -943,8 +972,8 @@ purpose), **Closed** (fixed).
     is removed or their session ends. It runs out within 10 minutes.
   - **More than 10 instances:** only the newest 10 are read.
 - **Revisit:**
-  - **Audit:** add read auditing for logs and Secret values together,
-    when `core/audit` gains reads.
+  - **Audit:** if someone needs to know who read an app's logs:
+    `sqlite.RecordRead` can write it, once per opened log, not per page.
   - **Caps:** if the console's reconnects make 20 streams too few for
     a team.
 
@@ -2920,10 +2949,11 @@ The text below is the T013 record.
 - **Kind:** audit. **Status:** Accepted, 2026-11-24. **Found:** spec 026
   spec (out of scope); `secrets.md`'s value-read deferral.
 - **What:** `DeploymentReconciler` reads a value whenever a version
-  changes, and no audit row records it, as with every value read.
+  changes, and no audit row records it: only reads that give a caller
+  the value leave one (spec 035 T022).
   Naming the Secret is audited: the Component or Deployment write, and a
   denied value-read check.
-- **Revisit:** with the append-only read audit `secrets.md` defers.
+- **Revisit:** if someone needs Serendip's own uses of a value in the log.
 
 ## RP-101 — The costs and edges of delivering secret variables
 
@@ -6654,7 +6684,8 @@ The text below is the T013 record.
 
 ## RP-257 — What a search shows
 
-- **Kind:** risk. **Status:** Accepted, 2026-12-20 (spec 032 T014).
+- **Kind:** risk. **Status:** Accepted, 2026-12-20 (spec 032 T014); for good,
+  2026-12-28 (spec 035 plan decision 19).
 - **What:** without `--volumes`, a search records every Project's backups in
   the one chosen, and its readers see the names the others had. The names are
   also in the Job's log on the cluster, encoded but not encrypted, until the
@@ -6662,7 +6693,8 @@ The text below is the T013 record.
 - **Why accepted:** only an Owner of the platform or the vault can search, and
   the console makes them tick the volumes. Reading that log takes access to
   the cluster itself.
-- **Revisit:** with spec 035's review of what's kept in the cluster.
+- **Revisit:** only if someone below an Owner of the vault may search, or the
+  Job's log is kept after the search.
 
 ## RP-258 — A replicated volume isn't an empty directory
 
@@ -7326,9 +7358,10 @@ The text below is the T013 record.
 
 ## RP-295 — serendipd reads a copy of K3s's kubeconfig, taken at each start
 
-- **Kind:** operational. **Status:** Accepted, 2026-12-23 (spec 033 T016,
-  plan decision 13).
-- **What:** K3s writes `/etc/rancher/k3s/k3s.yaml` for root only, and
+- **Kind:** operational. **Status:** Closed (spec 035 T026): the unit makes
+  `serendipd` a certificate of its own, which it renews while it runs
+  (RP-355). It was accepted on 2026-12-23 (spec 033 T016, plan decision 13).
+- **What it was:** K3s writes `/etc/rancher/k3s/k3s.yaml` for root only, and
   `serendipd` runs as `serendip`. The unit copies it to
   `/var/lib/serendip/kubeconfig` (0600) in an `ExecStartPre=+` as root on
   every start. K3s renews its client certificates on its own restart, within
@@ -7695,7 +7728,7 @@ The text below is the T013 record.
   Let's Encrypt, and no-mail records (SPF `-all`, DMARC `reject`, a null
   MX) so the domain can't be used to send mail.
 - **Revisit:** if the platform is ever reached from the internet (spec
-  035's hardening first), or a second domain for apps is added (RP-307).
+  039's hardening first), or a second domain for apps is added (RP-307).
 
 ## RP-311 — The DNS check can't tell whether a Cloudflare token may write records
 
@@ -8340,3 +8373,394 @@ The text below is the T013 record.
   Never`, 10 years); a restore keeps it byte for byte (T017).
 - **Revisit:** with whichever spec adds CA rotation (RP-208, RP-337): watch
   the CA's Secret too, and reissue every leaf it signed.
+
+## RP-340 — Version numbers given to releases from before the upgrade are a best effort, and permanent
+
+- **Kind:** correctness. **Status:** Accepted, 2026-12-26 (spec 035 T006).
+- **What:** migration 0021 numbers what already ran from each Deployment's
+  history (at most ten releases, without dates). Where a Component's
+  Deployments ran different releases, their order between each other is
+  inferred, and a release only a delivery record names is put first. Such a
+  number can be out of order with another, and it's never changed.
+- **Why accepted:** the dates aren't stored anywhere Serendip keeps. The
+  number only names a release in the console; the CLI and API keep the
+  release's own name, and promotion and rollback use that. Releases that
+  first run after the upgrade are numbered as they run.
+- **Revisit:** if someone reports a confusing order: the platform's own
+  release list has creation times, but only while the release exists.
+
+## RP-341 — An alert that fires while a delete waits for approval makes that approval fail
+
+- **Kind:** correctness. **Status:** Watch, 2026-12-26 (found in spec 035
+  T012).
+- **What:** before an approved delete runs, the store compares everything it
+  would remove with what was reviewed (`checkReviewed`). The Alerts of the
+  target's rules count, so one more Alert since the request makes it fail as
+  stale, and nothing is deleted. An agent's request to delete an app that
+  keeps failing may never go through.
+- **Why watch:** it fails safely, and the console now says so before anyone
+  approves. Leaving Alerts out of the comparison changes what an Approval
+  covers (constitution 5), so it isn't changed in a console task. A person
+  allowed to delete it can do so directly.
+- **Revisit:** with the next change to approvals: treat Alerts as role
+  assignments are, removed and listed but not part of the comparison
+  (bug #549).
+
+## RP-342 — A web app that asks for its files from the root opens as a blank page
+
+- **Kind:** correctness. **Status:** Closed, 2026-12-27 (found in spec 035
+  T018, when the user tried a React sample; fixed in T040).
+- **What:** every app in an environment shares one host and is told apart by a
+  path (`env-….<domain>/cmp-…-http`), which the gateway strips
+  (`providers/application/openchoreo/defaults.go`). A page that names its files
+  from the root, as a default React build does (`/static/js/…`), gets a 404 for
+  them. The app is healthy, Serendip says "Running", and the page is blank.
+- **Measured:** `webapp-react-nginx` from the user's sample repository: the page
+  answers 200, its script and its stylesheet 404. APIs and plain pages work.
+- **Fixed by** an address of each app's own, with the app at its root
+  (`gateway.md`, "Exposure and addressing"). The old address still works, and
+  still shows such an app blank.
+
+## RP-343 — An app's address can be guessed from its name
+
+- **Kind:** security. **Status:** Accepted, 2026-12-27 (spec 035 T040).
+- **What:** an open port was reached under a hash
+  (`env-<hash>-….D/cmp-<hash>-http`); it's now also at
+  `<environment>-<app>-<project>.D`, which someone who can reach the gateway can guess.
+  The old form was never a protection, but it did hide an app from guesses.
+- **What limits it:** only ports a person opened have an address; the console
+  says "Open to the internet or your network" where they do. The names aren't in
+  public certificate logs, since the certificate is for `*.D`, and by default
+  only the home network or Tailscale reaches the gateway.
+- **Also:** an address is free once its Deployment is undeployed, and a later app of
+  the same name gets it, with whatever a browser still keeps for that address.
+- **Revisit:** when apps can be put behind sign-in at the gateway.
+
+## RP-344 — Serendip sends each app one request after a rollout
+
+- **Kind:** correctness. **Status:** Accepted, 2026-12-27 (spec 035 T041).
+- **What:** to say "Nothing answers on port N", Serendip sends `GET /` to each open
+  port of one instance, through the API server. The app sees a request no person made.
+- **What limits it:** one per rollout and per restart of `serendipd`, only ports a
+  person opened, no redirect followed, 4 KB read at most and nothing kept of the
+  answer. While nothing listens it asks again each time the Deployment is looked at.
+- **Cost:** the reconciler waits for the answer, 2 s at most for all of an app's ports,
+  and three times at most when it can't tell.
+- **Can't tell:** an app that opens its port only on `localhost` refuses too, which is
+  right: nobody else can reach it. If the network keeps the API server from the pods,
+  nothing is said.
+- **On K3s** (T038, the L480) the API server reaches pods through a tunnel that answers 502
+  for every failed connection, without the reason. Serendip takes that as a refusal: one
+  that got no answer would run into its 2 s first. Any other failure to connect that shows
+  at once (a lost route to the pods, a network rule that rejects) could so be blamed on an
+  app's port, once it has lasted 30 s.
+- **Revisit:** when apps can have health checks of their own.
+
+## RP-345 — OpenChoreo 1.4 renames its API group and template functions
+
+- **Kind:** maintenance. **Status:** Open, 2026-12-27.
+- **What:** OpenChoreo is becoming OpenRiti. A merged change for 1.4 renames
+  `openchoreo.dev` to `openriti.dev` and the `oc_*` template functions to `riti_*`,
+  without aliases or a migration of existing installs
+  (github.com/openchoreo/openchoreo, pull 5912 and issue 5864; read 2026-12-27).
+- **Effect:** none while Serendip pins 1.3.1. An upgrade to 1.4 touches every object
+  the provider writes, and running apps need a way over.
+- **Until then:** stay on 1.3.1 with its matching modules.
+- **Revisit:** when 1.4 is released and says how existing installs move.
+
+## RP-346 — Apps from before spec 035 keep hashes for names in the cluster
+
+- **Kind:** operability. **Status:** Accepted, 2026-12-27: new apps, groups and
+  environments have names a person can read (spec 035 T042); older ones don't.
+- **What:** for those, `kubectl get pods` shows `cmp-4139a05fa9-env-1950c11e8b-…` in the namespace
+  `dp-openchoreo-co-app-103153ced-env-1950c11e-…`. Names come from Serendip's IDs
+  (`providers/application/openchoreo/names.go`), since a delete only has the ID.
+- **What can be readable** (OpenChoreo 1.3.1's source, read 2026-12-27): the names
+  Serendip gives its Components, Projects and Environments, and so the pods' and the
+  middle of the namespace. OpenChoreo keeps the `dp-openchoreo-co-` start and the hash
+  at the end, and cuts the Project's part to 13 characters and the Environment's to 12.
+- **What limits the new names:** all three kinds share one namespace, so two apps called `web`
+  need different names; a Component's and an Environment's name together stay within
+  63 characters (49 with logs and metrics installed); and they are stored. A code such as `-12d7` stays at the end, long names
+  are cut, and a renamed app keeps the name it had first.
+- **Not for apps that run already:** a new name is a new object, in a new namespace, so
+  it would restart them and leave their volumes behind.
+- **An older `serendipd` on the same store** looks for the hash names, and would start a
+  second copy of every newer app. Going back to an older version isn't supported
+  (RP-099); restore the backup from before the upgrade instead.
+- **The platform's own host** for a new environment is
+  `production-08c9-openchoreo-control-plane`. An app's address could only be the same if
+  its app and project were named for it. Every app's own paths would still win there.
+- **Giving a name isn't in the audit log,** as with addresses (RP-342): it follows from the
+  create, which is.
+- **Asked for** by the user on 2026-12-27 for their own `newconsole`: making the project again
+  does it, and loses its version and build history.
+- **Revisit when:** an install with real apps needs it. Deploying them as new apps does it.
+
+## RP-347 — Repairing an old promotion order can choose its first environment
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-27.
+- **What:** a Project whose first Environment was deleted through the API before spec
+  035, and led to several, still names it in its promotion order. The repair
+  (`dropGoneStages`) makes the first of those the start, which can be production.
+- **Why accepted:** left alone, that order refuses every change and nothing new can be
+  deployed. Such a delete is refused now, and the console never offered one before.
+- **Revisit when:** an install from before spec 035 reports it.
+
+## RP-348 — An image's name makes Serendip connect to the host it names
+
+- **Kind:** security (low). **Status:** Accepted, 2026-12-27.
+- **What:** to read an image's port, the control plane asks the registry in its name,
+  which whoever may create an app there chooses (spec 035 item 48).
+- **What limits it:** HTTPS only, no credentials, public addresses only and none of the
+  cluster's (checked on the address actually connected to, redirects and sign-in hosts included), 6 seconds, 4 MiB
+  a document, four at once. The answer is ports, "not found" or "can't be read", never
+  why. Agents don't get it as a tool, though one with an API key and the permission can
+  call it.
+- **What's left:** the cluster's own addresses are refused, public ones too, but another
+  device at home with a public IPv6 address, or the router's own, could be connected to.
+  Only an answer that reads as a registry's gives anything back.
+- **Also:** an image in a private registry, or on a private network, can't be read, so
+  its port is typed in. Docker Hub counts these reads as pulls for its hourly limit.
+- **Why accepted:** the cluster pulls the same name a moment later anyway.
+- **Revisit when:** registry credentials are supported, or installs without internet
+  report the wait.
+
+## RP-349 — The Logs page guesses a line's level, and holds a live stream while it's open
+
+- **Kind:** correctness. **Status:** Accepted, 2026-12-27.
+- **What:** apps write their logs as they like, so "Errors only" reads the level from a
+  line's own words (`ui/src/lib/logs.ts`). A line in words it doesn't know has no level
+  and is left out of that filter. All levels always shows every line.
+- **Also:** stored lines carry the time they were collected, up to seconds after the app
+  wrote them, so stored and live lines are matched by their words and instance. The same
+  words twice within 15 seconds could in rare cases show once or twice too often.
+- **And:** the page is live by default, and a person may have three streams. A fourth page
+  says so and shows the stored lines. A hidden tab doesn't start another stream.
+- **Why accepted:** the alternative is asking every app to log in one format.
+- **Revisit when:** the log package stores a level or the app's own time.
+
+## RP-350 — Image tags don't say everything a build was made from
+
+- **Kind:** correctness. **Status:** Open, 2026-12-27.
+- **What:** a Dockerfile build's tag is its commit. Another folder or Dockerfile of the same
+  commit makes the same tag, so the new image may not roll out. A plain website's tag has
+  its folder and home page in it, so it isn't affected.
+- **Also:** after a restore, an image that's gone is built again from its commit with the
+  app's source of today. A website whose folder or home page changed since then gets another
+  tag, so an environment pinned to the older version can't start it.
+- **Workaround:** a new commit; for the pinned environment, deploy the newest version.
+- **Revisit when:** 039, or the first report. Putting the whole source in every tag needs
+  the restore to build from the source the old build recorded.
+
+## RP-351 — Changes write a few more short rows for Activity
+
+- **Kind:** performance. **Status:** Accepted, 2026-12-27 (spec 035 T021).
+- **What:** each audit row is linked to the scopes it belongs to (`audit_scopes`), about 4.8
+  rows and 0.5 KB per change. With 1,000,000 entries on the L480 that made a write 18% slower
+  at p95, over the 10% the plan allowed.
+- **Fixed by:** Serendip's own status writes, over nine in ten rows, have no link: the page of
+  the resource they changed reads them from the log itself. A status write is then 6.0% slower
+  at p95 than before migration 0024 (21.5 against 20.3 ms): finding the owners, and the new columns.
+- **What that gives up:** those entries aren't on the pages above their resource, even with
+  Serendip's own shown. Other changes still write all their links.
+- **Also:** after the upgrade, older rows are filled in beside everything else, 500 at a time.
+  A million took 16.5 minutes on the L480 (with all the links), and writes meanwhile waited 64 ms
+  at most. Until it's done, older entries are missing from Activity, the newest first to appear.
+- **Revisit when:** someone needs Serendip's status writes for a whole Project.
+
+## RP-352 — A page of Activity can be short, and a narrow role sees only its own part
+
+- **Kind:** trade-off. **Status:** Accepted, 2026-12-27 (spec 035 T020).
+- **What:** a page looks at 50,000 entries at most, and for about 250 ms (T021: on the L480, 50,000
+  entries that aren't in memory took up to 3.9 s). A filter that matches little gives a short
+  or empty page with a `next`, so a client must go on until there's none. The `next` is sealed
+  with a key each start makes anew, since a page can end at an entry the caller may not read;
+  after a restart, paging starts again (400).
+- **Also:** someone whose only role is on an Environment sees nothing on a Component's page:
+  only scopes with a role on them, or above them, are read. The same entries are on the
+  Environment's own page.
+- **Why accepted:** one request can't hold the reader for long, and nothing about
+  other Projects affects a page.
+- **Measured:** T021, 1,000,000 entries on the L480: every filter's first page within 500 ms at p95.
+  One that matches nothing answers empty after about 260 ms, with a `next`.
+- **In the console (T023):** the list goes on by itself through 40 short pages, then says nothing was
+  found so far and offers to look further back. After a restart it starts again on its own.
+- **Revisit when:** people find that confusing. An index for a filter would cost every write.
+
+## RP-353 — Activity shows an Approval's reason, and titles and summaries people write
+
+- **Kind:** risk. **Status:** Accepted, 2026-12-27 (spec 035 T020).
+- **What:** these short texts are shown to whoever may read the resource, since an entry is
+  hard to understand without them. Someone could type a password into one.
+- **Kept small by:** a text with something shaped like a well-known token, or an address with a
+  sign-in, is hidden; long ones are cut at 200 characters. Whoever sees one could already
+  read it on the resource itself, while it's there.
+- **Revisit when:** someone does type a secret into one.
+
+## RP-354 — A new version of the platform can bring a writer the protection doesn't know
+
+- **Kind:** risk. **Status:** Accepted, 2026-12-28 (spec 035 T024).
+- **What:** protection lists by name who may write the platform's objects. If an upgrade of the
+  platform's charts renames a controller's service account or adds one, enforcing refuses it, and
+  deploys, deletes or the upgrade itself stop working.
+- **Kept small by:** the charts' versions are pinned; `t024-life.py` with `t024-policies.sh` shows
+  every writer of a new version in a few minutes; break-glass gets past it.
+- **Also:** whoever can run a pod as one of the listed service accounts passes as it. That's an
+  administrator's right in those Namespaces, like impersonation.
+- **Also:** an app's Namespace is known by its label, and changing labels isn't refused. A cluster administrator
+  who first removes the label can then delete it: anyone who may change and delete Namespaces, not only who may remove the protection.
+  No role of Serendip's gives that.
+- **Revisit when:** any platform chart's version changes: run the check again before the pin moves.
+
+## RP-355 — Serendip's own certificate can't be revoked, and has every right in the cluster
+
+- **Kind:** risk. **Status:** Accepted, 2026-12-28 (spec 035 T025).
+- **What:** Kubernetes has no way to revoke a client certificate. Whoever copies Serendip's kubeconfig
+  has its rights until the certificate ends, a year at most, renewed ones included: renewing
+  doesn't end the one before.
+- **Kept small by:** the file is 0600 and Serendip's own user's, like the administrator's copy it
+  replaces. Deleting the ClusterRoleBinding `serendip-control-plane` ends every such certificate's
+  rights at once; it stops Serendip too, until `serendipd cluster-identity ensure` runs again, and
+  that gives the copied one its rights back while it lasts.
+- **Also:** after a theft, only a new cluster CA ends the copied certificate for good.
+- **Revisit when:** Serendip can run with narrower rights than cluster-admin.
+
+## RP-356 — A release whose protection rules differ shows in Activity as a gap
+
+- **Kind:** trade-off. **Status:** Accepted, 2026-12-28 (spec 035 T027).
+- **What:** Serendip compares the cluster's admission policies with the ones it writes itself. After a
+  move to a release that writes them differently, the first pass finds them `changed` and corrects
+  them, and Activity has the same two entries as when a person had altered them. The entries are true
+  (the rules weren't this release's), but don't say why.
+- **Kept small by:** both entries are within a minute of `serendipd`'s start, by Serendip itself.
+- **Revisit when:** a release changes the rules; a rule version on the policies would tell the two apart.
+
+## RP-357 — The report of direct changes goes by the name a tool gives itself
+
+- **Kind:** limit. **Status:** Accepted, 2026-12-28 (spec 035 T028).
+- **What:** the cluster records which tool wrote a field, by the name the tool gave, and not who used
+  it. So these aren't reported: a tool that calls itself `serendip`, `helm` or `manager`;
+  a person's own `helm` on the platform's charts; a program in Go that names nothing (`Go-http-client`, which
+  Serendip was before T025); and a `kubectl apply` to the platform's own roles, which its
+  install job writes the same way. A deletion (of an object or a field), or a
+  change written over since, leaves nothing at all: an empty report doesn't prove that nothing was changed.
+- **Kept small by:** the route, the CLI and the docs say it's the cluster's own record. While the protection
+  enforces, the cluster goes by the user, which a tool can't choose, and refuses all of them.
+- **Memory:** the report reads each kind's list from the API server's cache, which may answer it whole
+  instead of by the page: one kind's metadata at a time, while the page loads. On the L480 that took
+  0.5 s for all kinds instead of 4 s (T038).
+- **Revisit when:** somebody needs to know who, which takes the cluster's audit log.
+
+## RP-358 — A process can be made to outlive the terminal it was started from
+
+- **Kind:** limit. **Status:** Accepted, 2026-12-28 (spec 035 T030; built in T031).
+- **What:** neither kind nor K3s ends what a terminal started when its connection closes: after an
+  orderly close, even the shell stays (`testdata/t030-shells.txt`). Serendip therefore ends
+  every process that carries the session's mark in its environment. A process started with a cleared
+  environment (`env -i`) has no mark and stays until the container restarts. So does everything if the
+  sweep can't run: an image without `grep`, or an instance that can't be reached. A child that became
+  another user (`su`) stays too, even in a container that is root: without the ptrace capability root can't read
+  its environment (seen on kind, 2026-12-28), and the entry can't say so, as the sweep doesn't know.
+- **Also:** where the container's first process doesn't collect ended children, they stay in its process
+  list until it restarts. They use no processor time and next to no memory.
+- **Kept small by:** clearing the environment takes intent, by somebody who may run anything in that
+  container anyway. The process gets no rights the app doesn't have. The page says it, and
+  the session's entry says when the sweep couldn't run.
+- **Revisit when:** the container runtime ends an exec's processes with its connection.
+
+## RP-359 — A terminal whose network vanished can stay open on the server for up to 10 minutes
+
+- **Kind:** limit. **Status:** Accepted, 2026-12-28 (spec 035 T032).
+- **What:** when a connection closes, the server ends the terminal at once. When the network just goes away and
+  something between (a proxy, Docker Desktop's network) keeps its side of the connection open, the server can't tell
+  it from a person who reads and doesn't type. It ends at the idle limit. The CLI itself says the connection is lost
+  after about a minute.
+- **Kept small by:** nobody else can reach that terminal, the sign-in and the permission are still checked every
+  30 seconds, and it only takes one of the person's two places.
+- **Revisit when:** people run into the limit of two after losing their network. The CLI and the page send their
+  size every 20 seconds, so its absence could end one sooner.
+
+## RP-360 — Two secrets in one place could have the same name
+
+- **Kind:** behaviour (naming). **Status:** Closed, 2026-12-28 (found in spec 035 T034, fixed the same day at the
+  user's word: the console and the API can't have two rules).
+- **What:** the API took a second Secret with a name its Project already had. Only the console refused it.
+- **Fix:** the store keeps names unique within a Project, an Application, and the platform's own (`resource.SecretKey`,
+  migration 0027), so the API, CLI, MCP and console all get the same 409. Of pairs that existed, the later one
+  is named in the log at the start and keeps working until someone renames or removes it. If the older one of such a
+  pair goes, the later one holds the name from its next write. A Secret belongs to one place: two owners answer 400.
+- **Azure:** Key Vault's names are unique in a vault too; there, setting a taken name makes a new version of that secret.
+  Here creating is refused, so nobody replaces a value by accident; replacing is its own action.
+
+## RP-361 — Changing a default provider replaces nothing that runs
+
+- **Kind:** behaviour (providers). **Status:** Accepted, 2026-12-28 (spec 035 T035).
+- **What:** a capability's default is read by the first setup only. Changed later, it's a recorded choice: nothing is
+  installed, moved or stopped, so the record can differ from what runs.
+- **Why accepted:** every capability has one built provider today, or was chosen when the cluster was made, so there is
+  nothing to switch to unless someone registers a provider through the API. The console says the choice is only recorded.
+- **Revisit:** when a second provider of any capability is built; switching then needs a migration of its data.
+
+## RP-362 — A person's own AI tool can drive the CLI's terminal as that person
+
+- **Kind:** security. **Status:** Accepted, 2026-12-28 (spec 035 plan's Risks; written in T037).
+- **What:** `serendip deployments terminal` works for a person who signed in themselves. An AI tool that
+  runs commands on that person's machine, with their sign-in, can start it too. The server can't tell the
+  two apart, so Activity names the person. In the terminal the tool can read every Secret given to the app.
+- **Kept small by:** the ways an assistant is known by are refused: MCP has no terminal tool, and agents,
+  delegated assistants, investigation runs and API keys are turned away. The CLI wants a real screen, which stops a
+  tool that only pipes commands, not one that makes a pseudo-terminal. Terminals are off in an Environment until an
+  Owner allows them, and opening one is always recorded.
+- **What to do:** leave terminals off where the Secrets matter (production), and give Terminal User only to
+  those who need it.
+- **Revisit when:** sign-in can ask for a fresh proof that a person is there, such as a passkey, before a terminal.
+
+## RP-363 — Serendip's words on the sign-in page show for every application of ThunderID's
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-28 (spec 035 T039's review).
+- **What:** ThunderID keeps texts for the whole install, not for one application. "Sign in to Serendip" is also what an
+  application that an operator registers there shows, and it replaces their own wording of those two texts. The
+  colours and layout are per application, and an operator's own are left alone.
+- **Why accepted:** Serendip's ThunderID is for Serendip's own sign-in, and its console isn't open to browsers.
+- **Revisit when:** the "People and sign-in" spec opens that console or lets other applications sign in there.
+
+## RP-364 — Several sign-ins of one person in the same second can fail
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-28 (seen in spec 035 T039).
+- **What:** four browsers signed in as the same person at the same moment, and ThunderID refused the code of two
+  (`invalid_grant`). The console said the sign-in couldn't be verified and offered to try again. The cause isn't
+  confirmed. Sign-ins five seconds apart all worked.
+- **Why accepted:** it took a script to see it, and it fails closed.
+- **Revisit when:** a person reports it, or many people sign in at once.
+
+## RP-365 — The protection's rules don't go by which application platform is chosen
+
+- **Kind:** limit (architecture). **Status:** Accepted, 2026-12-28 (spec 035 T039's `contract-guardian` review).
+- **What:** the protection's rules are the built application platform's, made whenever there is a cluster, without
+  asking the Provider Registry which platform is chosen.
+- **Why accepted:** there is one application platform. The rules have to hold before it's installed, so
+  nothing is chosen yet when they're made.
+- **Revisit when:** a second or an `external` application platform is built: ask the registry then.
+
+## RP-366 — A new version that fails after its first 10 seconds still replaces the working one
+
+- **Kind:** availability. **Status:** Accepted, 2026-12-28 (found in the user's walk of spec 035's journeys).
+- **What:** a new version replaces the old one once its pod has stayed up for 10 seconds. Nothing asks whether it answers
+  requests, so one that runs without answering, or that stops later, takes the working version's place. An app
+  with a volume stops its old version first, so the 10 seconds don't help it. Neither do they help a Deployment pinned
+  or rolled back to a release from before the setting. Each rollout takes 10 seconds longer.
+- **Why accepted:** the usual crash, at the start, is caught, and *Roll back* is one click. Asking the app needs a check that
+  fits every app: a wrong one would keep good versions from starting.
+- **Revisit when:** apps get health checks of their own (Azure Container Apps checks the port by default).
+
+## RP-367 — Asking for the password again guards a secret's value, not every way to it
+
+- **Kind:** security. **Status:** Accepted, 2026-12-28 (spec 035 T054).
+- **What:** the console's session gets a secret's value only within 5 minutes of its person's password. Someone with a stolen session,
+  or at a console left open, can still do the rest that person may: give the secret to an app they control, open a
+  terminal where the app has it, or name it as the key of an AI connection or alert channel at an address of theirs. For those 5 minutes the session alone is enough. A sign-in of the CLI, and an API key,
+  read values with no password again. It rests on `serendip-confirm`'s own flow, which an administrator of ThunderID could change: `serendipd` puts it back within the hour.
+- **Why accepted:** it closes the easy way, a click that leaves nothing changed. The others leave a changed app or setting in Activity, or a recorded
+  terminal, and terminals are off until an Owner allows them. Azure Key Vault doesn't ask again at all.
+- **Revisit when:** "People and sign-in" brings passkeys: ask before a terminal too (RP-362).

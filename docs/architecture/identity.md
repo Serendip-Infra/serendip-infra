@@ -162,6 +162,8 @@ modelled identity. Detail and evidence: `specs/015-identity-foundation/`.
 
 1. **Static API keys** (`SERENDIP_API_KEYS`, spec 002) are checked first,
    unchanged. Scripts, the agent and the bench harness keep using them.
+   A key's name can't be `serendipd` or start with `person:`, `agent:`, `system:`
+   or `node:`: such an entry is skipped at startup, with a warning.
 2. **Otherwise the bearer token goes to the Identity capability's
    `identity.Authenticator`.** A valid OIDC **access token** from the
    configured issuer becomes the audit actor `person:<username>`
@@ -204,7 +206,7 @@ planned `external-oidc` escape hatch, not registered yet.
 ### The default provider: ThunderID
 
 `serendipd` installs it (`providers/identity/thunderid`, chart and image
-1.0.1, `VERSIONS.md`) after the gateway, in parallel with the application
+1.0.4, `VERSIONS.md`) after the gateway, in parallel with the application
 platform, under spec 014's background setup. It reports as `identity` in
 `GET /v1/readiness`.
 
@@ -466,6 +468,33 @@ cookie would then cross a network in clear.
 - **Sign-in and sign-out are logged with the actor** but aren't audit
   records yet. The audit log covers mutations.
 
+### The password again (spec 035 plan decision 35)
+
+Before the console is given a secret's value, the person at it enters their
+password again. `GET /v1/secrets/{id}/value` with the session cookie answers
+403, type `urn:serendip:problem:confirm-sign-in`, unless they did within the
+last 5 minutes. API keys and bearer tokens are as before. The recovery kit
+(`POST /v1/platformbackup/policy/kit`), which holds three values, needs the same.
+
+- `GET /auth/confirm?return=<path>` sends the signed-in browser to the
+  provider, and `/auth/callback` finishes it. The browser then goes back to
+  the path whatever happened; the next read says whether it worked, and why
+  not. Another app's page, under the same domain, can't send it there.
+- The proof is an ID token for the client **`serendip-confirm`**, with the
+  nonce of this try, an `auth_time` from now (a minute either way for the
+  clocks) and the session's own subject. It counts for that session alone.
+- That client has a sign-in flow of its own, which only asks for the password
+  and checks it. ThunderID 1.0.4 ignores `prompt=login` and `max_age`, and
+  gives a sign-in it reused a fresh `auth_time`, so **a step that can reuse a
+  sign-in must never be added to this flow.** `serendipd` makes the client and
+  the flow if they're missing, and puts them back if someone changed them: at
+  startup and each hour (an entry in Activity, `SignInPage`). While it can't
+  look, the console shows no value. It
+  registers the callback of each address the console has, and takes a given-up
+  domain's off again. It gets no refresh token, and `serendipd` refuses its
+  access token everywhere.
+- Until the client is there the console shows no value; nothing else waits for it.
+
 ## Subjects and groups (spec 017)
 
 Authorization identifies a person by their **subject** (`sub`), which
@@ -486,6 +515,17 @@ subject (`actor_subject`).
   file. Existing installs run `serendip-identity-redirects` once, which
   adds any missing token attributes, Serendip's logo on the sign-in page
   (when the client has none) and, with `--public-url`, the console URIs.
+- **One sign-in page** (spec 035 item 61). The console goes straight to
+  ThunderID's form; its own page shows only why a sign-in failed, with
+  *Try again*, so a failure never goes round. At each start `serendipd`
+  checks, without credentials, that the form has Serendip's theme, layout
+  and words, and if not writes them through the management API to the
+  `serendip` and `serendip-mcp` clients. A `serendip` client whose layout
+  isn't Serendip's is the operator's own, a copy of Serendip's too, and
+  nothing is written then. Each writing has an entry in Activity
+  (`SignInPage`). The `serendip-confirm` client's page looks the same. The two texts it sets (the title and the button) are ThunderID's
+  for every application, and are written again with a new design. The form follows the computer's light or dark, not
+  the console's own choice, which lives under another address.
 - **Known principals.** `serendipd` records each person and API key that
   authenticates, and each of a person's groups, at most once a minute per
   unchanged principal. This is what the console offers when assigning a

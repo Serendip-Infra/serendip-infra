@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { apiFetch, apiList } from "../api/client";
+import { apiFetch, apiList, isShown, type ApiError, type NetworkError } from "../api/client";
 import type { BackupKeyCreated, BackupVault, BackupVaultSpec, Project, RecoveryPoint, Secret } from "../api/types";
 import { ActionConfirm } from "../components/ActionConfirm";
 import { ApiEquivalent, type ApiRequest } from "../components/ApiEquivalent";
@@ -7,8 +7,10 @@ import { ConditionsTable, KeyValueList } from "../components/Data";
 import { DeleteConfirm } from "../components/Delete";
 import { SelectField, TextAreaField, TextField } from "../components/Field";
 import { Guarded } from "../components/Guarded";
+import { Actions } from "../components/Menu";
 import { RequestError } from "../components/RequestError";
 import { PageHeader } from "../components/Shell";
+import { Expand } from "../components/Small";
 import { EmptyState, LoadingState, Notice } from "../components/States";
 import { StatusText } from "../components/Status";
 import { usePermissions } from "../hooks/usePermissions";
@@ -18,7 +20,8 @@ import { Link, navigate } from "../lib/router";
 import { putSpec } from "../lib/specWrite";
 import { formatAge } from "../lib/time";
 import { sourceText, vaultPath, vaultWords } from "../lib/volumes";
-import { dnsLabelError, UpdatedLine } from "./common";
+import { dnsLabelError } from "./common";
+import { scrollable } from "../lib/scrollable";
 
 // Backup vaults (spec 032; Azure: a Recovery Services vault): an S3 store
 // outside the cluster, and the key its backups are encrypted with. The key
@@ -36,11 +39,11 @@ export function VaultList() {
   const canCreate = usePermissions({}).can(action("BackupVault", "write"));
   return (
     <>
-      <div className="pipeline-head">
-        <p className="state-body">A backup vault is a place outside the cluster that backups are sent to: a bucket in any S3-compatible store. Backups are encrypted before they leave the node.</p>
-        <Guarded allowed={canCreate} label="Create backup vault" reason={ownerOnly}>
+      <div className="card-head">
+        <p className="state-body">Where backups are sent, encrypted: a bucket outside this cluster.</p>
+        <Guarded allowed={canCreate} label="New backup vault" reason={ownerOnly}>
           <Link className="button button--primary" to="/volumes/vaults/new">
-            Create backup vault
+            New backup vault
           </Link>
         </Guarded>
       </div>
@@ -49,14 +52,13 @@ export function VaultList() {
       ) : !vaults.data ? (
         <LoadingState what="backup vaults" />
       ) : vaults.data.length === 0 ? (
-        <EmptyState title="No backup vault you can see">Nothing is backed up until there is one: if a disk dies, the files on it are lost.</EmptyState>
+        <EmptyState title="No backup vaults yet">Nothing can be backed up without one: if a disk dies, its files are lost.</EmptyState>
       ) : (
-        <div className="table-wrap">
+        <div className="table-wrap" ref={scrollable}>
           <table className="table">
             <thead>
               <tr>
                 <th scope="col">Name</th>
-                <th scope="col">Store</th>
                 <th scope="col">Status</th>
                 <th scope="col">Last checked</th>
               </tr>
@@ -68,9 +70,9 @@ export function VaultList() {
                   <tr key={v.metadata.id}>
                     <td>
                       <Link to={vaultPath(v.metadata.id)}>{v.metadata.name}</Link>
-                    </td>
-                    <td className="mono" translate="no">
-                      {[v.spec.endpoint, v.spec.bucket, v.spec.prefix].filter(Boolean).join("/")}
+                      <span className="cell-detail mono" translate="no">
+                        {[v.spec.endpoint, v.spec.bucket, v.spec.prefix].filter(Boolean).join("/")}
+                      </span>
                     </td>
                     <td>
                       <StatusText kind={w.kind}>{w.word}</StatusText>
@@ -132,12 +134,12 @@ function VaultFields({ f, set, errors, keyFixed }: { f: Fields; set: (p: Partial
       <TextField label="Folder (optional)" hint="Where in the bucket, for example serendip. Empty is its top." {...text("prefix")} />
       <TextField label="Region (optional)" hint="Empty is us-east-1." {...text("region")} />
       <TextAreaField id="vault-ca" label="Server certificate (optional)" hint="PEM. Only for a server with a private certificate." value={f.caCertificate} onChange={(e) => set({ caCertificate: e.target.value })} />
-      <SelectField label="Access key" hint="The Secret holding the store's access key. Naming a Secret here needs permission to read its value." options={choices("Choose a Secret", f.accessKeySecretId)} {...pick("accessKeySecretId")} />
-      <SelectField label="Secret key" hint="The Secret holding the store's secret key." options={choices("Choose a Secret", f.secretKeySecretId)} {...pick("secretKeySecretId")} />
+      <SelectField label="Access key" hint="The secret holding it. You need permission to read its value." options={choices("Choose a Secret", f.accessKeySecretId)} {...pick("accessKeySecretId")} />
+      <SelectField label="Secret key" hint="The secret holding it." options={choices("Choose a Secret", f.secretKeySecretId)} {...pick("secretKeySecretId")} />
       {!keyFixed && (
         <SelectField
           label="Encryption key from an earlier install (optional)"
-          hint="To read backups another Serendip made here, choose the Secret holding the key you saved then. Otherwise leave it, and Serendip makes a key next."
+          hint="Only to read backups another Serendip made here. Otherwise Serendip makes one next."
           options={choices(f.encryptionKeySecretId ? "Choose a Secret" : "None: make a new key", f.encryptionKeySecretId)}
           {...pick("encryptionKeySecretId")}
         />
@@ -157,13 +159,13 @@ export function NewVault() {
   const request: ApiRequest = { method: "POST", path: "/v1/backupvaults", body: { metadata: { name: name.trim() }, spec: toSpec(f) } };
   return (
     <>
-      <PageHeader crumbs={[{ label: "Volumes", to: "/volumes" }, { label: "Backup vaults", to: vaultsTab }]} title="Create backup vault" />
+      <PageHeader crumbs={[{ label: "Volumes", to: "/volumes" }, { label: "Backup vaults", to: vaultsTab }]} title="New backup vault" />
       <p className="state-body">
-        The store's credentials are Secrets. Create those first, through the API or <span className="mono">serendip secrets create</span>; their values are never shown here. Once the vault
-        is saved, Serendip checks that it can write, read and delete there.
+        The store's two keys are secrets: <Link to="/secrets">create them first</Link>. Serendip then checks that they work.
       </p>
       <ActionConfirm<BackupVault>
         label="New backup vault"
+        inline
         request={request}
         confirm="Create backup vault"
         busyLabel="Creating…"
@@ -198,6 +200,7 @@ export function VaultDetail({ id }: { id: string }) {
   if (!vault.data) return <LoadingState what="the backup vault" />;
   const v = vault.data;
   const w = vaultWords(v);
+  const canDelete = here.can(action("BackupVault", "delete"));
   const good = points.data?.filter((p) => p.status.phase === "Succeeded").length;
   const secret = (sid: string) => <Link to={`/secrets/${enc(sid)}`}>{sid}</Link>;
   return (
@@ -211,30 +214,28 @@ export function VaultDetail({ id }: { id: string }) {
           </span>
         }
         actions={
-          <>
-            <Link className="button" to={accessPath({ kind: "BackupVault", id })}>
-              Access control (IAM)
-            </Link>
-            <Guarded allowed={here.can(action("BackupVault", "delete"))} label="Delete vault" reason="Your roles here don't allow deleting this vault.">
-              <button type="button" className="button" onClick={() => setOpen("delete")} disabled={open !== undefined}>
-                Delete vault
-              </button>
-            </Guarded>
-            <Guarded allowed={root.can(action("BackupVault", "write"))} label="Edit vault" reason={ownerOnly}>
-              <button type="button" className="button" onClick={() => setOpen("edit")} disabled={open !== undefined}>
-                Edit vault
-              </button>
-            </Guarded>
-          </>
+          <Actions
+            others={
+              <Guarded allowed={root.can(action("BackupVault", "write"))} label="Edit" reason={ownerOnly}>
+                <button type="button" className="button" onClick={() => setOpen("edit")}>
+                  Edit
+                </button>
+              </Guarded>
+            }
+            more={[
+              { label: "Access control", to: accessPath({ kind: "BackupVault", id }) },
+              { label: "Delete vault", danger: true, onSelect: () => setOpen("delete"), reason: canDelete ? undefined : canDelete === undefined ? "Checking your access…" : "Your roles here don't allow deleting this vault." },
+            ]}
+          />
         }
-        meta={<UpdatedLine at={vault.updatedAt} now={now} />}
+        meta={<Mono>{[v.spec.endpoint, v.spec.bucket, v.spec.prefix].filter(Boolean).join("/")}</Mono>}
       />
       {open === "delete" && (
         <DeleteConfirm
           target={{ kind: "BackupVault", id, name: v.metadata.name }}
           cascade={false}
           noun="backup vault"
-          note="Nothing in the store is deleted. Serendip refuses while the vault has backups or a backup policy uses it."
+          note="Nothing in the store is deleted. It's refused while the vault has backups or a schedule uses it."
           onDeleted={(a) => navigate(a ? `/approvals/${enc(a)}` : vaultsTab)}
           onCancel={() => setOpen(undefined)}
         />
@@ -250,43 +251,41 @@ export function VaultDetail({ id }: { id: string }) {
         />
       )}
 
+      <KeyValueList
+        items={[
+          ["Backups you can see", good === undefined ? "Not read yet" : <Link to="/volumes?tab=backups">{good === 1 ? "1 good backup" : `${good} good backups`}</Link>],
+          ["Last good check", v.status.lastVerified ? <time dateTime={v.status.lastVerified}>{formatAge(v.status.lastVerified, now)}</time> : "Never"],
+          ["Connection", v.spec.endpoint.startsWith("http:") ? "Not encrypted. The backups themselves are" : v.spec.caCertificate ? "Encrypted, with a private certificate" : "Encrypted"],
+        ]}
+      />
+
       <VaultKey vault={v} canCreate={here.can(backupActions.createKey)} canConfirm={here.can(backupActions.confirmKey)} onChanged={vault.refresh} />
 
       {v.status.keyConfirmed && <VaultContents vault={v} canSearch={here.can(backupActions.search)} onChanged={vault.refresh} />}
 
-      <div className="section-row">
-        <section className="section" aria-labelledby="vault-config">
-          <h2 id="vault-config" className="section-title">
-            Configuration
-          </h2>
+      <div>
+        <Expand title="Technical details">
           <KeyValueList
             items={[
-              ["Endpoint", <span className="mono">{v.spec.endpoint}</span>],
-              ["Bucket", <span className="mono">{v.spec.bucket}</span>],
-              ["Folder", v.spec.prefix ? <span className="mono">{v.spec.prefix}</span> : "The bucket's top"],
               ["Region", v.spec.region || "us-east-1 (the default)"],
-              ["Certificate", v.spec.endpoint.startsWith("http:") ? "None: the connection isn't encrypted. Backups themselves still are" : v.spec.caCertificate ? "A private one, given with the vault" : "Checked against the system's authorities"],
-              ["Access key Secret", secret(v.spec.accessKeySecretId)],
-              ["Secret key Secret", secret(v.spec.secretKeySecretId)],
-              ["Last good check", v.status.lastVerified ? <time dateTime={v.status.lastVerified}>{formatAge(v.status.lastVerified, now)}</time> : "Never"],
-              ["Good backups you can see", good === undefined ? "Not read yet" : String(good)],
+              ["Access key", secret(v.spec.accessKeySecretId)],
+              ["Secret key", secret(v.spec.secretKeySecretId)],
+              ["ID", <Mono>{id}</Mono>],
             ]}
           />
-          <p>
-            <Link to="/volumes?tab=backups">See the backups</Link>
-          </p>
-        </section>
-        <section className="section" aria-labelledby="vault-conditions">
-          <h2 id="vault-conditions" className="section-title">
-            Conditions
-          </h2>
           <ConditionsTable conditions={v.status.conditions} now={now} />
-        </section>
+        </Expand>
+        <ApiEquivalent request={{ method: "GET", path: `/v1/backupvaults/${id}` }} />
       </div>
-      <ApiEquivalent request={{ method: "GET", path: `/v1/backupvaults/${id}` }} />
     </>
   );
 }
+
+const Mono = ({ children }: { children: string }) => (
+  <span className="mono" translate="no">
+    {children}
+  </span>
+);
 
 function EditVault({ vault, onDone, onCancel }: { vault: BackupVault; onDone: () => void; onCancel: () => void }) {
   // What the form opened: a check that runs meanwhile changes only the status.
@@ -307,7 +306,7 @@ function EditVault({ vault, onDone, onCancel }: { vault: BackupVault; onDone: ()
       onDone={onDone}
       onCancel={onCancel}
     >
-      <p className="field-hint">Once the vault has backups, its endpoint, bucket and folder can't change, or they couldn't be found.</p>
+      <p className="field-hint">Once it has backups, the endpoint, bucket and folder can't change.</p>
       <VaultFields f={f} set={(p) => setF({ ...f, ...p })} errors={errors} keyFixed={opened.status.keyConfirmed} />
     </ActionConfirm>
   );
@@ -331,7 +330,7 @@ function VaultContents({ vault, canSearch, onChanged }: { vault: BackupVault; ca
         What's in the vault
       </h2>
       <p className="state-body">
-        If a cluster was lost, or a Project was deleted by mistake, its backups are still here. Look for them, then add them to a Project to restore from them. Nothing in the vault changes.
+        Backups of a lost cluster or a deleted project are still here. Add them to a project to restore.
       </p>
       <div role="status">
         {busy && <StatusText kind="progress">Looking through the vault. It takes a minute or so</StatusText>}
@@ -339,7 +338,7 @@ function VaultContents({ vault, canSearch, onChanged }: { vault: BackupVault; ca
         {!busy && s?.phase === "Succeeded" && found.length === 0 && <p>The vault holds no backups.</p>}
       </div>
       {!busy && found.length > 0 && (
-        <div className="table-wrap">
+        <div className="table-wrap" ref={scrollable}>
           <table className="table">
             <thead>
               <tr>
@@ -394,7 +393,7 @@ function VaultContents({ vault, canSearch, onChanged }: { vault: BackupVault; ca
           }}
           onCancel={() => setAdding(false)}
         >
-          <p>Tick the volumes above. Everyone who may restore backups in the Project you choose can then restore these.</p>
+          <p>Everyone who may restore backups in this project can then restore these.</p>
           <SelectField
             id="vault-project"
             label="Project"
@@ -411,7 +410,7 @@ function VaultContents({ vault, canSearch, onChanged }: { vault: BackupVault; ca
 }
 
 function SearchButtons({ path, allowed, again, canAdd, onAdd, onAsked }: { path: string; allowed: boolean | undefined; again: boolean; canAdd: boolean; onAdd: () => void; onAsked: () => void }) {
-  const [error, setError] = useState<Error>();
+  const [error, setError] = useState<ApiError | NetworkError>();
   const [sending, setSending] = useState(false);
   const label = again ? "Look again" : "Look for backups";
   async function look() {
@@ -421,7 +420,7 @@ function SearchButtons({ path, allowed, again, canAdd, onAdd, onAsked }: { path:
       await apiFetch<BackupVault>("POST", path, {});
       onAsked();
     } catch (e) {
-      setError(e as Error);
+      if (isShown(e)) setError(e);
     } finally {
       setSending(false);
     }
@@ -453,7 +452,7 @@ function VaultKey({ vault, canCreate, canConfirm, onChanged }: { vault: BackupVa
   const [copied, setCopied] = useState<boolean>();
   const [last, setLast] = useState("");
   const has = Boolean(vault.spec.encryptionKeySecretId) || key !== undefined;
-  const who = "Your roles don't allow this. The key's steps are a person's, with rights over the vault.";
+  const who = "Only a person with rights over the vault can do this.";
   const confirmPath = `/v1/backupvaults/${id}/confirmkey`;
 
   async function copy() {
@@ -473,8 +472,7 @@ function VaultKey({ vault, canCreate, canConfirm, onChanged }: { vault: BackupVa
           Encryption key
         </h2>
         <p>
-          {c ? `${c.by.replace(/^person:/, "")} confirmed on ${new Date(c.at).toLocaleString()} that the key is saved outside this cluster.` : "Confirmed as saved."} Without it, no backup here can be read.
-          It can't change.
+          {c ? `${c.by.replace(/^person:/, "")} saved it on ${new Date(c.at).toLocaleString()}.` : "Confirmed as saved."} Without it, no backup here can be read. It can't change.
         </p>
       </section>
     );
@@ -484,7 +482,7 @@ function VaultKey({ vault, canCreate, canConfirm, onChanged }: { vault: BackupVa
       <h2 id="vault-key" className="section-title">
         Encryption key
       </h2>
-      <p className="state-body">Backups are encrypted with this key. If the cluster is lost, only a copy you saved elsewhere can read them, so no backup starts until you confirm you have one.</p>
+      <p className="state-body">If the cluster is lost, only a saved copy of this key reads the backups. None starts before that.</p>
       {!making && !key && (
         <div className="form-actions">
           <Guarded allowed={canCreate} label={has ? "Make another key" : "Create encryption key"} reason={who}>
@@ -512,7 +510,7 @@ function VaultKey({ vault, canCreate, canConfirm, onChanged }: { vault: BackupVa
         >
           <p>
             {has ? "Make a new key in place of the one nobody confirmed? " : "Make the key? "}
-            It's shown once. Have your password manager, or paper, ready.
+            It's shown once. Have your password manager ready.
           </p>
         </ActionConfirm>
       )}
@@ -536,6 +534,7 @@ function VaultKey({ vault, canCreate, canConfirm, onChanged }: { vault: BackupVa
         <Guarded allowed={canConfirm} label="Confirm it's saved" reason={who}>
           <ActionConfirm<BackupVault>
             label="Confirm the key is saved"
+            inline
             request={{ method: "POST", path: confirmPath, body: { lastCharacters: "(what you typed)" } }}
             send={() => apiFetch<BackupVault>("POST", confirmPath, { lastCharacters: last.trim() })}
             confirm="Confirm it's saved"

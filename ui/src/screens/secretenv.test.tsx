@@ -1,10 +1,11 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
+import { overviewOf } from "../test-overview";
 
-// Spec 026: secret variables on the Component and Deployment forms, their
-// delivery on the Deploy tab, and the encryption banner on the Secrets
-// page. No value is ever fetched.
+// Spec 026: the delivery of secret variables on the Deploy tab, and the
+// encryption banner on the Secrets page. The variables themselves are in
+// app/variables.test.tsx. No value is ever fetched.
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
   new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...headers } });
@@ -33,8 +34,6 @@ function mockFetch(routes: Record<string, unknown>, other?: (url: string, init: 
 
 const goTo = (path: string) => window.history.replaceState(null, "", path);
 const noValueReads = () => expect(calls.some((c) => c.url.includes("/value"))).toBe(false);
-const sentPut = () => JSON.parse(calls.find((c) => c.init.method === "PUT")!.init.body as string);
-
 beforeEach(() => {
   goTo("/");
   vi.stubGlobal("scrollTo", () => {});
@@ -99,88 +98,12 @@ const routes = {
   "/v1/environments/e2": envs[1],
   "/v1/deployments": [devDeploy, stgDeploy],
   "/v1/deployments/d2": stgDeploy,
+  "/v1/projects/p1/overview": overviewOf(project, envs, [app], [comp], [devDeploy, stgDeploy]),
   "/v1/components/c1/schemas": { environment: { type: "object", properties: {} }, traits: {} },
   "/v1/secrets": [dbSecret, otherSecret, rootSecret],
 };
 
-describe("secret variables on the Component", () => {
-  it("lists them on the Component page with the Secret linked, and no value", async () => {
-    goTo("/applications/app1/components/c1");
-    mockFetch(routes);
-    render(<App />);
-    const table = await screen.findByRole("table", { name: "Secret variables" });
-    expect(within(table).getByText("DB_PASSWORD")).toBeTruthy();
-    expect(within(table).getByText("password")).toBeTruthy();
-    expect((await within(table).findByRole("link", { name: "db" })).getAttribute("href")).toBe("/secrets/s1");
-    noValueReads();
-  });
-
-  it("adds one, keeps dependencies, and offers only Secrets that may be in scope", async () => {
-    goTo("/applications/app1/components/c1/edit");
-    mockFetch(routes, (_url, init) => (init.method === "PUT" ? json(200, comp) : undefined));
-    render(<App />);
-    // The secret files' editor has a Secret picker of its own (spec 036).
-    const vars = await screen.findByRole("group", { name: "Secret variables" });
-    await within(vars).findByRole("option", { name: "shared" });
-    expect(within(vars).queryByRole("option", { name: "elsewhere" })).toBeNull();
-    const add = screen.getByRole("button", { name: "Add secret variable" });
-    fireEvent.change(within(vars).getByLabelText("Secret"), { target: { value: "s3" } });
-    fireEvent.change(within(vars).getByLabelText("Key"), { target: { value: "token" } });
-    // A dependency's variable is refused before it's added.
-    fireEvent.change(screen.getByLabelText("Variable"), { target: { value: "API_URL" } });
-    fireEvent.click(add);
-    expect(await screen.findByText(/API_URL is a dependency's address variable/)).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Variable"), { target: { value: "API_TOKEN" } });
-    fireEvent.click(add);
-    expect(await screen.findByRole("button", { name: "Remove secret variable API_TOKEN from this form" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Remove secret variable DB_PASSWORD from this form" }));
-    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
-    await waitFor(() => expect(calls.some((c) => c.init.method === "PUT")).toBe(true));
-    const body = sentPut();
-    expect(body.spec.secretEnv).toEqual([{ env: "API_TOKEN", secret: "s3", key: "token" }]);
-    expect(body.spec.dependencies).toEqual(comp.spec.dependencies);
-    noValueReads();
-  });
-
-  it("refuses at save a plain variable with a secret variable's name", async () => {
-    goTo("/applications/app1/components/c1/edit");
-    mockFetch(routes);
-    render(<App />);
-    fireEvent.change(await screen.findByDisplayValue("LOG"), { target: { value: "DB_PASSWORD" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
-    expect(await screen.findByText(/DB_PASSWORD is also a plain environment variable/)).toBeTruthy();
-    expect(calls.some((c) => c.init.method === "PUT")).toBe(false);
-  });
-});
-
 describe("secret variables on a Deployment", () => {
-  it("overrides one for an environment, and refuses a plain override of it", async () => {
-    goTo("/applications/app1/components/c1/deployments/d2/configure");
-    mockFetch(routes, (_url, init) => (init.method === "PUT" ? json(200, stgDeploy) : undefined));
-    render(<App />);
-    const vars = await screen.findByRole("group", { name: "Secret variables for staging" });
-    expect(await screen.findByText(/The component sets DB_PASSWORD in every environment/)).toBeTruthy();
-    await within(vars).findByRole("option", { name: "db" });
-    fireEvent.change(within(vars).getByLabelText("Secret"), { target: { value: "s1" } });
-    fireEvent.change(within(vars).getByLabelText("Key"), { target: { value: "staging-password" } });
-    fireEvent.change(screen.getByLabelText("Variable"), { target: { value: "DB_PASSWORD" } });
-    fireEvent.click(screen.getByRole("button", { name: "Add secret variable" }));
-    await screen.findByRole("button", { name: "Remove secret variable DB_PASSWORD from this form" });
-
-    fireEvent.change(screen.getByDisplayValue("MODE"), { target: { value: "DB_PASSWORD" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
-    expect(await screen.findByText(/This is a secret variable of the component/)).toBeTruthy();
-    expect(calls.some((c) => c.init.method === "PUT")).toBe(false);
-
-    fireEvent.change(screen.getByDisplayValue("DB_PASSWORD"), { target: { value: "MODE" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
-    await waitFor(() => expect(calls.some((c) => c.init.method === "PUT")).toBe(true));
-    const body = sentPut();
-    expect(body.spec.overrides.secretEnv).toEqual([{ env: "DB_PASSWORD", secret: "s1", key: "staging-password" }]);
-    expect(body.spec.overrides.env).toEqual({ MODE: "staging" });
-    noValueReads();
-  });
-
   it("shows delivery on the Deploy tab from SecretEnvDelivered", async () => {
     goTo("/applications/app1/components/c1?tab=deploy");
     mockFetch(routes);
@@ -193,9 +116,8 @@ describe("secret variables on a Deployment", () => {
 
 describe("encryption at rest on the Secrets page", () => {
   it.each([
-    ["off", "The cluster doesn't encrypt Secrets at rest"],
-    ["unknown", "It isn't known whether the cluster encrypts Secrets at rest"],
-    ["on", "Values delivered to workloads rest in the cluster encrypted"],
+    ["off", "on this cluster's disk aren't encrypted"],
+    ["unknown", "It isn't known whether the cluster encrypts secrets at rest"],
   ])("says %s", async (state, text) => {
     goTo("/secrets");
     mockFetch({ ...routes, "/v1/secrets/status": { ready: true, encryptionAtRest: state, reason: "X", message: "because" } });
@@ -204,11 +126,14 @@ describe("encryption at rest on the Secrets page", () => {
     noValueReads();
   });
 
-  it("shows nothing when the status can't be read", async () => {
+  it.each([
+    ["it's on, which its settings say", () => new Response(JSON.stringify({ ready: true, encryptionAtRest: "on", reason: "X", message: "" }))],
+    ["the status can't be read", () => json(403, { title: "forbidden", status: 403 })],
+  ])("shows nothing when %s", async (_why, answer) => {
     goTo("/secrets");
-    mockFetch(routes, (url) => (url === "/v1/secrets/status" ? json(403, { title: "forbidden", status: 403 }) : undefined));
+    mockFetch(routes, (url) => (url === "/v1/secrets/status" ? answer() : undefined));
     render(<App />);
-    await screen.findByRole("link", { name: "db" });
+    expect((await screen.findByRole("link", { name: "db" })).getAttribute("href")).toBe("/secrets/s1");
     await waitFor(() => expect(calls.some((c) => c.url === "/v1/secrets/status")).toBe(true));
     expect(screen.queryByText(/encrypt/)).toBeNull();
   });

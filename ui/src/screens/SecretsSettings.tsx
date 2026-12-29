@@ -11,10 +11,8 @@ import { LoadingState } from "../components/States";
 import { findCondition, StatusText, type StatusKind } from "../components/Status";
 import { usePermissions } from "../hooks/usePermissions";
 import { useNow, usePoll } from "../hooks/usePoll";
-import { Link } from "../lib/router";
 import { formatAge } from "../lib/time";
 import { SettingsTabs } from "./SettingsTabs";
-import { UpdatedLine } from "./common";
 import { EncryptionBanner } from "./Secrets";
 
 // The Secrets capability's settings (spec 036 plan decision 15): a
@@ -47,20 +45,17 @@ export function SecretsSettingsPage() {
 
   return (
     <>
-      <PageHeader crumbs={[{ label: "Settings", to: "/settings/notifications" }]} title="Secrets" meta={<UpdatedLine at={settings.updatedAt} now={now} />} />
+      <PageHeader crumbs={[{ label: "Settings", to: "/settings/notifications" }]} title="Secrets" />
       <SettingsTabs current="secrets" />
 
       <section className="section" aria-labelledby="ss-audit">
         <h2 id="ss-audit" className="section-title">
-          Workload audit
+          Record every read of a secret
         </h2>
-        <p>
-          The secrets store's own audit log of reads and writes of Secrets' values, by workloads with their own identity (Azure: Key Vault's diagnostic logs). Each
-          entry names the deployment and the Secret, never a value. Every caller is recorded, Serendip's own checks too, which are most of the lines.
+        <p className="state-body">
+          Names the app and the secret, never the value. The entries show under Reads on each secret's page.
         </p>
-        <p className="field-hint">
-          The entries reach the logs package when it's installed and are kept for as long as it keeps logs. Log Readers see a Secret's entries on its page.
-        </p>
+        <p className="field-hint">They need the logs package, and are kept as long as it keeps logs.</p>
         {settings.error ? (
           <RequestError error={settings.error} what="the Secrets settings" />
         ) : !s || !words ? (
@@ -69,8 +64,8 @@ export function SecretsSettingsPage() {
           <>
             <KeyValueList
               items={[
-                ["Audit", <StatusText kind={words.kind}>{words.word}</StatusText>],
-                ...(applied?.message ? [["Status", applied.message] as [string, string]] : []),
+                ["Recording", <StatusText kind={words.kind}>{words.word}</StatusText>],
+                ...(applied?.message && applied.status !== "True" ? [["Status", applied.message] as [string, string]] : []),
                 ...(applied?.status === "True" && s.spec.workloadAudit
                   ? [
                       [
@@ -83,11 +78,11 @@ export function SecretsSettingsPage() {
                   : []),
               ]}
             />
-            {confirming && body ? (
+            {confirming && body && (
               <ActionConfirm<SecretsSettings>
-                label={s.spec.workloadAudit ? "Turn the workload audit off" : "Turn the workload audit on"}
+                label={s.spec.workloadAudit ? "Stop recording" : "Start recording"}
                 request={{ method: "PUT", path: "/v1/secrets/settings", body }}
-                confirm={s.spec.workloadAudit ? "Turn it off" : "Turn it on"}
+                confirm={s.spec.workloadAudit ? "Stop recording" : "Start recording"}
                 busyLabel="Saving…"
                 onDone={() => {
                   setConfirming(false);
@@ -96,23 +91,19 @@ export function SecretsSettingsPage() {
                 onCancel={() => setConfirming(false)}
               >
                 {s.spec.workloadAudit ? (
-                  <p>Turn the workload audit off? The secrets store stops recording accesses. Entries already recorded stay for as long as logs are kept.</p>
+                  <p>New reads aren't recorded any more. What's already recorded stays as long as logs are kept.</p>
                 ) : (
-                  <p>
-                    Turn the workload audit on for the whole platform? The secrets store records every read and write of a value from then on, which adds log lines
-                    for every Secret it holds. It takes about a minute to apply, with no restart.
-                  </p>
+                  <p>Every read and write is recorded, for the whole platform. It adds log lines, and starts within a minute.</p>
                 )}
               </ActionConfirm>
-            ) : (
+            )}
               <div className="form-actions">
-                <Guarded allowed={canWrite} label={s.spec.workloadAudit ? "Turn it off" : "Turn it on"} reason="Only an Owner of the whole platform can change this.">
+                <Guarded allowed={canWrite} label={s.spec.workloadAudit ? "Stop recording" : "Start recording"} reason="Only an Owner of the whole platform can change this.">
                   <button type="button" className={s.spec.workloadAudit ? "button" : "button button--primary"} onClick={() => setConfirming(true)}>
-                    {s.spec.workloadAudit ? "Turn it off" : "Turn it on"}
+                    {s.spec.workloadAudit ? "Stop recording" : "Start recording"}
                   </button>
                 </Guarded>
               </div>
-            )}
           </>
         )}
         <ApiEquivalent request={{ method: "GET", path: "/v1/secrets/settings" }} />
@@ -128,22 +119,18 @@ export function SecretsSettingsPage() {
             items={[
               ["Ready", status.data.ready ? <StatusText kind="ok">Ready</StatusText> : <StatusText kind="warn">Not ready</StatusText>],
               [
-                "Pods without an identity",
+                "Apps without an identity",
                 status.data.podAccessRestricted ? (
                   <StatusText kind="ok">Can't connect</StatusText>
                 ) : (
                   <>
-                    <StatusText kind="unknown">Can connect</StatusText> They're still refused every Secret without a role; on Cilium a network policy keeps them out too.
+                    <StatusText kind="unknown">Can connect</StatusText>, but can't read any secret
                   </>
                 ),
               ],
             ]}
           />
         )}
-        <p className="field-hint">
-          A Secret's own page shows where its value is kept and who last wrote it. Deployments get an identity in their <Link to="/applications">components'</Link>{" "}
-          environment settings.
-        </p>
         <ApiEquivalent request={{ method: "GET", path: "/v1/secrets/status" }} />
       </section>
     </>

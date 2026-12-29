@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -150,6 +151,7 @@ func (p *Builds) StartBuild(ctx context.Context, app resource.Application, comp 
 						"url": src.Repository, "branch": src.Branch, "commit": b.Spec.Commit, "path": src.Path,
 					},
 					"dockerfile": src.Dockerfile,
+					"homePage":   src.HomePage,
 					"image":      map[string]any{"repository": imageRepository(comp.Metadata.ID)},
 				},
 			},
@@ -412,6 +414,9 @@ func observe(rs runStatus, wf *argoStatus) reconcile.BuildObservation {
 				}
 			case BuildPushStep:
 				obs.Image = n.output(ImageOutput)
+				if port, err := strconv.ParseUint(n.output(PortOutput), 10, 16); err == nil {
+					obs.Port = int32(port)
+				}
 			}
 		}
 		if phase := stepPhase(wf.Phase); later(phase, obs.Phase) {

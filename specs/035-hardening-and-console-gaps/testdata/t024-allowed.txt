@@ -1,0 +1,13 @@
+# Who may write what the policies protect (T024): POLICY USER.
+# Serendip
+objects serendip:control-plane
+containers serendip:control-plane
+# The platform's own controllers: statuses, finalizers, and what they derive (releases, rendered releases)
+objects system:serviceaccount:openchoreo-control-plane:controller-manager
+# The platform chart's install job, which creates its ClusterAuthzRoles and bindings
+objects system:serviceaccount:openchoreo-control-plane:openchoreo-authz-bootstrap
+# Kubernetes: a deleted namespace's contents, and what a deleted owner leaves
+objects system:serviceaccount:kube-system:namespace-controller
+objects system:serviceaccount:kube-system:generic-garbage-collector
+# The data plane's agent deletes an app's namespace when its Environment or Project goes
+containers system:serviceaccount:openchoreo-data-plane:cluster-agent-dataplane

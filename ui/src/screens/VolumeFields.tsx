@@ -2,10 +2,13 @@ import { apiList } from "../api/client";
 import type { Component, ComponentVolume, Environment, Volume, VolumeStorage } from "../api/types";
 import { SelectField, TextField } from "../components/Field";
 import { Icon } from "../components/Icon";
+import { RequestError } from "../components/RequestError";
+import { LoadingState } from "../components/States";
 import { StatusText } from "../components/Status";
 import { usePoll } from "../hooks/usePoll";
 import { Link } from "../lib/router";
-import { backupWords, bytesText, emptyOverride, maxVolumes, newVolumeRow, protectionText, restoreWords, storageOptions, storageWords, unitOptions, volumePath, type OverrideFields, type SizeOverrides, type VolumeRow } from "../lib/volumes";
+import { backupWords, bytesText, emptyOverride, maxVolumes, newVolumeRow, lossText, restoreWords, storageOptions, storageWords, unitOptions, volumePath, type OverrideFields, type SizeOverrides, type VolumeRow } from "../lib/volumes";
+import { scrollable } from "../lib/scrollable";
 
 // Volumes (spec 032) on the Component and Deployment pages and forms. The
 // pages about volumes themselves are in Storage.tsx, which loads on demand.
@@ -18,8 +21,7 @@ export function VolumesEditor({ rows, onChange, errors }: { rows: VolumeRow[]; o
     <fieldset>
       <legend>Volumes</legend>
       <p className="field-hint">
-        Directories whose files are kept when the app restarts or is updated. Each Environment gets its own, so they never share data. An app with a volume needs a port, runs
-        as one replica, and stops for a moment on every update.
+        Directories whose files are kept. The app needs a port, runs as one instance and stops briefly on updates.
       </p>
       <div className="rows">
         {rows.length === 0 && <p className="field-hint">None. What the app writes to its disk is gone when it restarts.</p>}
@@ -43,9 +45,10 @@ export function VolumesEditor({ rows, onChange, errors }: { rows: VolumeRow[]; o
           </div>
         )}
         <p className="field-hint">
-          Removing or renaming a volume here doesn't delete its data: it stays, unattached, until someone deletes it under <Link to="/volumes">Volumes</Link>. Most storage can't
-          resize a volume once it's made, and its kind of storage can't change. Replicated storage needs the replicatedstorage <Link to="/packages">package</Link>. Copies
-          aren't a backup.
+          Removing one keeps its files, under <Link to="/volumes">Volumes</Link>. Its size and storage seldom can change later.
+        </p>
+        <p className="field-hint">
+          Replicated storage needs its <Link to="/packages">package</Link>, and isn't a backup.
         </p>
       </div>
     </fieldset>
@@ -59,7 +62,7 @@ export function VolumeSizesEditor({ where, volumes, sizes, onChange, errors }: {
   return (
     <fieldset>
       <legend>Volumes for {where}</legend>
-      <p className="field-hint">Empty keeps the component's size. Most storage can't resize a volume once it's made, and Serendip then refuses the change. An app with a volume runs at most one replica.</p>
+      <p className="field-hint">Empty keeps the app's own size. Most storage can't resize a volume once it's made.</p>
       <div className="rows">
         {volumes.map((v) => (
           <div className="row" key={v.name}>
@@ -77,10 +80,10 @@ export function VolumeSizesEditor({ where, volumes, sizes, onChange, errors }: {
               label={`Storage of ${v.name}`}
               value={sizes[v.name]?.storage ?? ""}
               onChange={(e) => set(v.name, { storage: e.target.value as VolumeStorage | "" })}
-              options={[{ value: "", label: "As the component" }, ...storageOptions]}
+              options={[{ value: "", label: "As the app" }, ...storageOptions]}
             />
             <p className="field-hint">
-              The component's is {bytesText(v.sizeBytes)} of {v.storage ?? "local"} storage, at {v.mountPath}.
+              The app's own is {bytesText(v.sizeBytes)} of {v.storage ?? "local"} storage, at {v.mountPath}.
             </p>
           </div>
         ))}
@@ -108,15 +111,19 @@ export function ComponentVolumes({ comp, now }: { comp: Component; now: Date }) 
   const all = usePoll((s) => apiList<Volume>("/v1/volumes", s), 10_000, "comp-volumes");
   const envs = usePoll((s) => apiList<Environment>("/v1/environments", s), 60_000, "comp-volume-envs");
   const mine = (all.data ?? []).filter((v) => v.spec.component === comp.metadata.id);
-  if (declared.length === 0 && mine.length === 0) return null;
+  if (declared.length === 0 && mine.length === 0)
+    return all.error ? (
+      <RequestError error={all.error} what="volumes" />
+    ) : !all.data ? (
+      <LoadingState what="volumes" />
+    ) : (
+      <p className="state-body">This app keeps no files. Volumes are added in its configuration, under Advanced.</p>
+    );
   const envName = (id: string | undefined) => envs.data?.find((e) => e.metadata.id === id)?.metadata.name ?? id ?? "";
   return (
-    <section className="section" aria-labelledby="comp-volumes">
-      <h2 id="comp-volumes" className="section-title">
-        Volumes
-      </h2>
+    <>
       {declared.length > 0 && (
-        <div className="table-wrap">
+        <div className="table-wrap" ref={scrollable}>
           <table className="table">
             <caption className="visually-hidden">Declared volumes</caption>
             <thead>
@@ -143,20 +150,20 @@ export function ComponentVolumes({ comp, now }: { comp: Component; now: Date }) 
         </div>
       )}
       {all.error ? (
-        <p className="field-hint">The volumes each Environment has couldn't be read: {all.error.message}</p>
+        <p className="field-hint">Each environment's volumes couldn't be read: {all.error.message}</p>
       ) : mine.length === 0 ? (
-        all.data && <p className="field-hint">No Environment has one yet. Each gets its own when the component is deployed there.</p>
+        all.data && <p className="field-hint">None made yet. Each environment gets its own when the app is deployed there.</p>
       ) : (
-        <div className="table-wrap">
+        <div className="table-wrap" ref={scrollable}>
           <table className="table">
-            <caption className="visually-hidden">Each Environment's volumes</caption>
+            <caption className="visually-hidden">Each environment's volumes</caption>
             <thead>
               <tr>
                 <th scope="col">Volume</th>
                 <th scope="col">Environment</th>
                 <th scope="col">In use</th>
-                <th scope="col">Protection from node loss</th>
                 <th scope="col">Backup</th>
+                <th scope="col">If its machine is lost</th>
               </tr>
             </thead>
             <tbody>
@@ -168,11 +175,11 @@ export function ComponentVolumes({ comp, now }: { comp: Component; now: Date }) 
                       <Link to={volumePath(v.metadata.id)}>{v.spec.name ?? v.metadata.name}</Link>
                     </td>
                     <td>{envName(v.spec.environment)}</td>
-                    <td>{v.status.attachedTo ? "Yes" : "Unattached"}</td>
-                    <td>{protectionText(v)}</td>
+                    <td>{v.status.attachedTo ? "Yes" : "No"}</td>
                     <td>
                       <StatusText kind={b.kind}>{b.word}</StatusText>
                     </td>
+                    <td>{lossText(v)}</td>
                   </tr>
                 );
               })}
@@ -180,6 +187,6 @@ export function ComponentVolumes({ comp, now }: { comp: Component; now: Date }) 
           </table>
         </div>
       )}
-    </section>
+    </>
   );
 }

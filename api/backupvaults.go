@@ -6,6 +6,7 @@ import (
 	"crypto/subtle"
 	"encoding/base32"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"strings"
@@ -196,11 +197,26 @@ func (h *backupVaultsHandler) keySecret(ctx context.Context, v resource.BackupVa
 			return s, nil
 		}
 	}
-	return h.secrets.Create(ctx, resource.Secret{
-		Metadata: resource.Metadata{Name: v.Metadata.Name + "-backup-key", Labels: map[string]string{vaultLabel: v.Metadata.ID}},
-		Spec:     resource.SecretSpec{Path: vaultKeyPath(v)},
-	})
+	// A key that was replaced keeps its Secret, and a person may have used
+	// the name, so the next free one is taken: x-backup-key, x-backup-key-2.
+	name := v.Metadata.Name + "-backup-key"
+	for n := 1; ; n++ {
+		try := name
+		if n > 1 {
+			try = fmt.Sprintf("%s-%d", name, n)
+		}
+		s, err := h.secrets.Create(ctx, resource.Secret{
+			Metadata: resource.Metadata{Name: try, Labels: map[string]string{vaultLabel: v.Metadata.ID}},
+			Spec:     resource.SecretSpec{Path: vaultKeyPath(v)},
+		})
+		if n == maxKeyNames || !errors.Is(err, store.ErrDuplicate) {
+			return s, err
+		}
+	}
 }
+
+// maxKeyNames bounds the search for a free name.
+const maxKeyNames = 100
 
 func vaultKeyPath(v resource.BackupVault) string { return "backupvaults/" + v.Metadata.ID + "/key" }
 

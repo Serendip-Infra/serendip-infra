@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BackupVault, Condition, RecoveryPoint, Volume } from "../api/types";
-import { backupWords, bytesText, fromSize, fromSizeOverrides, outageText, pointWords, protectionText, restoreWords, scheduledCount, scheduleText, sizeError, sizeText, spaceText, storageWords, timeZoneOK, toSize, toSizeOverrides, fromVolumeRows, toVolumeRows, vaultWords, volumeErrors, type VolumeRow } from "./volumes";
+import { backupWords, bytesText, fromSize, fromSizeOverrides, outageText, pointWords, protectionText, restoreWords, scheduledCount, scheduleText, sizeError, spaceText, storageWords, timeZoneOK, toSize, toSizeOverrides, fromVolumeRows, toVolumeRows, vaultWords, volumeErrors, type VolumeRow } from "./volumes";
 
 const at = "2026-12-20T10:00:00Z";
 const now = new Date("2026-12-20T12:00:00Z");
@@ -61,13 +61,12 @@ describe("declared volumes", () => {
 describe("a volume in words", () => {
   it("keeps protection and backups apart", () => {
     const v = vol({ protection: { copies: 1 }, sizeEnforced: false });
-    expect(protectionText(v)).toBe("None: the data is on one node");
+    expect(protectionText(v)).toBe("Its files are lost: they're on one machine");
     expect(backupWords(v, now)).toEqual({ kind: "warn", word: "Never backed up" });
-    expect(sizeText(v)).toContain("It isn't a limit");
     expect(protectionText(vol({}))).toBe("Not known yet");
-    expect(protectionText(vol({ protection: { copies: 0 } }))).toBe("None: the data is gone");
-    expect(protectionText(vol({ protection: { copies: 1, wanted: 2 } }))).toBe("Reduced: 1 of 2 copies now, so losing that node loses the data");
-    expect(protectionText(vol({ protection: { copies: 2, wanted: 2 } }))).toBe("2 copies, each on another node");
+    expect(protectionText(vol({ protection: { copies: 0 } }))).toBe("The files are gone already");
+    expect(protectionText(vol({ protection: { copies: 1, wanted: 2 } }))).toBe("Reduced: 1 of 2 copies now, so losing that machine loses the files");
+    expect(protectionText(vol({ protection: { copies: 2, wanted: 2 } }))).toBe("2 copies, each on another machine");
   });
   it("says when backups go wrong, and when the last good one was", () => {
     expect(backupWords(vol({ lastBackup: at }), now).kind).toBe("ok");

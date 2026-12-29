@@ -20,6 +20,7 @@ import { ApiEquivalent, type ApiRequest } from "../components/ApiEquivalent";
 import { KeyValueList } from "../components/Data";
 import { SelectField, TextAreaField, TextField } from "../components/Field";
 import { Guarded } from "../components/Guarded";
+import { Expand } from "../components/Small";
 import { LoadingState, Notice } from "../components/States";
 import { StatusText, type StatusKind } from "../components/Status";
 import { usePermissions, type Access } from "../hooks/usePermissions";
@@ -43,6 +44,7 @@ import { action, investigationActions } from "../lib/permissions";
 import { Link } from "../lib/router";
 import { formatAge } from "../lib/time";
 import { Failure, useWrite } from "./common";
+import { scrollable } from "../lib/scrollable";
 
 // Spec 029 T015: the Investigation panel on an Incident's page. A run's
 // report is model output: every string in it is shown as text, never as
@@ -111,10 +113,10 @@ export function InvestigationPanel({ i, invs, access, target, now, onChanged }: 
       )}
       {invs.error && <Failure error={invs.error} what="The investigations couldn't be read." />}
       {!invs.data && !invs.error && <LoadingState what="the investigations" />}
-      {active && active.spec.purpose === "postmortem" && <p className="field-hint">A postmortem draft is being written. A new investigation can start once it finishes.</p>}
+      {active && active.spec.purpose === "postmortem" && <p className="field-hint">A postmortem draft is being written. You can investigate again after it.</p>}
       {invs.data && !shown && !starting && (
         <p className="state-body">
-          Not investigated yet. An investigation reads this incident's records and its stored logs, metrics and traces, then reports the likely causes with the evidence for each. It changes nothing.
+          AI can read the logs, metrics and changes around it, and say what likely caused it. It changes nothing.
         </p>
       )}
       {shown && <InvestigationView i={i} inv={shown} access={access} target={target} now={now} onChanged={changed} />}
@@ -168,7 +170,7 @@ function StartForm({ i, access, onDone, onCancel }: { i: Incident; access: Acces
       {mayRaise && (
         <label className="checkbox">
           <input type="checkbox" checked={cluster} onChange={(e) => setCluster(e.target.checked)} />
-          With cluster access: it may also read Deployments' live state, events and logs from the cluster
+          Let it also read live state and logs from the cluster
         </label>
       )}
       {w.failure && <Failure error={w.failure} what="The investigation didn't start." />}
@@ -196,7 +198,6 @@ function InvestigationView({ i, inv, access, target, now, onChanged }: { i: Inci
   const rep = inv.status.report;
   const at = (t: string) => `${new Date(t).toLocaleString()} (${formatAge(t, now)})`;
   const facts: Array<[string, ReactNode]> = [
-    ["State", <InvestigationStateText inv={inv} />],
     ["Asked", `${at(inv.status.requestedAt)}${inv.status.requestedBy ? `, by ${who(inv.status.requestedBy)}` : inv.spec.trigger === "automatic" ? ", automatically" : ""}`],
   ];
   if (inv.status.runner) facts.push(["Runner", `${runnerWord[inv.status.runner.type] ?? inv.status.runner.type}${inv.status.runner.name ? ` (${inv.status.runner.name})` : ""}, as ${who(inv.status.runner.principal)}`]);
@@ -211,7 +212,9 @@ function InvestigationView({ i, inv, access, target, now, onChanged }: { i: Inci
   return (
     <div className="rows" aria-label={`Investigation ${iid}`}>
       <div className="pipeline-head">
-        <h3 className="subsection-title">{inv.status.state === "succeeded" || inv.status.state === "failed" || inv.status.state === "cancelled" ? "Investigation" : "Investigation in progress"}</h3>
+        <p role="status">
+          <InvestigationStateText inv={inv} />
+        </p>
         {isActive(inv) && (
           <Guarded allowed={canWrite} label="Cancel investigation" reason="Your roles here don't allow cancelling investigations.">
             <button type="button" className="button" disabled={open === "cancel"} onClick={() => setOpen("cancel")}>
@@ -225,7 +228,6 @@ function InvestigationView({ i, inv, access, target, now, onChanged }: { i: Inci
           <p>The run stops at its next read. What it found so far isn't kept.</p>
         </ActionConfirm>
       )}
-      <KeyValueList items={facts} />
       {inv.status.state === "failed" && (
         <Notice tone="danger">
           <p>{(inv.status.reason && reasonWord[inv.status.reason]) ?? "It failed."}</p>
@@ -254,7 +256,7 @@ function InvestigationView({ i, inv, access, target, now, onChanged }: { i: Inci
       {(inv.status.validation ?? []).length > 0 && (
         <div>
           <h4 className="subsection-title">What the server dropped from the report</h4>
-          <p className="field-hint">The report was checked against what the run actually read. The server changed or left out these parts.</p>
+          <p className="field-hint">They didn't match what the run actually read.</p>
           <ul className="plain-list" aria-label="Dropped from the report">
             {(inv.status.validation ?? []).map((v, n) => (
               <li key={n}>
@@ -264,6 +266,9 @@ function InvestigationView({ i, inv, access, target, now, onChanged }: { i: Inci
           </ul>
         </div>
       )}
+      <Expand title="How it ran">
+        <KeyValueList items={facts} />
+      </Expand>
       <ReadPath inv={inv} target={target} />
     </div>
   );
@@ -286,8 +291,8 @@ function ClusterAccess({ i, inv, offer, access, open, onOpen, onClose, onDone }:
     <Notice>
       <p>
         {offer === "continue"
-          ? "It found no likely cause from stored data, and it was refused reads of the live cluster. A new run can continue from what it found, with cluster access."
-          : "It's asking for reads of the live cluster. Allowing them lets this run read Deployments' live state, events and logs from its next read on."}
+          ? "It found no likely cause in the stored data. A new run can go on with the live cluster."
+          : "It's asking to read live state, events and logs from the cluster."}
       </p>
       {!open && (
         <Guarded allowed={access.can(investigationActions.access)} label={label} reason="Only a person whose roles include raising an investigation's access can allow this.">
@@ -523,7 +528,7 @@ function RecommendationCard({ i, inv, r, causes, judged, access, target, onChang
           onCancel={() => setApplying(false)}
         >
           <p>
-            This sends the request above as you, through the ordinary route, so your roles decide it. The audit log records this investigation as its cause.
+            It's sent as you, so your roles decide it. The audit log names this investigation as its cause.
           </p>
         </ActionConfirm>
       )}
@@ -556,7 +561,7 @@ export function ReadLog({ path, target, log = "inv" }: { path: Array<Investigati
   return (
     <details id={`${log}-reads`}>
       <summary>What it read ({path.length === 1 ? "1 read" : `${path.length} reads`})</summary>
-      <div className="table-wrap">
+      <div className="table-wrap" ref={scrollable}>
         <table className="table">
           <caption className="visually-hidden">The reads made, in order</caption>
           <thead>
@@ -602,7 +607,7 @@ function History({ list, shown, now, onShow }: { list: Investigation[]; shown: I
   return (
     <>
       <h3 className="subsection-title">Earlier investigations</h3>
-      <div className="table-wrap">
+      <div className="table-wrap" ref={scrollable}>
         <table className="table">
           <caption className="visually-hidden">This incident's investigations, newest first</caption>
           <thead>

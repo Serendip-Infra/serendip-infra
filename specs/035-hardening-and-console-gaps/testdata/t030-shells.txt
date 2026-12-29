@@ -1,0 +1,70 @@
+# Spec 035 T030, 2026-12-28 (t030-shells.py). Which processes of a terminal are left.
+# close: WebSocket closed in order; cut: connection reset; ctrl-d: end-of-input typed, then closed;
+# v5-eof: the newer protocol's end-of-input, then closed; sweep: closed, then a second command ends
+# every process that carries the session's mark. bare: started with env -i, so without the mark.
+
+# default: kubelet v1.36.4+k3s1, containerd://2.3.4-k3s1.36
+pod              doing    ended by before                                  about 5 s after                         30 s later
+busybox-root     sleep    close    shell fore back nohup setsid bare       shell fore back nohup setsid bare       same
+busybox-root     sleep    cut      shell fore back nohup setsid bare       back nohup setsid bare                  same
+busybox-root     sleep    ctrl-d   shell fore back nohup setsid bare       shell fore back nohup setsid bare       same
+busybox-root     sleep    v5-eof   shell fore back nohup setsid bare       shell fore back nohup setsid bare       same
+busybox-root     sleep    sweep    shell fore back nohup setsid bare       bare                                    same  HUP 5; KILL 1; left 0, uncollected 8
+busybox-root     prompt   close    shell back nohup setsid bare            shell back nohup setsid bare            same
+busybox-root     prompt   cut      shell back nohup setsid bare            back nohup setsid bare                  same
+busybox-root     prompt   ctrl-d   shell back nohup setsid bare            back nohup setsid bare                  same
+busybox-root     prompt   v5-eof   shell back nohup setsid bare            shell back nohup setsid bare            same
+busybox-root     prompt   sweep    shell back nohup setsid bare            bare                                    same  HUP 4; KILL 1; left 0, uncollected 8
+busybox-hardened sleep    close    shell fore back nohup setsid bare       shell fore back nohup setsid bare       same
+busybox-hardened sleep    cut      shell fore back nohup setsid bare       back nohup setsid bare                  same
+busybox-hardened sleep    ctrl-d   shell fore back nohup setsid bare       shell fore back nohup setsid bare       same
+busybox-hardened sleep    v5-eof   shell fore back nohup setsid bare       shell fore back nohup setsid bare       same
+busybox-hardened sleep    sweep    shell fore back nohup setsid bare       bare                                    same  HUP 5; KILL 1; left 0, uncollected 7
+busybox-hardened prompt   close    shell back nohup setsid bare            shell back nohup setsid bare            same
+busybox-hardened prompt   cut      shell back nohup setsid bare            back nohup setsid bare                  same
+busybox-hardened prompt   ctrl-d   shell back nohup setsid bare            back nohup setsid bare                  same
+busybox-hardened prompt   v5-eof   shell back nohup setsid bare            shell back nohup setsid bare            same
+busybox-hardened prompt   sweep    shell back nohup setsid bare            bare                                    same  HUP 4; KILL 1; left 0, uncollected 7
+debian-hardened  sleep    close    shell fore back nohup setsid bare       shell fore back nohup setsid bare       same
+debian-hardened  sleep    cut      shell fore back nohup setsid bare       back nohup setsid bare                  same
+debian-hardened  sleep    ctrl-d   shell fore back nohup setsid bare       shell fore back nohup setsid bare       same
+debian-hardened  sleep    v5-eof   shell fore back nohup setsid bare       shell fore back nohup setsid bare       same
+debian-hardened  sleep    sweep    shell fore back nohup setsid bare       bare                                    same  HUP 5; KILL 1; left 0, uncollected 16
+debian-hardened  prompt   close    shell back nohup setsid bare            shell back nohup setsid bare            same
+debian-hardened  prompt   cut      shell back nohup setsid bare            back nohup setsid bare                  same
+debian-hardened  prompt   ctrl-d   shell back nohup setsid bare            back nohup setsid bare                  same
+debian-hardened  prompt   v5-eof   shell back nohup setsid bare            shell back nohup setsid bare            same
+debian-hardened  prompt   sweep    shell back nohup setsid bare            bare                                    same  HUP 4; KILL 1; left 0, uncollected 16
+
+# kind-serendip-t018: kubelet v1.34.0, containerd://2.1.3
+pod              doing    ended by before                                  about 5 s after                         30 s later
+busybox-root     sleep    close    shell fore back nohup setsid bare       shell fore back nohup setsid bare       same
+busybox-root     sleep    cut      shell fore back nohup setsid bare       back nohup setsid bare                  same
+busybox-root     sleep    ctrl-d   shell fore back nohup setsid bare       shell fore back nohup setsid bare       same
+busybox-root     sleep    v5-eof   shell fore back nohup setsid bare       shell fore back nohup setsid bare       same
+busybox-root     sleep    sweep    shell fore back nohup setsid bare       bare                                    same  HUP 5; KILL 1; left 0, uncollected 8
+busybox-root     prompt   close    shell back nohup setsid bare            shell back nohup setsid bare            same
+busybox-root     prompt   cut      shell back nohup setsid bare            back nohup setsid bare                  same
+busybox-root     prompt   ctrl-d   shell back nohup setsid bare            back nohup setsid bare                  same
+busybox-root     prompt   v5-eof   shell back nohup setsid bare            shell back nohup setsid bare            same
+busybox-root     prompt   sweep    shell back nohup setsid bare            bare                                    same  HUP 4; KILL 1; left 0, uncollected 8
+busybox-hardened sleep    close    shell fore back nohup setsid bare       shell fore back nohup setsid bare       same
+busybox-hardened sleep    cut      shell fore back nohup setsid bare       back nohup setsid bare                  same
+busybox-hardened sleep    ctrl-d   shell fore back nohup setsid bare       shell fore back nohup setsid bare       same
+busybox-hardened sleep    v5-eof   shell fore back nohup setsid bare       shell fore back nohup setsid bare       same
+busybox-hardened sleep    sweep    shell fore back nohup setsid bare       bare                                    same  HUP 5; KILL 1; left 0, uncollected 7
+busybox-hardened prompt   close    shell back nohup setsid bare            shell back nohup setsid bare            same
+busybox-hardened prompt   cut      shell back nohup setsid bare            back nohup setsid bare                  same
+busybox-hardened prompt   ctrl-d   shell back nohup setsid bare            back nohup setsid bare                  same
+busybox-hardened prompt   v5-eof   shell back nohup setsid bare            shell back nohup setsid bare            same
+busybox-hardened prompt   sweep    shell back nohup setsid bare            bare                                    same  HUP 4; KILL 1; left 0, uncollected 7
+debian-hardened  sleep    close    shell fore back nohup setsid bare       shell fore back nohup setsid bare       same
+debian-hardened  sleep    cut      shell fore back nohup setsid bare       back nohup setsid bare                  same
+debian-hardened  sleep    ctrl-d   shell fore back nohup setsid bare       shell fore back nohup setsid bare       same
+debian-hardened  sleep    v5-eof   shell fore back nohup setsid bare       shell fore back nohup setsid bare       same
+debian-hardened  sleep    sweep    shell fore back nohup setsid bare       bare                                    same  HUP 5; KILL 1; left 0, uncollected 16
+debian-hardened  prompt   close    shell back nohup setsid bare            shell back nohup setsid bare            same
+debian-hardened  prompt   cut      shell back nohup setsid bare            back nohup setsid bare                  same
+debian-hardened  prompt   ctrl-d   shell back nohup setsid bare            back nohup setsid bare                  same
+debian-hardened  prompt   v5-eof   shell back nohup setsid bare            shell back nohup setsid bare            same
+debian-hardened  prompt   sweep    shell back nohup setsid bare            bare                                    same  HUP 4; KILL 1; left 0, uncollected 16

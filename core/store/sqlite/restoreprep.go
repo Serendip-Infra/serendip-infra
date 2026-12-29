@@ -330,6 +330,26 @@ func (p restorePrep) httpsNotApplied() error {
 	return nil
 }
 
+// protectionNotApplied does the same for the protection setting (spec 035):
+// the old cluster held it, and nobody has looked at this one.
+func (p restorePrep) protectionNotApplied() error {
+	s, err := readProtection(p.ctx, p.tx)
+	if err != nil || (s.Status.InCluster == "" && len(s.Status.Conditions) == 0) {
+		return err
+	}
+	s.Status.InCluster = ""
+	for i := range s.Status.Conditions {
+		c := &s.Status.Conditions[i]
+		c.Status, c.Reason, c.LastTransitionTime = resource.ConditionUnknown, resource.ReasonRestoredFrom, p.now
+		c.Message = "restored from a platform backup, and not applied on this cluster yet: it's applied after the resume"
+	}
+	if err := setProtectionStatusIn(p.ctx, p.tx, s.Status, p.now); err != nil {
+		return fmt.Errorf("protection: %w", err)
+	}
+	p.changed["protection"]++
+	return nil
+}
+
 type restorePrep struct {
 	ctx     context.Context
 	t       store.Tx
@@ -499,14 +519,35 @@ func (p restorePrep) dropOldCluster() error {
 	// A Deployment's Ready said how it ran on the old cluster. Until its
 	// reconciler runs after the resume, nothing runs it here (T018).
 	deployments := NewStore[resource.DeploymentSpec, resource.DeploymentStatus](p.db, resource.KindDeployment)
+	// Nor was this cluster given the version the old one was moving to.
 	if err := prepEach(p, deployments, "deployments", func(d *resource.Deployment) bool {
+		moving := d.Status.RollingOut != ""
+		d.Status.RollingOut = ""
 		if !slices.ContainsFunc(d.Status.Conditions, func(c resource.Condition) bool { return c.Type == "Ready" }) {
-			return false
+			return moving
 		}
 		d.Status.Conditions = setPrepCondition(d.Status.Conditions, "Ready", resource.ConditionUnknown, resource.ReasonRestoredFrom,
 			"restored from a platform backup, and not running on this cluster yet: it's deployed after the resume", p.now)
 		return true
 	}); err != nil {
+		return err
+	}
+	// What a package's last full install applied went to the old cluster.
+	// Kept, its installer would take this one's for installed and broken,
+	// and repair it a piece at a time with growing waits (spec 035 T038).
+	packages := NewStore[resource.ProviderInstanceSpec, resource.ProviderInstanceStatus](p.db, resource.KindProviderInstance)
+	if err := prepEach(p, packages, "packages", func(i *resource.ProviderInstance) bool {
+		if i.Status.Applied == "" && len(i.Status.Conditions) == 0 {
+			return false
+		}
+		i.Status.Applied = ""
+		i.Status.Conditions = setPrepCondition(i.Status.Conditions, "Ready", resource.ConditionUnknown, resource.ReasonRestoredFrom,
+			"restored from a platform backup, and not installed on this cluster yet: it's installed after the resume", p.now)
+		return true
+	}); err != nil {
+		return err
+	}
+	if err := p.protectionNotApplied(); err != nil {
 		return err
 	}
 	if err := p.httpsNotApplied(); err != nil {

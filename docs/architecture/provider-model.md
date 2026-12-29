@@ -110,7 +110,8 @@ data, not a list in the wizard:
   adds an option.
 - **Only a built provider can be the default:**
   `CapabilityRegistry.WithProviders` makes `SetDefault` (and `PUT
-  /v1/capabilities/{name}/default`) refuse one that isn't built, and
+  /v1/capabilities/{name}/default`) refuse one that isn't built, or any
+  other for what was chosen at bootstrap (spec 035), and
   `TestCatalogueMatchesWiring` keeps the catalogue's `built` marks in step
   with what `serendipd`'s composition root wires.
 - **Setup's choice is a default:** confirming the wizard sets each
@@ -401,6 +402,37 @@ applied and apply cannot remove it. Clusters created under specs 007-013 may
 carry such leftovers; clean up by hand by removing the field with `kubectl`.
 New clusters are clean. Rewriting `managedFields` was rejected as not worth
 its risk for a project with no production clusters.
+
+**Merge patches and creates** name `serendip` as their field manager too, since
+spec 035 T025. Helm's own writes say `helm`: it has no setting for that name, so
+its writes are told apart by the user, below.
+
+## Who Serendip is in the cluster (spec 035 T025)
+
+Serendip's requests are the user `serendip:control-plane`'s, so the cluster can
+tell them from an administrator's. Every request's user agent is `serendip`
+(Helm's is `Helm/<version>`).
+
+- **The credential** is a client certificate from the cluster's own CA, through a
+  `CertificateSigningRequest`. It names no group: its rights come only from the
+  ClusterRoleBinding `serendip-control-plane` (cluster-admin), and end with it (RP-355).
+- **`serendipd cluster-identity ensure --admin-kubeconfig <path> --kubeconfig <path>
+  [--owner <user>]`** makes it, before a start. It reads the administrator's
+  kubeconfig and never copies it. A certificate that the cluster accepts, with more than a third
+  of its life left, is kept, and an older one when the cluster signs no other. It waits
+  a minute for a cluster that is starting; when that one doesn't answer (or answers 5xx),
+  a certificate that hasn't ended is kept too, unless the cluster refused it. Run by root
+  without `--owner`, it leaves the file its owner.
+- **`serendipd` renews it** when a third of its life is left (`core/reconcile`'s
+  `KeepClusterIdentity`), paused and before setup included. The new one is tried
+  against the cluster, then written to the file, then used. The API server checks
+  a certificate's dates on each request, so new requests get new connections, and
+  requests under way finish on theirs. Helm reads the file at each run.
+- **In Activity** each certificate has one entry (`ClusterCredential`, by
+  `system:cluster-identity`): its fingerprint and dates. `serendipd` writes it, for the one
+  made before its start too, since the command never opens the store.
+- **With any other kubeconfig** `serendipd` works as before, says so once in its
+  log, and never renews it.
 
 ## Lazy provider handles (spec 014)
 

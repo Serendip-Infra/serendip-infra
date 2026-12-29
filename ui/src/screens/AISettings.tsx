@@ -1,8 +1,10 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { apiFetch, apiList } from "../api/client";
 import type { AIConnection, AIConnectionSpec, AIConnectionTest, AISettings, AIStatus, ProviderInstance, Secret } from "../api/types";
 import { ActionConfirm } from "../components/ActionConfirm";
 import { ApiEquivalent } from "../components/ApiEquivalent";
+import { DialogForm } from "../components/DialogForm";
+import { Expand } from "../components/Small";
 import { KeyValueList } from "../components/Data";
 import { SelectField, TextField } from "../components/Field";
 import { Guarded } from "../components/Guarded";
@@ -18,8 +20,9 @@ import { gib, tierWords } from "../lib/investigations";
 import { aiActions } from "../lib/permissions";
 import { Link } from "../lib/router";
 import { formatAge } from "../lib/time";
-import { Failure, UpdatedLine, useWrite } from "./common";
+import { Failure, useWrite } from "./common";
 import { SettingsTabs } from "./SettingsTabs";
+import { scrollable } from "../lib/scrollable";
 
 // Spec 029 T015: the AI page in platform settings. The connection and the
 // masking classes are singletons at "/", written only by an Owner there
@@ -37,12 +40,9 @@ export function AISettingsPage() {
   const refresh = () => (status.refresh(), conn.refresh());
   return (
     <>
-      <PageHeader crumbs={[{ label: "Settings", to: "/settings/notifications" }]} title="AI" meta={<UpdatedLine at={status.updatedAt} now={now} />} />
+      <PageHeader crumbs={[{ label: "Settings", to: "/settings/notifications" }]} title="AI" />
       <SettingsTabs current="ai" />
-      <p>
-        AI investigations read an incident's records and stored data, then report likely causes with evidence. A runner does the work: the built-in runner with the connection below, a watcher
-        (<span className="mono">serendip investigate --watch</span>), or the Claude Code plugin.
-      </p>
+      <p className="state-body">AI investigates incidents: it reads their records and stored data, then reports likely causes with evidence. It changes nothing.</p>
       <StatusSection status={status} now={now} />
       <ConnectionSection conn={conn} access={access} now={now} onChanged={refresh} />
       <LocalModel status={status.data} conn={conn.data} />
@@ -67,16 +67,25 @@ function StatusSection({ status, now }: { status: ReturnType<typeof usePoll<AISt
           <p role="status">
             {s.runnerConnected ? <StatusText kind="ok">A runner is connected</StatusText> : <StatusText kind="warn">No runner connected</StatusText>}
           </p>
-          {!s.runnerConnected && <p>Investigations wait for a runner, then fail as "no runner" if none takes them.</p>}
+          {!s.runnerConnected && <p>Investigations wait for one, and fail if none comes.</p>}
+          {s.tier === "tooSmall" ? (
+            !s.runnerConnected && (
+              <Notice>
+                <p>A local model needs a GPU with 6 GiB free, and there's none here.</p>
+                <p>Connect a model on your network below, or use the Claude Code plugin.</p>
+              </Notice>
+            )
+          ) : (
+            s.hint && <p className="field-hint">{s.hint}</p>
+          )}
           <KeyValueList items={statusFacts(s)} />
-          {s.hint && <Notice>{s.hint}</Notice>}
-          <h3 className="subsection-title">Watchers seen in the last 10 minutes</h3>
+          <h3 className="subsection-title">People lending their own AI, last 10 minutes</h3>
           {(s.watchers ?? []).length === 0 ? (
             <p className="state-body">
-              None. A person runs <span className="mono">serendip investigate --watch</span> to lend their own Claude Code to investigations.
+              None. Run <span className="mono">serendip investigate --watch</span> to lend yours.
             </p>
           ) : (
-            <div className="table-wrap">
+            <div className="table-wrap" ref={scrollable}>
               <table className="table">
                 <caption className="visually-hidden">Watchers seen in the last 10 minutes</caption>
                 <thead>
@@ -147,9 +156,9 @@ function ConnectionSection({ conn, access, now, onChanged }: { conn: ReturnType<
     <section className="section" aria-labelledby="ai-connection">
       <div className="pipeline-head">
         <h2 id="ai-connection" className="section-title">
-          Built-in runner's connection
+          Built-in runner
         </h2>
-        {c && !open && (
+        {c && (
           <span className="form-actions">
             <Guarded allowed={canWrite} label="Edit connection" reason={ownerOnly}>
               <button type="button" className="button" onClick={() => setOpen("edit")}>
@@ -171,22 +180,30 @@ function ConnectionSection({ conn, access, now, onChanged }: { conn: ReturnType<
       {c && open === "edit" && <ConnectionForm c={c} onDone={() => (setOpen(undefined), onChanged())} onCancel={() => setOpen(undefined)} />}
       {c && open === "test" && (
         <ActionConfirm<AIConnection> label="Test the connection" request={{ method: "POST", path: "/v1/ai/connection/test" }} confirm="Test connection" busyLabel="Testing…" onDone={() => (setOpen(undefined), onChanged())} onCancel={() => setOpen(undefined)}>
-          <p>Sends one short request to the model, asking it to call a tool, and records how it went. It can take up to a minute.</p>
+          <p>It sends the model one short request, and can take up to a minute.</p>
         </ActionConfirm>
       )}
-      {c && open !== "edit" && (
+      {c && (
         <KeyValueList
           items={[
             ["State", c.spec.enabled ? "On" : "Off"],
             ["Endpoint", c.spec.baseURL ? <span className="mono">{c.spec.baseURL}</span> : "Not set"],
             ["Model", c.spec.model ? <span className="mono">{c.spec.model}</span> : "Not set"],
             ["API key", c.spec.apiKeySecret ? <Link to={`/secrets/${encodeURIComponent(c.spec.apiKeySecret)}`}>Secret {c.spec.apiKeySecret}</Link> : "None"],
-            ["Context", `${c.spec.contextTokens || 16384} tokens`],
-            ["Time limit", `${c.spec.timeoutMinutes || 30} minutes a run`],
-            ["Set by", c.spec.source === "package" ? "The local-model package" : "A person"],
             ["Last test", c.status.lastTest ? testWords(c.status.lastTest, now) : "Not tested"],
           ]}
         />
+      )}
+      {c && (
+        <Expand title="Limits, and who set it">
+          <KeyValueList
+            items={[
+              ["Context", `${c.spec.contextTokens || 16384} tokens`],
+              ["Time limit", `${c.spec.timeoutMinutes || 30} minutes a run`],
+              ["Set by", c.spec.source === "package" ? "The local AI model package" : "A person"],
+            ]}
+          />
+        </Expand>
       )}
       <ApiEquivalent request={{ method: "GET", path: "/v1/ai/connection" }} />
     </section>
@@ -215,35 +232,33 @@ function ConnectionForm({ c, onDone, onCancel }: { c: AIConnection; onDone: () =
   const body = { metadata: { resourceVersion: c.metadata.resourceVersion ?? 0 }, spec };
   const secretOptions = [{ value: "", label: "No key" }, ...(secrets.data ?? []).map((s) => ({ value: s.metadata.id, label: s.metadata.name }))];
   if (secret && !secretOptions.some((o) => o.value === secret)) secretOptions.push({ value: secret, label: secret });
-  function submit(e: FormEvent) {
-    e.preventDefault();
+  function submit() {
     void w.run("PUT", "/v1/ai/connection", body, onDone);
   }
   return (
-    <form className="panel form" onSubmit={submit} noValidate aria-label="AI connection">
-      {c.spec.source === "package" && <Notice>The local-model package set this connection. Changes here are kept until the package is removed.</Notice>}
+    <DialogForm
+      title="AI connection"
+      submit="Save connection"
+      busyLabel="Saving…"
+      busy={w.busy}
+      failure={w.failure && <Failure error={w.failure} what="The connection wasn't saved." />}
+      request={{ method: "PUT", path: "/v1/ai/connection", body }}
+      onSubmit={submit}
+      onCancel={onCancel}
+    >
+      {c.spec.source === "package" && <Notice>The local AI model package set this. Your changes stay until it's removed.</Notice>}
       <label className="checkbox">
         <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
         On: the built-in runner takes investigations
       </label>
       <TextField id="ai-base-url" label="Endpoint" hint="An OpenAI-compatible base URL, such as http://192.168.1.20:8080/v1. No credentials in it." mono value={baseURL} onChange={(e) => setBaseURL(e.target.value)} />
       <TextField id="ai-model" label="Model" mono value={model} maxLength={256} onChange={(e) => setModel(e.target.value)} />
-      <SelectField id="ai-key" label="API key" hint="A Secret holding the key. The server reads it for you, so you need to be allowed to read its value." options={secretOptions} value={secret} onChange={(e) => setSecret(e.target.value)} />
+      <SelectField id="ai-key" label="API key" hint="A Secret you're allowed to read the value of." options={secretOptions} value={secret} onChange={(e) => setSecret(e.target.value)} />
       <div className="form-row">
         <TextField id="ai-context" label="Context, in tokens" hint="16384 by default." inputMode="numeric" value={context} onChange={(e) => setContext(e.target.value)} />
         <TextField id="ai-timeout" label="Time limit, in minutes" hint="30 by default, at most 240." inputMode="numeric" value={timeout} onChange={(e) => setTimeoutText(e.target.value)} />
       </div>
-      {w.failure && <Failure error={w.failure} what="The connection wasn't saved." />}
-      <div className="form-actions">
-        <button type="submit" className="button button--primary" disabled={w.busy}>
-          {w.busy ? "Saving…" : "Save connection"}
-        </button>
-        <button type="button" className="button" onClick={onCancel} disabled={w.busy}>
-          Cancel
-        </button>
-      </div>
-      <ApiEquivalent request={{ method: "PUT", path: "/v1/ai/connection", body }} />
-    </form>
+    </DialogForm>
   );
 }
 
@@ -266,14 +281,13 @@ function LocalModel({ status, conn }: { status: AIStatus | undefined; conn: AICo
           <p>{pkg.description}</p>
           <KeyValueList
             items={[
-              ["Package", <span className="mono">{pkg.provider}</span>],
               ["Installed", installed === undefined ? "Checking…" : installed ? "Yes" : "No"],
-              ["Offered here", pkg.installable === false ? (pkg.notInstallable ?? "No: it doesn't fit this hardware.") : status?.tier === "tooSmall" ? "No: the hardware is too small." : "Yes"],
-              ["Connection", conn?.spec.source === "package" ? "Points at the installed local model" : "Set by a person, not the package"],
+              ["Offered here", status?.tier === "tooSmall" ? "No: it needs a GPU with 6 GiB free." : pkg.installable === false ? (pkg.notInstallable ?? "No: it doesn't fit this hardware.") : "Yes"],
+              ["Connection", conn?.spec.source === "package" ? "Uses this local model" : "Uses the one set above"],
             ]}
           />
           <p>
-            <Link to="/packages">Install or remove it on the Packages page</Link>, which shows what it costs.
+            <Link to="/packages">Install or remove it in Packages</Link>
           </p>
         </>
       )}
@@ -285,8 +299,8 @@ function LocalModel({ status, conn }: { status: AIStatus | undefined; conn: AICo
 
 const classes: Array<{ key: keyof AISettings["spec"]["mask"]; label: string; hint: string }> = [
   { key: "emails", label: "Email addresses", hint: "Shown to the model as [email]." },
-  { key: "publicIPs", label: "Public IP addresses", hint: "Shown as [ip]. Private, loopback, link-local and shared addresses are never masked." },
-  { key: "tokens", label: "Tokens", hint: "JWTs, Bearer values, cloud and Git hosting keys, and private-key blocks, shown as [token]." },
+  { key: "publicIPs", label: "Public IP addresses", hint: "Shown as [ip]. Private addresses are never masked." },
+  { key: "tokens", label: "Tokens", hint: "Access tokens, cloud and Git keys and private keys, shown as [token]." },
 ];
 
 function MaskSection({ access }: { access: Access }) {
@@ -297,9 +311,9 @@ function MaskSection({ access }: { access: Access }) {
     <section className="section" aria-labelledby="ai-masking">
       <div className="pipeline-head">
         <h2 id="ai-masking" className="section-title">
-          Masking
+          What the AI never sees
         </h2>
-        {s && !editing && (
+        {s && (
           <Guarded allowed={access.can(aiActions.settingsWrite)} label="Edit masking" reason={ownerOnly}>
             <button type="button" className="button" onClick={() => setEditing(true)}>
               Edit masking
@@ -307,11 +321,11 @@ function MaskSection({ access }: { access: Access }) {
           </Guarded>
         )}
       </div>
-      <p>Secret values are always masked before anything reaches a model. These classes are masked too while they're on.</p>
+      <p>Secrets' values are always hidden from the model. You can hide these too:</p>
       {settings.error && <RequestError error={settings.error} what="AI settings" />}
       {!s && !settings.error && <LoadingState what="the masking settings" />}
       {s && editing && <MaskForm s={s} onDone={() => (setEditing(false), settings.refresh())} onCancel={() => setEditing(false)} />}
-      {s && !editing && <KeyValueList items={classes.map((c) => [c.label, s.spec.mask[c.key] ? "Masked" : "Not masked"] as [string, ReactNode])} />}
+      {s && <KeyValueList items={classes.map((c) => [c.label, s.spec.mask[c.key] ? "Hidden" : "Shown to the model"] as [string, ReactNode])} />}
       <ApiEquivalent request={{ method: "GET", path: "/v1/ai/settings" }} />
     </section>
   );
@@ -321,12 +335,20 @@ function MaskForm({ s, onDone, onCancel }: { s: AISettings; onDone: () => void; 
   const [mask, setMask] = useState(s.spec.mask);
   const w = useWrite();
   const body = { metadata: { resourceVersion: s.metadata.resourceVersion ?? 0 }, spec: { mask } };
-  function submit(e: FormEvent) {
-    e.preventDefault();
+  function submit() {
     void w.run("PUT", "/v1/ai/settings", body, onDone);
   }
   return (
-    <form className="panel form" onSubmit={submit} noValidate aria-label="Masking">
+    <DialogForm
+      title="Masking"
+      submit="Save masking"
+      busyLabel="Saving…"
+      busy={w.busy}
+      failure={w.failure && <Failure error={w.failure} what="The masking settings weren't saved." />}
+      request={{ method: "PUT", path: "/v1/ai/settings", body }}
+      onSubmit={submit}
+      onCancel={onCancel}
+    >
       {classes.map((c) => (
         <div key={c.key} className="field">
           <label className="checkbox">
@@ -338,16 +360,6 @@ function MaskForm({ s, onDone, onCancel }: { s: AISettings; onDone: () => void; 
           </span>
         </div>
       ))}
-      {w.failure && <Failure error={w.failure} what="The masking settings weren't saved." />}
-      <div className="form-actions">
-        <button type="submit" className="button button--primary" disabled={w.busy}>
-          {w.busy ? "Saving…" : "Save masking"}
-        </button>
-        <button type="button" className="button" onClick={onCancel} disabled={w.busy}>
-          Cancel
-        </button>
-      </div>
-      <ApiEquivalent request={{ method: "PUT", path: "/v1/ai/settings", body }} />
-    </form>
+    </DialogForm>
   );
 }

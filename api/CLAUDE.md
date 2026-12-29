@@ -73,6 +73,26 @@
     400 messages too. Parse periods with `dayPeriod` and answer with
     `failQuery`. Never read a list without a bound when the answer is cut
     (`DeliveryQuery.Limit`).
+  - A Project's overview (spec 035, `project_overview.go`): a `list` route,
+    so it's unchecked and its handler filters every part (`visibleIn`,
+    `filterReadable`). Never add a field about something the caller may not
+    read, nor a count of it; a caller who can read nothing gets the same 403
+    for a Project that doesn't exist. Each kind is read once.
+  - Activity (spec 035, `activity_handler.go`): an entry's values come only
+    from `audit.Changes`, whose allow-list per kind is `core/audit/shown.go`;
+    never return a row's `before` or `after`. Each entry is decided on its own,
+    at its `Place` with its `ReadAs` kind (`activityReads` for kinds without
+    routes), never by the page it's on; what it names is checked too
+    (`visibleChanges`, `visibleDecision`, `visibleCause`), and `next` is sealed. Someone who can't read a scope or an
+    entry gets what they'd get if it didn't exist: an empty page, or 404. Never
+    add a count. The log is read on its own read-only connection.
+  - Terminals (spec 035, `terminal_handler.go`): the rules are
+    `core/terminal`'s; the handler orders input and keeps each session's
+    newest sign-in (`signin.go`). Every route finds the session by its ID,
+    its person and its Deployment, and answers 404 otherwise. Never log or
+    put in an error what's typed or shown. `signIn.still` must not count as
+    activity. Write deadlines are per write and cleared after: over HTTP/2
+    one that passes ends an idle stream.
   - Nodes, invitations and plans (spec 031, `node_handler.go`): a
     Node's spec and its non-hardware status are the server's
     (`nodeServerFields`). Joins, drains, removes and plan applies are
@@ -247,6 +267,10 @@
     may log, return or persist a token or a raw session ID.
   - Refresh is serialised per session (`ensureFresh`); keep it that way
     (rotated refresh tokens are single-use).
+  - A secret's value goes to a session only within 5 minutes of its person
+    entering their password again (`confirm.go`, spec 035 T054): a new route
+    that answers with a value calls `refuseUnconfirmed` first. The proof
+    comes from `identity.Confirmer`, never from a sign-in.
   - Login routes (`/auth/*`) live on the outer mux beside the console's
     static files, outside `AuthMiddleware`.
 - Hardening applies to every client (`hardening.go`): server timeouts,

@@ -1,0 +1,21 @@
+ok   role-new: nothing sideways at 390 px
+ok   a role is made from Reader, for one project
+ok   roles: nothing sideways at 390 px
+ok   role-change: nothing sideways at 390 px
+ok   it's changed, and stays the same role
+ok   one that someone has isn't deleted, and says so
+ok   then it is
+ok   defaults: nothing sideways at 390 px
+ok   default-change: nothing sideways at 390 px
+ok   the gateway's default provider is changed
+ok   revoke: nothing sideways at 390 px
+ok   the machine's credential is revoked
+ok   template-new: nothing sideways at 390 px
+ok   publish: nothing sideways at 390 px
+ok   two versions are published, the example as it stands
+ok   one is deleted
+ok   template: nothing sideways at 390 px
+ok   a Reader can't revoke, and is told why
+ok   a Reader sees each reason, on every page
+ok   no errors in the browser
+all good

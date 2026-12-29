@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"sync"
@@ -28,6 +29,7 @@ import (
 type Provider struct {
 	client  *kubernetes.Client
 	gateway reconcile.GatewayEndpoint
+	objectNames
 
 	// traceEndpoint is where workloads send traces, "" while tracing
 	// isn't Ready (SetTraceEndpoint).
@@ -40,6 +42,9 @@ type Provider struct {
 	// rolledOut is, per Deployment, the binding stamp whose rollout was
 	// confirmed (rolloutPending), so a settled one isn't read again.
 	rolledOut map[string]string
+	// answers is, per Deployment, whether its ports were found answering
+	// (silentPorts).
+	answers map[string]answerSeen
 	// now is the failure cache's clock (time.Now; tests set it).
 	now func() time.Time
 }
@@ -131,7 +136,10 @@ type objectStatus struct {
 // the single-environment binding every Application had before spec 020,
 // once none of its Components still runs there.
 func (p *Provider) EnsureApplication(ctx context.Context, app resource.Application) (bool, string, string, error) {
-	project := projectName(app.Metadata.ID)
+	if err := p.giveProject(ctx, app.Metadata.ID); err != nil {
+		return false, "", "", err
+	}
+	project := p.projectName(app.Metadata.ID)
 	labels := serendipLabels(app.Metadata.ID, app.Metadata.Name)
 
 	pipeline := deploymentPipeline // an Application not (yet) under a Project
@@ -173,7 +181,7 @@ func (p *Provider) ensurePipelineExists(ctx context.Context, projectID string) e
 	case !errors.Is(err, kubernetes.ErrNotFound):
 		return fmt.Errorf("get pipeline %s: %w", pipelineName(projectID), err)
 	}
-	if _, err := p.client.Create(ctx, namespacedPath("deploymentpipelines"), pipelineObject(projectID, projectID, resource.Pipeline{})); err != nil {
+	if _, err := p.client.Create(ctx, namespacedPath("deploymentpipelines"), p.pipelineObject(projectID, projectID, resource.Pipeline{})); err != nil {
 		// Created meanwhile, by the Project's own reconcile, is fine.
 		if _, gerr := p.client.Get(ctx, namespacedPath("deploymentpipelines")+"/"+pipelineName(projectID)); gerr == nil {
 			return nil
@@ -209,7 +217,7 @@ func (p *Provider) removeLegacyProjectBinding(ctx context.Context, project, appI
 func (p *Provider) DeleteApplication(ctx context.Context, app resource.Application) error {
 	// The Project's own cleanup finalizer removes its Components,
 	// ProjectReleaseBindings, and data-plane cell namespaces.
-	return p.deleteIgnoringNotFound(ctx, namespacedPath("projects")+"/"+projectName(app.Metadata.ID))
+	return p.deleteIgnoringNotFound(ctx, namespacedPath("projects")+"/"+p.projectName(app.Metadata.ID))
 }
 
 // reasonReleased is a Component's Ready reason once its current spec is a
@@ -227,8 +235,11 @@ func (p *Provider) EnsureComponent(ctx context.Context, app resource.Application
 			Message: "components without ports are not supported by this provider yet"}, nil
 	}
 
-	project := projectName(app.Metadata.ID)
-	name := componentName(comp.Metadata.ID)
+	if err := errors.Join(p.giveProject(ctx, app.Metadata.ID), p.giveComponent(ctx, comp)); err != nil {
+		return reconcile.ComponentObservation{}, err
+	}
+	project := p.projectName(app.Metadata.ID)
+	name := p.componentName(comp.Metadata.ID)
 	labels := serendipLabels(comp.Metadata.ID, comp.Metadata.Name)
 
 	// owner is immutable upstream, so check it before applying: moving a
@@ -295,9 +306,10 @@ type routeParentStatus struct {
 
 // observeReachability reports whether every exposed port has a route that
 // the shared gateway accepted, and the platform has published an invoke URL
-// for it. URLs come from the platform's own report, never assembled here,
-// so status shows exactly the address the route really matches.
-func (p *Provider) observeReachability(ctx context.Context, prbName string, comp resource.Component, binding kubernetes.Object, exposed []string) (reconcile.Reachability, error) {
+// for it. A port with an address of its own (ownAddress) is reported at
+// that one once the gateway takes its route too, and at the platform's
+// until then, which works all along.
+func (p *Provider) observeReachability(ctx context.Context, prbName string, comp resource.Component, binding kubernetes.Object, exposed []string, addresses []reconcile.AppAddress) (reconcile.Reachability, error) {
 	pending := func(format string, args ...any) reconcile.Reachability {
 		return reconcile.Reachability{Reason: reconcile.ReasonPending, Message: fmt.Sprintf(format, args...)}
 	}
@@ -321,7 +333,7 @@ func (p *Provider) observeReachability(ctx context.Context, prbName string, comp
 		return pending("data-plane namespace not reported yet"), nil
 	}
 
-	name := componentName(comp.Metadata.ID)
+	name := p.componentName(comp.Metadata.ID)
 	selector := url.QueryEscape("openchoreo.dev/component=" + name + ",openchoreo.dev/endpoint-visibility=external")
 	routes, err := p.client.List(ctx, "/apis/gateway.networking.k8s.io/v1/namespaces/"+url.PathEscape(prbStatus.Namespace)+"/httproutes?labelSelector="+selector)
 	if err != nil {
@@ -361,37 +373,65 @@ func (p *Provider) observeReachability(ctx context.Context, prbName string, comp
 		}
 	}
 
-	var endpoints []resource.ComponentEndpointStatus
+	reach := reconcile.Reachability{Reachable: true, Reason: reconcile.ReasonServing}
 	for _, port := range exposed {
 		route, ok := byEndpoint[port]
 		if !ok {
 			return pending("route for port %q not rendered yet", port), nil
 		}
-		parent, ok, err := p.gatewayParent(route)
-		if err != nil {
+		if not, err := p.routeServes(route, port); err != nil {
 			return reconcile.Reachability{}, err
-		}
-		if !ok {
-			return pending("route for port %q not yet attached to the gateway", port), nil
-		}
-		for _, typ := range []string{"Accepted", "ResolvedRefs"} {
-			c := findCondition(parent.Conditions, typ)
-			stale := c != nil && c.ObservedGeneration > 0 && c.ObservedGeneration < route.Metadata.Generation
-			if c == nil || c.Status == "Unknown" || stale {
-				return pending("route for port %q: %s not reported yet", port, typ), nil
-			}
-			if c.Status != "True" {
-				return reconcile.Reachability{Reason: reconcile.ReasonRouteRejected,
-					Message: fmt.Sprintf("route for port %q: %s: %s", port, c.Reason, c.Message)}, nil
-			}
+		} else if not != nil {
+			return *not, nil
 		}
 		u := urls[port]
 		if u == "" {
 			return pending("waiting for the external URL of port %q", port), nil
 		}
-		endpoints = append(endpoints, resource.ComponentEndpointStatus{Name: port, URL: u})
+		if i := slices.IndexFunc(addresses, func(a reconcile.AppAddress) bool { return a.Port == port }); i >= 0 {
+			// The platform's address works meanwhile, so nothing that goes
+			// wrong with the app's own ever hides it.
+			own, not, err := p.ownAddress(ctx, prbStatus.Namespace, name, route, u, addresses[i])
+			switch {
+			case err != nil:
+				reach.Unsettled, reach.Message = true, fmt.Sprintf("the address %s of port %q couldn't be made: %v", addresses[i].Label, port, err)
+			case not != nil:
+				reach.Unsettled = reach.Unsettled || not.Reason == reconcile.ReasonPending
+				reach.Message = "the address " + addresses[i].Label + ": " + not.Message
+			default:
+				u = own
+			}
+		}
+		reach.Endpoints = append(reach.Endpoints, resource.ComponentEndpointStatus{Name: port, URL: u})
 	}
-	return reconcile.Reachability{Reachable: true, Reason: reconcile.ReasonServing, Endpoints: endpoints}, nil
+	return reach, nil
+}
+
+// routeServes is nil when the shared gateway has taken route, the way to
+// port, as it is now; otherwise what it's waiting for, or why not.
+func (p *Provider) routeServes(route kubernetes.Object, port string) (*reconcile.Reachability, error) {
+	pending := func(format string, args ...any) *reconcile.Reachability {
+		return &reconcile.Reachability{Reason: reconcile.ReasonPending, Message: fmt.Sprintf(format, args...)}
+	}
+	parent, ok, err := p.gatewayParent(route)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return pending("route for port %q not yet attached to the gateway", port), nil
+	}
+	for _, typ := range []string{"Accepted", "ResolvedRefs"} {
+		c := findCondition(parent.Conditions, typ)
+		stale := c != nil && c.ObservedGeneration > 0 && c.ObservedGeneration < route.Metadata.Generation
+		if c == nil || c.Status == "Unknown" || stale {
+			return pending("route for port %q: %s not reported yet", port, typ), nil
+		}
+		if c.Status != "True" {
+			return &reconcile.Reachability{Reason: reconcile.ReasonRouteRejected,
+				Message: fmt.Sprintf("route for port %q: %s: %s", port, c.Reason, c.Message)}, nil
+		}
+	}
+	return nil, nil
 }
 
 // endpointURL is the platform's structured report of one endpoint
@@ -453,12 +493,12 @@ func (p *Provider) DeleteComponent(ctx context.Context, comp resource.Component)
 	// clean-up leaves them: they go first, while the bindings still name
 	// their Environments (spec 026 decision 8; T009 found the gap). A
 	// failure stops before the Component goes, so a retry finds them.
-	if err := p.deleteComponentSecretEnv(ctx, componentName(comp.Metadata.ID)); err != nil {
+	if err := p.deleteComponentSecretEnv(ctx, p.componentName(comp.Metadata.ID)); err != nil {
 		return err
 	}
 	// The Component's own cleanup finalizer removes its Workload, releases,
 	// and live data-plane resources.
-	return p.deleteIgnoringNotFound(ctx, namespacedPath("components")+"/"+componentName(comp.Metadata.ID))
+	return p.deleteIgnoringNotFound(ctx, namespacedPath("components")+"/"+p.componentName(comp.Metadata.ID))
 }
 
 // deleteComponentSecretEnv deletes the component's cluster Secret of
@@ -493,12 +533,12 @@ func (p *Provider) ensureWorkload(ctx context.Context, project, name string, lab
 	_, err := apply(ctx, p.client, namespacedPath("workloads"), kubernetes.Object{
 		APIVersion: apiVersion, Kind: "Workload",
 		Metadata: kubernetes.ObjectMeta{Name: name, Namespace: ControlPlaneNamespace, Labels: labels},
-		Spec:     mustJSON(desiredWorkload(project, name, spec)),
+		Spec:     mustJSON(p.desiredWorkload(project, name, spec)),
 	})
 	return err
 }
 
-func desiredWorkload(project, name string, spec resource.ComponentSpec) workloadSpec {
+func (n objectNames) desiredWorkload(project, name string, spec resource.ComponentSpec) workloadSpec {
 	w := workloadSpec{
 		Owner:     ownerRef{ProjectName: project, ComponentName: name},
 		Container: workloadContainer{Image: spec.Image},
@@ -511,7 +551,7 @@ func desiredWorkload(project, name string, spec resource.ComponentSpec) workload
 		w.Dependencies = &workloadDependencies{}
 		for _, d := range spec.Dependencies {
 			w.Dependencies.Endpoints = append(w.Dependencies.Endpoints, workloadConnection{
-				Component: componentName(d.Component), Name: d.Port, Visibility: "project",
+				Component: n.componentName(d.Component), Name: d.Port, Visibility: "project",
 				EnvBindings: connectionEnvAddress{Address: d.Env},
 			})
 		}

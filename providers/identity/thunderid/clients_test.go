@@ -429,6 +429,7 @@ func TestRedirectsAccepted(t *testing.T) {
 func TestEnsureClient_CreatesTheDelegateClientOnce(t *testing.T) {
 	f, srv := newFakeThunder(t, []any{LoopbackRedirectURI}, []any{LoopbackRedirectURI})
 	f.noDelegate = true
+	f.app["themeId"], f.app["layoutId"] = "theme-1", "layout-1"
 	for range 2 {
 		if err := run(t, srv, f.password); err != nil {
 			t.Fatal(err)
@@ -440,6 +441,9 @@ func TestEnsureClient_CreatesTheDelegateClientOnce(t *testing.T) {
 		t.Fatalf("created %d applications, want exactly 1", len(f.created))
 	}
 	doc := f.created[0]
+	if doc["themeId"] != "theme-1" || doc["layoutId"] != "layout-1" {
+		t.Errorf("design = %v, %v; want the serendip client's", doc["themeId"], doc["layoutId"])
+	}
 	if _, ok := doc["id"]; ok {
 		t.Error("the created application carries a client-chosen id")
 	}

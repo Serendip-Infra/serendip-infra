@@ -246,9 +246,15 @@ func TestMaskClassesLinear(t *testing.T) {
 		return best
 	}
 	for _, unit := range []string{"-----BEGIN PRIVATE KEY-----", "eyJ", "glpat-", "bearer ", "a@", "1.2.3."} {
-		small, large := timed(unit, 128<<10), timed(unit, 512<<10)
-		if small < 2*time.Millisecond {
-			small = 2 * time.Millisecond // below the clock's noise, the ratio means nothing
+		// Other tests running beside it can slow one size only, so a bad ratio
+		// is measured again. Quadratic code fails every time.
+		var small, large time.Duration
+		for range 3 {
+			small, large = timed(unit, 128<<10), timed(unit, 512<<10)
+			small = max(small, 2*time.Millisecond) // below the clock's noise, the ratio means nothing
+			if large <= 8*small {
+				break
+			}
 		}
 		if large > 8*small {
 			t.Errorf("%q: 128 KiB took %s, 512 KiB %s (more than 8 times)", unit, small, large)

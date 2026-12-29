@@ -1,0 +1,36 @@
+# ---- who wrote the platform's objects since 2026-12-27T19:29:50Z (2026-12-28 01:53:48)
+system:serviceaccount:openchoreo-control-plane:controller-manager: 5118 writes, for example update dataplanes/status openchoreo-control-plane/default
+    agents: {'manager/v0.0.0': 5118}
+    update dataplanes/status 2502, update environments/status 2402, update releasebindings/status 54, update renderedreleases/status 40, update renderedreleases 17, update clusterworkflowplanes/status 14, update projectreleasebindings/status 12, update projectreleasebindings 9, update components/status 8, update releasebindings 6, update workflowruns/status 6, create renderedreleases 5, delete renderedreleases 5, update components 4, update environments 4, update deploymentpipelines/status 3, update projects/status 3, update workflowruns 3, delete componentreleases 3, update observabilityplanes/status 3, update deploymentpipelines 2, update projects 2, update clusterworkflowplanes 2, delete releasebindings 2, delete workloads 2, update observabilityplanes 2, create projectreleases 1, delete projectreleasebindings 1, delete projectreleases 1
+serendip:control-plane: 585 writes, for example delete namespaces openchoreo-observability-plane/openchoreo-observability-plane
+    agents: {'Go-http-client/1.1': 579, 'kubectl/v1.32.2': 6}
+    patch environments 99, patch projectreleasebindings 87, patch releasebindings 87, patch componentreleases 57, delete releasebindings 53, patch components 34, patch dataplanes 30, patch deploymentpipelines 29, patch workloads 28, patch projects 19, patch clusterprojecttypes 12, patch clustercomponenttypes 12, patch networkpolicies 12, delete namespaces 5, delete observabilityplanes 5, delete projectreleasebindings 3, delete environments 2, delete components 2, patch clusterworkflowplanes 1, patch clusterworkflows 1, create workflowruns 1, delete projects 1, delete deploymentpipelines 1, delete workflowruns 1, delete clusterworkflows 1, delete clusterworkflowplanes 1, patch observabilityplanes 1
+system:serviceaccount:kube-system:namespace-controller: 270 writes, for example deletecollection projectreleases openchoreo-observability-plane/
+    agents: {'kube-controller-manager/v1.34.0': 270}
+    deletecollection projectreleases 10, deletecollection renderedreleases 10, deletecollection observabilityalertrules 10, deletecollection workflowplanes 10, deletecollection deploymentpipelines 10, deletecollection workflowruns 10, deletecollection components 10, deletecollection observabilityalertsnotificationchannels 10, deletecollection projects 10, deletecollection resourcetypes 10, deletecollection componentreleases 10, deletecollection releasebindings 10, deletecollection dataplanes 10, deletecollection projectreleasebindings 10, deletecollection secretreferences 10, deletecollection resourcereleases 10, deletecollection workflows 10, deletecollection authzrolebindings 10, deletecollection projecttypes 10, deletecollection authzroles 10, deletecollection resourcereleasebindings 10, deletecollection componenttypes 10, deletecollection workloads 10, deletecollection resources 10, deletecollection traits 10, deletecollection environments 10, deletecollection observabilityplanes 10
+kubernetes-admin: 35 writes, for example patch components openchoreo-control-plane/web-940d
+    agents: {'kubectl/v1.32.2': 35}
+    patch components 6, delete namespaces 6, delete releasebindings 5, patch dataplanes/status 3, create projects 3, delete components 3, delete customresourcedefinitions 3, patch networkpolicies 3, delete networkpolicies 3
+system:serviceaccount:openchoreo-data-plane:cluster-agent-dataplane: 2 writes, for example delete namespaces dp-openchoreo-co-shop-f3b4-production-c-2ab5c863/dp-openchoreo-co-shop-f3b4-production-c-2ab5c863
+    agents: {'Go-http-client/1.1': 2}
+    delete namespaces 2
+
+not on the list (warned about or refused):
+  kubernetes-admin: patch components, answer 403, 4 times
+  kubernetes-admin: delete releasebindings, answer 403, 4 times
+  kubernetes-admin: delete namespaces, answer 403, 4 times
+  kubernetes-admin: patch components, answer 422, 2 times
+  kubernetes-admin: delete namespaces, answer 422, 2 times
+  kubernetes-admin: patch dataplanes/status, answer 403, 2 times
+  kubernetes-admin: create projects, answer 403, 2 times
+  kubernetes-admin: delete components, answer 403, 2 times
+  kubernetes-admin: delete customresourcedefinitions, answer 403, 2 times
+  kubernetes-admin: patch networkpolicies, answer 403, 2 times
+  kubernetes-admin: delete networkpolicies, answer 403, 2 times
+  kubernetes-admin: patch dataplanes/status, answer 422, 1 times
+  kubernetes-admin: delete components, answer 422, 1 times
+  kubernetes-admin: delete releasebindings, answer 422, 1 times
+  kubernetes-admin: delete customresourcedefinitions, answer 422, 1 times
+  kubernetes-admin: patch networkpolicies, answer 422, 1 times
+  kubernetes-admin: delete networkpolicies, answer 422, 1 times
+

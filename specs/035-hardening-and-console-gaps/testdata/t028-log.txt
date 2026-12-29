@@ -1,0 +1,59 @@
+06:06:03 serendipd started, PID 4316
+06:08:54 PASS installed in 170 s
+06:09:12 PASS create and deploy an app (18 s)
+06:09:12 PASS the app answers at http://development-web-t024-e2de.localhost:30081/
+06:09:51 PASS a new version is deployed (38 s)
+06:10:05 PASS promote to production (14 s)
+06:10:23 PASS roll back (18 s)
+06:10:40 PASS a configuration change restarts the app with a new pod (there's no Restart in Serendip yet) (14 s)
+06:10:40 PASS PlatformAPIClosed is True (0 s): Closed: the cluster's network rules let no other pod reach the platform's own API
+06:11:04 PASS PlatformAPIClosed is False (23 s): Open: other pods may reach the platform's own API, which asks for no sign-in. pod openchoreo-api-75494997df-xg2xh: no network policy covers it
+06:11:04 PASS it names the pod
+06:11:34 PASS PlatformAPIClosed is True (30 s): Closed: the cluster's network rules let no other pod reach the platform's own API
+06:11:35 PASS only warning (1 s): report, {'observedGeneration': 2, 'inCluster': 'report', 'conditions': [{'type': 'Protected', 'status': 'False', 'reason': 'ReportOnly', 'message': "the cluster warns about changes that aren't Serendip's, and lets them through", 'lastTransitionTime': '2026-12-28T00:41:34.8800385Z'}, {'type': 'Identity', 'status': 'True', 'reason': 'OwnName', 'message': 'the cluster knows Serendip as serendip:control-plane', 'lastTransitionTime': '2026-12-28T00:36:04.0190107Z'}, {'type': 'PlatformAPIClosed', 'status': 'True', 'reason': 'Closed', 'message': "the cluster's network rules let no other pod reach the platform's own API", 'lastTransitionTime': '2026-12-28T00:41:33.92318Z'}]}
+06:11:36 reported: {"object": {"kind": "DeploymentPipeline", "namespace": "openchoreo-control-plane", "name": "t028-hand"}, "tool": "kubectl-create", "at": "2026-12-28T00:41:38Z", "fields": ["spec"]}
+06:11:36 reported: {"object": {"kind": "Component", "namespace": "openchoreo-control-plane", "name": "web-ae5e"}, "resource": {"kind": "Component", "id": "01a2ba16-0313-7ac6-8ec3-758e2a3a6800", "name": "web", "exists": true}, "tool": "kubectl-label", "at": "2026-12-28T00:41:37Z", "fields": ["metadata.labels.t028"]}
+06:11:36 reported: {"object": {"kind": "ReleaseBinding", "namespace": "openchoreo-control-plane", "name": "web-ae5e-development-384c"}, "resource": {"kind": "Deployment", "id": "01a2ba16-034c-742d-896f-2504786f9fb1", "name": "web", "exists": true}, "tool": "kubectl-patch", "at": "2026-12-28T00:41:37Z", "fields": ["spec.state"]}
+06:11:36 PASS the label ({'object': {'kind': 'Component', 'namespace': 'openchoreo-control-plane', 'name': 'web-ae5e'}, 'resource': {'kind': 'Component', 'id': '01a2ba16-0313-7ac6-8ec3-758e2a3a6800', 'name': 'web', 'exists': True}, 'tool': 'kubectl-label', 'at': '2026-12-28T00:41:37Z', 'fields': ['metadata.labels.t028']})
+06:11:36 PASS the object made by hand ({'object': {'kind': 'DeploymentPipeline', 'namespace': 'openchoreo-control-plane', 'name': 't028-hand'}, 'tool': 'kubectl-create', 'at': '2026-12-28T00:41:38Z', 'fields': ['spec']})
+06:11:36 PASS the app's state ([('DeploymentPipeline', 't028-hand'), ('Component', 'web-ae5e'), ('ReleaseBinding', 'web-ae5e-development-384c')])
+06:12:04 PASS and once Serendip wrote it again, it isn't reported
+06:12:05 PASS undone by hand, they leave nothing ([])
+06:12:06 PASS enforcing again (1 s): enforce, {'observedGeneration': 3, 'inCluster': 'enforce', 'conditions': [{'type': 'Protected', 'status': 'True', 'reason': 'Enforced', 'message': "the cluster refuses changes to the platform's objects that aren't Serendip's. A cluster administrator can still remove this", 'lastTransitionTime': '2026-12-28T00:42:05.4414611Z'}, {'type': 'Identity', 'status': 'True', 'reason': 'OwnName', 'message': 'the cluster knows Serendip as serendip:control-plane', 'lastTransitionTime': '2026-12-28T00:36:04.0190107Z'}, {'type': 'PlatformAPIClosed', 'status': 'True', 'reason': 'Closed', 'message': "the cluster's network rules let no other pod reach the platform's own API", 'lastTransitionTime': '2026-12-28T00:41:33.92318Z'}]}
+06:12:55 PASS install the package secretfiles (49 s)
+06:12:55 PASS Serendip forgets the package secretfiles (0 s)
+06:12:55 PASS remove the package secretfiles: its Helm release is gone (0 s)
+06:14:34 PASS install the package openchoreo-workflow-plane (99 s)
+06:15:41 PASS build from source
+06:16:20 PASS deploy what was built (39 s)
+06:16:25 PASS nothing to report among the platform's 51 objects (5.6 s) ([])
+06:16:25 PASS delete a Deployment (0 s)
+06:16:25 PASS delete an environment (0 s)
+06:16:25 PASS delete the Project with all in it (0 s)
+06:16:38 PASS its namespaces are gone
+06:16:44 PASS nothing to report among the platform's 30 objects (5.8 s) ([])
+06:16:44 failures: none
+06:16:47 serendipd stopped, PID 4316
+06:16:47 failures: none
+--- again with the review's fixes
+06:16:50 serendipd started, PID 18568
+06:17:40 PASS create and deploy an app (18 s)
+06:17:40 PASS the app answers at http://development-web-t024-6ce0.localhost:30081/
+06:17:40 failures: none
+06:17:41 PASS PlatformAPIClosed is True (0 s): Closed: the cluster's network policies let no other pod reach the platform's own API. Whether its network enforces them isn't checked
+06:17:51 PASS PlatformAPIClosed is False (10 s): Open: other pods may reach the platform's own API, which asks for no sign-in. pod openchoreo-api-75494997df-9cktq: no network policy covers it
+06:17:51 PASS it names the pod
+06:18:21 PASS PlatformAPIClosed is True (29 s): Closed: the cluster's network policies let no other pod reach the platform's own API. Whether its network enforces them isn't checked
+06:18:22 PASS only warning (1 s): report, {'observedGeneration': 4, 'inCluster': 'report', 'conditions': [{'type': 'Protected', 'status': 'False', 'reason': 'ReportOnly', 'message': "the cluster warns about changes that aren't Serendip's, and lets them through", 'lastTransitionTime': '2026-12-28T00:48:21.1412354Z'}, {'type': 'Identity', 'status': 'True', 'reason': 'OwnName', 'message': 'the cluster knows Serendip as serendip:control-plane', 'lastTransitionTime': '2026-12-28T00:36:04.0190107Z'}, {'type': 'PlatformAPIClosed', 'status': 'True', 'reason': 'Closed', 'message': "the cluster's network policies let no other pod reach the platform's own API. Whether its network enforces them isn't checked", 'lastTransitionTime': '2026-12-28T00:48:20.6884885Z'}]}
+06:18:23 reported: {"object": {"kind": "Component", "namespace": "openchoreo-control-plane", "name": "web-24d7"}, "resource": {"kind": "Component", "id": "01a2ba1d-c2d7-7394-a7a8-f56ff66f5870", "name": "web", "exists": true}, "tool": "kubectl-label", "at": "2026-12-28T00:48:23Z", "fields": ["metadata.labels.t028"]}
+06:18:23 reported: {"object": {"kind": "DeploymentPipeline", "namespace": "openchoreo-control-plane", "name": "t028-hand"}, "tool": "kubectl-create", "at": "2026-12-28T00:48:23Z", "fields": ["spec"]}
+06:18:23 reported: {"object": {"kind": "ReleaseBinding", "namespace": "openchoreo-control-plane", "name": "web-24d7-development-6cae"}, "resource": {"kind": "Deployment", "id": "01a2ba1d-c2ff-7ed8-8deb-5fca5233a3cf", "name": "web", "exists": true}, "tool": "kubectl-patch", "at": "2026-12-28T00:48:23Z", "fields": ["spec.state"]}
+06:18:23 PASS the label ({'object': {'kind': 'Component', 'namespace': 'openchoreo-control-plane', 'name': 'web-24d7'}, 'resource': {'kind': 'Component', 'id': '01a2ba1d-c2d7-7394-a7a8-f56ff66f5870', 'name': 'web', 'exists': True}, 'tool': 'kubectl-label', 'at': '2026-12-28T00:48:23Z', 'fields': ['metadata.labels.t028']})
+06:18:23 PASS the object made by hand ({'object': {'kind': 'DeploymentPipeline', 'namespace': 'openchoreo-control-plane', 'name': 't028-hand'}, 'tool': 'kubectl-create', 'at': '2026-12-28T00:48:23Z', 'fields': ['spec']})
+06:18:23 PASS the app's state ([('Component', 'web-24d7'), ('DeploymentPipeline', 't028-hand'), ('ReleaseBinding', 'web-24d7-development-6cae')])
+06:18:50 PASS and once Serendip wrote it again, it isn't reported
+06:18:51 PASS undone by hand, they leave nothing ([])
+06:18:52 PASS enforcing again (1 s): enforce, {'observedGeneration': 5, 'inCluster': 'enforce', 'conditions': [{'type': 'Protected', 'status': 'True', 'reason': 'Enforced', 'message': "the cluster refuses changes to the platform's objects that aren't Serendip's. A cluster administrator can still remove this", 'lastTransitionTime': '2026-12-28T00:48:51.7386764Z'}, {'type': 'Identity', 'status': 'True', 'reason': 'OwnName', 'message': 'the cluster knows Serendip as serendip:control-plane', 'lastTransitionTime': '2026-12-28T00:36:04.0190107Z'}, {'type': 'PlatformAPIClosed', 'status': 'True', 'reason': 'Closed', 'message': "the cluster's network policies let no other pod reach the platform's own API. Whether its network enforces them isn't checked", 'lastTransitionTime': '2026-12-28T00:48:20.6884885Z'}]}
+06:18:58 PASS nothing to report among the platform's 57 objects (0.2 s) ([])
+06:18:58 serendipd stopped, PID 18568
+06:18:58 failures: none

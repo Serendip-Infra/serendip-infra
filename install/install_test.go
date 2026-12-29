@@ -84,14 +84,14 @@ func TestFilesInScript(t *testing.T) {
 	for _, want := range []string{"User=serendip\n", "EnvironmentFile=/etc/serendip/serendipd.env\n",
 		"Restart=on-failure\n", "ReadWritePaths=/var/lib/serendip /etc/serendip\n",
 		"Environment=PATH=/usr/local/lib/serendip/bin:", "ExecStart=/usr/local/bin/serendipd\n",
-		"ExecStartPre=+/usr/bin/install -m 0600 -o serendip -g serendip /etc/rancher/k3s/k3s.yaml /var/lib/serendip/kubeconfig\n"} {
+		"ExecStartPre=+/usr/local/bin/serendipd cluster-identity ensure --admin-kubeconfig /etc/rancher/k3s/k3s.yaml --kubeconfig /var/lib/serendip/kubeconfig --owner serendip\n"} {
 		if !strings.Contains(Unit(), want) {
 			t.Errorf("the unit lacks %q", want)
 		}
 	}
-	// The kubeconfig and the store sit where the env file says.
-	if !strings.Contains(Unit(), "/var/lib/serendip/kubeconfig") {
-		t.Error("the unit's kubeconfig copy isn't the env file's")
+	// The administrator's credential is never copied to serendipd.
+	if strings.Contains(Unit(), "bin/install") {
+		t.Error("the unit copies a file for serendipd")
 	}
 	if _, err := Env("v1"); err == nil {
 		t.Error("Env took a malformed tag")

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ApiError, apiFetch, isShown, type NetworkError } from "../api/client";
 import { Notice } from "../components/States";
+import { Link } from "../lib/router";
 import { formatAge } from "../lib/time";
 
 /** "Updated 12 seconds ago", the honest freshness of polled data. */
@@ -11,6 +12,16 @@ export function UpdatedLine({ at, now }: { at: Date | undefined; now: Date }) {
     <>
       Updated <time dateTime={iso}>{formatAge(iso, now)}</time>
     </>
+  );
+}
+
+export function NotFound() {
+  return (
+    <div className="state">
+      <h1 className="state-title">Page not found</h1>
+      <p className="state-body">It may have been removed, or you may not have access to it.</p>
+      <Link to="/">Go to Home</Link>
+    </div>
   );
 }
 
