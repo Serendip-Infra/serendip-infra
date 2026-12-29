@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>People and sign-in mockup</title>
+<meta name="claude:search" content="A clickable mockup of the people, groups and account pages of a platform console, with sample data. A person adds someone and copies their password link, blocks or removes them, fills a group, gives roles and changes their own password. Quiet sidebar, white work area, one blue accent, light and dark. Also: user management, admin console prototype.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;
+--side:light-dark(#eef1f5,#0e1318);--bg:light-dark(#fff,#161c23);--sunk:light-dark(#f5f7f9,#1d242c);--ink:light-dark(#17202b,#e6ebf0);--mut:light-dark(#566273,#9ba8b6);
+--line:light-dark(#e2e6eb,#2a333d);--line2:light-dark(#8a95a3,#66727f);--acc:light-dark(#1f5fbf,#7aa9f7);--acc-ink:light-dark(#fff,#0d1117);--hov:light-dark(#e3e8ee,#1c242d);--sel:light-dark(#dbe7fa,#22344f);
+--ok:light-dark(#1d6b3a,#6cc48d);--bad:light-dark(#b3261e,#ff9c93);--bad-bg:light-dark(#fdeeec,#3a1d1b);--warn:light-dark(#6b4b00,#e9c46a);--warn-bg:light-dark(#fcf3df,#33290f);--series:light-dark(#2a78d6,#3987e5);--shadow:light-dark(#17202b24,#0009)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}*{scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+body{margin:0;background:var(--side);color:var(--ink);font:15px/1.5 "IBM Plex Sans",system-ui,sans-serif}
+h1,h2,h3,p,ul,dl,dd{margin:0;padding:0}h1{font-size:26px;line-height:1.2;font-weight:600;letter-spacing:-.01em}h2{font-size:16px;font-weight:600}
+a{color:var(--acc);text-decoration:none}a:hover{text-decoration:underline}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px;border-radius:6px}
+button,input,select{font:inherit;color:inherit}
+.btn{display:inline-flex;align-items:center;gap:8px;min-height:38px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-weight:500;color:var(--ink);white-space:nowrap;transition:background .1s}
+.btn:hover{background:var(--sunk);text-decoration:none}.btn.main{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}.btn.main:hover{filter:brightness(1.08)}.btn.danger{background:var(--bad);border-color:var(--bad);color:light-dark(#fff,#2a0b08)}.btn.quiet{border-color:transparent;background:none}.btn:disabled{opacity:.5;cursor:not-allowed}
+input,select{min-height:40px;padding:0 12px;border:1px solid var(--line2);border-radius:8px;background:var(--bg);width:100%}
+svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.app{display:grid;grid-template-columns:236px minmax(0,1fr);height:100%}
+.side{padding:14px 10px;overflow-y:auto;display:flex;flex-direction:column;gap:2px}
+.side a.n{display:flex;align-items:center;gap:10px;min-height:34px;padding:0 10px;border-radius:7px;color:var(--mut)}
+.side a.n:hover{background:var(--hov);color:var(--ink);text-decoration:none}.side a.n[aria-current]{background:var(--bg);color:var(--ink);font-weight:500;box-shadow:0 1px 2px var(--shadow)}
+.side .c{margin-left:auto;font-size:13px;color:var(--bad);font-weight:600}.side .c.q{color:var(--mut)}
+.side hr{border:0;height:14px;margin:0;flex:none}
+.brand{display:flex;align-items:center;gap:9px;font-weight:600;padding:4px 10px 12px}.brand svg{color:var(--acc)}
+.side select{min-height:36px;margin-bottom:6px;border-color:var(--line);font-weight:500}.side label{font-size:13px;color:var(--mut);padding:4px 10px 2px}
+.back{font-size:14px;padding:4px 10px 8px;color:var(--mut)}
+.note{margin-top:auto;padding:14px 10px 0;font-size:13px;color:var(--mut)}
+.work{background:var(--bg);margin:10px 10px 10px 0;border-radius:12px;box-shadow:0 1px 3px var(--shadow);display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden}
+.top{display:flex;align-items:center;gap:12px;padding:10px 24px;border-bottom:1px solid var(--line);min-height:54px}.crumb{color:var(--mut);display:flex;gap:7px;flex-wrap:wrap}.crumb a{color:var(--mut)}
+.top .btn{margin-left:auto;min-height:34px;color:var(--mut);font-weight:400}kbd{font:13px "IBM Plex Sans",sans-serif;border:1px solid var(--line);border-radius:5px;padding:0 6px}
+.split{display:grid;grid-template-columns:minmax(0,1fr);min-height:0}.split.open{grid-template-columns:minmax(0,1fr) 400px}
+main{overflow-y:auto;padding:26px 28px 60px;outline:0}.inner{max-width:1080px;margin:0 auto;display:grid;gap:26px}
+.head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.head .acts{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}.sub{color:var(--mut);margin-top:3px}
+.st{display:inline-flex;align-items:center;gap:6px;font-weight:500}.st svg{width:16px;height:16px}.ok{color:var(--ok)}.bad{color:var(--bad)}.mut{color:var(--mut)}.prog{color:var(--acc)}
+.prog svg{animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(1turn)}}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%}th{font-weight:500;color:var(--mut);text-align:start;font-size:14px;padding:8px 12px}td{padding:11px 12px;border-top:1px solid var(--line)}td.r,th.r{text-align:end;font-variant-numeric:tabular-nums}
+tr.row{cursor:pointer}tr.row:hover td{background:var(--sunk)}tr.row.on td{background:var(--sel)}td button.link{all:unset;cursor:pointer;font-weight:500}td button.link:focus-visible{outline:2px solid var(--acc);outline-offset:3px;border-radius:4px}
+.board{min-width:600px;table-layout:fixed;border-collapse:separate;border-spacing:0 8px}.board td{border:0;padding:0 5px}.board th{padding:4px 10px}.board td.name{padding-left:0;font-weight:500;width:24%}.board .grp td{padding:14px 0 0;color:var(--mut);font-size:14px}
+.cell{display:flex;align-items:center;gap:9px;min-height:54px;padding:8px 14px;border-radius:10px;background:var(--sunk);color:var(--ink);transition:background .1s}.cell:hover{background:var(--hov);text-decoration:none}.cell small{margin-left:auto;color:var(--mut);font-size:13px;white-space:nowrap}.cell.f{background:var(--bad-bg)}.cell.none{background:none;border:1px dashed var(--line);color:var(--mut)}
+.att{display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:10px;background:var(--sunk);color:var(--ink)}.att:hover{background:var(--hov);text-decoration:none}.att.f{background:var(--bad-bg)}.att b{font-weight:600}.att span.go{display:flex;margin-left:auto;color:var(--mut)}.att div{line-height:1.4}
+.stack{display:grid;gap:10px}.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}
+.proj{display:grid;gap:12px;padding:18px;border:1px solid var(--line);border-radius:12px;color:var(--ink)}.proj:hover{border-color:var(--line2);text-decoration:none}.proj b{font-size:17px;font-weight:600}.envs{display:flex;gap:16px;flex-wrap:wrap;font-size:14px}
+.problem{background:var(--bad-bg);border-radius:12px;padding:18px 20px;display:grid;gap:8px}.problem code{font-size:14px}
+code,.mono{font-family:"IBM Plex Mono",monospace;font-size:.92em;overflow-wrap:anywhere}
+dl.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:18px}.facts dt{color:var(--mut);font-size:14px}.facts dd{font-weight:500}
+details.more>summary{cursor:pointer;color:var(--mut);padding:6px 0;width:fit-content}details.more[open]>summary{color:var(--ink)}details.more>div{padding:10px 0;display:grid;gap:10px}
+.menu{position:relative}.menu>summary{list-style:none}.menu>summary::-webkit-details-marker{display:none}.menu ul{position:absolute;right:0;top:44px;z-index:5;background:var(--bg);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 28px var(--shadow);padding:6px;list-style:none;min-width:200px}.menu li button{all:unset;box-sizing:border-box;display:block;width:100%;padding:9px 12px;border-radius:7px;cursor:pointer}.menu li button:hover,.menu li button:focus-visible{background:var(--sunk)}
+.big{font-size:46px;line-height:1.05;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums}.costtop{display:flex;gap:14px 48px;flex-wrap:wrap;align-items:end}.costtop .k{color:var(--mut)}.costtop .v{font-size:20px;font-weight:600}
+.seg{display:inline-flex;background:var(--sunk);border-radius:9px;padding:3px}.seg button{border:0;background:none;min-height:32px;padding:0 13px;border-radius:7px;cursor:pointer;color:var(--mut)}.seg button[aria-pressed=true]{background:var(--bg);color:var(--ink);font-weight:500;box-shadow:0 1px 2px var(--shadow)}
+.sech{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}.sech>:nth-child(2){margin-left:auto}
+.chart{position:relative}.chart svg{display:block;width:100%;outline-offset:4px}.chart text{fill:var(--mut);font-size:13px;font-family:inherit}.chart .tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);border-radius:7px;padding:5px 10px;font-size:14px;white-space:nowrap;transform:translate(-50%,-100%);display:none}
+.bars{display:grid;gap:4px}.bar{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:minmax(90px,150px) minmax(0,1fr) 74px;gap:14px;align-items:center;min-height:40px;padding:0 8px;border-radius:8px}.bar:hover{background:var(--sunk)}.bar:focus-visible{outline:2px solid var(--acc)}.bar i{display:block;height:18px;background:var(--series);border-radius:0 4px 4px 0}.bar.off i{opacity:.28}.bar span:last-child{text-align:end;font-variant-numeric:tabular-nums;font-weight:500}
+.panel{border-left:1px solid var(--line);overflow-y:auto;padding:0 22px 30px;animation:in .18s ease-out}@keyframes in{from{transform:translateX(24px);opacity:.4}}
+.panel header{position:sticky;top:0;background:var(--bg);display:flex;align-items:center;gap:4px;padding:12px 0;border-bottom:1px solid var(--line);margin-bottom:18px;color:var(--mut)}.panel header .btn{padding:0 9px;min-height:36px}.panel header .btn:first-of-type{margin-left:auto}.panel .body{display:grid;gap:18px}
+.av{width:30px;height:30px;border-radius:50%;display:inline-grid;place-items:center;font-size:12px;font-weight:600;background:var(--sel);color:var(--ink);flex:none}.av.a{border-radius:8px;background:var(--ink);color:var(--bg)}.av.s{border-radius:8px;background:var(--sunk);color:var(--mut)}.who{display:flex;align-items:center;gap:10px}
+.diff{display:grid;gap:8px}.diff div{background:var(--sunk);border-radius:8px;padding:9px 12px}.diff s{color:var(--mut)}
+form.f{display:grid;gap:22px;max-width:520px}.fld{display:grid;gap:5px}.fld label,.fld .lab{font-weight:500}.hint{color:var(--mut);font-size:14px}.err{color:var(--bad);font-size:14px}.err:empty{display:none}.chips{display:flex;gap:8px;flex-wrap:wrap}.chip{display:inline-flex;align-items:center;gap:4px;background:var(--sunk);border-radius:8px;padding:0 4px 0 12px;min-height:38px}.chip button{all:unset;cursor:pointer;padding:8px;color:var(--mut);border-radius:6px}.chip button:focus-visible{outline:2px solid var(--acc)}
+.steps{list-style:none;display:grid;gap:14px}.steps li{display:flex;gap:12px;align-items:center;color:var(--mut)}.steps li.done,.steps li.now{color:var(--ink)}
+.empty{display:grid;gap:12px;justify-items:center;text-align:center;padding:70px 20px;color:var(--mut)}.empty h2{color:var(--ink);font-size:19px}
+.logs{background:var(--sunk);border-radius:10px;padding:14px 16px;font:13.5px/1.75 "IBM Plex Mono",monospace;overflow-x:auto;white-space:pre}.logs .t{color:var(--mut)}
+.warn{background:var(--warn-bg);color:var(--warn);border-radius:10px;padding:11px 15px}
+dialog{border:0;border-radius:14px;padding:24px;max-width:460px;width:calc(100% - 32px);background:var(--bg);color:var(--ink);box-shadow:0 20px 60px var(--shadow)}dialog::backdrop{background:#0b10178c}dialog form{display:grid;gap:16px}dialog .acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+#k{padding:8px;align-self:start;margin-top:12vh;max-width:560px}#k input{border:0;outline:0;min-height:46px;font-size:17px}#k ul{list-style:none;max-height:320px;overflow:auto}#k li button{all:unset;box-sizing:border-box;width:100%;display:flex;justify-content:space-between;gap:12px;padding:10px 12px;border-radius:8px;cursor:pointer}#k li button.on{background:var(--sel)}
+#toast{position:fixed;bottom:26px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:10px;display:none;gap:9px;align-items:center;z-index:20;max-width:calc(100% - 32px)}#toast.on{display:flex;animation:up .18s}@keyframes up{from{transform:translate(-50%,10px);opacity:0}}
+.mbtn{display:none}
+@media(max-width:1000px){.split.open{grid-template-columns:minmax(0,1fr)}.split.open main{display:none}.panel{border:0}}
+@media(max-width:760px){body{font-size:16px}.app{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}.side{display:none;position:fixed;inset:0 20% 0 0;z-index:10;background:var(--side);box-shadow:0 0 0 100vmax #0b10178c}.side.on{display:flex}.side a.n{min-height:44px}.work{margin:0;border-radius:0}.top{padding:8px 14px}.top .kk{display:none}.mbtn{display:inline-flex;margin:0!important}main{padding:20px 16px 60px}.two{grid-template-columns:minmax(0,1fr)}.btn,.seg button{min-height:44px}.bar{grid-template-columns:92px minmax(0,1fr) 64px;gap:10px}.head .acts{margin-left:0;width:100%}.menu ul{right:auto;left:0}.hide{display:none}.sech>:nth-child(2){margin-left:0}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* Added for spec 040 */
+[hidden]{display:none!important}
+.crumb a:hover{color:var(--ink)}
+.lnk{all:unset;cursor:pointer;color:var(--acc)}.lnk:hover{text-decoration:underline}.lnk:focus-visible{outline:2px solid var(--acc);outline-offset:2px;border-radius:4px}
+.info{background:var(--sunk);border-radius:10px;padding:12px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}.info .btn{margin-left:auto}
+.why{color:var(--mut);font-size:14px}
+.once{display:grid;gap:12px;background:var(--sunk);border-radius:12px;padding:18px 20px}.once .mono{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.pm{position:sticky;bottom:-14px;margin:auto -10px -14px;padding:14px 10px;background:var(--side)}.pm>button{all:unset;box-sizing:border-box;width:100%;display:flex;gap:10px;align-items:center;padding:6px 10px;border-radius:8px;cursor:pointer}.pm>button:hover{background:var(--hov)}.pm>button:focus-visible{outline:2px solid var(--acc)}
+.pop{position:absolute;bottom:62px;left:10px;right:10px;background:var(--bg);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 28px var(--shadow);padding:6px;display:grid}.pop a,.pop button{all:unset;padding:9px 12px;border-radius:7px;cursor:pointer}.pop a:hover,.pop button:hover,.pop a:focus-visible,.pop button:focus-visible{background:var(--sunk)}.pop .legal{display:flex;gap:4px;border-top:1px solid var(--line);margin-top:4px;padding-top:4px;font-size:14px;color:var(--mut)}
+.menu li button.del{color:var(--bad)}.menu li button:disabled{opacity:1;color:var(--mut);cursor:not-allowed}.menu ul{width:270px}.menu li small{display:block;font-size:13px}
+.menu.try{margin-left:auto}.top .try .btn{border-style:dashed;border-color:var(--line2)}.tryit{position:absolute;right:0;top:42px;z-index:6;width:270px;display:grid;gap:6px;background:var(--bg);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 28px var(--shadow);padding:14px;font-size:14px;color:var(--mut)}.tryit select{min-height:36px;margin:0 0 6px}.tryit label{padding:0;display:block}
+.full{position:fixed;inset:0;background:var(--side);display:grid;place-items:center;padding:20px;z-index:9;overflow:auto}.card{background:var(--bg);border-radius:14px;box-shadow:0 1px 3px var(--shadow);padding:32px;width:100%;max-width:400px;display:grid;gap:18px}.card>.btn{justify-content:center}.legalrow{display:flex;gap:18px;justify-content:center;font-size:14px}
+.tag{font-size:13px;color:var(--mut);border:1px solid var(--line);border-radius:6px;padding:0 7px;font-weight:400;margin-left:6px;white-space:nowrap}
+td .btn{min-height:34px}.find{max-width:360px}
+@media(max-width:760px){.tryit select{min-height:44px}.find{max-width:none}.top .try .btn{font-size:14px;padding:0 10px}td{padding:11px 8px}}
+</style>
+</head>
+<body>
+<div class="app"><nav class="side" id="side" aria-label="Menu"></nav>
+<div class="work"><div class="top" id="top"></div><div class="split"><main id="main" tabindex="-1"></main></div></div></div>
+<div id="full"></div>
+<dialog id="d"></dialog>
+<div id="toast" role="status"></div>
+<script>
+{
+const P={home:'M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z',grid:'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',bell:'M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20h4',fire:'M12 3l10 18H2zM12 10v5M12 18v.01',check:'M5 12l5 5L20 7',clock:'M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18',key:'M14 10a4 4 0 1 0-3.5 4L13 17h3v3h4v-3z',disk:'M4 6c0-4 16-4 16 0v12c0 4-16 4-16 0zM4 6c0 4 16 4 16 0M4 12c0 4 16 4 16 0',box:'M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9',user:'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8M4 21c0-7 16-7 16 0',chart:'M4 4v16h16M8 16l4-5 3 3 5-7',coin:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M15 9c-4-3-7 1-5 3s5 0 4 3-4 2-5 0',cog:'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4',list:'M4 6h16M4 12h16M4 18h10',server:'M4 4h16v7H4zM4 13h16v7H4zM8 7.5v.01M8 16.5v.01',term:'M5 7l5 5-5 5M13 17h6',net:'M6 6h.01M18 6h.01M12 18h.01M6 6h12M6 6l6 12 6-12',x:'M6 6l12 12M18 6L6 18',up:'M12 20V5M6 11l6-6 6 6',spin:'M12 3a9 9 0 1 1-9 9',search:'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l4 4',prev:'M15 5l-7 7 7 7',next:'M9 5l7 7-7 7',bars:'M4 7h16M4 12h16M4 17h16',copy:'M8 8h12v12H8zM4 16V4h12'};
+const $ = (q) => document.querySelector(q);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
+P.people = "M9 5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7M2.5 20c0-6.500 13-6.500 13 0M16 5.500a3.200 3.200 0 0 1 0 6M18 14.500c2.500.8 3.500 2.800 3.500 5.500";
+P.group = "M12 4a3 3 0 1 0 0 6 3 3 0 0 0 0-6M5.500 14a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5M18.500 14a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5M10.500 10l-3.500 4.500M13.500 10l3.500 4.500";
+const I = (n) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>`;
+
+// ---- Sample data ----
+const person = (id, name, seen, x = {}) => ({ id, name, email: `${id}@example.com`, seen, blocked: false, agents: [], ...x });
+const S = {
+  view: "owner", idp: "ours", fail: false, find: "", shown: 8, menu: false, made: null, proved: false, term: "", links: { privacy: "https://example.com/privacy", terms: "https://example.com/terms" },
+  people: [
+    person("alex", "Alex Kim", "Now"),
+    person("sam", "Sam Okoro", "2 hours ago", { agents: ["release-helper", "log-reader"] }),
+    person("robin", "Robin Diaz", "12 minutes ago"),
+    person("noor", "Noor Haddad", "Yesterday"),
+    person("kai", "Kai Sørensen", "3 weeks ago", { blocked: true }),
+    person("mina", "Mina Park", "", { link: "30 December, 09:12" }),
+    person("jo", "Jo Baker", "4 days ago"), person("lee", "Lee Novak", "Yesterday"), person("ash", "Ash Rossi", "6 days ago"),
+    person("max", "Max Weber", "2 months ago"), person("uma", "Uma Iyer", "5 hours ago"),
+  ],
+  groups: [
+    { id: "admins", name: "Administrators", d: "They control the identity provider itself", fixed: true, m: ["alex"] },
+    { id: "g1", name: "Platform owners", d: "Look after the whole platform", m: ["sam"] },
+    { id: "g2", name: "Developers", d: "Build and run the shop", m: ["robin", "lee", "uma", "kai"] },
+    { id: "g3", name: "Book club", d: "", m: ["jo", "uma"] },
+  ],
+  roles: [
+    { to: "g:g1", role: "Owner", at: "Whole platform" },
+    { to: "p:noor", role: "User Administrator", at: "Whole platform" },
+    { to: "g:g2", role: "Contributor", at: "shop" },
+    { to: "p:robin", role: "Terminal User", at: "shop, development" },
+    { to: "p:max", role: "Reader", at: "blog" },
+  ],
+};
+const ROLES = { Reader: "See everything there, change nothing.", Contributor: "Run and change apps there, but not who has access.", Owner: "Everything, and who has access.", "User Administrator": "Add, block and remove people.", "Groups Administrator": "Make groups and choose who is in them." };
+const PLATFORM = ["Owner", "User Administrator", "Groups Administrator", "User Access Administrator"];
+const wide = (r) => PLATFORM.includes(r.role);
+const PLACES = ["shop", "blog", "Whole platform"];
+const VIEWS = { owner: "Owner", user: "User Administrator", groups: "Groups Administrator" };
+const myRole = () => ({ to: "p:alex", role: VIEWS[S.view], at: "Whole platform" });
+const roles = () => [myRole(), ...S.roles];
+
+// ---- Who may do what (spec 040 item 11), as the server decides it ----
+const who = (id) => S.people.find((p) => p.id === id), grp = (id) => S.groups.find((g) => g.id === id);
+const groupsOf = (id) => S.groups.filter((g) => g.m.includes(id));
+const rolesOf = (id) => [...roles().filter((r) => r.to === "p:" + id), ...groupsOf(id).flatMap((g) => roles().filter((r) => r.to === "g:" + g.id).map((r) => ({ ...r, via: g })))];
+const groupRoles = (id) => roles().filter((r) => r.to === "g:" + id);
+const owners = (without) => S.people.filter((p) => !p.blocked && p.id !== without && rolesOf(p.id).some((r) => r.role === "Owner" && r.at === "Whole platform"));
+const isOwner = () => S.view === "owner";
+const manages = (id) => rolesOf(id).some(wide) || grp("admins").m.includes(id);
+/** Why the signed-in person can't change this one; "" when they can. */
+const cant = (id) => id === "alex" ? "This is you. Use your account page." : S.view === "groups" ? "Your role manages groups, not people." : !isOwner() && manages(id) ? "Only an Owner can change someone who manages access." : "";
+const cantGroup = (g) => g.fixed ? "Its people are chosen at the identity provider." : S.view === "user" ? "Your role manages people, not groups." : !isOwner() && groupRoles(g.id).length ? "You can't give this group's roles, so you can't change its people." : "";
+const whyRoles = () => isOwner() ? "" : "Only an Owner can give roles here.";
+
+// ---- Pieces ----
+const av = (n) => `<span class="av" aria-hidden="true">${esc(n.split(" ").map((x) => x[0]).join("").slice(0, 2).toUpperCase())}</span>`;
+const head = (t, sub = "", acts = "", s = "") => `<div class="head"><div><h1>${t}</h1>${sub ? `<p class="sub">${sub}</p>` : ""}</div>${s}${acts ? `<div class="acts">${acts}</div>` : ""}</div>`;
+const st = (k, t) => `<span class="st ${{ ok: "ok", bad: "bad", prog: "prog", mut: "mut" }[k]}">${k === "mut" ? "" : I({ ok: "check", bad: "x", prog: "spin" }[k])}${t}</span>`;
+const btn = (a, t, c = "", why = "") => `<button class="btn ${c}" data-a="${a}" ${why ? `disabled title="${esc(why)}"` : ""}>${t}</button>`;
+const more = (x) => `<details class="menu"><summary class="btn">More</summary><ul>${x.map(([a, t, why, del]) => `<li><button data-a="${a}" class="${del ? "del" : ""}" ${why ? "disabled" : ""}>${t}${why ? `<small>${esc(why)}</small>` : ""}</button></li>`).join("")}</ul></details>`;
+const empty = (t, x, b = "") => `<div class="empty"><h2>${t}</h2><p>${x}</p>${b}</div>`;
+const api = (m, p, body) => `<details class="more"><summary>Same request through the API</summary><div><code>${m} ${esc(p)}</code>${body ? `<code>${esc(JSON.stringify(body))}</code>` : ""}</div></details>`;
+const table = (heads, rows) => `<div class="scroll"><table><thead><tr>${heads.map((h) => `<th class="${h[1] ?? ""}">${h[0]}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
+const section = (t, b, body) => `<section><div class="sech"><h2>${t}</h2>${b}</div>${body}</section>`;
+const roleRow = (r, act) => `<tr><td><b style="font-weight:500">${r.role}</b></td><td>${esc(r.at)}</td><td class="mut">${r.via ? `Through <a href="#group-${r.via.id}">${esc(r.via.name)}</a>` : "Given directly"}</td><td class="r">${act && !r.via ? `<button class="lnk" data-a="unrole" data-v="${S.roles.indexOf(r)}">Remove</button>` : ""}</td></tr>`;
+const linkBox = (p) => `<div class="once"><h2>${esc(p.name.split(" ")[0])}'s link to choose a password</h2><code class="mono" id="thelink">https://identity.example.com/gate/invite?flow=01b9…&amp;token=4f7c…</code><div class="head">${btn("copy", I("copy") + "Copy link", "main")}</div><p class="hint">Send it to them yourself. It works once, until ${p.link}, and isn't shown again.</p></div>`;
+
+// ---- Pages ----
+const V = {
+  people() {
+    const other = S.idp !== "ours", q = S.find.toLowerCase();
+    const all = S.people.filter((p) => (!other || p.seen) && (p.name + p.id + p.email).toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name));
+    const add = other ? "" : btn("add", "Add person", "main", S.view === "groups" ? "Your role manages groups, not people." : "");
+    const list = all.slice(0, S.shown);
+    return head("People", other ? "Only those who have signed in are listed." : "", add) +
+      (other ? `<div class="info"><div>People are added and removed at <b>login.example.com</b>.</div><a class="btn" href="#people" data-a="toast" data-t="Opens login.example.com">Open it</a></div>` : "") +
+      `<div class="find"><input id="find" type="search" placeholder="Find by name, username or email" aria-label="Find a person" value="${esc(S.find)}" autocomplete="off"></div>` +
+      (list.length ? table([["Name"], ["Email", "hide"], ["Last active", "hide"], [""]], list.map((p) => `<tr class="row" data-go="person-${p.id}"><td><span class="who">${av(p.name)}<span><a href="#person-${p.id}"><b style="font-weight:500">${esc(p.name)}</b></a>${p.id === "alex" ? '<span class="tag">You</span>' : ""}<br><span class="mut">${esc(p.id)}</span></span></span></td><td class="hide">${esc(p.email)}</td><td class="mut hide">${p.seen || "Never"}</td><td>${p.blocked ? st("bad", "Blocked") : p.seen ? "" : st("mut", "Hasn't signed in yet")}</td></tr>`)) : empty("Nobody matches", "Try part of a name, username or email.")) +
+      (all.length > S.shown ? `<div class="head"><span class="mut">${S.shown} of ${all.length}</span>${btn("showmore", "Show more")}</div>` : "");
+  },
+
+  add() {
+    const gs = S.groups.filter((g) => !g.fixed), why = whyRoles();
+    return head("Add a person", "You get a link to send them. They choose their own password with it.") +
+      `<form class="f" id="fadd" novalidate>
+      <div class="fld"><label for="un">Username</label><input id="un" autocomplete="off"><span class="hint">What they sign in with. It can't be changed later.</span><span class="err" id="une"></span></div>
+      <div class="fld"><label for="nm">Name</label><input id="nm" autocomplete="off"></div>
+      <div class="fld"><label for="em">Email</label><input id="em" type="email" autocomplete="off"><span class="err" id="eme"></span></div>
+      <div class="fld"><label for="rl">Role</label><select id="rl" ${why ? "disabled" : ""}><option value="">None yet</option>${Object.keys(ROLES).map((r) => `<option>${r}</option>`).join("")}</select><span class="hint" id="rlh">${why}</span></div>
+      <div class="fld" id="pld" hidden><label for="pl">Where</label><select id="pl">${PLACES.map((x) => `<option>${x}</option>`).join("")}</select></div>
+      <div class="fld"><label for="gr">Group</label><select id="gr"><option value="">None yet</option>${gs.map((g) => `<option value="${g.id}" ${cantGroup(g) ? "disabled" : ""}>${esc(g.name)}${cantGroup(g) ? " (not yours to give)" : ""}</option>`).join("")}</select></div>
+      <p class="info" id="sum"></p>
+      <div class="head"><button class="btn main">Add and make the link</button><a class="btn quiet" href="#people">Cancel</a></div>
+      ${api("POST", "/v1/people", { username: "…", name: "…", email: "…", groups: [], roles: [] })}</form>`;
+  },
+
+  added() {
+    const p = who(S.made?.id);
+    if (!p) return V.people();
+    return head(`${esc(p.name)} is added`) +
+      (S.made.problem ? `<div class="problem"><b>They didn't get ${esc(S.made.problem.role)} in ${esc(S.made.problem.at)}.</b><span>The platform didn't answer in time. Everything else is done.</span><div>${btn("retry", "Give it again")}</div></div>` : "") +
+      linkBox(p) + `<div class="head"><a class="btn" href="#person-${p.id}">Open ${esc(p.name.split(" ")[0])}'s page</a>${btn("add", "Add another", "quiet")}</div>`;
+  },
+
+  person(id) {
+    const p = who(id);
+    if (!p) return empty("No such person", "They may have been removed.", '<a class="btn" href="#people">All people</a>');
+    const me = id === "alex", other = S.idp !== "ours", why = cant(id), rs = rolesOf(id), gs = groupsOf(id), first = esc(p.name.split(" ")[0]);
+    const last = !me && owners().length === 1 && owners()[0].id === id ? "They are the last Owner. Make someone else Owner first." : "";
+    const acts = me ? '<a class="btn main" href="#account">Your account</a>' :
+      (p.blocked ? btn("unblock", "Unblock", "main", why) : (other ? "" : btn("link", p.seen ? "Reset password" : "New password link", "", why)) + btn("block", "Block", "", why || last)) +
+      more([["signout", "Sign out everywhere", why], ...(other ? [] : [["remove", "Remove person", why || last, 1]])]);
+    return head(esc(p.name), esc(p.id) + (me ? ", this is you" : ""), acts, p.blocked ? st("bad", "Blocked") : p.seen ? "" : st("mut", "Hasn't signed in yet")) +
+      (why && !me ? `<p class="why">${why}</p>` : "") +
+      (p.ending ? `<div class="info">${st("prog", "Ending their sign-ins at the identity provider")}<span class="mut">They're refused here already.</span></div>` : "") +
+      (p.linkGone ? `<div class="info"><div><b>Their password link stopped working</b><br><span class="mut">Their access changed since it was made.</span></div>${btn("link", "Make a new one", "", why)}</div>` : "") +
+      (p.blocked ? `<div class="info">Nothing they hold works: not the console, the CLI or their assistants.</div>` : "") +
+      `<dl class="facts"><div><dt>Email</dt><dd>${esc(p.email)}</dd></div><div><dt>Last active</dt><dd>${p.seen || "Never"}</dd></div><div><dt>Signs in with</dt><dd>${other ? "login.example.com" : p.seen ? "Password" : p.link && !p.linkGone ? "Link sent, no password yet" : "Nothing yet"}</dd></div></dl>` +
+      section("Roles", btn("giverole", "Give a role", "", whyRoles()), rs.length ? table([["Role"], ["Where"], ["How"], [""]], rs.map((r) => roleRow(r, isOwner() && !me))) : `<p class="mut">None. ${first} can sign in but sees nothing.</p>`) +
+      section("Groups", other ? "" : btn("join", "Add to a group", "", S.view === "user" ? "Your role manages people, not groups." : ""), gs.length ? table([["Group"], [""]], gs.map((g) => `<tr><td><a href="#group-${g.id}">${esc(g.name)}</a></td><td class="r">${cantGroup(g) ? "" : `<button class="lnk" data-a="leave" data-v="${g.id}" data-p="${id}">Take out</button>`}</td></tr>`)) : `<p class="mut">None.</p>`) +
+      (p.agents.length ? section("AI agents they answer for", "", table([["Agent"], [""]], p.agents.map((a) => `<tr><td>${esc(a)}</td><td class="r"><button class="lnk" data-a="toast" data-t="Opens Access control, only ${a}">See its roles</button></td></tr>`))) : "") +
+      `<p><a href="#person-${id}" data-a="toast" data-t="Opens Activity, only ${first}'s">What ${first} did</a></p>` +
+      `<details class="more"><summary>Technical details</summary><div><p>ID <code>01b9d2c4-${esc(id)}-7e1a</code></p><code>GET /v1/people/01b9d2c4-${esc(id)}-7e1a</code></div></details>`;
+  },
+
+  groups() {
+    if (S.idp !== "ours") return head("Groups") + empty("Groups are managed at login.example.com", "Roles can still be given to a group here, by the name it has there.", '<a class="btn" href="#groups" data-a="toast" data-t="Opens login.example.com">Open it</a>') + '<p class="hint" style="text-align:center">A change there counts from a person\'s next sign-in.</p>';
+    return head("Groups", "Give a role once, to everyone in the group.", btn("newgroup", "New group", "main", S.view === "user" ? "Your role manages people, not groups." : "")) +
+      table([["Group"], ["Roles"]], S.groups.map((g) => `<tr class="row" data-go="group-${g.id}"><td><a href="#group-${g.id}"><b style="font-weight:500">${esc(g.name)}</b></a>${g.fixed ? '<span class="tag">Read only</span>' : ""}<br><span class="mut">${esc(g.d)}</span></td><td>${groupRoles(g.id).map((r) => `${r.role}, ${r.at === "Whole platform" ? "whole platform" : esc(r.at)}`).join("<br>") || '<span class="mut">None</span>'}</td></tr>`));
+  },
+
+  group(id) {
+    const g = grp(id);
+    if (!g) return empty("No such group", "It may have been deleted.", '<a class="btn" href="#groups">All groups</a>');
+    const why = cantGroup(g), rs = groupRoles(id);
+    return head(esc(g.name), esc(g.d), g.fixed ? "" : btn("addto", "Add people", "main", why) + more([["describe", "Edit description", S.view === "user" ? why : ""], ["delgroup", "Delete group", why, 1]]), g.fixed ? '<span class="tag">Read only</span>' : "") +
+      (why ? `<p class="why">${why}</p>` : "") +
+      section("People", "", g.m.length ? table([["Name"], [""], [""]], g.m.map((m) => who(m)).filter(Boolean).map((p) => `<tr><td><span class="who">${av(p.name)}<a href="#person-${p.id}">${esc(p.name)}</a></span></td><td>${p.blocked ? st("bad", "Blocked") : ""}</td><td class="r">${why ? "" : `<button class="lnk" data-a="leave" data-v="${id}" data-p="${p.id}">Take out</button>`}</td></tr>`)) : '<p class="mut">Nobody yet.</p>') +
+      (g.fixed ? "" : section("Roles", btn("giverole", "Give a role", "", whyRoles()), rs.length ? table([["Role"], ["Where"], [""], [""]], rs.map((r) => `<tr><td><b style="font-weight:500">${r.role}</b></td><td>${esc(r.at)}</td><td></td><td class="r">${isOwner() ? `<button class="lnk" data-a="unrole" data-v="${S.roles.indexOf(r)}">Remove</button>` : ""}</td></tr>`)) : '<p class="mut">None yet, so being in this group gives nothing.</p>')) +
+      `<details class="more"><summary>Technical details</summary><div><p>ID <code>01c7-${esc(id)}</code>. Roles follow this ID, never the name.</p><code>GET /v1/groups/01c7-${esc(id)}</code></div></details>`;
+  },
+
+  account() {
+    const p = who("alex"), other = S.idp !== "ours";
+    return head("Your account") + `<div class="who">${av(p.name)}<div><b>${p.name}</b><br><span class="mut">${p.id}, ${p.email}</span></div></div>` +
+      section("Password", other ? "" : btn("newpass", "Change password"), other ? '<p class="mut">Yours is kept at login.example.com. Change it there.</p>' : '<p class="mut">You enter the old one first.</p>') +
+      section("Sign-ins", btn("signoutme", "Sign out everywhere"), `<p class="mut">Ends every console and CLI sign-in of yours, this one too.</p>`) +
+      section("What you can do", "", table([["Role"], ["Where"], ["How"], [""]], rolesOf("alex").map((r) => roleRow(r)))) +
+      section("Your groups", "", `<p>${groupsOf("alex").map((g) => `<a href="#group-${g.id}">${esc(g.name)}</a>`).join(", ") || '<span class="mut">None</span>'}</p>`);
+  },
+
+  newpass() {
+    if (!S.proved) return V.account();
+    return head("Choose a new password", "Then you sign in again, everywhere.") + `<form class="f" id="fpw" novalidate><div class="fld"><label for="p1">New password</label><input id="p1" type="password" autocomplete="new-password"><span class="hint">At least 12 characters.</span><span class="err" id="p1e"></span></div><div class="fld"><label for="p2">The same again</label><input id="p2" type="password" autocomplete="new-password"><span class="err" id="p2e"></span></div><div class="head"><button class="btn main">Change password</button><a class="btn quiet" href="#account">Cancel</a></div></form>`;
+  },
+
+};
+V.home = () => head("Home") + empty("Not in this mockup", "The parts to try are People, Groups, and your name below.", '<a class="btn main" href="#people">Open People</a>');
+
+// ---- Frame ----
+const legal = () => [["privacy", "Privacy"], ["terms", "Terms"]].filter(([k]) => S.links[k]).map(([k, t]) => `<a href="${esc(S.links[k])}" data-a="toast" data-t="Opens ${esc(S.links[k])}">${t}</a>`).join("");
+let R = {};
+function parse() { const [v, ...id] = (location.hash.slice(1) || "people").split("-"); R = V[v] ? { v, id: id.join("-") } : { v: "home" }; }
+function side() {
+  const at = { person: "people", add: "people", added: "people", group: "groups" }[R.v] ?? R.v;
+  const n = (v, ic, t, real) => `<a class="n" href="#${real ? v : "home"}" ${at === v ? 'aria-current="page"' : ""}>${I(ic)}${t}</a>`;
+  $("#side").innerHTML = `<div class="brand">${I("box")}Serendip</div>` + n("x1", "home", "Home") + n("x2", "grid", "Projects") + "<hr>" + n("x3", "bell", "Alerts") + n("x4", "fire", "Incidents") + n("x5", "check", "Approvals") + n("x6", "clock", "Activity") + "<hr>" +
+    n("people", "user", "People", 1) + n("groups", "people", "Groups", 1) + "<hr>" + n("x7", "server", "Nodes") + n("x8", "box", "Packages") + n("x9", "disk", "Backup") + n("x10", "coin", "Costs") + n("x11", "copy", "Templates") + "<hr>" + n("x12", "cog", "Settings") +
+    `<div class="pm">${S.menu ? `<div class="pop"><a href="#account">Your account</a><button data-a="toast" data-t="Theme stays as it is today">Theme</button><button data-a="signedout">Sign out</button>${legal() ? `<div class="legal">${legal()}</div>` : ""}</div>` : ""}<button data-a="pm" aria-expanded="${S.menu}">${av("Alex Kim")}Alex Kim</button></div>`;
+}
+function topbar(open) {
+  const opt = (o, v) => Object.entries(o).map(([k, t]) => `<option value="${k}" ${k === v ? "selected" : ""}>${t}</option>`).join("");
+  const c = { person: ["people", "People", who(R.id)?.name], add: ["people", "People", "Add a person"], added: ["people", "People", "Added"], group: ["groups", "Groups", grp(R.id)?.name], newpass: ["account", "Your account", "New password"] }[R.v];
+  $("#top").innerHTML = `<button class="btn mbtn" data-a="nav" aria-label="Open menu">${I("bars")}</button><div class="crumb">${c ? `<a href="#${c[0]}">${c[1]}</a><span>/</span><span>${esc(c[2] ?? "Not found")}</span>` : `<span>${{ people: "People", groups: "Groups", account: "Your account", home: "Home" }[R.v]}</span>`}</div><details class="menu try" ${open ? "open" : ""}><summary class="btn">Mockup<span class="hide">: try as someone else</span></summary><div class="tryit"><label for="tv">You are</label><select id="tv" data-s="view">${opt(VIEWS, S.view)}</select><label for="ti">People come from</label><select id="ti" data-s="idp">${opt({ ours: "Serendip's own", other: "A company's own" }, S.idp)}</select><label for="tf">Giving a role to someone new</label><select id="tf" data-s="fail">${opt({ "": "Works", 1: "Fails once" }, S.fail ? "1" : "")}</select></div></details>`;
+}
+function render(moved) {
+  const open = !!$(".try[open]") && !moved; if (moved) S.menu = false; parse(); side(); topbar(open);
+  $("#main").innerHTML = `<div class="inner">${V[R.v](R.id)}</div>`;
+  if (R.v === "add") summary();
+  if (moved) { $("#side").classList.remove("on"); $("#main").scrollTop = 0; $("#main").focus({ preventScroll: true }); }
+}
+let tt;
+function toast(t) { const e = $("#toast"); e.innerHTML = I("check") + esc(t); e.classList.add("on"); clearTimeout(tt); tt = setTimeout(() => e.classList.remove("on"), 3000); }
+function dlg(html, fn) { const d = $("#d"); d.innerHTML = `<form method="dialog" novalidate>${html}</form>`; if (!d.open) d.showModal(); d.querySelector("form").onsubmit = (e) => { e.preventDefault(); if (e.submitter?.value === "no") return d.close(); if (fn?.() !== false) d.close(); }; }
+const acts = (t, c = "main", x = "") => `<div class="acts"><button class="btn" value="no">Cancel</button><button class="btn ${c}" value="yes" ${x}>${t}</button></div>`;
+const goes = (x) => `<div class="diff">${x.map((g) => `<div>${g}</div>`).join("")}</div>`;
+function typed(title, body, word, label, request, fn) {
+  dlg(`<h2>${title}</h2>${body}<div class="fld"><label for="ty">Type <b>${esc(word)}</b> to confirm</label><input id="ty" autocomplete="off"></div>${request}${acts(label, "danger", 'disabled id="tyb"')}`, fn);
+  $("#ty").oninput = (e) => { $("#tyb").disabled = e.target.value !== word; };
+}
+/** More access ends a password link that nobody used yet. */
+const moreAccess = (id) => { const p = who(id); if (p?.link) p.linkGone = true; };
+const said = (x) => { toast(x); render(); };
+const ending = (p) => { p.ending = true; setTimeout(() => { p.ending = false; render(); }, 2800); };
+const page = (html) => { $("#full").innerHTML = html ? `<div class="full">${html}</div>` : ""; };
+const legalRow = () => (legal() ? `<div class="legalrow">${legal()}</div>` : "");
+const lastOwner = (change, undo) => { change(); const bad = !owners().length; if (bad) undo(); return bad; };
+const refuseLast = () => dlg(`<h2>That would leave no Owner</h2><p>Make someone else Owner of the whole platform first.</p><div class="acts"><button class="btn main" value="no">OK</button></div>`);
+function signedOut(title, text) { page(`<div class="card"><div class="brand" style="padding:0">${I("box")}Serendip</div><div><h1>${title}</h1><p class="sub">${text}</p></div>${btn("backin", "Sign in", "main")}</div>`); }
+
+const A = {
+  nav() { $("#side").classList.toggle("on"); },
+  pm() { S.menu = !S.menu; side(); },
+  toast(b) { toast(b.dataset.t); },
+  copy() { toast("Copied"); },
+  showmore() { S.shown += 8; render(); },
+  add() { location.hash = "add"; },
+  retry() { const x = S.made.problem; S.roles.push({ to: "p:" + S.made.id, ...x }); S.made.problem = null; said("Role given"); },
+  link() {
+    const p = who(R.id), n = p.name.split(" ")[0];
+    dlg(`<h2>${p.seen ? "Reset" : "New link for"} ${esc(n)}${p.seen ? "'s password" : ""}?</h2><p>You get a link to send them. ${p.seen ? "Their password works until they use it." : "Any earlier link stops working."}</p>${p.seen ? '<p class="hint">To stop someone at once, block them instead.</p>' : ""}${api("POST", `/v1/people/${p.id}/passwordLink`)}${acts("Make the link")}`, () => {
+      p.link = "30 December, 14:20"; p.linkGone = false; render();
+      dlg(`${linkBox(p)}<div class="acts"><button class="btn" value="no">Done</button></div>`); return false;
+    });
+  },
+  block() { const p = who(R.id); dlg(`<h2>Block ${esc(p.name)}?</h2><p>They're refused from their next request, and open terminals close. Roles and groups stay.</p>${api("POST", `/v1/people/${p.id}/block`)}${acts("Block")}`, () => { p.blocked = true; ending(p); said("Blocked"); }); },
+  unblock() { const p = who(R.id); dlg(`<h2>Unblock ${esc(p.name)}?</h2><p>They sign in again, with the same access as before.</p>${api("POST", `/v1/people/${p.id}/unblock`)}${acts("Unblock")}`, () => { p.blocked = false; said("Unblocked"); }); },
+  signout() { const p = who(R.id); dlg(`<h2>Sign ${esc(p.name)} out everywhere?</h2><p>Every console and CLI sign-in ends, and their assistants'. They can sign in again.</p>${S.idp !== "ours" ? '<p class="warn">CLI sign-ins last until they expire, within an hour.</p>' : ""}${api("POST", `/v1/people/${p.id}/signOut`)}${acts("Sign out everywhere")}`, () => { if (S.idp === "ours") ending(p); said("Signed out everywhere"); }); },
+  remove() {
+    const p = who(R.id), id = p.id;
+    if (p.agents.length) return dlg(`<h2>${esc(p.name)} answers for ${p.agents.length} AI agent${p.agents.length > 1 ? "s" : ""}</h2>${goes(p.agents.map(esc))}<p>First give their roles again, in Access control, with someone else answering for them.</p><div class="acts"><button class="btn main" value="no">OK</button></div>`);
+    const rs = rolesOf(id).filter((r) => !r.via), gs = groupsOf(id);
+    typed(`Remove ${esc(p.name)}?`, `<p>They're refused at once. This goes with them:</p>${goes(["Their sign-in and password", ...rs.map((r) => `${r.role}, ${esc(r.at)}`), ...gs.map((g) => `Their place in ${esc(g.name)}`)])}<p class="hint">Activity keeps their name.</p>`, id, "Remove person", api("DELETE", `/v1/people/${id}`), () => {
+      S.people = S.people.filter((x) => x !== p); S.groups.forEach((g) => (g.m = g.m.filter((m) => m !== id))); S.roles = S.roles.filter((r) => r.to !== "p:" + id); toast(`${p.name} is removed`); location.hash = "people";
+    });
+  },
+  giverole() {
+    const g = R.v === "group", to = g ? grp(R.id) : who(R.id), key = (g ? "g:" : "p:") + R.id;
+    dlg(`<h2>Give ${esc(to.name)} a role</h2><div class="fld"><label for="gr1">Role</label><select id="gr1"><option value="">Choose</option>${Object.keys(ROLES).map((r) => `<option>${r}</option>`).join("")}</select><span class="hint" id="gr1h"></span></div><div class="fld"><label for="gp1">Where</label><select id="gp1">${PLACES.map((x) => `<option>${x}</option>`).join("")}</select></div><p id="gs1"></p>${acts("Give role", "main", 'disabled id="gb1"')}`, () => {
+      S.roles.push({ to: key, role: $("#gr1").value, at: $("#gp1").value }); (g ? to.m : [R.id]).forEach(moreAccess); said("Role given");
+    });
+    const upd = () => { const r = $("#gr1").value; if (/Administrator/.test(r)) { $("#gp1").value = "Whole platform"; $("#gp1").disabled = true; } else $("#gp1").disabled = false; $("#gr1h").textContent = ROLES[r] ?? ""; $("#gb1").disabled = !r; const at = $("#gp1").value; $("#gs1").innerHTML = r ? `<b>${esc(to.name)}</b> becomes ${r} of ${at === "Whole platform" ? "the whole platform" : "the project " + at}.` : ""; };
+    $("#gr1").onchange = $("#gp1").onchange = upd;
+  },
+  unrole(b) {
+    const i = +b.dataset.v, r = S.roles[i], n = r.to[0] === "g" ? grp(r.to.slice(2)).name : who(r.to.slice(2)).name;
+    dlg(`<h2>Take ${r.role} from ${esc(n)}?</h2><p>In ${r.at === "Whole platform" ? "the whole platform" : esc(r.at)}, from the next request.</p>${acts("Take it away", "danger")}`, () => { if (lastOwner(() => S.roles.splice(i, 1), () => S.roles.splice(i, 0, r))) { refuseLast(); return false; } said("Role taken away"); });
+  },
+  join() {
+    const p = who(R.id), all = S.groups.filter((g) => !g.m.includes(p.id));
+    dlg(`<h2>Add ${esc(p.name)} to a group</h2><div class="fld"><label for="jg">Group</label><select id="jg">${all.map((g) => `<option value="${g.id}" ${cantGroup(g) ? "disabled" : ""}>${esc(g.name)}${g.fixed ? " (read only)" : cantGroup(g) ? " (not yours to give)" : ""}</option>`).join("")}</select></div><p id="jt"></p>${acts("Add")}`, () => { const g = grp($("#jg").value); if (!g || cantGroup(g)) return false; g.m.push(p.id); if (groupRoles(g.id).length) moreAccess(p.id); said("Added, from their next request"); });
+    const free = all.find((g) => !cantGroup(g)); if (free) $("#jg").value = free.id;
+    const upd = () => { const g = grp($("#jg").value); $("#jt").textContent = !g ? "" : groupRoles(g.id).length ? "They get: " + groupRoles(g.id).map((r) => `${r.role}, ${r.at.toLowerCase()}`).join("; ") + "." : "This group has no roles, so nothing changes yet."; };
+    $("#jg").onchange = upd; upd();
+  },
+  leave(b) {
+    const g = grp(b.dataset.v), p = who(b.dataset.p), rs = groupRoles(g.id), was = [...g.m];
+    dlg(`<h2>Take ${esc(p.name)} out of ${esc(g.name)}?</h2>${rs.length ? `<p>From their next request they lose:</p>${goes(rs.map((r) => `${r.role}, ${esc(r.at)}`))}` : "<p>The group has no roles, so their access stays the same.</p>"}${api("DELETE", `/v1/groups/01c7-${g.id}/members/${p.id}`)}${acts("Take out", "danger")}`, () => { if (lastOwner(() => (g.m = g.m.filter((m) => m !== p.id)), () => (g.m = was))) { refuseLast(); return false; } said("Taken out"); });
+  },
+  newgroup() { dlg(`<h2>New group</h2><div class="fld"><label for="gn">Name</label><input id="gn" autocomplete="off"><span class="hint">It can't be changed later.</span><span class="err" id="gne"></span></div><div class="fld"><label for="gd">What it's for</label><input id="gd" autocomplete="off"><span class="hint">Optional.</span></div>${api("POST", "/v1/groups", { name: "…", description: "…" })}${acts("Create group")}`, () => { const n = $("#gn").value.trim(), bad = !n ? "Give it a name." : S.groups.some((g) => g.name.toLowerCase() === n.toLowerCase()) ? `${n} already exists.` : ""; $("#gne").textContent = bad; if (bad) return false; const id = "n" + Date.now(); S.groups.push({ id, name: n, d: $("#gd").value.trim(), m: [] }); toast("Group created"); location.hash = "group-" + id; }); },
+  describe() { const g = grp(R.id); dlg(`<h2>What is ${esc(g.name)} for?</h2><div class="fld"><label for="gd">Description</label><input id="gd" value="${esc(g.d)}" autocomplete="off"></div>${acts("Save")}`, () => { g.d = $("#gd").value.trim(); said("Saved"); }); },
+  addto() {
+    const g = grp(R.id), rs = groupRoles(g.id), left = S.people.filter((p) => !g.m.includes(p.id));
+    dlg(`<h2>Add people to ${esc(g.name)}</h2><div class="fld"><label for="aq">Find</label><input id="aq" type="search" autocomplete="off"></div><div class="stack" id="al" style="max-height:240px;overflow:auto;gap:2px">${left.map((p) => `<label class="who" data-n="${esc((p.name + p.id).toLowerCase())}" style="padding:7px 4px;cursor:pointer"><input type="checkbox" value="${p.id}" style="width:18px;min-height:18px;margin:0">${av(p.name)}${esc(p.name)}</label>`).join("")}</div><p>${rs.length ? "They get: " + rs.map((r) => `${r.role}, ${esc(r.at.toLowerCase())}`).join("; ") + "." : "This group has no roles, so nothing changes yet."}</p>${acts("Add")}`, () => { const x = [...document.querySelectorAll("#al input:checked")].map((i) => i.value); if (!x.length) return false; g.m.push(...x); if (rs.length) x.forEach(moreAccess); said(x.length === 1 ? "1 person added" : x.length + " people added"); });
+    $("#aq").oninput = (e) => document.querySelectorAll("#al label").forEach((l) => { l.style.display = l.dataset.n.includes(e.target.value.toLowerCase()) ? "" : "none"; });
+  },
+  delgroup() {
+    const g = grp(R.id), rs = groupRoles(g.id), old = [S.groups, S.roles];
+    typed(`Delete ${esc(g.name)}?`, `${goes([`${g.m.length} ${g.m.length === 1 ? "person leaves" : "people leave"} it. Nobody is removed`, ...rs.map((r) => `${r.role}, ${esc(r.at)}, for all of them`)])}<p class="hint">A new group with this name starts with no roles.</p>`, g.name, "Delete group", api("DELETE", `/v1/groups/01c7-${g.id}`), () => { if (lastOwner(() => { S.groups = S.groups.filter((x) => x !== g); S.roles = S.roles.filter((r) => r.to !== "g:" + g.id); }, () => ([S.groups, S.roles] = old))) { refuseLast(); return false; } toast("Group deleted"); location.hash = "groups"; });
+  },
+  newpass() { page(`<form class="card" id="fold" novalidate><div class="brand" style="padding:0">${I("box")}Serendip</div><div><h1>Enter your password again</h1><p class="sub">Alex Kim</p></div><div class="fld"><label for="op">Password</label><input id="op" type="password" autocomplete="off"><span class="hint">Mockup: type anything but a real password.</span><span class="err" id="ope"></span></div><button class="btn main" style="justify-content:center">Continue</button></form>`); $("#op").focus(); },
+  signoutme() { dlg(`<h2>Sign out everywhere?</h2><p>This browser too. You can sign in again at once.</p>${api("POST", "/v1/account/signOut")}${acts("Sign out everywhere")}`, () => signedOut("You're signed out everywhere", "Your sign-ins on other computers and in the CLI have ended.")); },
+  signedout() { S.menu = false; signedOut("You're signed out", "This browser only."); },
+  backin() { page(`<div class="card"><div class="brand" style="padding:0">${I("box")}Serendip</div><h1>Sign in</h1><div class="fld"><label for="su">Username</label><input id="su" value="alex" readonly></div><div class="fld"><label for="sp2">Password</label><input id="sp2" type="password" value="sample" readonly></div>${btn("close", "Sign in", "main")}${legalRow()}</div>`); },
+  close() { page(""); location.hash = "people"; render(); },
+};
+function summary() {
+  const r = $("#rl").value, g = grp($("#gr").value), n = $("#nm").value.trim() || $("#un").value.trim() || "They";
+  $("#pld").hidden = !r || /Administrator/.test(r);
+  if (r || !whyRoles()) $("#rlh").textContent = ROLES[r] ?? "";
+  const at = /Administrator/.test(r) ? "Whole platform" : $("#pl").value;
+  const got = [r && `${r} of ${at === "Whole platform" ? "the whole platform" : "the project " + at}`, ...(g ? [`what ${g.name} has${groupRoles(g.id).length ? "" : ", which is nothing yet"}`] : [])].filter(Boolean);
+  $("#sum").textContent = got.length ? `${n} gets ${got.join(", and ")}.` : "With no role or group they can sign in, but see nothing.";
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-a]");
+  document.querySelectorAll(".menu[open]").forEach((m) => { if (!m.contains(e.target) || b) m.open = false; });
+  if (S.menu && b?.dataset.a !== "pm") { S.menu = false; setTimeout(side); }
+  if (b) { if (b.tagName === "A") e.preventDefault(); if (b.tagName !== "BUTTON" || b.type !== "submit" || !b.closest("form")) A[b.dataset.a](b); else { e.preventDefault(); A[b.dataset.a](b); } return; }
+  const r = e.target.closest("[data-go]");
+  if (r && !e.target.closest("a")) location.hash = r.dataset.go;
+});
+document.addEventListener("input", (e) => {
+  if (e.target.id === "find") { S.find = e.target.value; const at = e.target.selectionStart; render(); $("#find").focus(); $("#find").setSelectionRange(at, at); }
+  if (e.target.closest("#fadd")) summary();
+});
+document.addEventListener("change", (e) => { const k = e.target.dataset.s; if (k) { S[k] = k === "fail" ? !!e.target.value : e.target.value; render(); $("#" + e.target.id)?.focus(); } });
+document.addEventListener("submit", (e) => {
+  const id = e.target.id;
+  if (!["fadd", "fpw", "fold"].includes(id)) return;
+  e.preventDefault();
+  if (id === "fold") { if (!$("#op").value) { $("#ope").textContent = "Enter your password."; return; } S.proved = true; page(""); location.hash = "newpass"; }
+  if (id === "fpw") { const a = $("#p1").value, bad = [...a].length < 12; $("#p1e").textContent = bad ? "Use at least 12 characters." : ""; const diff = !bad && a !== $("#p2").value; $("#p2e").textContent = diff ? "They aren't the same." : ""; if (bad) return $("#p1").focus(); if (diff) return $("#p2").focus(); S.proved = false; location.hash = "account"; signedOut("Your password is changed", "Sign in with the new one."); }
+  if (id === "fadd") {
+    const u = $("#un").value.trim(), m = $("#em").value.trim(), r = $("#rl").value, g = grp($("#gr").value);
+    const ue = !u ? "Give them a username." : u.length < 3 || u.length > 32 ? "Use 3 to 32 characters." : !/^[a-z0-9._-]+$/.test(u) ? "Use small letters, digits, dots, hyphens and underscores." : who(u) ? `${u} is taken.` : "", me = /^\S+@\S+\.\S+$/.test(m) ? "" : "Give an address like ann@example.com.";
+    $("#une").textContent = ue; $("#eme").textContent = me; if (ue) return $("#un").focus(); if (me) return $("#em").focus();
+    S.people.push(person(u, $("#nm").value.trim() || u, "", { email: m, link: "30 December, 14:20" }));
+    if (g) g.m.push(u);
+    const role = r && { role: r, at: /Administrator/.test(r) ? "Whole platform" : $("#pl").value };
+    S.made = { id: u, problem: role && S.fail ? role : null };
+    if (role && !S.fail) S.roles.push({ to: "p:" + u, ...role });
+    location.hash = "added";
+  }
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") { if (S.menu) { S.menu = false; side(); $(".pm button").focus(); } document.querySelectorAll(".menu[open]").forEach((m) => (m.open = false)); } });
+addEventListener("hashchange", () => render(true));
+render();
+}
+</script>
+</body>
+</html>

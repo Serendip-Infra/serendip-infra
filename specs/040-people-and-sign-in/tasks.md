@@ -239,6 +239,13 @@ clusters: spec 035's `serendipd` and its backup, the update, a second backup, th
 - **Files:** `mockup.html`.
 - **Verify:** **you accept it** before T016 starts.
 
+**Done as** (2026-12-29): `mockup.html`, accepted by the user the same day.
+- **No settings tab for the privacy and terms links** (the user): `serendip signin settings set` sets them. They go in a Branding page as a small section if Serendip gets one, as other
+  identity products do. They still show on the sign-in page and in the menu under the person's name, for everyone.
+- People and Groups are two entries in the platform's menu. Roles and groups show on a person's page, not in the list.
+- With another identity provider, People lists who has signed in; blocking and signing out still work.
+- **For T016:** someone with no role must get the two links too, which `GET /v1/signin/settings` refuses them. An agent's sponsor is part of its role assignment, so there is no "hand over".
+
 ### T016: The pages
 - **Do:** build the mockup, with the password asked before a terminal, and what shows for another identity provider.
 - **Files:** `ui/src/screens/{People,Groups,Account}.tsx`, `ui/src/lib/menus.ts`, `App.tsx`.
