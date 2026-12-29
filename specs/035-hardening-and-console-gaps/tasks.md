@@ -1461,7 +1461,7 @@ Added 2026-12-28, before T039 (spec items 64 and 65; plan decision 36).
 - **Verify:** all 39 criteria have a result; the user has accepted the journeys; CI
   passes.
 
-**Built** (2026-12-28; open until the user has walked the Must journeys and CI passes):
+**Built** (2026-12-28; the user accepted the journeys on 2026-12-29):
 - **Reviews of the whole branch:** no blocker, and nothing from the security review. What was fixed, and what wasn't
   with its reason, is in `verification.md`, "T039's reviews"; RP-363 to RP-365 are new.
 - **Accessibility:** axe-core and the keyboard on 76 pages (`testdata/t039-a11y.txt`), no finding left.

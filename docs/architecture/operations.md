@@ -1054,7 +1054,8 @@ directions:
    `reencrypt_finished`, which didn't matter.
 
 The key is in `/var/lib/rancher/k3s/server/cred/`, so back it up with the
-datastore. A kind dev cluster always reads `unknown`.
+datastore. A kind dev cluster has no
+encryption configured, so it reads `off`.
 
 **Serendip follows it** (bug #403, fixed): `serendip secrets status`
 reads how the API server stores Secrets since it started (`secrets.md`),

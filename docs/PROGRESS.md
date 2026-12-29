@@ -14,155 +14,26 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-28 (spec 034 merged, PR #645; cleaned up; spec 035: T039 built, the user's journeys left)
+Last updated: 2026-12-29 (spec 035 finished, PR #700 to merge)
 
 ## Current phase
 
-**In flight: spec 035, Hardening and console gaps (#76), branch `spec-035`.**
-`specs/035-hardening-and-console-gaps/spec.md` and the design in `mockup.html`
-were approved on 2026-12-26 (the mockup is also a private artifact,
-https://claude.ai/artifact/9iUzYxMfy6u288TGrDhSB9). Part F, a console overhaul
-(Azure-style resource menus, far less text, costs as charts), is built first;
-its people, journeys and QA checks are in `user-journeys.md`. `plan.md` and
-`tasks.md` (49 tasks with T040 to T049) were approved the same day. **Done: T001 to T017**
-(inventory, look, requests, addresses, frame, a Project's overview API, Home
-and Projects, the board, an app's pages, its logs and metrics, creating a
-Project and an app, alerts, incidents and approvals, costs, delivery, secrets, volumes,
-access control, the platform's pages and settings, the setup wizard and sign-in); each task's "Done as" note in `tasks.md` says what differs.
-**T018 is done** (short texts everywhere, a check that keeps them so, the
-journeys walked by clicks, the user's try on 2026-12-27; #664). T040 (#686) and
-T041 (#687) are done too, with T038's checks on the L480.
-- **From the try so far:** pasted folder links are split (done, `e724457`).
-  **T040, an address for each app** (`<environment>-<app>-<project>.<domain>`, RP-342), is
-  built and runs on the dev server; open until its HTTPS check on the L480
-  (T038). **T041, the right port,** is built: a Git app's port can be left empty,
-  and an app nothing can reach says "Nothing answers on port N". Open until the
-  L480 (T038) shows its API server reaches pods. An Application named like its
-  Project is left out of the path.
-- **T042, names in the cluster a person can read,** is built for new apps, groups and
-  environments (`web-12d7-production-08c9-…`; plan decision 23, RP-346).
-- **Console, 2026-12-27:** one flat list of apps (an Application is a "group", shown only
-  when a Project has several; item 49); addresses with names (item 50,
-  `ui/src/lib/names.ts`); the frame survives resizing.
-- **T043, production stands out,** is built: "This is production" in an environment's *Edit*
-  (spec item 52). The user's own `production` isn't marked until they tick it.
-- **T044, the order is dragged** (item 53), is built: Settings, and *Change the order* on an app.
-- **T045, the Logs page,** is built (`ui/src/screens/app/Logs.tsx`, `Answer.tsx`,
-  `logLines.ts`): not tried live are *Ask AI* and *Roll back* from the answer.
-- **T046, Settings,** is built (item 55): rename in Settings, its tabs (Access control, and an
-  app's Configuration, Secrets, Volumes), delete only there, three dots, one order everywhere.
-- **T047, the wrong folder,** is built (item 56): a failed build says there's no Dockerfile
-  where it looked, and offers the folders that have one.
-- **The user made `newconsole` again themselves,** with one app, `reactdemo`, so its names in
-  the cluster are readable. Its first build failed for want of a folder (hence T047).
-- **T048, builds like Netlify's,** is done (item 57, #694), checked live with
-  `testdata/t048-builds.mjs`.
-- **T049, a plain website without a Dockerfile,** is done (item 58, #695, plan decision 30, approved
-  by the user): `source.homePage`. Checked live with `testdata/t049-website.mjs` on the user's
-  repository. Buildpacks wait until after GA.
-- **T019, what each audit row records,** is done (#665, migration 0024, RP-351): verb, result, who,
-  owners and scopes (`audit_scopes`) with each row; older rows are filled in after a start
-  (`sqlite.FillActivity`).
-- **T020, Activity's reading API, CLI and MCP,** is done (#666, RP-352, RP-353): `GET /v1/activity`,
-  `serendip activity list|get`. What an entry may show is `core/audit/shown.go`; a new kind needs a line there.
-- **T021, a million entries,** is done (#667, RP-351, RP-352), measured on the L480: every filter's first
-  page under 500 ms, a write 6% slower at p95. Serendip's status writes are only on their own resource's
-  page; a page ends after about 250 ms with a `next`. The tool is `cmd/bench-activity`.
-- **T022, reading a secret's value leaves an entry,** is done (#668): `sqlite.RecordRead`, before the
-  answer; 503 without the value if it can't be written.
-- **T023, Activity in the console,** is done (#669): `/activity` and an entry in every menu, an entry beside
-  the list, and "Last change" on an app's overview. The dev server runs it since 2026-12-27 (migration
-  0024, older entries filled in); its store and program from before are in `~/.serendip-t018/before-activity/`,
-  to delete at the end of the spec too.
-- **T024, who writes the platform's objects,** is done (#670, plan decisions 10 and 11, RP-354): five
-  users plus the garbage collector, all nameable; the whole life works while enforcing, on kind. Its clusters are
-  deleted; `testdata/t024-life.py` runs it again (a new `serendip-t035` for T025 to T029).
-- **T025, Serendip's own identity,** is done (#671, RP-355): `serendipd cluster-identity ensure`, renewal without a
-  restart, field manager and user agent `serendip`, an Activity entry for each certificate. Installs use it since T026.
-  `testdata/t025-cluster.sh` makes `serendip-t035` on port 30081, so it runs beside `serendip-t018`.
-- **T026, install, upgrade, restore and `dev-up.ps1` under Serendip's own name,** is done (#672, RP-295 closed): the unit
-  runs `cluster-identity ensure` before each start; `operations.md`, "Moving an install to another release", was followed both
-  ways. The dev server gets its own name at the next `dev-up.ps1 -Restart` (the user's); `t018.kubeconfig` stays the administrator's.
-- **T027, the protection setting,** is done (#673, RP-356): `GET`/`PUT /v1/platform/protection`, two admission policies the
-  reconciler keeps as set, `enforce` on a new install and `report` on an upgraded one. `docs/architecture/application-platform.md` has the rules.
-- **T028, direct changes and the closed API,** is done (#674, RP-357): `GET /v1/platform/protection/changes` names exactly the ten
-  old `kubectl` changes on `serendip-t018`; the `PlatformAPIClosed` condition finds the API's pods by what they run.
-- **T029, protection in the console and break-glass,** is done (#675, ADR 0035): Settings › Protection; both break-glass ways
-  and the way back in `operations.md`, run from there by `testdata/t029-live.py`. T038 follows them once on the L480.
-  Part B is done. The user's dev server doesn't have T024 to T029 until `scripts/dev-up.ps1 -Restart -BuildUI`.
-- **T030, the terminal's two unknowns,** is done (#676, RP-358, ADR 0012's amendment): xterm 6.0.0 works with the CSP as it is, through a
-  stand-in document and two corrections at build time (`testdata/t030-document.mjs`); closing a connection leaves the shell
-  running, so Serendip marks each shell and ends what carries the mark (plan decision 15).
-- **T031, terminal sessions without routes,** is done (#677, migration 0026, RP-358): `core/terminal`, the role Terminal User,
-  `terminals` on an Environment. Its "Done as" lists what T032 and T033 must do.
-- **T032, the terminal's routes, CLI and wiring,** is done (#678, RP-359): `serendip deployments terminal <id>`, checked on
-  kind from Linux and a Windows console.
-- **T033, the terminal's page,** is done (#679, ADR 0036): an app's *Terminal*, and "Allow terminals in its apps" in an
-  environment's settings. Checked on kind over HTTP and HTTPS. The user's dev server gets it with
-  `scripts/dev-up.ps1 -Restart -BuildUI`. Part C is done.
-- **The 16 `pnpm audit` advisories** in build and test tools are fixed (vite 8.3.8, undici, parse5): branch
-  `fix-ui-tool-advisories`, its own PR to main, and merged into `spec-035` already. `pnpm audit` is clean.
-- **T034, secrets and their values,** is done (#680, RP-360): *New secret* on the Secrets pages and in an app's form, *Replace value*
-  on a secret's page (`ui/src/components/NewSecret.tsx`). The console never reads a value.
-- **T035, the other console gaps,** is done (#681, RP-361): custom roles, default providers, revoking a machine's credential,
-  templates and their versions. Two API routes were missing and are added: changing a role, and listing the actions.
-  The user's dev server gets it with `scripts/dev-up.ps1 -Restart -BuildUI`.
-- **T036, the console coverage check,** is done (#682): `api/console_coverage_test.go` fails when an API route is neither called
-  in `ui/src` nor in `ui/console-omissions.json`. It found three gaps, added since: *Change expense*, *Rename
-  secret*, *Edit template*. The user's dev server gets them with `scripts/dev-up.ps1 -Restart -BuildUI`.
-- **T037, notes and risks,** is done (#683): internet exposure waits for spec 039 in every note, RP-257 accepted for
-  good, RP-362 new, the architecture docs name the console's pages as they are now.
-- **T038, the live check on the L480,** is done (#684; T040 #686 and T041 #687 with it): upgrade, protection, break-glass, a restart,
-  the terminal over HTTPS, and a wipe with a restore. Its "Done as" has the numbers and four fixes. `preview-20261228-b167eaa` runs there, without the last two (`install.sh` on a booting
-  machine, packages after a restore).
-- **Added by the user on 2026-12-28, before T039:** T050 ThunderID 1.0.4 (built; the dev cluster runs it), T051 a light/dark choice
-  (under the person's name) and T052 one sign-in page (both built; the dev server needs `dev-up.ps1 -Restart -BuildUI`, the L480 its next
-  build). Then T039. After 035 and before 039: a new spec "People and
-  sign-in" (Google and GitHub for people already added, People and Groups pages, private access to ThunderID's console,
-  privacy and terms links, S12), tried on a private staging cluster in Google Cloud with a real domain.
-- **Roadmap additions (the user, 2026-12-28)** are in `docs/roadmap-after-ga.md`: platform updates before GA, "Make permanent" with the
-  Terraform provider, items 8 to 13 (edge, networks, VMs, SKS, other clouds, SRE; order agreed), and what opening serendipinfra.com needs.
-- **T039 is built** (#685, open): the reviews (no blocker, about a dozen small fixes), the accessibility pass on 76 pages, the
-  journeys by clicks, `verification.md` (38 of 39 criteria PASS), RP-363 to RP-365.
-- **T053, an app's Variables page,** is built: plain and secret variables in one list, from the user's walk of J5. All ten journeys
-  are marked *Works* in the user's guide, but not accepted yet.
-- **T054 and T055** are done (#702, #703), agreed with the user on 2026-12-28: a saved secret's eye, after the password again (criterion 20 changed; RP-367);
-  Variables alone is enough for an app's secrets; Home warns while Serendip was never backed up. The dev cluster's ThunderID has the
-  `serendip-confirm` client already. `testdata/t034-secrets.mjs` passes on the dev server.
-- **NEXT:** the user runs `scripts/dev-up.ps1 -Restart -BuildUI` and walks the Must journeys (criterion 31: `user-journeys.md`,
-  J1 to J10); what stops them is fixed; CI passes on the PR; then close #685, rewrite epic #76's body, ask, and merge.
-  After the merge, delete `~/.serendip-t018/before-035/`, `before-activity/`, `before-address-form.db` and `before-names.db`.
-- **Done from the second try:** the address form above (one label: the `*.<domain>`
-  certificate covers one level only), and adding an environment from Promote or a
-  Project's *More* menu, since the user had one environment and couldn't promote.
-- **Deleting and renaming an environment** (part of T035) is built too: Settings and *More*; the
-  server joins the promotion order up around it. "Gets versions from" is "Promote from".
-- **Promoting** can follow an order or go between any environments (a Project's Settings).
-  A new app's port is filled in only for known images, and its application is under
-  Advanced. An app no machine has room for says so.
-- **A new app's port is read from its image** in the form, and "Use port N" puts a wrong
-  one right (T041's notes, RP-348).
-- **The dev cluster** has 74% of its processor reserved. The four old test projects are
-  deleted (the user's yes, 2026-12-27); only the user's `newconsole` is left.
-- **Answered, not to build now:** the user asked about separate clusters for dev and prod: OpenChoreo's Environment names its DataPlane
-  (`dataPlaneRef`), but Serendip points every one at `default`; not in any spec yet.
-- **The user's `openritidemo`** works: they set its port to 80, and it answers at
-  `http://development-openritidemo-newconsole.localhost:30080`. Its Project has
-  `production` after `development` since 2026-12-27. They tried promoting, Costs and Ctrl+K on 2026-12-27.
-- `~/.serendip-t018/before-address-form.db` is a copy of the dev store from before the
-  new address form, and `before-names.db` from before T042; delete both at the end of
-  the spec with `before-035/`.
-- **The dev server** runs the new build on the upgraded store. The store and
-  program from before: `~/.serendip-t018/before-035/`, to delete at the end.
-- **GitHub:** the task issues are T001 #647 to T039 #685, in order. After each
-  task: `D:\t035\gh\close_task.sh ISSUE "COMMENT"`, one at a time (it paces itself).
-- **Seeing a build without a new server:** `testdata/pages.mjs --dist=` opens
-  every page of the dev server with the built console and measures it.
-  `testdata/t011-first-app.mjs --dist=` makes a Project and its first app
-  through the forms, times it, and deletes them.
-- **Migrations:** 0021 release numbers (T006), 0022 app addresses (T040), 0023 cluster names (T042), 0024 activity, 0025 protection, 0026 terminal sessions, 0027 secret names.
-After 035: 039 (pre-GA tightening, epic
-#643, `docs/hardening-backlog.md`; B3, P2, P3, P4 and P12 moved to 035).
+**Spec 035, Hardening and console gaps (#76), is finished on branch `spec-035` (PR #700):** 39 of 39 criteria PASS, all 55 tasks done
+(#647 to #687, #694, #695, #697 to #699, #701 to #703), the ten journeys accepted by the user on 2026-12-29. Detail: `specs/035-hardening-and-console-gaps/tasks.md`
+and `verification.md`. ADR 0035, ADR 0036; RP-340 to RP-367; migrations 0021 to 0027.
+- **NEXT:** CI passes on the PR, ask the user, merge as `serendipinfra` with a merge commit (it closes epic #76). Then look at and delete
+  `~/.serendip-t018/before-035/`, `before-activity/`, `before-address-form.db` and `before-names.db`. The project `my-journey` is the user's.
+- **After 035, before 039** (the user, 2026-12-28): a new spec "People and sign-in": Google and GitHub for people already added, People and
+  Groups pages, passkeys (RP-362, RP-367), private access to ThunderID's console, privacy and terms links, S12; tried on a private staging cluster in
+  Google Cloud with a real domain. Then 039 (pre-GA tightening, epic #643, `docs/hardening-backlog.md`).
+- **Roadmap additions** (the user, 2026-12-28) are in `docs/roadmap-after-ga.md`: platform updates before GA, "Make permanent" with the Terraform
+  provider, items 8 to 13, and what opening serendipinfra.com needs.
+- **Asked, not to build now:** separate clusters for dev and prod. OpenChoreo's Environment names its DataPlane (`dataPlaneRef`), but Serendip
+  points every one at `default`.
+- **Not tried live:** *Ask AI* and *Roll back* from a Logs answer (T045).
+- **The dev server** (`scripts/dev-up.ps1 -Restart -BuildUI`, `:8088`) runs this branch. Projects there: the user's.
+- **Seeing a build without a new server:** `testdata/pages.mjs --dist=` opens every page of the dev server with the built console;
+  `testdata/t034-secrets.mjs` and `t011-first-app.mjs` go through the forms and delete what they made.
 
 **Spec 034, HTTPS, merged** (PR #645, `ca62bc3`, 2026-12-26, by
 `serendipinfra` with a merge commit; epic #75 and all 22 task issues

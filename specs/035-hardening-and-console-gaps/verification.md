@@ -1,7 +1,7 @@
 # Verification: Spec 035, Hardening and console gaps
 
-Status on 2026-12-28, after T039's reviews: **38 of 39 criteria PASS. Criterion 31 waits
-for the user**, who walks the Must journeys on the real console.
+Status on 2026-12-29: **39 of 39 criteria PASS.** The user walked the ten journeys on the dev server and accepted them
+("fine for now").
 
 Where it ran:
 - **kind:** `serendip-t018` (the dev cluster, with the user's own project) and throwaway
@@ -78,9 +78,9 @@ wasn't tried live is said under its criterion.
 29. **PASS.** Each of the five has its test (T003, T010, T011); 5,000 log lines while following: 23 rows in the
     page, the longest frame 34 ms.
 30. **PASS.** `costs.test.tsx` and real data; no chart library was added (T013).
-31. **WAITS FOR THE USER.** Each QA line of the Must journeys has a test or a recorded check
-    (`testdata/t001-checks.md`), a script walked all ten by clicks (`t039-journeys.txt`; J3 in `t018-journeys.txt`, as no
-    alert was left to start from). The user hasn't walked them on the finished console yet.
+31. **PASS.** Each QA line of the Must journeys has a test or a recorded check
+    (`testdata/t001-checks.md`), and a script walked all ten by clicks (`t039-journeys.txt`; J3 in `t018-journeys.txt`). The user walked
+    them on 2026-12-28, marked all ten *Works*, and accepted them on 2026-12-29, after T053 to T055 changed J5.
 
 ## An address, a port and names
 
@@ -132,6 +132,9 @@ Fixed, with a test unless said:
 Not changed, with the reason: RP-354 (an app's Namespace without its label), RP-363 (the sign-in page's words
 are for every application there), RP-365 (the protection isn't chosen through the registry).
 
+T054 and T055 came after these reviews and had two of their own (`go-reviewer` on security, `contract-guardian`): what they
+found is under T054 in `tasks.md`.
+
 ## Accessibility
 
 `testdata/t039-a11y.txt`. axe-core 4.11.1 on 76 pages and their *More* menus, in light and dark, at 1366 or 390 px (most at
@@ -144,5 +147,5 @@ screen reader.
 
 ## Checks
 
-`gofmt`, `go vet`, the import check and all Go tests; 998 console tests, the type check, the build, `check-copy`,
+`gofmt`, `go vet`, the import check and all Go tests; 1,040 console tests, the type check, the build, `check-copy`,
 `check-contrast` and `pnpm audit` (none known). Seen on the way: RP-364.
