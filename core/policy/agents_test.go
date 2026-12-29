@@ -53,6 +53,9 @@ func TestAgentMayHold(t *testing.T) {
 		policy.BackupContributorRoleID: true,
 		// Opening a terminal is a person's, whatever the role.
 		policy.TerminalUserRoleID: true,
+		// So is every change to people and groups; an agent may read them.
+		policy.UserAdministratorRoleID:   true,
+		policy.GroupsAdministratorRoleID: true,
 	}
 	roles := policy.BuiltInRoles()
 	if len(roles) != len(want) {

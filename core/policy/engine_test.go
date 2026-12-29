@@ -436,8 +436,8 @@ func TestBuiltInRolesAreValid(t *testing.T) {
 			t.Errorf("built-in %s (%s): %v", r.RoleName, id, err)
 		}
 	}
-	if len(policy.BuiltInRoles()) != 13 {
-		t.Errorf("%d built-in roles, want 13", len(policy.BuiltInRoles()))
+	if len(policy.BuiltInRoles()) != 15 {
+		t.Errorf("%d built-in roles, want 15", len(policy.BuiltInRoles()))
 	}
 }
 
@@ -709,7 +709,8 @@ func TestWorkloadRoles(t *testing.T) {
 	}
 	for _, role := range []string{policy.OwnerRoleID, policy.ContributorRoleID, policy.ReaderRoleID,
 		policy.UserAccessAdministratorRoleID, policy.RBACAdministratorRoleID, policy.LogReaderRoleID,
-		policy.IncidentResponderRoleID, policy.NodeAgentRoleID, policy.NodeOnboardingRoleID, policy.BackupContributorRoleID, policy.TerminalUserRoleID} {
+		policy.IncidentResponderRoleID, policy.NodeAgentRoleID, policy.NodeOnboardingRoleID, policy.BackupContributorRoleID, policy.TerminalUserRoleID,
+		policy.UserAdministratorRoleID, policy.GroupsAdministratorRoleID} {
 		if err := w.engine.CheckAssign(w.ctx, alice, resource.RoleAssignmentSpec{Principal: asWorkload, RoleDefinitionID: role, Scope: projA}); !errors.Is(err, policy.ErrNotAssignable) {
 			t.Errorf("workload %s: err = %v, want ErrNotAssignable", role, err)
 		}

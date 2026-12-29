@@ -86,6 +86,21 @@ or a group follows ADR 0016, so its Approval is recorded first and a reconciler 
 - **Files:** `core/policy/builtins.go`, `agents.go`, `people.go`.
 - **Verify:** table tests for criteria 9, 10 and 11, including an Owner through a group, the last Owner in a group, and an assistant.
 
+**Done as** (2026-12-29): `core/policy/people.go`, table tests in `people_test.go`. The checks aren't called by anything yet: T009 does that.
+- **Reading people and groups** is left out of Reader and the roles like it: the lists hold everyone's email, and automatic AI runs read as Reader. The two roles that assign roles keep it.
+- The two new roles can be given only at `/`; elsewhere it's a 400.
+- RP-378: a User Administrator can still reset the password of a Contributor or Secrets Officer, as the spec has it.
+- **Beyond decision 6:** taking someone out of a group, or deleting it, needs the right to remove its roles (`CheckLeaveGroup`, `CheckDeleteGroup`). Without it a Groups Administrator could take an Owner's role away, and a User Administrator then reset their password.
+- `GroupManager.GroupReach` is new: a group and those around it.
+- `contract-guardian` found eight things. Three are fixed: leaving a group, `GroupReach`, and what the checks need while groups go by name. One was known (RP-378), one is by design (an Owner's API key may manage people), and three are notes for T009.
+- **For T008:** `OwnerPeople.CanSignIn` is false for someone blocked.
+- **For T009:**
+  - Refuse every change to people and groups with 503 until `Memberships.IsByID()`, as giving a group a role does: before that the checks see no group's roles.
+  - Hold `LockAssignments` over the checks and the write. `reaches` and `Loss.Around` come from `GroupReach`; refuse the change when it can't answer.
+  - When a role assignment is deleted, call `CheckOwnersRemain` beside `CheckUnassign`, not in its place: today's guard lets an empty Owner group stand in for the last Owner, and the new one ignores API keys.
+  - `CanSignIn` is true only for someone who has signed in before (the principals Serendip has seen).
+  - Giving someone a role, or a group with roles, must cancel a password link made earlier: whoever made it could still use it and get that access. The add form's own link comes after its roles.
+
 ### T008: Blocking and signing out everywhere
 - **Do:** decision 4.
 - **Files:** `core/resource/personaccess.go`, `core/reconcile/personaccess.go`, `api/middleware.go`, `session.go`, `terminal_handler.go`, `providers/identity/oidc`.

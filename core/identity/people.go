@@ -116,6 +116,9 @@ type GroupManager interface {
 	// GroupsOfPerson lists every group the person is directly in. It's all
 	// of them or an error, never a part.
 	GroupsOfPerson(ctx context.Context, person string) ([]Group, error)
+	// GroupReach answers the IDs of the group and of every group around it:
+	// whose roles its members get. It's all of them or an error.
+	GroupReach(ctx context.Context, id string) ([]string, error)
 	// GroupMembers lists the people directly in the group: their IDs and
 	// usernames. Members that aren't people are left out.
 	GroupMembers(ctx context.Context, id string, page Page) (Listed[DirectoryEntry], error)

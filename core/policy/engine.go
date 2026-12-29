@@ -553,6 +553,9 @@ func (e *Engine) CheckAssign(ctx context.Context, caller Principal, spec resourc
 	if spec.Principal.Type == resource.PrincipalNode && spec.RoleDefinitionID != NodeAgentRoleID {
 		return fmt.Errorf("%w: a node holds only Node Agent, at its own Node", ErrNotAssignable)
 	}
+	if slices.Contains(rootOnlyRoles, spec.RoleDefinitionID) && !spec.Scope.IsRoot() {
+		return fmt.Errorf("%w: %s is assignable only at \"/\"", ErrNotAssignable, role.RoleName)
+	}
 	// A workload holds only the data roles its capabilities read through
 	// its identity (spec 036 plan decision 2). Which Deployment it is, and
 	// whether the scope is in its Project's reach, need the store: the

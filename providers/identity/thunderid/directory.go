@@ -167,16 +167,8 @@ func (d *Directory) GroupsOf(ctx context.Context, subject string) ([]identity.Di
 		return nil, err
 	}
 	var in []identity.DirectoryEntry
-	seen := map[string]bool{}
-	for len(groups) > 0 {
-		g := groups[0]
-		groups = groups[1:]
-		if seen[g.ID] {
-			continue
-		}
-		seen[g.ID] = true
+	for _, g := range outwards(groups, around) {
 		in = append(in, identity.DirectoryEntry{ID: g.ID, Name: html.UnescapeString(g.Name)})
-		groups = append(groups, around[g.ID]...)
 	}
 	return in, nil
 }

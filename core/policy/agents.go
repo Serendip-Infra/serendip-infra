@@ -54,11 +54,16 @@ var accessManagementActions = []string{
 // an agent with cluster access of its own (spec 035): a person's. So is
 // letting an Environment have terminals: that switch is what keeps a
 // person's own tools out of its containers (terminalRefused has the rest).
+//
+// People and groups decide who can sign in and what they reach (spec 040), so
+// changing them is as much a person's as changing roles.
 var personOnly = []string{ActionInvestigationsAccess, ActionNodeRevokeCredential, ActionNodeRejectJoin,
 	ActionBackupVaultCreateKey, ActionBackupVaultConfirmKey, ActionBackupVaultSearch, ActionBackupPoliciesWrite,
 	ActionPlatformBackupPolicyWrite, ActionPlatformBackupPolicyDelete, ActionPlatformBackupCreateKit, ActionPlatformBackupConfirmKit,
 	ActionPlatformRecoveryPointsWrite, ActionPlatformRecoveryPointsDelete, ActionPlatformRestoreCancelApproval, ActionPlatformRestoreResume,
-	ActionCertificatesDelete, ActionProtectionWrite, ActionEnvironmentAllowTerminals}
+	ActionCertificatesDelete, ActionProtectionWrite, ActionEnvironmentAllowTerminals,
+	ActionPeopleWrite, ActionPeopleDelete, ActionPeoplePasswordLink, ActionPeopleBlock, ActionPeopleUnblock, ActionPeopleSignOut,
+	ActionGroupsWrite, ActionGroupsDelete, ActionGroupMembersWrite, ActionGroupMembersDelete}
 
 // isPersonOnly reports whether a is one of them.
 func isPersonOnly(a Action) bool {

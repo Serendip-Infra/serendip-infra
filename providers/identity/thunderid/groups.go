@@ -239,25 +239,34 @@ func (d *Directory) GetGroup(ctx context.Context, id string) (identity.Group, er
 
 // readGroup also answers the organisation unit the group is in.
 func (d *Directory) readGroup(ctx context.Context, id string) (identity.Group, string, error) {
-	if !oneSegment(id) {
-		return identity.Group{}, "", identity.ErrUnknownGroup
-	}
-	var g groupDoc
-	err := d.get(ctx, "/groups/"+url.PathEscape(id), &g, true)
-	if refusal(err) == http.StatusNotFound {
-		return identity.Group{}, "", identity.ErrUnknownGroup
-	}
+	g, err := d.groupDoc(ctx, id)
 	if err != nil {
 		return identity.Group{}, "", err
-	}
-	if g.ID != id {
-		return identity.Group{}, "", unexpected("read a group: another one was answered")
 	}
 	controls, err := d.whoControls(ctx, true)
 	if err != nil {
 		return identity.Group{}, "", err
 	}
 	return g.group(controls), g.OUID, nil
+}
+
+// groupDoc reads one group, without who controls ThunderID.
+func (d *Directory) groupDoc(ctx context.Context, id string) (groupDoc, error) {
+	if !oneSegment(id) {
+		return groupDoc{}, identity.ErrUnknownGroup
+	}
+	var g groupDoc
+	err := d.get(ctx, "/groups/"+url.PathEscape(id), &g, true)
+	if refusal(err) == http.StatusNotFound {
+		return groupDoc{}, identity.ErrUnknownGroup
+	}
+	if err != nil {
+		return groupDoc{}, err
+	}
+	if g.ID != id {
+		return groupDoc{}, unexpected("read a group: another one was answered")
+	}
+	return g, nil
 }
 
 // changeable reads a group that's about to be changed, and refuses one that
@@ -346,6 +355,41 @@ func (d *Directory) groupsAround(ctx context.Context) (map[string][]groupDoc, er
 	}
 	d.around, d.aroundAt = around, began
 	return around, nil
+}
+
+// GroupReach answers the group's ID and those of the groups around it.
+func (d *Directory) GroupReach(ctx context.Context, id string) ([]string, error) {
+	g, err := d.groupDoc(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	around, err := d.groupsAround(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	for _, e := range outwards([]groupDoc{g}, around) {
+		ids = append(ids, e.ID)
+	}
+	return ids, nil
+}
+
+// outwards is groups and every group around them, each once.
+func outwards(groups []groupDoc, around map[string][]groupDoc) []groupDoc {
+	var all []groupDoc
+	seen := map[string]bool{}
+	queue := slices.Clone(groups)
+	for len(queue) > 0 {
+		g := queue[0]
+		queue = queue[1:]
+		if seen[g.ID] {
+			continue
+		}
+		seen[g.ID] = true
+		all = append(all, g)
+		queue = append(queue, around[g.ID]...)
+	}
+	return all
 }
 
 // GroupMembers lists the people in a group.

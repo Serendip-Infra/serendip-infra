@@ -414,6 +414,7 @@ about ThunderID and OpenRiti that we reported or asked for is in `docs/upstream/
 | RP-375 | A password is the only way in until ThunderID 2.0 | Security | Accepted | Spec 040 plan, 2026-12-29 |
 | RP-376 | Serendip depends on ThunderID flows of its own making | Compatibility | Accepted | Spec 040 plan, 2026-12-29 |
 | RP-377 | Groups inside groups cost one call per group | Performance | Accepted | Spec 040 T006, 2026-12-29 |
+| RP-378 | A User Administrator can take over someone who has powerful roles but manages nobody | Security | Accepted | Spec 040 T007, 2026-12-29 |
 
 ---
 
@@ -8860,3 +8861,11 @@ The text below is the T013 record.
 - **What:** a role reaches people through a group inside a group, and ThunderID 1.0.4 can't list the groups around one. Serendip reads every group's members instead, at most once a minute and only while people are active: about 2 ms a group. Past 1,000 groups, or 20,000 members in one, it can't say, and then only the last reading and roles given directly count.
 - **Why accepted:** leaving nested groups out would take access away from existing installs, since tokens include them.
 - **Revisit when:** ThunderID can answer a person's groups with those around them, or an install has hundreds of groups.
+
+## RP-378 — A User Administrator can take over someone who has powerful roles but manages nobody
+
+- **Kind:** security. **Status:** Accepted, 2026-12-29 (spec 040 T007).
+- **What:** only an Owner may make a password link for someone who can manage access, people or groups. For anyone else a User Administrator may, and whoever opens that link signs in as them: a Contributor at `/`, or a Secrets Officer, who reads every Secret's value.
+- **Why accepted:** it's what the spec says, and what Entra ID does. Making a link is in Activity, and the person notices, since their password stops working. A stricter rule would leave a User Administrator unable to help most people.
+- **What to do:** give User Administrator only to someone you'd trust with the roles of the people they manage.
+- **Revisit when:** installs have User Administrators who aren't Owners and people who hold Secrets roles.

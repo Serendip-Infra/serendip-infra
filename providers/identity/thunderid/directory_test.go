@@ -113,6 +113,14 @@ func (f *fakeDirectory) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			gs = append(gs, map[string]any{"id": "g-" + n, "name": n, "ouId": defaultOUID})
 		}
 		json.NewEncoder(w).Encode(map[string]any{"totalResults": len(gs), "groups": page(gs)})
+	case strings.HasPrefix(r.URL.Path, "/groups/"):
+		for _, g := range f.groups {
+			if g["id"] == strings.TrimPrefix(r.URL.Path, "/groups/") {
+				json.NewEncoder(w).Encode(g)
+				return
+			}
+		}
+		http.NotFound(w, r)
 	default:
 		http.NotFound(w, r)
 	}
@@ -281,9 +289,18 @@ func TestDirectory_GroupsOfNested(t *testing.T) {
 		groups: []map[string]any{{"id": "g-web", "name": "web"}, {"id": "g-eng", "name": "eng"}, {"id": "g-all", "name": "R &amp; D"}, {"id": "g-other", "name": "other"}},
 		// web in eng in all, and all in web again: ThunderID may allow a circle.
 		inside: map[string][]string{"g-eng": {"g-web"}, "g-all": {"g-eng"}, "g-web": {"g-all"}}}
-	got, err := newTestDirectory(t, f, true).GroupsOf(t.Context(), "ann")
+	d := newTestDirectory(t, f, true)
+	got, err := d.GroupsOf(t.Context(), "ann")
 	if want := []identity.DirectoryEntry{{ID: "g-web", Name: "web"}, {ID: "g-eng", Name: "eng"}, {ID: "g-all", Name: "R & D"}}; err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("GroupsOf = %v, %v; want %v", got, err, want)
+	}
+	for id, want := range map[string][]string{"g-eng": {"g-eng", "g-all", "g-web"}, "g-other": {"g-other"}} {
+		if got, err := d.GroupReach(t.Context(), id); err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("GroupReach(%s) = %v, %v; want %v", id, got, err, want)
+		}
+	}
+	if got, err := d.GroupReach(t.Context(), "g-gone"); !errors.Is(err, identity.ErrUnknownGroup) {
+		t.Errorf("GroupReach of a missing group = %v, %v; want ErrUnknownGroup", got, err)
 	}
 }
 

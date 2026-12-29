@@ -62,18 +62,26 @@ Fixed IDs, the same on every install (`core/policy/builtins.go`):
 | Role | Actions | Data actions |
 |---|---|---|
 | Owner | `*` | none |
-| Contributor | `*` except `serendip/authorization/*/write`, `serendip/authorization/*/delete`, `serendip/notificationchannels/allowPrivateDestination/action` (spec 024), `serendip/ai/connection/write` and `serendip/ai/settings/write` (spec 029), `serendip/insightssettings/write`, `serendip/expenses/write` and `serendip/expenses/delete` (spec 030); `serendip/nodes/write`, `/delete`, `serendip/nodes/*/action`, `serendip/nodes/agent/*`, `serendip/topologyplans/write`, `/delete` and `serendip/topologyplans/*/action` (spec 031); `serendip/secretssettings/write` (spec 036); `serendip/backupvaults/write`, `/delete` and `serendip/backupvaults/*/action` (spec 032); `serendip/deployments/terminal/action` and `serendip/environments/allowTerminals/action` (spec 035) | none |
-| Reader | `*/read` except `serendip/components/logs/read` and `serendip/components/traces/read` (spec 025) | none |
+| Contributor | `*` except `serendip/authorization/*/write`, `serendip/authorization/*/delete`, `serendip/notificationchannels/allowPrivateDestination/action` (spec 024), `serendip/ai/connection/write` and `serendip/ai/settings/write` (spec 029), `serendip/insightssettings/write`, `serendip/expenses/write` and `serendip/expenses/delete` (spec 030); `serendip/nodes/write`, `/delete`, `serendip/nodes/*/action`, `serendip/nodes/agent/*`, `serendip/topologyplans/write`, `/delete` and `serendip/topologyplans/*/action` (spec 031); `serendip/secretssettings/write` (spec 036); `serendip/backupvaults/write`, `/delete` and `serendip/backupvaults/*/action` (spec 032); `serendip/deployments/terminal/action` and `serendip/environments/allowTerminals/action` (spec 035); `serendip/people/*` and `serendip/groups/*`, reading included (spec 040) | none |
+| Reader | `*/read` except `serendip/components/logs/read` and `serendip/components/traces/read` (spec 025), `serendip/people/read` and `serendip/groups/read` (spec 040) | none |
 | User Access Administrator | `*/read`, `serendip/authorization/*`; no logs or traces | none |
 | Role Based Access Control Administrator | `*/read`, role assignments write and delete; no logs or traces | none |
 | Secrets Officer | `serendip/secrets/*`; assignable to a `workload` (spec 036) | `serendip/secrets/value/*` |
 | Secrets User | `serendip/secrets/read`; assignable to a `workload` (spec 036) | `serendip/secrets/value/read` |
-| Log Reader | `*/read`, including logs and traces | none |
+| Log Reader | `*/read`, including logs and traces; no people or groups | none |
 | Node Agent (spec 031) | `serendip/nodes/agent/*`; assignable only to a `node` principal at its own Node, and the only role a node may hold | none |
 | Node Onboarding (spec 031) | `serendip/joininvitations/*`, `serendip/nodes/read` | none |
 | Backup Contributor (spec 032) | `*/read` except logs and traces, `serendip/backuppolicies/*`, `serendip/recoverypoints/write`, `serendip/recoverypoints/restore/action`. It restores into a new volume only. No deleting backups and no vault changes; using a vault also needs Reader there, and `stop` needs `serendip/deployments/write` | none |
 | Terminal User (spec 035) | `*/read` except logs and traces, `serendip/deployments/terminal/action`. A terminal can read every Secret given to the app, whatever the role says | none |
 | Incident Responder (spec 028) | `*/read` except logs and traces, `serendip/incidents/write`, `serendip/incidents/comments/write`; since spec 029 `serendip/incidents/investigations/write`, `/run` and `/access/action` | none |
+
+| User Administrator (spec 040) | `serendip/people/*`, `serendip/groups/read`; assignable only at `/` | none |
+| Groups Administrator (spec 040) | `serendip/groups/*`, `serendip/people/read`; assignable only at `/` | none |
+
+**People and groups** (spec 040) can be read by Owner, the two roles above and
+the two that assign roles, which already search the directory. Reader, Log
+Reader, Incident Responder, Backup Contributor and Terminal User leave both
+out: the lists hold everyone's email, and automatic AI runs read as Reader.
 
 **Logs are their own action** (`serendip/components/logs/read`, spec 020):
 they can carry sensitive data, so the read-only and access-management
@@ -616,6 +624,8 @@ The same person acting directly (no `Via`) is unaffected, so Owner keeps
   `Via` person whatever their roles (`personOnly`), as access
   management is. Azure analogue: the consent a person gives the SRE
   Agent before it reads with more.
+- **People and groups** (spec 040): every change is person-only too. Reading
+  them isn't.
 
 - **Never authority over access.**
   - **At evaluation:** `Decide` denies an agent `roleAssignments/write`
@@ -692,6 +702,32 @@ log. It needs no action of its own:
   Any other is named without its value. A resource the caller can't read is
   hidden wherever an entry names it.
 - **Nothing there** and **not yours** look the same: an empty page, or 404.
+
+## Managing people and groups (spec 040)
+
+Managing people is no way to gain access. The role says who may manage; three
+kinds of check in `core/policy/people.go` say whom. (Azure: Entra ID's User
+Administrator can't reset an administrator's password, nor a Groups
+Administrator fill a role-assignable group.)
+
+- **`CheckManagePerson`:** a password link, block, unblock, sign-out or removal
+  takes an Owner at `/` when the person can manage access, people or groups
+  anywhere, directly or through a group, or controls the identity provider.
+  Groups that can't be read count as if they did. Nobody blocks or removes
+  themselves.
+- **`CheckJoinGroup`:** whoever adds someone to a group must be able to give
+  that person each role of the group, and of every group around it, under the
+  delegation rules of role assignments. `GroupReach` names those groups.
+- **`CheckLeaveGroup`, `CheckDeleteGroup`:** the reverse. Taking someone out, or
+  deleting the group, needs the right to remove each of those roles.
+- **An Owner's API key** may manage people and groups, so a script can set them
+  up. An agent, an assistant and an investigation run may not.
+- **`CheckOwnersRemain`:** one person who can sign in stays Owner at `/` after a
+  block, a removal, leaving or deleting a group, or deleting an assignment. API
+  keys, agents and empty groups don't count. Nor does someone who is Owner only
+  through a group inside a group, so it may refuse too much, never too little.
+- **Not protected:** someone who can't manage access but holds other powerful
+  roles, such as Contributor or Secrets Officer (RP-378).
 
 ## Bootstrap, lockout and recovery
 
