@@ -57,10 +57,28 @@ func RecordIdentityCredential(ctx context.Context, db *sql.DB, name string, done
 	return recordOutside(ctx, db, audit.KindIdentityCredential, map[string]string{"secret": name, "state": state}, !done)
 }
 
+// RecordIdentitySetup writes the audit row for what Serendip makes or puts
+// back in the identity provider: one before it's done, however often that's
+// tried in a row, and one with done each time it was. The row before it may
+// be about something else, so it isn't what this one changed.
+func RecordIdentitySetup(ctx context.Context, db *sql.DB, what string, done bool) error {
+	state := "being changed"
+	if done {
+		state = "changed"
+	}
+	return recordOutsideRow(ctx, db, audit.KindIdentitySetup, map[string]string{"what": what, "state": state}, !done, false)
+}
+
 // recordOutside writes the audit row of a change made outside the store to
 // the platform's one thing of kind. once leaves out a row that says what the
 // last one did.
 func recordOutside(ctx context.Context, db *sql.DB, kind resource.Kind, note any, once bool) error {
+	return recordOutsideRow(ctx, db, kind, note, once, true)
+}
+
+// recordOutsideRow is recordOutside; follows says that the last row is what
+// this change replaced.
+func recordOutsideRow(ctx context.Context, db *sql.DB, kind resource.Kind, note any, once, follows bool) error {
 	fail := func(err error) error { return fmt.Errorf("sqlite: record a change of %s: %w", kind, err) }
 	after, err := json.Marshal(note)
 	if err != nil {
@@ -81,7 +99,7 @@ func recordOutside(ctx context.Context, db *sql.DB, kind resource.Kind, note any
 		return nil
 	}
 	var before json.RawMessage
-	if last.Valid {
+	if last.Valid && follows {
 		before = json.RawMessage(last.String)
 	}
 	if err := writeAudit(ctx, tx, audit.Record{

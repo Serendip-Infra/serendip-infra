@@ -44,6 +44,13 @@ or a group follows ADR 0016, so its Approval is recorded first and a reconciler 
 - **Files:** `providers/identity/thunderid/setup.go`, `flows.go`.
 - **Verify:** a second run writes nothing; a flow changed by hand is put back, with an entry in Activity; someone without permission can start neither the link nor the sign-out flow.
 
+**Done as** (2026-12-29): `TestSetup_Live` and `TestIdentitySetup_Live` pass on `serendip-t040`; both flows refuse a caller with no token and a signed-in person without the permission.
+- ThunderID 1.0.4 starts a link flow only as its one onboarding flow, so its own *invite a user* no longer works. `identity.md` says so.
+- A sign-in flow an operator chose or edited is kept, not put back: it may ask for more than Serendip's. T013's links won't show on such a flow.
+- The credential's role needs no keeping of its own: the keeper's sign-in proves it, and `credential.go` makes it again.
+- The keeper adds the link's stamp only; the sign-in stamp comes with T008.
+- Not looked at in a browser here: what the link's page shows once the password is set (T016).
+
 ## People and groups
 
 ### T005: The identity interfaces

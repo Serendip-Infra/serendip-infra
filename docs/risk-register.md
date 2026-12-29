@@ -8849,6 +8849,6 @@ The text below is the T013 record.
 ## RP-376 — Serendip depends on ThunderID flows of its own making
 
 - **Kind:** compatibility. **Status:** Accepted, 2026-12-29 (spec 040 plan).
-- **What:** links, sign-out and the sign-in page are flows Serendip writes in ThunderID's own format, and 2.0 splits ThunderID into two parts.
+- **What:** links, sign-out and the sign-in page are flows Serendip writes in ThunderID's own format, and 2.0 splits ThunderID into two parts. ThunderID 1.0.4 has one onboarding flow at a time, so its own console can't invite people any more.
 - **Why accepted:** they sit in one package and the trials are kept as scripts, to run again on a new version. ThunderID is pinned, and is never updated with OpenRiti.
 - **Revisit when:** a new ThunderID version is considered: run the trials first.

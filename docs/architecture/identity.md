@@ -529,6 +529,30 @@ last 5 minutes. API keys and bearer tokens are as before. The recovery kit
   access token everywhere.
 - Until the client is there the console shows no value; nothing else waits for it.
 
+### What Serendip sets up in ThunderID (spec 040 plan decision 2)
+
+At startup and each hour `serendipd` looks at the following, and puts back
+what isn't as it should be. Activity (`IdentitySetup`) names each before it's
+written and again once it's done; without the first entry nothing is written (`providers/identity/thunderid/setup.go`, `flows.go`):
+
+| What | For |
+|---|---|
+| The attribute `serendip_link` on people | Refusing an earlier link once a newer one is made |
+| The flow `serendip-link`, as ThunderID's onboarding flow, for 24 hours | Links with which a person sets their password |
+| The flow `serendip-sign-out` | Ending a person's browser sign-ins |
+| The flow `serendip-sign-in`, used by the `serendip` and `serendip-mcp` clients | The sign-in page |
+| The organisation unit's name | The name of Serendip's Organization, when there's exactly one |
+
+- **The link and sign-out flows start only for a caller with ThunderID's
+  permission to manage people.**
+- **ThunderID's own *invite a user* stops working**, since 1.0.4 has one
+  onboarding flow at a time and starts it in no other way.
+- **An operator's own sign-in flow stays.** The clients move only from
+  ThunderID's default flow, and only if that was never edited: an edited one
+  may ask for more than Serendip's does.
+- The credential's role isn't in the list: `serendipd` can only look with a
+  credential that works, and makes it again when it doesn't.
+
 ## Subjects and groups (spec 017)
 
 Authorization identifies a person by their **subject** (`sub`), which

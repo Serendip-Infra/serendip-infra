@@ -414,6 +414,9 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 		}
 		designed = true
 	}
+	setup := newIdentitySetup(db, func(ctx context.Context, issuer, organization string, record thunderid.SetupRecorder) error {
+		return identityHTTPS.EnsureSetup(ctx, issuer, organization, record)
+	})
 	// useIssuer makes serendipd take issuer, once the provider serves it:
 	// the token verifier (tokens under another issuer are refused from
 	// here on, RP-306), the console's logins (over TLS under domain, ""
@@ -602,6 +605,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 			}
 			identityHTTPS.SetUp(ctx, ep, issuer, domain)
 			ensureSignInDesign(ctx, issuer)
+			setup.keep(ctx, issuer)
 			// The directory is optional: if a read fails, lookups fall back to
 			// principals seen at sign-in, and later calls retry. One read in
 			// the background reports whether it works, without holding up
@@ -624,6 +628,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 			return identityHTTPS.Foundations(ctx, func(ctx context.Context, issuer string) {
 				ensureConsoleLogin(ctx, issuer)
 				ensureSignInDesign(ctx, issuer)
+				setup.keep(ctx, issuer)
 				confirm.follow(ctx, issuer)
 			})
 		},

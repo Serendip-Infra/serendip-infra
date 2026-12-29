@@ -1,0 +1,270 @@
+package thunderid
+
+import (
+	"context"
+	"crypto/rand"
+	"net/http"
+	"net/http/cookiejar"
+	"net/url"
+	"os"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/serendip-infra/serendip-infra/providers/kubernetes"
+)
+
+// flowStep is what ThunderID answers to a step of a flow.
+type flowStep struct {
+	ExecutionID    string `json:"executionId"`
+	ChallengeToken string `json:"challengeToken"`
+	Status         string `json:"flowStatus"`
+	Assertion      string `json:"assertion"`
+	Data           struct {
+		Inputs []struct {
+			Name string `json:"identifier"`
+		} `json:"inputs"`
+		Actions []struct {
+			Ref string `json:"ref"`
+		} `json:"actions"`
+		Additional struct {
+			InviteLink string `json:"inviteLink"`
+		} `json:"additionalData"`
+	} `json:"data"`
+}
+
+func (s flowStep) asks(name string) bool {
+	return slices.ContainsFunc(s.Data.Inputs, func(i struct {
+		Name string `json:"identifier"`
+	}) bool {
+		return i.Name == name
+	})
+}
+
+// TestSetup_Live sets up a throwaway ThunderID as serendipd does and goes
+// through its flows (spec 040 T004). It adds a person and takes them away
+// again, and edits the flows, so never run it on a cluster that's in use:
+//
+//	SERENDIP_SETUP_LIVE=1 SERENDIP_KUBECONFIG=... go test ./providers/identity/thunderid -run TestSetup_Live -v
+func TestSetup_Live(t *testing.T) {
+	kubeconfig := os.Getenv("SERENDIP_KUBECONFIG")
+	if os.Getenv("SERENDIP_SETUP_LIVE") == "" || kubeconfig == "" {
+		t.Skip("SERENDIP_SETUP_LIVE or SERENDIP_KUBECONFIG isn't set")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
+	defer cancel()
+	must := func(what string, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatalf("%s: %v", what, err)
+		}
+	}
+	check := func(what string, ok bool, got any) {
+		t.Helper()
+		if ok {
+			t.Logf("ok: %s", what)
+		} else {
+			t.Errorf("%s: %+v", what, got)
+		}
+	}
+	cfg, err := kubernetes.LoadConfig(kubeconfig)
+	must("kubeconfig", err)
+	client, err := kubernetes.NewClient(cfg)
+	must("client", err)
+	d, err := NewDeployer(client, kubeconfig)
+	must("deployer", err)
+	issuer, err := d.InstalledIssuer(ctx)
+	must("issuer", err)
+	h := NewHTTPS(d, HTTPSOptions{})
+	hc := noRedirects(managementClient(client))
+	token, _, err := d.Credential().token(ctx, tunnelBase, hc, []string{issuer})
+	must("sign in as serendipd", err)
+	setUp := func(what, org string, want ...string) {
+		t.Helper()
+		changed, record := recorded(nil)
+		must(what, h.EnsureSetup(ctx, issuer, org, record))
+		check(what, slices.Equal(changed(), want), changed())
+	}
+
+	// The first run writes what isn't there yet, a second nothing.
+	const org = "Ann's & Co"
+	changed, record := recorded(nil)
+	must("set up", h.EnsureSetup(ctx, issuer, org, record))
+	t.Logf("the first run changed %q", changed())
+	setUp("a second run writes nothing", org)
+
+	// Changed by hand, each is put back.
+	for _, f := range []struct {
+		flow map[string]any
+		name string
+	}{{linkFlow(), SetupLinkFlow}, {signOutFlow(), SetupSignOutFlow}, {signInFlow(), SetupSignInFlow}} {
+		edited := map[string]any{}
+		for k, v := range f.flow {
+			edited[k] = v
+		}
+		// Its last step, moved on ThunderID's drawing of the flow.
+		nodes := slices.Clone(f.flow["nodes"].([]any))
+		nodes[len(nodes)-1] = node{"id": "end", "type": "END", "layout": node{"size": node{"width": 9, "height": 9}, "position": node{"x": 1, "y": 1}}}
+		edited["nodes"] = nodes
+		id, _, err := putFlow(ctx, tunnelBase, hc, token, f.flow, func() error { return nil })
+		must("find "+f.name, err)
+		must("edit "+f.name, callJSON(ctx, hc, http.MethodPut, tunnelBase+"/flows/"+id, token, edited, nil))
+		setUp("put back: "+f.name, org, f.name)
+	}
+	var settings struct {
+		Writable map[string]map[string]any `json:"writable"`
+	}
+	must("read the settings", callJSON(ctx, hc, http.MethodGet, tunnelBase+"/server-config/flow", token, nil, &settings))
+	settings.Writable["userOnboardingFlow"]["expirySeconds"] = 60
+	must("edit the settings", callJSON(ctx, hc, http.MethodPut, tunnelBase+"/server-config/flow", token, settings.Writable, nil))
+	setUp("put back: the link's lifetime", org, SetupLinkSettings)
+	setUp("another name", "Default", SetupOrganization)
+
+	// Both clients, moved back to the default flow, use Serendip's again.
+	signInID, _, err := putFlow(ctx, tunnelBase, hc, token, signInFlow(), func() error { return nil })
+	must("find the sign-in flow", err)
+	flowOf := func(clientID, set string) any {
+		t.Helper()
+		id, err := findApplication(ctx, tunnelBase, hc, token, clientID)
+		must("find "+clientID, err)
+		var app map[string]any
+		must("read "+clientID, callJSON(ctx, hc, http.MethodGet, tunnelBase+"/applications/"+id, token, nil, &app))
+		if set != "" {
+			app["authFlowId"] = set
+			must("edit "+clientID, callJSON(ctx, hc, http.MethodPut, tunnelBase+"/applications/"+id, token, app, nil))
+		}
+		return app["authFlowId"]
+	}
+	for _, c := range []string{ClientID, DelegateClientID} {
+		flowOf(c, defaultAuthFlowID)
+	}
+	setUp("put back: the clients' flow", "Default", SetupSignInUse)
+	for _, c := range []string{ClientID, DelegateClientID} {
+		got := flowOf(c, "")
+		check(c+" uses Serendip's sign-in flow", got == signInID, got)
+	}
+
+	// A person, with no password yet.
+	name := "t004-" + rand.Text()[:6]
+	attributes := map[string]any{"username": name, "email": name + "@example.com", "name": "T004"}
+	var person struct {
+		ID string `json:"id"`
+	}
+	must("add a person", callJSON(ctx, hc, http.MethodPost, tunnelBase+"/users", token, map[string]any{"type": "Person", "ouId": defaultOUID, "attributes": attributes}, &person))
+	defer func() {
+		var gone flowStep
+		err := callJSON(context.WithoutCancel(ctx), hc, http.MethodPost, tunnelBase+"/flow/execute", token,
+			map[string]any{"flowId": "01900000-0000-7000-8000-000000000077", "inputs": map[string]string{"subject": person.ID}}, &gone)
+		check("the person is taken away again", err == nil && gone.Status == "COMPLETE", err)
+	}()
+	run := func(bearer string, body map[string]any) (flowStep, error) {
+		var s flowStep
+		err := callJSON(ctx, hc, http.MethodPost, tunnelBase+"/flow/execute", bearer, body, &s)
+		return s, err
+	}
+	makeLink := func() url.Values {
+		t.Helper()
+		stamp := rand.Text()
+		attributes[linkStamp] = stamp
+		must("stamp the person", callJSON(ctx, hc, http.MethodPut, tunnelBase+"/users/"+person.ID, token, map[string]any{"type": "Person", "ouId": defaultOUID, "attributes": attributes}, nil))
+		s, err := run(token, map[string]any{"flowType": "USER_ONBOARDING", "verbose": true})
+		must("start the link flow", err)
+		s, err = run(token, map[string]any{"executionId": s.ExecutionID, "challengeToken": s.ChallengeToken, "action": linkMakeAction,
+			"inputs": map[string]string{"username": name, linkStamp: stamp}})
+		must("make a link", err)
+		u, err := url.Parse(s.Data.Additional.InviteLink)
+		if err != nil || !u.Query().Has("inviteToken") || !u.Query().Has("executionId") {
+			t.Fatalf("no link: %+v, %v", s, err)
+		}
+		return u.Query()
+	}
+	open := func(link url.Values) (flowStep, error) {
+		return run("", map[string]any{"executionId": link.Get("executionId"), "inputs": map[string]string{"inviteToken": link.Get("inviteToken")}})
+	}
+	setPassword := func(s flowStep, password string) (flowStep, error) {
+		return run("", map[string]any{"executionId": s.ExecutionID, "challengeToken": s.ChallengeToken, "action": "set", "inputs": map[string]string{"password": password}})
+	}
+	// signIn answers whether the browser was asked for a password, and
+	// whether it was let in.
+	signIn := func(browser *http.Client, clientID, redirect, password string) (asked, in bool) {
+		t.Helper()
+		_, challenge, err := pkcePair()
+		must("pkce", err)
+		loc, _, err := probe(ctx, browser, tunnelBase+"/oauth2/authorize?"+url.Values{"response_type": {"code"}, "client_id": {clientID}, "redirect_uri": {redirect},
+			"scope": {"openid"}, "state": {"x"}, "code_challenge": {challenge}, "code_challenge_method": {"S256"}}.Encode())
+		must("authorize", err)
+		u, err := url.Parse(loc)
+		must("authorize", err)
+		var s flowStep
+		must("open the page", callJSON(ctx, browser, http.MethodPost, tunnelBase+"/flow/execute", "", map[string]any{"executionId": u.Query().Get("executionId")}, &s))
+		if s.Assertion != "" {
+			return false, true
+		}
+		if !s.asks("password") {
+			t.Fatalf("the page asks for no password: %+v", s)
+		}
+		err = callJSON(ctx, browser, http.MethodPost, tunnelBase+"/flow/execute", "", map[string]any{"executionId": s.ExecutionID, "challengeToken": s.ChallengeToken,
+			"action": credentialsAction, "inputs": map[string]string{"username": name, "password": password}}, &s)
+		return true, err == nil && s.Assertion != ""
+	}
+	browser := func() *http.Client {
+		jar, err := cookiejar.New(nil)
+		must("cookies", err)
+		b := *hc
+		b.Jar = jar
+		return &b
+	}
+
+	// The link.
+	const first, second = "First#Password1", "Second#Password2"
+	earlier, latest := makeLink(), makeLink()
+	s, err := open(earlier)
+	check("an earlier link is refused", !s.asks("password"), err)
+	_, err = open(latest)
+	must("open the link", err)
+	s, err = open(latest)
+	check("a link opens again until it's used", err == nil && s.asks("password"), s)
+	s, err = setPassword(s, first)
+	check("it sets the password", err == nil && s.Status == "COMPLETE", s)
+	s, err = open(latest)
+	check("a used link is refused", !s.asks("password") && s.Status != "COMPLETE", err)
+	asked, in := signIn(browser(), ClientID, LoopbackRedirectURI, first)
+	check("they sign in through Serendip's flow", asked && in, in)
+	reset := makeLink()
+	s, err = open(reset)
+	must("open the reset", err)
+	makeLink()
+	s, err = setPassword(s, second)
+	check("a link opened before a newer one was made is refused", s.Status != "COMPLETE", err)
+	_, in = signIn(browser(), ClientID, LoopbackRedirectURI, first)
+	check("the password from before still works", in, in)
+
+	// Ending browser sign-ins: ThunderID's own console has them.
+	b, console := browser(), issuer+"/console"
+	_, in = signIn(b, consoleClientID, console, first)
+	asked, _ = signIn(b, consoleClientID, console, first)
+	check("a browser's second sign-in is silent", in && !asked, in)
+	flowID, _, err := putFlow(ctx, tunnelBase, hc, token, signOutFlow(), func() error { return nil })
+	must("find the sign-out flow", err)
+	end := map[string]any{"flowId": flowID, "inputs": map[string]string{"subject": person.ID}}
+
+	// Someone without permission can start neither: signed in to nothing,
+	// or as this person.
+	theirs, _, err := managementToken(ctx, tunnelBase, hc, issuer, name, first)
+	must("the person's own token", err)
+	must("their token is good", callJSON(ctx, hc, http.MethodGet, tunnelBase+"/users/me", theirs, nil, nil))
+	for who, bearer := range map[string]string{"nobody": "", "a person": theirs} {
+		s, err := run(bearer, end)
+		check(who+" can't end sign-ins", s.Status != "COMPLETE" && len(s.Data.Actions) == 0, s)
+		t.Logf("   answered %q, %v", s.Status, err)
+		s, err = run(bearer, map[string]any{"flowType": "USER_ONBOARDING", "verbose": true})
+		check(who+" can't start a link", len(s.Data.Inputs) == 0 && len(s.Data.Actions) == 0 && s.Status != "COMPLETE", s)
+		t.Logf("   answered %q, %v", s.Status, err)
+	}
+	asked, _ = signIn(b, consoleClientID, console, first)
+	check("the sign-in outlived them", !asked, asked)
+	s, err = run(token, end)
+	check("serendipd ends it", err == nil && s.Status == "COMPLETE", s)
+	asked, in = signIn(b, consoleClientID, console, first)
+	check("the browser is asked again, and let in", asked && in, in)
+}

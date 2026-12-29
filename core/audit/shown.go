@@ -150,6 +150,7 @@ var shownFields = map[resource.Kind][]string{
 	KindClusterCredential:  {"certificate", "validFrom", "validUntil"},
 	KindSignInPage:         {"design", "passwordAgain"},
 	KindIdentityCredential: {"secret", "state"},
+	KindIdentitySetup:      {"what", "state"},
 }
 
 // Kinds only audit rows have: what they're about isn't a resource.
@@ -167,6 +168,9 @@ const (
 	// KindIdentityCredential is Serendip's own sign-in at the identity
 	// provider; its row names where the secret is, never the secret.
 	KindIdentityCredential resource.Kind = "IdentityCredential"
+	// KindIdentitySetup is what Serendip sets up in the identity provider
+	// for people and sign-in.
+	KindIdentitySetup resource.Kind = "IdentitySetup"
 )
 
 // createdFrom is where a template's resource came from. Its parameters are

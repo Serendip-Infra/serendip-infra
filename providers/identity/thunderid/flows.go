@@ -1,0 +1,236 @@
+package thunderid
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+)
+
+// The flows Serendip has in ThunderID, beside the password-again one
+// (confirm.go). Each was tried on 1.0.4 first
+// (specs/040-people-and-sign-in/testdata/trials).
+const (
+	signInHandle  = "serendip-sign-in"
+	linkHandle    = "serendip-link"
+	signOutHandle = "serendip-sign-out"
+
+	// linkStamp is the attribute of a person that says which link to set a
+	// password is theirs: a new link changes it, so an earlier one is
+	// refused (spec 040 plan decision 3).
+	linkStamp = "serendip_link"
+	// linkMakeAction has the link flow make a link for the person and stamp
+	// it's given.
+	linkMakeAction = "make"
+
+	// userScope is the permission that managing people takes in ThunderID.
+	userScope = "system:user"
+)
+
+type node = map[string]any
+
+func startNode(next string) node { return node{"id": "start", "type": "START", "onSuccess": next} }
+func endNode() node              { return node{"id": "end", "type": "END"} }
+
+func taskNode(id, executor, next string) node {
+	return node{"id": id, "type": "TASK_EXECUTION", "executor": node{"name": executor}, "onSuccess": next}
+}
+
+// taskNodeWith is a step with a mode ("" for none) and inputs of its own.
+func taskNodeWith(id, executor, mode, next string, inputs ...any) node {
+	n := taskNode(id, executor, next)
+	e := n["executor"].(node)
+	if mode != "" {
+		e["mode"] = mode
+	}
+	if len(inputs) > 0 {
+		e["inputs"] = inputs
+	}
+	return n
+}
+
+// permissionNode ends the flow for a caller without ThunderID's permission
+// to manage people.
+func permissionNode(next string) node {
+	n := taskNode("permission", "PermissionValidator", next)
+	n["properties"] = node{"requiredScopes": []any{userScope}}
+	return n
+}
+
+func flowInput(ref, name, kind string) node {
+	return node{"ref": ref, "identifier": name, "type": kind, "required": true}
+}
+
+func pageText(id, variant, label string) node {
+	return node{"id": id, "type": "TEXT", "variant": variant, "align": "center", "label": label}
+}
+
+// passwordFlow asks for the name and password, checks them and is done: no
+// way to use an earlier sign-in, to register or to reset a password.
+func passwordFlow(handle, name, title, button string) map[string]any {
+	field := func(id, name, kind string) node {
+		return node{"id": id, "ref": name, "type": kind, "required": true,
+			"label":       "{{ t(signin:forms.credentials.fields." + name + ".label) }}",
+			"placeholder": "{{ t(signin:forms.credentials.fields." + name + ".placeholder) }}"}
+	}
+	check := taskNode("credentials_auth", "CredentialsAuthExecutor", "authorization_check")
+	check["onIncomplete"] = "prompt_credentials"
+	return map[string]any{
+		"handle": handle, "name": name, "flowType": "AUTHENTICATION",
+		"nodes": []any{
+			startNode("prompt_credentials"),
+			node{
+				"id": "prompt_credentials", "type": "PROMPT",
+				"meta": node{"components": []any{
+					node{"id": "image", "type": "IMAGE", "category": "DISPLAY", "resourceType": "ELEMENT", "height": "60", "width": "",
+						"src": "{{ meta(application.logoUrl) }}", "alt": "{{ t(signin:images.app_logo.alt) }}"},
+					pageText("text_001", "HEADING_1", title),
+					node{"id": "block_001", "type": "BLOCK", "components": []any{
+						field("input_001", "username", "TEXT_INPUT"),
+						field("input_002", "password", "PASSWORD_INPUT"),
+						node{"id": credentialsAction, "type": "ACTION", "variant": "PRIMARY", "eventType": "SUBMIT", "label": button},
+					}},
+				}},
+				"prompts": []any{node{
+					"action": node{"ref": credentialsAction, "nextNode": "credentials_auth"},
+					"inputs": []any{flowInput("input_001", "username", "TEXT_INPUT"), flowInput("input_002", "password", "PASSWORD_INPUT")},
+				}},
+			},
+			check,
+			taskNode("authorization_check", "AuthorizationExecutor", "auth_assert"),
+			taskNode("auth_assert", "AuthAssertExecutor", "end"),
+			endNode(),
+		},
+	}
+}
+
+// signInFlow is the sign-in of the console and the CLI: ThunderID's default
+// one as it's shipped, without the links to register and to reset a password
+// that Serendip's clients never had on.
+func signInFlow() map[string]any {
+	return passwordFlow(signInHandle, "Serendip: sign in",
+		"{{ t(signin:forms.credentials.title) }}", "{{ t(signin:forms.credentials.actions.submit.label) }}")
+}
+
+// linkFlow makes a link with which a person who exists sets their password,
+// and is what the link opens. Only a caller who may manage people gets past
+// its first step. The person's stamp is checked when the link is opened and
+// again when the password is saved.
+func linkFlow() map[string]any {
+	person := func() []any {
+		return []any{flowInput("input_username", "username", "TEXT_INPUT"), flowInput("input_stamp", linkStamp, "TEXT_INPUT")}
+	}
+	find := func(id, next string) node { return taskNodeWith(id, "IdentifyingExecutor", "", next, person()...) }
+	return map[string]any{
+		"handle": linkHandle, "name": "Serendip: link to set a password", "flowType": "USER_ONBOARDING",
+		"nodes": []any{
+			startNode("permission"),
+			permissionNode("who"),
+			node{"id": "who", "type": "PROMPT", "prompts": []any{
+				node{"inputs": person(), "action": node{"ref": linkMakeAction, "nextNode": "find"}},
+				// ThunderID insists that a flow of this kind can create a
+				// person. Serendip never goes this way (RP-371).
+				node{"action": node{"ref": "unused", "nextNode": "unused_type"}},
+			}},
+			taskNode("unused_type", "UserTypeResolver", "unused_create"),
+			taskNode("unused_create", "ProvisioningExecutor", "end"),
+			find("find", "generate"),
+			taskNodeWith("generate", "InviteExecutor", "generate", "made"),
+			// Whoever made the link sees this. What follows it starts from
+			// here each time, so the link can be opened again until it's
+			// used, and after ThunderID restarts (T001).
+			node{"id": "made", "type": "PROMPT", "next": "verify",
+				"meta": node{"components": []any{pageText("made_text", "HEADING_6", "The link is ready")}}},
+			taskNodeWith("verify", "InviteExecutor", "verify", "still_theirs", flowInput("input_token", "inviteToken", "HIDDEN")),
+			find("still_theirs", "prompt_password"),
+			node{"id": "prompt_password", "type": "PROMPT",
+				"meta": node{"components": []any{
+					pageText("title", "HEADING_1", "Choose your password"),
+					node{"id": "block", "type": "BLOCK", "components": []any{
+						node{"id": "input_password", "ref": "password", "type": "PASSWORD_INPUT", "required": true,
+							"label":       "{{ t(signin:forms.credentials.fields.password.label) }}",
+							"placeholder": "{{ t(signin:forms.credentials.fields.password.placeholder) }}"},
+						node{"id": "set", "type": "ACTION", "variant": "PRIMARY", "eventType": "SUBMIT", "label": "Set password"},
+					}},
+				}},
+				"prompts": []any{node{"inputs": []any{flowInput("input_password", "password", "PASSWORD_INPUT")},
+					"action": node{"ref": "set", "nextNode": "latest"}}}},
+			find("latest", "save"),
+			taskNode("save", "CredentialSetter", "end"),
+			endNode(),
+		},
+	}
+}
+
+// signOutFlow ends the browser sign-ins of the person it's given. Only a
+// caller who may manage people gets past its first step.
+func signOutFlow() map[string]any {
+	plan := taskNodeWith("plan", "PreDeleteExecutor", "revoke_all", "sessions")
+	plan["onFailure"] = "failed"
+	return map[string]any{
+		"handle": signOutHandle, "name": "Serendip: end a person's sign-ins", "flowType": "ADMINISTRATION",
+		"nodes": []any{
+			startNode("permission"),
+			permissionNode("plan"),
+			plan,
+			taskNode("sessions", "SessionRevocationExecutor", "end"),
+			// ThunderID insists on the step that revokes tokens, which would
+			// refuse later sign-ins' too. It's behind a question nobody
+			// answers, asked when the first step failed.
+			node{"id": "failed", "type": "PROMPT", "prompts": []any{node{"action": node{"ref": "unused", "nextNode": "unused_tokens"}}}},
+			taskNode("unused_tokens", "CriteriaRevocationExecutor", "end"),
+			endNode(),
+		},
+	}
+}
+
+// putFlow has want be the flow of its handle and type, and answers its ID
+// and whether it wrote. It calls begin before it writes, and doesn't if that
+// fails.
+func putFlow(ctx context.Context, base string, hc *http.Client, token string, want map[string]any, begin func() error) (string, bool, error) {
+	handle := want["handle"]
+	type flow struct {
+		ID     string `json:"id"`
+		Handle string `json:"handle"`
+		Type   string `json:"flowType"`
+	}
+	var list struct {
+		Flows []flow `json:"flows"`
+	}
+	if err := callJSON(ctx, hc, http.MethodGet, base+"/flows?limit=100", token, nil, &list); err != nil {
+		return "", false, fmt.Errorf("thunderid: list the flows: %w", err)
+	}
+	for _, f := range list.Flows {
+		if f.Handle != handle || f.Type != want["flowType"] {
+			continue
+		}
+		flowURL := base + "/flows/" + url.PathEscape(f.ID)
+		var have map[string]any
+		if err := callJSON(ctx, hc, http.MethodGet, flowURL, token, nil, &have); err != nil {
+			return "", false, fmt.Errorf("thunderid: read the %s flow: %w", handle, err)
+		}
+		// 1.0.4 answers the nodes just as they were sent.
+		if sameJSON(have["nodes"], want["nodes"]) {
+			return f.ID, false, nil
+		}
+		if err := begin(); err != nil {
+			return "", false, err
+		}
+		if err := callJSON(ctx, hc, http.MethodPut, flowURL, token, want, nil); err != nil {
+			return "", false, fmt.Errorf("thunderid: update the %s flow: %w", handle, err)
+		}
+		return f.ID, true, nil
+	}
+	if err := begin(); err != nil {
+		return "", false, err
+	}
+	var made flow
+	if err := callJSON(ctx, hc, http.MethodPost, base+"/flows", token, want, &made); err != nil {
+		return "", false, fmt.Errorf("thunderid: create the %s flow: %w", handle, err)
+	}
+	if made.ID == "" {
+		return "", false, errors.New("thunderid: create a flow: no ID answered")
+	}
+	return made.ID, true, nil
+}

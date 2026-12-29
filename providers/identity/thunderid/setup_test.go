@@ -1,0 +1,162 @@
+package thunderid
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// fakeSetup answers the rest of what setup.go reads and writes, over
+// fakeConfirm's flows and applications.
+type fakeSetup struct {
+	*fakeConfirm
+	docs map[string]map[string]any // by path
+}
+
+func (f *fakeSetup) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	doc, ok := f.docs[r.URL.Path]
+	if !ok {
+		f.fakeConfirm.ServeHTTP(w, r)
+		return
+	}
+	if r.Method == http.MethodPut {
+		f.writes = append(f.writes, "PUT "+r.URL.Path)
+		doc = map[string]any{}
+		json.NewDecoder(r.Body).Decode(&doc)
+		if strings.HasPrefix(r.URL.Path, "/server-config/") {
+			doc = map[string]any{"writable": doc, "merged": doc}
+		}
+		if strings.HasPrefix(r.URL.Path, "/organization-units/") {
+			doc["name"] = strings.ReplaceAll(doc["name"].(string), "&", "&amp;")
+		}
+		f.docs[r.URL.Path] = doc
+	}
+	json.NewEncoder(w).Encode(doc)
+}
+
+func TestWriteSetup(t *testing.T) {
+	const settings, unit, person = "/server-config/flow", "/organization-units/" + defaultOUID, "/user-types/" + personTypeID
+	client := func(id, flow string) map[string]any {
+		return map[string]any{"authFlowId": flow, "inboundAuthConfig": []any{map[string]any{"type": "oauth2", "config": map[string]any{"clientId": id}}}}
+	}
+	start := func() *fakeSetup {
+		flows := map[string]any{"userOnboardingFlow": map[string]any{"defaultHandle": "default-flow", "expirySeconds": 86400}, "authFlow": map[string]any{"expirySeconds": 3600}}
+		f := &fakeSetup{
+			fakeConfirm: &fakeConfirm{
+				apps:  map[string]map[string]any{"a": client(ClientID, defaultAuthFlowID), "b": client(DelegateClientID, defaultAuthFlowID)},
+				flows: map[string]map[string]any{defaultAuthFlowID: {"handle": "default-flow", "flowType": "AUTHENTICATION", "activeVersion": 1}},
+			},
+			docs: map[string]map[string]any{
+				settings: {"writable": flows, "merged": flows},
+				unit:     {"id": defaultOUID, "handle": "default", "name": "Default"},
+				person:   {"id": personTypeID, "name": "Person", "schema": map[string]any{"username": map[string]any{"type": "string"}}},
+			},
+		}
+		// Each flow it makes needs an ID of its own.
+		for id, want := range map[string]map[string]any{"link": linkFlow(), "out": signOutFlow(), "in": signInFlow()} {
+			f.flows[id] = map[string]any{"handle": want["handle"], "flowType": want["flowType"], "nodes": []any{}}
+		}
+		return f
+	}
+	run := func(t *testing.T, f *fakeSetup, want ...string) {
+		t.Helper()
+		srv := httptest.NewServer(f)
+		defer srv.Close()
+		f.writes = nil
+		changed, record := recorded(nil)
+		err := writeSetup(t.Context(), srv.URL, http.DefaultClient, "tok", "R & D", record)
+		if err != nil || !slices.Equal(changed(), want) || (len(changed()) == 0) != (len(f.writes) == 0) {
+			t.Errorf("changed %q, %v, want %q; writes %q", changed(), err, want, f.writes)
+		}
+	}
+	all := []string{SetupLinkStamp, SetupLinkFlow, SetupLinkSettings, SetupSignOutFlow, SetupSignInFlow, SetupSignInUse, SetupOrganization}
+
+	t.Run("sets up, then writes nothing, then puts back", func(t *testing.T) {
+		f := start()
+		run(t, f, all...)
+		run(t, f)
+		if f.apps["a"]["authFlowId"] != "in" || f.apps["b"]["authFlowId"] != "in" || f.noToken {
+			t.Errorf("clients = %v, a call without the token = %v", f.apps, f.noToken)
+		}
+		if s := f.docs[settings]["writable"].(map[string]any); s["authFlow"] == nil || f.docs[person]["schema"].(map[string]any)["username"] == nil {
+			t.Errorf("lost what was there: %v, %v", s, f.docs[person])
+		}
+		f.flows["out"]["nodes"] = []any{}
+		f.docs[settings]["merged"].(map[string]any)["userOnboardingFlow"].(map[string]any)["expirySeconds"] = 9
+		f.docs[unit]["name"] = "Mine"
+		f.apps["a"]["authFlowId"] = defaultAuthFlowID
+		run(t, f, SetupLinkSettings, SetupSignOutFlow, SetupSignInUse, SetupOrganization)
+		run(t, f)
+	})
+	t.Run("a stamp that isn't a plain text is put back", func(t *testing.T) {
+		f := start()
+		run(t, f, all...)
+		f.docs[person]["schema"].(map[string]any)[linkStamp].(map[string]any)["unique"] = true
+		run(t, f, SetupLinkStamp)
+	})
+	t.Run("an operator's own sign-in stays", func(t *testing.T) {
+		f := start()
+		f.apps["a"]["authFlowId"] = "theirs"
+		f.flows[defaultAuthFlowID]["activeVersion"] = 2
+		run(t, f, slices.DeleteFunc(slices.Clone(all), func(s string) bool { return s == SetupSignInUse })...)
+		if f.apps["a"]["authFlowId"] != "theirs" || f.apps["b"]["authFlowId"] != defaultAuthFlowID {
+			t.Errorf("clients = %v", f.apps)
+		}
+	})
+	t.Run("a write that failed is in Activity as begun, and one not recorded isn't made", func(t *testing.T) {
+		f := start()
+		srv := httptest.NewServer(f)
+		defer srv.Close()
+		f.failOn = "/flows/out"
+		var begun []string
+		changed, record := recorded(&begun)
+		err := writeSetup(t.Context(), srv.URL, http.DefaultClient, "tok", "", record)
+		if err == nil || !slices.Equal(changed(), all[:3]) || !slices.Equal(begun, all[:4]) {
+			t.Errorf("changed %q, begun %q, %v", changed(), begun, err)
+		}
+		f.failOn, f.writes = "", nil
+		err = writeSetup(t.Context(), srv.URL, http.DefaultClient, "tok", "", func(context.Context, string, bool) error { return errors.New("busy") })
+		if err == nil || len(f.writes) != 0 {
+			t.Errorf("%v, writes %q", err, f.writes)
+		}
+	})
+}
+
+// recorded is a SetupRecorder and what it was told was changed; begun, if
+// given, is what was about to be.
+func recorded(begun *[]string) (changed func() []string, record SetupRecorder) {
+	var done []string
+	return func() []string { return done }, func(_ context.Context, what string, is bool) error {
+		if is {
+			done = append(done, what)
+		} else if begun != nil {
+			*begun = append(*begun, what)
+		}
+		return nil
+	}
+}
+
+// The first step of both flows refuses whoever may not manage people, and a
+// refusal leads nowhere.
+func TestFlows_AskForPermissionFirst(t *testing.T) {
+	for _, f := range []map[string]any{linkFlow(), signOutFlow()} {
+		nodes := f["nodes"].([]any)
+		first, second := nodes[0].(node), nodes[1].(node)
+		if first["onSuccess"] != second["id"] || second["executor"].(node)["name"] != "PermissionValidator" ||
+			second["onFailure"] != nil || second["onIncomplete"] != nil || !slices.Equal(second["properties"].(node)["requiredScopes"].([]any), []any{userScope}) {
+			t.Errorf("%s starts with %v, %v", f["handle"], first, second)
+		}
+		for _, n := range nodes[2:] {
+			for _, to := range []string{"onSuccess", "onFailure", "onIncomplete", "next"} {
+				if n.(node)[to] == "start" || n.(node)[to] == "permission" {
+					t.Errorf("%s goes back to its start from %v", f["handle"], n)
+				}
+			}
+		}
+	}
+}

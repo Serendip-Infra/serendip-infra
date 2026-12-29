@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -20,49 +19,10 @@ const (
 	confirmNote   = "A person proving again that it's them, before Serendip shows a secret. Keep it asking for the password each time."
 )
 
-// confirmFlow asks for the password, checks it and is done: no way to use
-// an earlier sign-in, to register or to reset a password.
+// confirmFlow asks for the password each time, and nothing else gets through
+// it.
 func confirmFlow() map[string]any {
-	field := func(id, name, kind string) map[string]any {
-		return map[string]any{"id": id, "ref": name, "type": kind, "required": true,
-			"label":       "{{ t(signin:forms.credentials.fields." + name + ".label) }}",
-			"placeholder": "{{ t(signin:forms.credentials.fields." + name + ".placeholder) }}"}
-	}
-	input := func(ref, name, kind string) map[string]any {
-		return map[string]any{"ref": ref, "identifier": name, "type": kind, "required": true}
-	}
-	run := func(id, executor, next string) map[string]any {
-		return map[string]any{"id": id, "type": "TASK_EXECUTION", "executor": map[string]any{"name": executor}, "onSuccess": next}
-	}
-	check := run("credentials_auth", "CredentialsAuthExecutor", "authorization_check")
-	check["onIncomplete"] = "prompt_credentials"
-	return map[string]any{
-		"handle": confirmHandle, "name": "Serendip: password again", "flowType": "AUTHENTICATION",
-		"nodes": []any{
-			map[string]any{"id": "start", "type": "START", "onSuccess": "prompt_credentials"},
-			map[string]any{
-				"id": "prompt_credentials", "type": "PROMPT",
-				"meta": map[string]any{"components": []any{
-					map[string]any{"id": "image", "type": "IMAGE", "category": "DISPLAY", "resourceType": "ELEMENT", "height": "60", "width": "",
-						"src": "{{ meta(application.logoUrl) }}", "alt": "{{ t(signin:images.app_logo.alt) }}"},
-					map[string]any{"id": "text_001", "type": "TEXT", "variant": "HEADING_1", "align": "center", "label": "Enter your password again"},
-					map[string]any{"id": "block_001", "type": "BLOCK", "components": []any{
-						field("input_001", "username", "TEXT_INPUT"),
-						field("input_002", "password", "PASSWORD_INPUT"),
-						map[string]any{"id": credentialsAction, "type": "ACTION", "variant": "PRIMARY", "eventType": "SUBMIT", "label": "Continue"},
-					}},
-				}},
-				"prompts": []any{map[string]any{
-					"action": map[string]any{"ref": credentialsAction, "nextNode": "credentials_auth"},
-					"inputs": []any{input("input_001", "username", "TEXT_INPUT"), input("input_002", "password", "PASSWORD_INPUT")},
-				}},
-			},
-			check,
-			run("authorization_check", "AuthorizationExecutor", "auth_assert"),
-			run("auth_assert", "AuthAssertExecutor", "end"),
-			map[string]any{"id": "end", "type": "END"},
-		},
-	}
+	return passwordFlow(confirmHandle, "Serendip: password again", "Enter your password again", "Continue")
 }
 
 // confirmClientDocument is the serendip-confirm client. It gets no refresh
@@ -111,7 +71,7 @@ func (h *HTTPS) EnsureConfirm(ctx context.Context, issuer, redirectURI string) (
 }
 
 func writeConfirm(ctx context.Context, base string, hc *http.Client, token, redirectURI string) (bool, error) {
-	flow, wrote, err := putConfirmFlow(ctx, base, hc, token)
+	flow, wrote, err := putFlow(ctx, base, hc, token, confirmFlow(), func() error { return nil })
 	if err != nil {
 		return false, err
 	}
@@ -150,49 +110,6 @@ func writeConfirm(ctx context.Context, base string, hc *http.Client, token, redi
 		return false, fmt.Errorf("thunderid: update the %s client: %w", ConfirmClientID, err)
 	}
 	return true, nil
-}
-
-// putConfirmFlow has the flow be as it's written here, and answers its ID
-// and whether it wrote.
-func putConfirmFlow(ctx context.Context, base string, hc *http.Client, token string) (string, bool, error) {
-	type flow struct {
-		ID     string `json:"id"`
-		Handle string `json:"handle"`
-		Type   string `json:"flowType"`
-	}
-	var list struct {
-		Flows []flow `json:"flows"`
-	}
-	if err := callJSON(ctx, hc, http.MethodGet, base+"/flows?limit=100", token, nil, &list); err != nil {
-		return "", false, fmt.Errorf("thunderid: list the sign-in flows: %w", err)
-	}
-	want := confirmFlow()
-	for _, f := range list.Flows {
-		if f.Handle != confirmHandle || f.Type != want["flowType"] {
-			continue
-		}
-		flowURL := base + "/flows/" + url.PathEscape(f.ID)
-		var have map[string]any
-		if err := callJSON(ctx, hc, http.MethodGet, flowURL, token, nil, &have); err != nil {
-			return "", false, fmt.Errorf("thunderid: read the password-again flow: %w", err)
-		}
-		// 1.0.4 answers the nodes just as they were sent.
-		if sameJSON(have["nodes"], want["nodes"]) {
-			return f.ID, false, nil
-		}
-		if err := callJSON(ctx, hc, http.MethodPut, flowURL, token, want, nil); err != nil {
-			return "", false, fmt.Errorf("thunderid: update the password-again flow: %w", err)
-		}
-		return f.ID, true, nil
-	}
-	var made flow
-	if err := callJSON(ctx, hc, http.MethodPost, base+"/flows", token, want, &made); err != nil {
-		return "", false, fmt.Errorf("thunderid: create the password-again flow: %w", err)
-	}
-	if made.ID == "" {
-		return "", false, errors.New("thunderid: create the password-again flow: no ID answered")
-	}
-	return made.ID, true, nil
 }
 
 func sameJSON(a, b any) bool {
