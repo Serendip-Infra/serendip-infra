@@ -19,7 +19,7 @@ Last updated: 2026-12-29 (spec 035 finished, PR #700 to merge)
 ## Current phase
 
 **Spec 035, Hardening and console gaps (#76), is finished on branch `spec-035` (PR #700):** 39 of 39 criteria PASS, all 55 tasks done
-(#647 to #687, #694, #695, #697 to #699, #701 to #703), the ten journeys accepted by the user on 2026-12-29. Detail: `specs/035-hardening-and-console-gaps/tasks.md`
+(#647 to #695, #697 to #699, #701 to #703), the ten journeys accepted by the user on 2026-12-29. Detail: `specs/035-hardening-and-console-gaps/tasks.md`
 and `verification.md`. ADR 0035, ADR 0036; RP-340 to RP-367; migrations 0021 to 0027.
 - **NEXT:** CI passes on the PR, ask the user, merge as `serendipinfra` with a merge commit (it closes epic #76). Then look at and delete
   `~/.serendip-t018/before-035/`, `before-activity/`, `before-address-form.db` and `before-names.db`. The project `my-journey` is the user's.
