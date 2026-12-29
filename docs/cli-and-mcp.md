@@ -123,6 +123,39 @@ serendip activity get <id>
   Serendip restarts, start again without `--after`.
 - **Read-only:** nothing changes or deletes an entry.
 
+## People, groups and your account (spec 040)
+
+People and groups live in the identity provider; these commands manage them
+there. When another provider manages its own, they say where.
+
+```
+serendip access roles list
+serendip people add --username ann --email ann@example.com --name "Ann Lee" \
+  --role <role ID>@Project/<project ID> --group <group ID>
+```
+
+- **Adding someone prints a link** they choose their own password with. It's
+  shown only then and works once. Whoever has it can sign in as them, so send
+  it privately. The link alone goes to standard output.
+- **A role** is `ROLE_ID@SCOPE`; without a scope it's at `/`. `--role` and
+  `--group` may be given more than once. When a step after adding fails, the
+  CLI says which and exits 1: the person is added, so do only that step again.
+  A role with a delegation is given with `serendip access assignments create`.
+- **`serendip people password-link <id>`** makes another link, for a forgotten
+  password too.
+- **`serendip people block <id>`**, `unblock` and `sign-out` count from the
+  person's next request. **`serendip people remove <id>`** is recorded as an
+  Approval.
+- **`serendip groups members add <group> <person>`** and `remove` change who's
+  in a group.
+- **`serendip account get`** shows your own account, and **`serendip account
+  sign-out`** signs you out everywhere. Your password is changed
+  in the console for now.
+- **`serendip signin settings set --privacy-url https://… --terms-url
+  https://…`** sets the sign-in page's links; `""` takes one away.
+- **An AI assistant** has `people_list`, `people_get`, `groups_list` and
+  `groups_get`, and can change nothing here.
+
 ## Nodes (spec 031)
 
 - **Adding a machine:** `serendip node invite create` prints a one-line
@@ -803,6 +836,8 @@ tools.
 | `serendip access roles get <id>` | `access_roles_get` | `GET /v1/authorization/roleDefinitions/{id}` | One role definition |
 | `serendip access roles list` | `access_roles_list` | `GET /v1/authorization/roleDefinitions` | Role definitions, built-in and custom |
 | `serendip access roles update <id>` | — | `PUT /v1/authorization/roleDefinitions/{id}` | Change a custom role definition. Everyone who holds the role gets the change at once |
+| `serendip account get` | — | `GET /v1/account` | Your own account: your details and groups. managed is false when your identity provider manages it itself |
+| `serendip account sign-out` | — | `POST /v1/account/signOut` | Sign yourself out everywhere: every browser, CLI and assistant, this one too (logout ends only this one) |
 | `serendip ai get` | `ai_connection_get` | `GET /v1/ai/connection` | The built-in runner's connection to an OpenAI-compatible endpoint. The API key is a Secret's ID, never its value |
 | `serendip ai settings get` | `ai_settings_get` | `GET /v1/ai/settings` | The AI settings: which masking classes (emails, publicIPs, tokens) are masked before anything reaches a runner, besides Secret values, which always are |
 | `serendip ai settings set` | — | `PUT /v1/ai/settings` | Turn masking classes on or off (--emails, --public-ips, --tokens, each true or false), or set them from a document. A class left out of a document is on. Only an Owner at / |
@@ -921,6 +956,13 @@ tools.
 | `serendip graph blast-radius <kind> <id>` | `graph_blast_radius` | `GET /v1/graph/{kind}/{id}/blast-radius` | Everything deleting a resource would affect |
 | `serendip graph children <kind> <id>` | `graph_children` | `GET /v1/graph/{kind}/{id}/children` | What a resource directly owns |
 | `serendip graph dependents <kind> <id>` | `graph_dependents` | `GET /v1/graph/{kind}/{id}/dependents` | What depends on a resource |
+| `serendip groups create` | — | `POST /v1/groups` | Create a group. Its name can't be changed later |
+| `serendip groups delete <id>` | — | `DELETE /v1/groups/{id}` | Delete a group, with its role assignments; its members stay. Recorded as an Approval. Refused when no Owner would be left |
+| `serendip groups get <id>` | `groups_get` | `GET /v1/groups/{id}` | One group, with a page of its members. Its roles are in access assignments list |
+| `serendip groups list` | `groups_list` | `GET /v1/groups` | The groups people can be in, a page at a time. providerManaged ones control the identity provider itself, and can't be changed here |
+| `serendip groups members add <id> <person>` | — | `PUT /v1/groups/{id}/members/{person}` | Put a person in a group. It counts from their next request. When the group brings roles, unused password links of theirs stop working (passwordLinksCancelled): make a new one |
+| `serendip groups members remove <id> <person>` | — | `DELETE /v1/groups/{id}/members/{person}` | Take a person out of a group. It counts from their next request. Recorded as an Approval. Refused when no Owner would be left |
+| `serendip groups update <id>` | — | `PUT /v1/groups/{id}` | Change a group's description |
 | `serendip heartbeat delete` | — | `DELETE /v1/heartbeat` | Stop the heartbeat. Recorded as an Approval. The outside monitor will then raise its alarm |
 | `serendip heartbeat get` | — | `GET /v1/heartbeat` | The heartbeat to an outside monitor: where it goes (the URL is a Secret), how often, and its last result |
 | `serendip heartbeat set` | — | `PUT /v1/heartbeat` | Set the heartbeat: a request to an outside monitor every interval, sent only while Serendip can alert |
@@ -983,6 +1025,14 @@ tools.
 | `serendip node revoke-credential <id>` | — | `POST /v1/nodes/{id}/revokeCredential` | Revoke a Node's agent credential: its agent's next call is refused. The machine stays in the cluster. Not the primary's. Only an Owner at / |
 | `serendip node uncordon <id>` | — | `POST /v1/nodes/{id}/uncordon` | Uncordon a joined Node: pods may land on it again. Only an Owner at / |
 | `serendip node update <id>` | — | `PUT /v1/nodes/{id}` | Replace a Node's spec (send the version read, for a conflict check) |
+| `serendip people add` | — | `POST /v1/people` | Add a person, and print the link they choose their password with. It's shown only now and works once: send it to them privately |
+| `serendip people block <id>` | — | `POST /v1/people/{id}/block` | Block a person: their next request is refused everywhere, and their open terminals close. Their roles and groups stay |
+| `serendip people get <id>` | `people_get` | `GET /v1/people/{id}` | One person, with the groups they're directly in and how far ending their earlier sign-ins got. Their roles are in access assignments list |
+| `serendip people list` | `people_list` | `GET /v1/people` | The people who can sign in: username, name, email, when they last used Serendip, and who is blocked or being removed, a page at a time |
+| `serendip people password-link <id>` | — | `POST /v1/people/{id}/passwordLink` | Make a link a person chooses a new password with, and print it. It's shown only now and works once; earlier links stop working, and their password works until they use it |
+| `serendip people remove <id>` | — | `DELETE /v1/people/{id}` | Remove a person, with their role assignments. Recorded as an Approval. Refused while they sponsor agents, or when no Owner would be left |
+| `serendip people sign-out <id>` | — | `POST /v1/people/{id}/signOut` | Sign a person out everywhere. They can sign in again |
+| `serendip people unblock <id>` | — | `POST /v1/people/{id}/unblock` | Unblock a person. They sign in again, with the roles and groups they had |
 | `serendip plan apply <id>` | — | `POST /v1/approvals` | Run a proposed topology plan's steps in order. Recorded as an Approval; decided at once for an Owner at /, otherwise a person decides |
 | `serendip plan get <id>` | — | `GET /v1/topologyplans/{id}` | Get one TopologyPlan |
 | `serendip plan list` | — | `GET /v1/topologyplans` | List topologyplans the caller may read |
@@ -998,6 +1048,8 @@ tools.
 | `serendip platform-restore cancel-approval <id>` | — | `POST /v1/platform/restore/approvals/{id}/cancel` | While paused after a restore, cancel an approved operation that hasn't run, so it doesn't run at the resume. Only an Owner at / |
 | `serendip platform-restore resume` | — | `POST /v1/platform/restore/resume` | Resume Serendip after a restore, once reviewed: everything starts, and each volume's choice is recorded. Only an Owner at / |
 | `serendip platform-restore review` | `platformrestore_review` | `GET /v1/platform/restore` | After a restore from a platform backup, what to check before resuming: the backup's time and what it can't know, Approvals left unsettled, machines of the old cluster, apps whose image is built again, and each volume with its last good backup. Until a person resumes, Serendip answers reads and changes nothing |
+| `serendip signin settings get` | — | `GET /v1/signin/settings` | The sign-in settings: the privacy and terms pages the sign-in page links to |
+| `serendip signin settings set` | — | `PUT /v1/signin/settings` | Set the sign-in page's links (--privacy-url, --terms-url; the other stays), or both from a document, where one left out is none. Only an Owner at / |
 | `serendip traffic <id>` | `applications_traffic` | `GET /v1/applications/{id}/traffic` | The HTTP traffic between an Application's Components in one Environment over a time range (the last hour by default, at least a minute): requests and failed (5xx) requests per second on each edge. Only edges whose two ends you may read are shown; omitted counts the Deployments left out. Needs the observability package and a network layer that records requests |
 | `serendip traces list <id>` | `deployments_traces_list` | `GET /v1/deployments/{id}/traces` | A Deployment's stored traces, newest first: each with its start, duration, root span, span count and whether a span failed. Paged like deployments_logs_search. Span data can hold sensitive values, so traces need their own permission. Needs the tracing package |
 | `serendip traces show <id> <traceId>` | `deployments_traces_get` | `GET /v1/deployments/{id}/traces/{traceId}` | One trace this Deployment is part of: its spans in start order, from the Deployments in its Environment whose traces you may read; partial says it has spans you can't see. Needs the tracing package |
@@ -1099,10 +1151,13 @@ tools.
 | `DELETE /v1/clusters/{id}` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
 | `DELETE /v1/environments/{id}` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
 | `DELETE /v1/expenses/{id}` | MCP | expenses and budgets are entered by people (spec 030: MCP reads cost, it doesn't write it); read through resources_list and resources_get |
+| `DELETE /v1/groups/{id}/members/{person}` | MCP | who can sign in, and what they reach, is a person's to change, never an assistant's (spec 040) |
+| `DELETE /v1/groups/{id}` | MCP | who can sign in, and what they reach, is a person's to change, never an assistant's (spec 040) |
 | `DELETE /v1/heartbeat` | MCP | a platform-wide setting, changed by people |
 | `DELETE /v1/nodes/{id}` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
 | `DELETE /v1/notificationchannels/{id}` | MCP | notification channels and SMTP relays are set up by people: they name Secrets and where alert content leaves the laptop (RP-070); read through resources_list and resources_get |
 | `DELETE /v1/organizations/{id}` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
+| `DELETE /v1/people/{id}` | MCP | who can sign in, and what they reach, is a person's to change, never an assistant's (spec 040) |
 | `DELETE /v1/projects/{id}` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
 | `DELETE /v1/provider-instances/{id}` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
 | `DELETE /v1/providers/{id}` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
@@ -1110,11 +1165,16 @@ tools.
 | `DELETE /v1/smtpservers/{id}` | MCP | notification channels and SMTP relays are set up by people: they name Secrets and where alert content leaves the laptop (RP-070); read through resources_list and resources_get |
 | `DELETE /v1/teams/{id}` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
 | `DELETE /v1/volumes/{id}` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
+| `GET /v1/account` | MCP | a person's own page; an assistant reads who it acts for with session_get |
 | `GET /v1/authorization/actions` | MCP | only for writing a custom role, which agents never do (spec 018 guardrail) |
 | `GET /v1/authorization/directory` | MCP | directory data, readable only by those who may assign roles, which agents never may |
 | `GET /v1/authorization/principals/person/{id}/groups` | MCP | directory data, readable only by those who may assign roles, which agents never may |
 | `GET /v1/authorization/principals` | MCP | directory data, readable only by those who may assign roles, which agents never may |
 | `GET /v1/heartbeat` | MCP | a platform-wide setting, changed by people |
+| `GET /v1/signin/settings` | MCP | the sign-in page's links are a person's to set; an assistant reads people and groups only (spec 040) |
+| `POST /v1/account/password` | CLI | it takes entering the old password again, which only the console can ask for until spec 040 T011 gives the CLI its own way |
+| `POST /v1/account/password` | MCP | a password never passes through a model, and is a person's own to change |
+| `POST /v1/account/signOut` | MCP | who can sign in, and what they reach, is a person's to change, never an assistant's (spec 040) |
 | `POST /v1/approvals/{id}/approve` | MCP | only a person or an API key decides an approval (spec 019); an AI never does |
 | `POST /v1/approvals/{id}/reject` | MCP | only a person or an API key decides an approval (spec 019); an AI never does |
 | `POST /v1/authorization/roleAssignments` | MCP | agents never manage access (spec 018 guardrail); the API would refuse every call |
@@ -1124,9 +1184,17 @@ tools.
 | `POST /v1/clusters` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
 | `POST /v1/environments` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
 | `POST /v1/expenses` | MCP | expenses and budgets are entered by people (spec 030: MCP reads cost, it doesn't write it); read through resources_list and resources_get |
+| `POST /v1/groups` | MCP | who can sign in, and what they reach, is a person's to change, never an assistant's (spec 040) |
 | `POST /v1/heartbeat/test` | MCP | a platform-wide setting, changed by people |
 | `POST /v1/joininvitations/{id}/revoke` | MCP | node actions are a person's, on the CLI or the console; an assistant reads nodes and asks for a drain or remove through approvals_request |
+| `POST /v1/people/{id}/block` | MCP | who can sign in, and what they reach, is a person's to change, never an assistant's (spec 040) |
+| `POST /v1/people/{id}/passwordLink` | MCP | who can sign in, and what they reach, is a person's to change, never an assistant's (spec 040) |
+| `POST /v1/people/{id}/signOut` | MCP | who can sign in, and what they reach, is a person's to change, never an assistant's (spec 040) |
+| `POST /v1/people/{id}/unblock` | MCP | who can sign in, and what they reach, is a person's to change, never an assistant's (spec 040) |
+| `POST /v1/people` | MCP | who can sign in, and what they reach, is a person's to change, never an assistant's (spec 040) |
 | `PUT /v1/authorization/roleDefinitions/{id}` | MCP | agents never manage access (spec 018 guardrail); the API would refuse every call |
+| `PUT /v1/groups/{id}/members/{person}` | MCP | who can sign in, and what they reach, is a person's to change, never an assistant's (spec 040) |
+| `PUT /v1/groups/{id}` | MCP | who can sign in, and what they reach, is a person's to change, never an assistant's (spec 040) |
 | `PUT /v1/platform/protection` | MCP | whether the cluster refuses changes that go around Serendip also holds an assistant with cluster access of its own, so only a person changes it (spec 035); an assistant reads it with protection_show |
 | `POST /v1/joininvitations` | MCP | the answer is an invitation's code, a credential, which no MCP tool returns (spec 031 plan decision 16, like a Secret's value) |
 | `POST /v1/nodes/{id}/cordon` | MCP | node actions are a person's, on the CLI or the console; an assistant reads nodes and asks for a drain or remove through approvals_request |
@@ -1158,6 +1226,7 @@ tools.
 | `PUT /v1/projects/{id}` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
 | `PUT /v1/provider-instances/{id}` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
 | `PUT /v1/providers/{id}` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
+| `PUT /v1/signin/settings` | MCP | who can sign in, and what they reach, is a person's to change, never an assistant's (spec 040) |
 | `PUT /v1/sites/{id}` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
 | `PUT /v1/smtpservers/{id}` | MCP | notification channels and SMTP relays are set up by people: they name Secrets and where alert content leaves the laptop (RP-070); read through resources_list and resources_get |
 | `PUT /v1/teams/{id}` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |

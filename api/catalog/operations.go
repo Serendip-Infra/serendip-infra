@@ -688,6 +688,7 @@ var operations = func() []Operation {
 	ops = append(ops, setupOperations()...)
 	ops = append(ops, httpsOperations()...)
 	ops = append(ops, protectionOperations()...)
+	ops = append(ops, peopleOperations()...)
 	return append(ops, conversationOperations()...)
 }()
 
@@ -1023,6 +1024,7 @@ var excluded = func() map[string]Exclusion {
 		e["POST /v1/incidents/{id}/investigations/{iid}/"+verb] = Exclusion{CLI: runnerOnly, MCP: runOnly}
 	}
 	investigationExclusions(e)
+	peopleExclusions(e)
 	// Terminals (spec 035 plan decision 14).
 	const (
 		terminalPerson = "only a person opens a terminal in an app, never an agent or an assistant (constitution 5; the API would refuse every call)"

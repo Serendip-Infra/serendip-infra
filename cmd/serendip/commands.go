@@ -316,6 +316,9 @@ func runOperation(ctx context.Context, c *apiClient, op catalog.Operation, args 
 			resp = decided
 		}
 		printSuccess(op, resp, g, stdout, stderr)
+		if op.Name == "people_add" {
+			return addedCode(resp.Body)
+		}
 		return exitOK
 	}
 	return printFailure(ctx, c, op, args, resp, g, stdout, stderr)
@@ -464,8 +467,19 @@ func printSuccess(op catalog.Operation, resp response, g globals, stdout, stderr
 		printRecoveryKit(body, stdout, stderr)
 	case op.Name == "setup_confirm":
 		printSetupConfirmed(body, stdout, stderr)
+	case op.Name == "people_list":
+		printPeople(body, stdout, stderr)
+	case op.Name == "groups_list":
+		printGroups(body, stdout, stderr)
+	case op.Name == "people_add":
+		printAdded(body, stdout, stderr)
+	case op.Name == "people_password_link":
+		printPasswordLink(body, stdout, stderr)
 	default:
 		printHuman(body, stdout)
+	}
+	if op.Name == "account_sign_out" {
+		fmt.Fprintln(stderr, "You're signed out everywhere, here too. Sign in again with serendip login.")
 	}
 	if id := resp.Header.Get("Serendip-Approval-Id"); id != "" {
 		fmt.Fprintf(stderr, "Recorded as approval %s.\n", id)

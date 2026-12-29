@@ -153,6 +153,15 @@ in 7 s: a person added, their link, a password changed through ThunderID's own p
 - **Files:** `cmd/serendip/people.go`, `api/mcp_handler.go`.
 - **Verify:** the parity test covers each route; MCP offers no change.
 
+**Done as** (2026-12-29): `api/catalog/people.go` (the commands and tools), `cmd/serendip/people.go` (what they print). `TestCatalogueCoversEveryRoute` covers
+each route; `TestPeopleToolsAreReads` and `TestMCPReadsPeople` show that MCP has the four reads only. `TestPeopleCommands` runs every command against the API,
+with a stand-in for ThunderID.
+- **Not on the CLI yet:** changing your own password, left off with its reason until T011.
+- `people add` prints the link alone to standard output, and exits 1 when the person was added without something asked for.
+- `--role ROLE_ID@SCOPE` has no delegation: that role is given afterwards with `access assignments create`.
+- `GET /v1/account` and the sign-in settings aren't MCP tools: the plan gives MCP people and groups only.
+- **For T011:** give `POST /v1/account/password` its command (`account password`, read with `--password-stdin`), and take its CLI exclusion out of `peopleExclusions`.
+
 ## Sign-in and the administrator
 
 ### T011: Terminals ask for the password

@@ -195,21 +195,6 @@ func investigationExclusions(e map[string]Exclusion) {
 	e["PUT /v1/secrets/settings"] = Exclusion{MCP: "the workload audit covers every Project's workloads; an Owner at / turns it on or off"}
 	e["PUT /v1/packages/{name}"] = Exclusion{MCP: "a package's settings apply to the whole platform; whoever installs packages changes them"}
 
-	// Spec 040: T010 gives these their commands, and MCP the four reads.
-	const (
-		peopleCLI = "its command comes with spec 040 T010"
-		peopleMCP = "who can sign in, and what they reach, is a person's to change, never an assistant's"
-	)
-	for _, r := range []string{"POST /v1/people", "DELETE /v1/people/{id}", "POST /v1/people/{id}/passwordLink", "POST /v1/people/{id}/block",
-		"POST /v1/people/{id}/unblock", "POST /v1/people/{id}/signOut", "POST /v1/groups", "PUT /v1/groups/{id}", "DELETE /v1/groups/{id}",
-		"PUT /v1/groups/{id}/members/{person}", "DELETE /v1/groups/{id}/members/{person}",
-		"POST /v1/account/password", "POST /v1/account/signOut", "PUT /v1/signin/settings"} {
-		e[r] = Exclusion{CLI: peopleCLI, MCP: peopleMCP}
-	}
-	for _, r := range []string{"GET /v1/people", "GET /v1/people/{id}", "GET /v1/groups", "GET /v1/groups/{id}", "GET /v1/account", "GET /v1/signin/settings"} {
-		e[r] = Exclusion{CLI: peopleCLI, MCP: "whether an assistant gets this read is settled with spec 040 T010"}
-	}
-
 	const (
 		chatMCP  = "chatting is the console's and the CLI's; an assistant already has its own chat (spec 029 item 9)"
 		chatCLI  = "serendip incidents chat sends the question and streams the answer, interactively"
