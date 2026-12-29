@@ -10,6 +10,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"io"
 	"math/big"
 	"net/http"
@@ -20,6 +21,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -313,7 +315,14 @@ func TestRenewUnderLoad(t *testing.T) {
 					}
 				case 3: // Helm: a new process, a new read of the file
 					var now Config
-					if now, err = LoadConfig(path); err == nil {
+					now, err = LoadConfig(path)
+					// Windows alone may lock a file for a moment while it's
+					// replaced (ERROR_SHARING_VIOLATION).
+					for runtime.GOOS == "windows" && errors.Is(err, syscall.Errno(32)) && ctx.Err() == nil {
+						time.Sleep(time.Millisecond)
+						now, err = LoadConfig(path)
+					}
+					if err == nil {
 						var c *Client
 						if c, err = NewClient(now); err == nil {
 							_, err = c.WhoAmI(context.Background())
