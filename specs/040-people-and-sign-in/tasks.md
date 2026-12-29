@@ -1,0 +1,116 @@
+# Tasks: spec 040, People and sign-in (part 1)
+
+Status: Approved, 2026-12-29, with `plan.md`.
+
+- **[P]** can run beside the task before it. **[A]** can be done by a subagent.
+- `contract-guardian` runs before each commit under `core/` or `providers/`.
+- Trials use a separate ThunderID container or the throwaway cluster `serendip-t040`, never `serendip-t018` or the L480.
+- **The console checks:** `corepack pnpm typecheck`, `test`, `build`, the contrast check, 390 and 1366 px wide, light and dark, keyboard only.
+- Each task's commit closes its issue and is pushed to `spec-040`.
+
+## Foundations
+
+### T001: The trials that are left
+- **Do:** keep the trial scripts. Try: an assistant's token inheriting the sign-in's ID; a link surviving a restart; the chart's upgrade once the administrator's password has changed; ThunderID's console through a local tunnel with an HTTPS install.
+- **Files:** `testdata/t001-*.{py,md}`.
+- **Verify:** each has a result; decisions 4 and 12 are confirmed, or changed and brought to you.
+
+### T002: ADR 0037 [P] [A]
+- **Do:** people live in the identity provider: direct writes, the four gaps, and what 2.0 should replace.
+- **Files:** `docs/decisions/0037-*.md`, `docs/build-vs-adopt.md`.
+- **Verify:** `contract-guardian` finds no conflict with the constitution.
+
+### T003: Serendip's own credential
+- **Do:** decision 1, for new and existing installs; every use of the administrator's password moves to it.
+- **Files:** `providers/identity/thunderid/credential.go`, `directory.go`, `https.go`, `clients.go`, `confirm.go`, `design.go`.
+- **Verify:** on `serendip-t040`, a fresh install and one from the last release both move over; after the password is changed in ThunderID, the live directory and a domain change work.
+
+### T004: The keeper and the flows
+- **Do:** decision 2, with the link, sign-out and sign-in flows.
+- **Files:** `providers/identity/thunderid/setup.go`, `flows.go`.
+- **Verify:** a second run writes nothing; a flow changed by hand is put back, with an entry in Activity; someone without permission can start neither the link nor the sign-out flow.
+
+## People and groups
+
+### T005: The identity interfaces
+- **Do:** `PeopleManager`, `GroupManager` and their ThunderID implementation, with paging and read-back.
+- **Files:** `core/identity/people.go`, `providers/identity/thunderid/people.go`, `groups.go`.
+- **Verify:** table tests; a live test adds, links, resets and removes a person; an earlier, a used and an expired link are refused.
+
+### T006: Groups by ID
+- **Do:** decision 5, with the one-time move of assignments.
+- **Files:** `core/policy/engine.go`, `api/middleware.go`, `cmd/serendipd/lazy.go`, migration `0028`.
+- **Verify:** on a copy of a real store, everyone's effective permissions are the same before and after; a removal counts on the next request; a deleted group's name used again gives nothing; ThunderID stopped for over an hour behaves as decided.
+
+### T007: Roles and the three checks
+- **Do:** decision 6.
+- **Files:** `core/policy/builtins.go`, `agents.go`, `people.go`.
+- **Verify:** table tests for criteria 9, 10 and 11, including an Owner through a group, the last Owner in a group, and an assistant.
+
+### T008: Blocking and signing out everywhere
+- **Do:** decision 4.
+- **Files:** `core/resource/personaccess.go`, `core/reconcile/personaccess.go`, `api/middleware.go`, `session.go`, `terminal_handler.go`, `providers/identity/oidc`.
+- **Verify:** criteria 4 and 5 live, with an unexpired token in the console, CLI, API and an assistant, and an open terminal; a token refreshed after signing out is refused; the middleware's benchmark is no more than 5% slower.
+
+### T009: The API
+- **Do:** the people, groups, account and settings routes, removal by Approval, Activity.
+- **Files:** `api/*_handler.go`, `api/authz.go`.
+- **Verify:** every route has a rule and a test; a search of Activity, logs and answers finds no password, link or token but the one shown link.
+
+### T010: CLI and MCP [P]
+- **Do:** `serendip people`, `groups`, `account`; MCP's reads.
+- **Files:** `cmd/serendip/people.go`, `api/mcp_handler.go`.
+- **Verify:** the parity test covers each route; MCP offers no change.
+
+## Sign-in and the administrator
+
+### T011: Terminals ask for the password
+- **Do:** decision 9.
+- **Files:** `api/terminal_handler.go`, `api/confirm.go`, `cmd/serendip/terminal.go`, `providers/identity/thunderid/confirm.go`.
+- **Verify:** criterion 12 in the console and the CLI; another person's proof, an old one and a normal sign-in's token are refused.
+
+### T012: The administrator, and the private console
+- **Do:** decisions 11 and 12.
+- **Files:** `cmd/serendipd/breakglass.go`, `identityconsole.go`.
+- **Verify:** criteria 13, 14 and 15; the public address answers none of the management paths.
+
+### T013: Privacy and terms
+- **Do:** decision 10.
+- **Files:** `core/resource/signin.go`, `core/reconcile/signin.go`, `providers/identity/thunderid/flows.go`.
+- **Verify:** criterion 16 in a browser; `javascript:` and plain text are refused.
+
+### T014: Backup and restore
+- **Do:** decision 13.
+- **Files:** `cmd/serendipd/platformbackup.go`, `restore_wiring.go`.
+- **Verify:** criterion 19 on a second throwaway cluster; a backup from before this spec restores and moves over.
+
+## The console
+
+### T015: The mockup
+- **Do:** a clickable mockup of People, a person, Groups, a group, Account, and the sign-in settings, in spec 035's design.
+- **Files:** `mockup.html`.
+- **Verify:** **you accept it** before T016 starts.
+
+### T016: The pages
+- **Do:** build the mockup, with the password asked before a terminal, and what shows for another identity provider.
+- **Files:** `ui/src/screens/{People,Groups,Account}.tsx`, `ui/src/lib/menus.ts`, `App.tsx`.
+- **Verify:** component tests; the console checks; criteria 1 to 7 by hand on `serendip-t040`.
+
+## Closing
+
+### T017: Cost and docs [A]
+- **Do:** idle memory and CPU before and after; the architecture docs, a guide to people and groups, the risk register, and hardening S12 closed.
+- **Verify:** criterion 20; every documented command is run as written.
+
+### T018: The staging trial
+- **Do:** a private cluster in Google Cloud under the real domain, with test people. Delete it afterwards.
+- **Verify:** criterion 21, with the deletion shown.
+
+### T019: Acceptance
+- **Do:** all criteria in `verification.md`; your walk through the pages; one PR.
+- **Verify:** 22 of 22 pass, and you accept the pages.
+
+## You need to
+
+- Accept the mockup (T015) and walk through the pages (T019).
+- Before T018: allow the Google Cloud cost, and add the DNS records I give you for the domain.

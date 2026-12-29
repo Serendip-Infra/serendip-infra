@@ -1,0 +1,30 @@
+# Upstream: ThunderID
+
+What we needed from ThunderID and didn't find, or found broken, while building Serendip, and what we did
+about it. Add to it whenever a spec hits something; check their issues first.
+
+**Never write a suspected vulnerability here or in a public issue.** Report it privately, as their
+`SECURITY.md` says, and add it here only once they've published it.
+
+## How they take contributions (read 2026-12-29)
+
+1. Find or open the issue, comment with a short approach, and post the link in `#thunderid-dev` on their Discord.
+2. **Wait until a maintainer assigns it to you.** Then write code.
+3. A new feature needs its specification and threat model merged first.
+4. One commit per pull request, with tests and docs. Their commits carry a `Signed-off-by` line, which makes a real name and email public.
+
+## List
+
+| What | Theirs | Why we need it | Where it stands |
+|---|---|---|---|
+| Remove a linked Google or GitHub account, and clean up when a connection is deleted | [#6177](https://github.com/thunder-id/thunderid/issues/6177) | "Disconnect" on the Account page (spec 040) | Open, assigned to a maintainer, no pull request seen. **[Offered to help](https://github.com/thunder-id/thunderid/issues/6177#issuecomment-8173243045)**, 2026-12-29. Waiting for their answer; no code before it's assigned to us |
+| `prompt=login` is accepted and not enforced | [#4993](https://github.com/thunder-id/thunderid/issues/4993) | A fresh password before showing a secret (spec 035 decision 35). We use a flow of our own | Open. 2.0.0-m3 has code for it: not tested |
+| "Database is locked" when two writes meet on SQLite | [#7524](https://github.com/thunder-id/thunderid/issues/7524) | Serendip runs it on SQLite. Seen on 2.0.0-m3, 2026-12-29 | Open |
+| A signed-in person can add, see and remove passkeys | [PR #6324](https://github.com/thunder-id/thunderid/pull/6324) | Passkeys (spec 040) | Open pull request |
+| GitHub sign-in doesn't say whether the email is verified | [#7050](https://github.com/thunder-id/thunderid/issues/7050) | Any rule that goes by email | Open. We never match by email |
+| Linking leaves no audit record | [#7240](https://github.com/thunder-id/thunderid/issues/7240) | Activity | Open. Serendip records it itself |
+| Several sign-ins of one person in the same second can fail | Not reported | RP-364 | Needs a small reproduction first, on the newest version |
+| Texts of the sign-in page are for the whole install, not one application | Not reported | RP-363 | Check 2.0 first |
+
+**Looked at and not a bug:** one outside account can be linked to several people. That's meant for someone with
+an account in several organisations (their PR #5847). Our flows must stop it within one organisation.

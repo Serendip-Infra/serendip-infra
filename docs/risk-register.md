@@ -17,6 +17,22 @@ Status values: **Open** (live, accepted for now), **Watch** (fine today,
 with a named trigger to revisit), **Decided** (a trade-off chosen on
 purpose), **Closed** (fixed).
 
+## Fixes to watch for
+
+Risks an update of something we use could remove. **Look through this on the 1st of each month,** and whenever one of these projects is
+upgraded or a spec touches the area. For each: is the fix out? If so, plan it and close the risk; if not, change the date. Everything
+about ThunderID and OpenRiti that we reported or asked for is in `docs/upstream/`.
+
+| Risks | What would remove or shrink them | Where to look | Last looked | Look again |
+|---|---|---|---|---|
+| RP-369, RP-375 | ThunderID 2.0 stable: suspending, lockout, authenticator codes | ThunderID releases | 2026-12-29: 2.0.0-m3, a pre-release, no date | 2027-02-01 |
+| RP-374 | Passkeys people manage themselves | ThunderID pull request 6324 | 2026-12-29: open | 2027-02-01 |
+| RP-368, RP-371, RP-372 | Narrower permissions; a recovery link without email; change events | ThunderID release notes | 2026-12-29: not in 1.0.4 | 2027-02-01 |
+| RP-363 | Sign-in page words per application | ThunderID release notes | 2026-12-29: not checked in 2.0 | 2027-02-01 |
+| RP-364 | Several sign-ins in one second | A reproduction of ours, on the newest version | 2026-12-29: not reported | 2027-02-01 |
+| RP-269 | An app reads as failed after a reboot | OpenRiti: no report found; ours to make | 2026-12-29 | 2027-02-01 |
+| RP-345 | A way over from OpenChoreo 1.3 to OpenRiti 1.4 | OpenRiti releases | 2026-12-29: 1.4 is a pre-release | 2027-02-01 |
+
 ## Index
 
 | ID | Title | Kind | Status | Found in |
@@ -388,6 +404,15 @@ purpose), **Closed** (fixed).
 | RP-365 | The protection's rules don't go by which application platform is chosen | Limit | Accepted | Spec 035 T039 review |
 | RP-366 | A new version that fails after its first 10 seconds still replaces the working one | Availability | Accepted | Spec 035 T039, 2026-12-28 |
 | RP-367 | Asking for the password again guards a secret's value, not every way to it | Security | Accepted | Spec 035 T054, 2026-12-28 |
+| RP-368 | Serendip's credential controls all of ThunderID | Security | Accepted | Spec 040 plan, 2026-12-29 |
+| RP-369 | Only Serendip refuses a blocked person | Security | Accepted | Spec 040 plan, 2026-12-29 |
+| RP-370 | ThunderID's management API must stay off the public address | Security | Accepted | Spec 040 plan, 2026-12-29 |
+| RP-371 | ThunderID insists on steps Serendip's link flow never uses | Maintenance | Accepted | Spec 040 plan, 2026-12-29 |
+| RP-372 | A group change made in ThunderID counts within 5 minutes, or an hour when it's down | Behaviour | Accepted | Spec 040 plan, 2026-12-29 |
+| RP-373 | One person can remove another without a second person | Behaviour | Accepted | Spec 040 plan, 2026-12-29 |
+| RP-374 | A password link is a key until it's used | Security | Accepted | Spec 040 plan, 2026-12-29 |
+| RP-375 | A password is the only way in until ThunderID 2.0 | Security | Accepted | Spec 040 plan, 2026-12-29 |
+| RP-376 | Serendip depends on ThunderID flows of its own making | Compatibility | Accepted | Spec 040 plan, 2026-12-29 |
 
 ---
 
@@ -8764,3 +8789,66 @@ The text below is the T013 record.
 - **Why accepted:** it closes the easy way, a click that leaves nothing changed. The others leave a changed app or setting in Activity, or a recorded
   terminal, and terminals are off until an Owner allows them. Azure Key Vault doesn't ask again at all.
 - **Revisit when:** "People and sign-in" brings passkeys: ask before a terminal too (RP-362).
+
+## RP-368 — Serendip's credential controls all of ThunderID
+
+- **Kind:** security. **Status:** Accepted, 2026-12-29 (spec 040 plan).
+- **What:** `serendipd` signs in to ThunderID with a credential of its own that holds the full `system` permission. Whoever reads the Secret `serendip-identity-client` controls everyone's sign-in.
+- **Why accepted:** no more than the administrator's password allows today, with the same custody. ThunderID 1.0.4 has narrower permissions for people and groups, but none for the apps, flows and pages Serendip sets up.
+- **Revisit when:** ThunderID has a permission for applications, flows and design.
+
+## RP-369 — Only Serendip refuses a blocked person
+
+- **Kind:** security. **Status:** Accepted, 2026-12-29 (spec 040 plan).
+- **What:** blocking is Serendip's own check. ThunderID 1.0.4 has no switch for it, so a blocked person can still sign in at ThunderID itself, and in any other application that uses it.
+- **Why accepted:** nothing else uses this ThunderID today, and every request to Serendip is refused.
+- **Revisit when:** ThunderID 2.0 is stable (it can suspend a person), or an app of a user's signs people in with this ThunderID.
+
+## RP-370 — ThunderID's management API must stay off the public address
+
+- **Kind:** security. **Status:** Accepted, 2026-12-29 (spec 040 plan).
+- **What:** Serendip's rules about who may manage whom are its own. They hold only while people can't reach ThunderID's management API directly. The route lists exactly which paths are public; a pod inside the cluster can still reach the API, and needs a token.
+- **Why accepted:** the list exists since spec 015, and T012 tests that the rest answers nothing.
+- **Revisit when:** a ThunderID upgrade adds or moves a path, or network rules between namespaces are built.
+
+## RP-371 — ThunderID insists on steps Serendip's link flow never uses
+
+- **Kind:** maintenance. **Status:** Accepted, 2026-12-29 (spec 040 plan).
+- **What:** a flow of that kind must hold the steps that create a person, though ours sets a password for someone who exists. They sit on a branch only a caller with ThunderID's management permission can take.
+- **Why accepted:** tried on 1.0.4: a stranger can't start the flow, and the branch isn't offered to the person with the link.
+- **Revisit when:** ThunderID lets a recovery link be returned to an administrator without email.
+
+## RP-372 — A group change made in ThunderID counts within 5 minutes, or an hour when it's down
+
+- **Kind:** security, behaviour. **Status:** Accepted, 2026-12-29 (spec 040 plan).
+- **What:** Serendip keeps each person's groups for 5 minutes. A change made in Serendip counts at once; one made in ThunderID's own console waits. If ThunderID doesn't answer, the last reading counts for up to an hour.
+- **Why accepted:** better than today, when a change waits for the next sign-in or refresh. Refusing everyone's group roles as soon as ThunderID stops would lock people out during a restart.
+- **Revisit when:** ThunderID can tell other systems about a change (events or webhooks).
+
+## RP-373 — One person can remove another without a second person
+
+- **Kind:** safety. **Status:** Accepted, 2026-12-29 (spec 040 plan).
+- **What:** removing a person or a group records an Approval and carries it out at once, after the name is typed.
+- **Why accepted:** an install with one administrator could otherwise never remove anyone. The last Owner, and anyone who manages access, are protected separately.
+- **Revisit when:** installs have several administrators and ask for a second person's approval (the SaaS spec at the latest).
+
+## RP-374 — A password link is a key until it's used
+
+- **Kind:** security. **Status:** Accepted, 2026-12-29 (spec 040 plan).
+- **What:** whoever opens a new person's or a reset link first chooses the password. It's copied by hand, so it passes through a chat or an email Serendip doesn't see.
+- **Why accepted:** it works once, for 24 hours; a newer link cancels it; the person notices, since their own try is refused; making one is in Activity. Serendip isn't told when it's used.
+- **Revisit when:** Serendip can send email, or passkeys arrive with part 2.
+
+## RP-375 — A password is the only way in until ThunderID 2.0
+
+- **Kind:** security. **Status:** Accepted, 2026-12-29 (spec 040 plan).
+- **What:** no second factor, passkey, or lockout after wrong passwords. 1.0.4 has none of these for Serendip to turn on.
+- **Why accepted:** Serendip isn't opened to the internet before spec 039, which has limits on failed sign-ins (S1).
+- **Revisit when:** ThunderID 2.0 is stable (authenticator codes, lockout), or spec 039 starts.
+
+## RP-376 — Serendip depends on ThunderID flows of its own making
+
+- **Kind:** compatibility. **Status:** Accepted, 2026-12-29 (spec 040 plan).
+- **What:** links, sign-out and the sign-in page are flows Serendip writes in ThunderID's own format, and 2.0 splits ThunderID into two parts.
+- **Why accepted:** they sit in one package and the trials are kept as scripts, to run again on a new version. ThunderID is pinned, and is never updated with OpenRiti.
+- **Revisit when:** a new ThunderID version is considered: run the trials first.
