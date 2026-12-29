@@ -314,11 +314,11 @@ func (d *Directory) groupsOf(ctx context.Context, person string) ([]groupDoc, er
 
 // groupsAround answers, for each group that's inside others, those others.
 // ThunderID 1.0.4 can only list what's inside a group, so it reads every
-// group's members, and keeps the answer for a minute.
-func (d *Directory) groupsAround(ctx context.Context) (map[string][]groupDoc, error) {
+// group's members, and keeps the answer for a minute; fresh reads it anew.
+func (d *Directory) groupsAround(ctx context.Context, fresh bool) (map[string][]groupDoc, error) {
 	d.nesting.Lock()
 	defer d.nesting.Unlock()
-	if d.around != nil && d.now().Sub(d.aroundAt) < aroundFor {
+	if !fresh && d.around != nil && d.now().Sub(d.aroundAt) < aroundFor {
 		return d.around, nil
 	}
 	began := d.now()
@@ -357,13 +357,14 @@ func (d *Directory) groupsAround(ctx context.Context) (map[string][]groupDoc, er
 	return around, nil
 }
 
-// GroupReach answers the group's ID and those of the groups around it.
+// GroupReach answers the group's ID and those of the groups around it, read
+// anew: it decides who may change the group.
 func (d *Directory) GroupReach(ctx context.Context, id string) ([]string, error) {
 	g, err := d.groupDoc(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	around, err := d.groupsAround(ctx)
+	around, err := d.groupsAround(ctx, true)
 	if err != nil {
 		return nil, err
 	}

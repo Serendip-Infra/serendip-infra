@@ -100,6 +100,11 @@ or a group follows ADR 0016, so its Approval is recorded first and a reconciler 
   - When a role assignment is deleted, call `CheckOwnersRemain` beside `CheckUnassign`, not in its place: today's guard lets an empty Owner group stand in for the last Owner, and the new one ignores API keys.
   - `CanSignIn` is true only for someone who has signed in before (the principals Serendip has seen).
   - Giving someone a role, or a group with roles, must cancel a password link made earlier: whoever made it could still use it and get that access. The add form's own link comes after its roles.
+  - `Target.Groups` is `GroupReach` of each of `GroupsOfPerson`; `Target.ProviderManaged` is the person's own mark or any of those groups'.
+  - `OwnerPeople.DirectMembers` reads every page, and answers an error when the list is `Truncated`.
+  - In `activityRead`, map every new kind (person, group, `PersonAccess`) to `serendip/people/read` or `serendip/groups/read`. Otherwise Reader, and AI runs, would see people's names in Activity.
+  - Another identity provider can't list a group's members: decide what `CheckOwnersRemain` asks there, or it refuses unless an Owner is named directly.
+- **For T008 and T009:** write a block or removal while still holding `LockAssignments`, and have `CanSignIn` see it at once, or two Owners could block each other.
 
 ### T008: Blocking and signing out everywhere
 - **Do:** decision 4.

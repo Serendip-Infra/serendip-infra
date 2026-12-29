@@ -74,7 +74,6 @@ Fixed IDs, the same on every install (`core/policy/builtins.go`):
 | Backup Contributor (spec 032) | `*/read` except logs and traces, `serendip/backuppolicies/*`, `serendip/recoverypoints/write`, `serendip/recoverypoints/restore/action`. It restores into a new volume only. No deleting backups and no vault changes; using a vault also needs Reader there, and `stop` needs `serendip/deployments/write` | none |
 | Terminal User (spec 035) | `*/read` except logs and traces, `serendip/deployments/terminal/action`. A terminal can read every Secret given to the app, whatever the role says | none |
 | Incident Responder (spec 028) | `*/read` except logs and traces, `serendip/incidents/write`, `serendip/incidents/comments/write`; since spec 029 `serendip/incidents/investigations/write`, `/run` and `/access/action` | none |
-
 | User Administrator (spec 040) | `serendip/people/*`, `serendip/groups/read`; assignable only at `/` | none |
 | Groups Administrator (spec 040) | `serendip/groups/*`, `serendip/people/read`; assignable only at `/` | none |
 

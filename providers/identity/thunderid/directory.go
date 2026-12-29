@@ -162,7 +162,7 @@ func (d *Directory) GroupsOf(ctx context.Context, subject string) ([]identity.Di
 	if len(groups) == 0 {
 		return nil, nil
 	}
-	around, err := d.groupsAround(ctx)
+	around, err := d.groupsAround(ctx, false)
 	if err != nil {
 		return nil, err
 	}

@@ -299,6 +299,13 @@ func TestDirectory_GroupsOfNested(t *testing.T) {
 			t.Errorf("GroupReach(%s) = %v, %v; want %v", id, got, err, want)
 		}
 	}
+	// Nested in ThunderID's console a moment later: it counts at once.
+	f.mu.Lock()
+	f.inside["g-eng"] = append(f.inside["g-eng"], "g-other")
+	f.mu.Unlock()
+	if got, err := d.GroupReach(t.Context(), "g-other"); err != nil || !reflect.DeepEqual(got, []string{"g-other", "g-eng", "g-all", "g-web"}) {
+		t.Errorf("GroupReach after nesting = %v, %v", got, err)
+	}
 	if got, err := d.GroupReach(t.Context(), "g-gone"); !errors.Is(err, identity.ErrUnknownGroup) {
 		t.Errorf("GroupReach of a missing group = %v, %v; want ErrUnknownGroup", got, err)
 	}

@@ -25,7 +25,8 @@ import (
 type Target struct {
 	ID string
 	// Groups are the IDs of all the groups whose roles reach them, those
-	// around their own groups included (identity.Directory's GroupsOf).
+	// around their own groups included: GroupReach of each of GroupsOfPerson,
+	// since GroupsOf may be a minute old.
 	Groups []string
 	// GroupsUnknown is set when the provider couldn't say.
 	GroupsUnknown bool
