@@ -63,12 +63,13 @@ func answerTo(t *testing.T, q []byte, rcode byte, truncated bool, cname bool, re
 // dnsServer answers each UDP question with udp(q), after a stray
 // datagram with another ID when stray, and each TCP one with tcp(q); it's
 // at addr. UDP and TCP share the port: Windows reserves some ranges for
-// one protocol only, so another port is tried until both bind.
+// one protocol only, in blocks of 100, and hands ports out in order, so
+// other ports are tried until both bind.
 func dnsServer(t *testing.T, udp, tcp func(q []byte) []byte, stray bool) string {
 	t.Helper()
 	var pc net.PacketConn
 	var ln net.Listener
-	for range 20 {
+	for range 300 {
 		var err error
 		if pc, err = net.ListenPacket("udp", "127.0.0.1:0"); err != nil {
 			t.Fatal(err)
