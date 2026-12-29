@@ -74,6 +74,28 @@ func TestSetup_Live(t *testing.T) {
 	t.Logf("the first run changed %q", changed())
 	setUp("a second run writes nothing", org)
 
+	// The private console's address: gone when it closes, and by the keeper
+	// when it never did.
+	noted, note := recorded(nil)
+	private, err := NewConsole(ctx, d, 8095, note)
+	must("the private console", err)
+	accepts := func(what string, want bool) {
+		t.Helper()
+		got, err := clientAccepts(ctx, tunnelBase, hc, consoleClientID, private.URL())
+		must(what, err)
+		check(what, got == want, got)
+	}
+	must("open it", private.Allow(ctx))
+	accepts("open, it's accepted", true)
+	setUp("the keeper takes it away", org, SetupConsoleAddress)
+	accepts("and then it isn't", false)
+	must("open it again", private.Allow(ctx))
+	accepts("open again, it's accepted", true)
+	must("close it", private.Close(ctx))
+	accepts("closed, it isn't", false)
+	check("each change is noted", len(noted()) == 3, noted())
+	setUp("the keeper has nothing left to do", org)
+
 	// Changed by hand, each is put back.
 	for _, f := range []struct {
 		flow map[string]any

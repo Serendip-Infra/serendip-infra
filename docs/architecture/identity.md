@@ -250,8 +250,9 @@ The bootstrap administrator:
   admin's. `serendipd` logs that instead.
 - `serendipd` uses it once, to make its own credential (below). After that
   the password can change freely.
-- Add more people in ThunderID's own console for now. There's no
-  Serendip-level user management yet.
+- They're a person like the others since spec 040: they change their password
+  on their account page, or with `serendip account password`. More people are
+  added in Serendip (`serendip people add`).
 
 ### Serendip's own credential (spec 040, ADR 0037)
 
@@ -285,6 +286,67 @@ analogue is a service principal.
   Elsewhere, give `serendipd`'s own kubeconfig and store. The command takes the current password from the environment, never a flag, and keeps
   it nowhere. Until then people sign in as before, but the live directory and
   changes to sign-in wait.
+
+### A forgotten administrator password (spec 040)
+
+Anyone else gets a new link from an Owner. For the last Owner, or when nobody can
+sign in, there's a command on the server itself. On a machine that `install.sh`
+set up:
+
+```
+sudo -u serendip env PATH=/usr/local/lib/serendip/bin:$PATH \
+  serendipd break-glass reset-password --username admin \
+  --kubeconfig /var/lib/serendip/kubeconfig --db /var/lib/serendip/serendip.db
+```
+
+It prints a link, which works once, for 24 hours, and ends any earlier one.
+Whoever opens it chooses the password; the old one works until then. The link
+is at the sign-in address, so open it where you'd sign in. `serendipd` may be
+running.
+
+- Activity has it with the interface `break-glass`, never the link.
+- Access to the machine is the permission: none of the rules about who may
+  manage whom are asked.
+- It doesn't unblock anyone, and it gives no role: that's `grant-owner`
+  (`authorization.md`).
+
+### ThunderID's own console (spec 040)
+
+For what Serendip has no page for. It's closed on the public address, together
+with its API (`gateway.md`), and stays closed: `serendipd identity console`
+serves it on `localhost` of the machine it runs on, through a tunnel into the
+cluster (`providers/identity/thunderid/console.go`). It needs the cluster's
+kubeconfig and Serendip's store, where it records that it was opened and closed, by whom. What you do in
+there has no entry in Activity.
+
+From your own machine, on a server that `install.sh` set up:
+
+```
+ssh -t -L 8095:127.0.0.1:8095 USER@SERVER \
+  'sudo -u serendip env PATH=/usr/local/lib/serendip/bin:$PATH serendipd identity console --kubeconfig /var/lib/serendip/kubeconfig --db /var/lib/serendip/serendip.db'
+```
+
+Then open http://localhost:8095/console and sign in as ThunderID's
+administrator. Ctrl+C closes it. With another `--port`, use that port on both
+sides of `-L`: the browser's address must match.
+
+- **While it's open,** ThunderID accepts sign-ins at that address (a redirect on
+  its `CONSOLE` client). It's taken away at the end; if the command was killed,
+  `serendipd` does it within the hour.
+- **It answers this address only:** a request under another host name or from
+  another site's page is refused. Other users of the same machine can reach it,
+  and need the administrator's password as you do.
+- **Serendip puts these back within the hour** if you change them there (Activity
+  says so): the flows `serendip-link` and `serendip-sign-out`, `serendip-sign-in`
+  and `serendip-confirm`; which flow makes links and how long they last; the
+  attributes `serendip_link` and `serendip_signin` of a person, and the second one
+  in tokens; the organisation's name. Also the `serendipd` application and its role, when
+  they stop working, and the `serendip-confirm` client. The addresses that
+  Serendip's sign-in needs, and the sign-in page's look and words, come back when
+  `serendipd` next starts; a design of your own is kept. A sign-in flow of your own, chosen for the
+  `serendip` client, is kept.
+- **People and groups changed there** count in Serendip within 5 minutes, and
+  have no entry in Activity. Block and remove people in Serendip instead.
 
 ### The first administrator (spec 033)
 

@@ -415,6 +415,9 @@ about ThunderID and OpenRiti that we reported or asked for is in `docs/upstream/
 | RP-376 | Serendip depends on ThunderID flows of its own making | Compatibility | Accepted | Spec 040 plan, 2026-12-29 |
 | RP-377 | Groups inside groups cost one call per group | Performance | Accepted | Spec 040 T006, 2026-12-29 |
 | RP-378 | A User Administrator can take over someone who has powerful roles but manages nobody | Security | Accepted | Spec 040 T007, 2026-12-29 |
+| RP-379 | A group removal the identity provider didn't take leaves the access until it does | Security | Accepted | Spec 040 T009, 2026-12-29 |
+| RP-380 | Changing people holds up changes of roles | Performance | Accepted | Spec 040 T009, 2026-12-29 |
+| RP-381 | A command on the server and `serendipd` can overwrite each other's change at ThunderID | Reliability | Accepted | Spec 040 T012, 2026-12-29 |
 
 ---
 
@@ -8813,7 +8816,8 @@ The text below is the T013 record.
 
 - **Kind:** security. **Status:** Accepted, 2026-12-29 (spec 040 plan).
 - **What:** Serendip's rules about who may manage whom are its own. They hold only while people can't reach ThunderID's management API directly. The route lists exactly which paths are public; a pod inside the cluster can still reach the API, and needs a token.
-- **Why accepted:** the list exists since spec 015, and T012 tests that the rest answers nothing.
+- **Why accepted:** the list exists since spec 015. `TestIdentityPublic_Live` (T012) asks a real gateway for the rest with Serendip's own token, plainly and by detours, and gets nothing. Run it again for a new ThunderID or kgateway.
+- **The private console** (`serendipd identity console`) serves that API on `127.0.0.1` while it runs: other users of the machine can reach it, and need a sign-in as anyone does.
 - **Revisit when:** a ThunderID upgrade adds or moves a path, or network rules between namespaces are built.
 
 ## RP-371 — ThunderID insists on steps Serendip's link flow never uses
@@ -8887,3 +8891,10 @@ The text below is the T013 record.
 - **What:** adding, removing or changing people and groups holds the lock on role assignments while it calls the identity provider: 20 to 125 ms on `serendip-t040`, and up to 40 seconds when it doesn't answer. Other changes of roles, people and groups wait. Reading and signing in don't.
 - **Why accepted:** without the lock, two Owners could remove each other at the same time. These changes are rare.
 - **Revisit when:** an install has hundreds of groups, or people are imported in bulk.
+
+## RP-381 — A command on the server and `serendipd` can overwrite each other's change at ThunderID
+
+- **Kind:** reliability. **Status:** Accepted, 2026-12-29 (spec 040 T012).
+- **What:** ThunderID replaces a person, or a client, as a whole. `serendipd` makes its own changes one at a time, but `break-glass reset-password` and `identity console` are processes of their own. If one writes between the other's read and write, a few milliseconds, the first change is lost: a new sign-in stamp, a password link's, or a redirect address.
+- **Why accepted:** it fails closed. Earlier sign-ins stay refused, and the person can't sign in until `serendipd` writes the stamp again, within the hour. A lost link is made again with the same command.
+- **Revisit when:** ThunderID can change one attribute, or refuses a write based on an old version.

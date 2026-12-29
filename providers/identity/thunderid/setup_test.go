@@ -70,7 +70,7 @@ func TestWriteSetup(t *testing.T) {
 		defer srv.Close()
 		f.writes = nil
 		changed, record := recorded(nil)
-		err := writeSetup(t.Context(), srv.URL, http.DefaultClient, "tok", "R & D", record)
+		err := writeSetup(t.Context(), srv.URL, http.DefaultClient, "tok", installIssuer, "R & D", record)
 		if err != nil || !slices.Equal(changed(), want) || (len(changed()) == 0) != (len(f.writes) == 0) {
 			t.Errorf("changed %q, %v, want %q; writes %q", changed(), err, want, f.writes)
 		}
@@ -125,12 +125,12 @@ func TestWriteSetup(t *testing.T) {
 		f.failOn = "/flows/out"
 		var begun []string
 		changed, record := recorded(&begun)
-		err := writeSetup(t.Context(), srv.URL, http.DefaultClient, "tok", "", record)
+		err := writeSetup(t.Context(), srv.URL, http.DefaultClient, "tok", installIssuer, "", record)
 		if err == nil || !slices.Equal(changed(), all[:5]) || !slices.Equal(begun, all[:6]) {
 			t.Errorf("changed %q, begun %q, %v", changed(), begun, err)
 		}
 		f.failOn, f.writes = "", nil
-		err = writeSetup(t.Context(), srv.URL, http.DefaultClient, "tok", "", func(context.Context, string, bool) error { return errors.New("busy") })
+		err = writeSetup(t.Context(), srv.URL, http.DefaultClient, "tok", installIssuer, "", func(context.Context, string, bool) error { return errors.New("busy") })
 		if err == nil || len(f.writes) != 0 {
 			t.Errorf("%v, writes %q", err, f.writes)
 		}

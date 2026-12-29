@@ -33,9 +33,9 @@ const (
 	manageTimeout = 40 * time.Second
 	// directoryPage and maxDirectoryPage are a list's entries.
 	directoryPage, maxDirectoryPage = 50, 100
-	// linkLife is how long a password link may work, with an hour for clocks
-	// that differ, until the provider says.
-	linkLife = 25 * time.Hour
+	// PasswordLinkLife is how long a password link may work, with an hour for
+	// clocks that differ, until the provider says.
+	PasswordLinkLife = 25 * time.Hour
 )
 
 // ProblemManagedElsewhere is the problem type of a request to manage people or

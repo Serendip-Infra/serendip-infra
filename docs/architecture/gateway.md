@@ -279,7 +279,10 @@ Spec 018 T001 found that an `/oauth2` prefix had also exposed
 `/oauth2/introspect`, `/oauth2/dcr/register` and `/oauth2/par`, so the
 route matches exact paths since T003. The management API (`/users`,
 `/groups`, `/applications`, …) and ThunderID's admin console were never
-routed, and still aren't.
+routed, and still aren't. `TestIdentityPublic_Live` asks the gateway for them
+with a token that may do everything, also by detours such as
+`/.well-known/..%2fusers`. The console has a private way in (`identity.md`,
+"ThunderID's own console").
 
 - **An existing install's route is replaced** on the next foundations
   pass, because server-side apply owns the rule list.

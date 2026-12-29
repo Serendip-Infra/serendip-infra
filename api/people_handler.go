@@ -385,7 +385,7 @@ func (h *directoryAdmin) invalid(w http.ResponseWriter, r *http.Request, err err
 // makeLink makes a password link, the only place one is ever answered from.
 func (h *directoryAdmin) makeLink(c *change, p identity.Person) (*linkView, error) {
 	// Noted first: the link may exist though its answer never came.
-	if err := h.records.PasswordLinkMade(c.ctx, p.ID, h.now().Add(linkLife)); err != nil {
+	if err := h.records.PasswordLinkMade(c.ctx, p.ID, h.now().Add(PasswordLinkLife)); err != nil {
 		return nil, err
 	}
 	var link identity.PasswordLink

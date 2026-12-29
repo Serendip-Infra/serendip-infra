@@ -187,6 +187,21 @@ refused. An old one is a table test (`TestTerminal_NeedsThePasswordAgain`): wait
 - **Files:** `cmd/serendipd/breakglass.go`, `identityconsole.go`.
 - **Verify:** criteria 13, 14 and 15; the public address answers none of the management paths.
 
+**Done as** (2026-12-29): `break-glass reset-password` in `breakglass.go`, `serendipd identity console` in `identityconsole.go` and
+`providers/identity/thunderid/console.go`. Both are in `identity.md`, with what Serendip puts back.
+- **Criterion 14**, in a real browser on `serendip-t040`: the command's link set the administrator's password, and they signed in with it.
+- **Criterion 15:** through the command, the browser listed ThunderID's users with every request on `localhost`. `TestIdentityPublic_Live` puts a real kgateway in front and
+  asks for 42 paths, by GET and POST, with Serendip's own token (which does list people privately): none gets through, detours like `/.well-known/..%2fusers` included.
+- **Criterion 13:** a domain change and the live directory after a new password are `TestCredential_Live` (T003), a person changing their own is `TestPeopleAPI_Live` (T011). The
+  platform backup is T014's.
+- **The console command needs Serendip's store,** not only the kubeconfig: what it changes at ThunderID must be in Activity. So it runs on the server, and `ssh -L` brings it to your own machine.
+- The chart gives ThunderID's console a resource name that isn't registered, so its sign-in fails (`invalid_target`). The proxy corrects it.
+- The keeper takes away an address that a killed command left (`TestSetup_Live`). If it does so while the console is open, the next sign-in registers it again.
+- Activity has the console's opening and closing each time, by whom. What's done inside it has no entry.
+- `contract-guardian` found five things. Four are fixed: the keeper takes that address away first, so another step that fails can't stop it; the entries for opening and closing; the list of
+  what's put back; and `[::1]`, where another program could have waited for the browser. The fifth is RP-381.
+- **For T016:** three seconds after *Set password*, ThunderID's page still showed its form, though the password was set. Look at what a person sees there.
+
 ### T013: Privacy and terms
 - **Do:** decision 10.
 - **Files:** `core/resource/signin.go`, `core/reconcile/signin.go`, `providers/identity/thunderid/flows.go`.

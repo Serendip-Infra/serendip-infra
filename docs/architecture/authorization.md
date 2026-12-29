@@ -760,6 +760,8 @@ Administrator fill a role-assignable group.)
   - It needs host access to the store file, never the API.
   - It's audited with interface `break-glass` and prints a warning.
   - A running `serendipd` applies it within 30 s.
+  - `serendipd break-glass reset-password --username <name>` makes a link to
+    choose a new password, for a forgotten one (`identity.md`).
   - `serendipd break-glass identity-credential` is its sibling for
     `serendipd`'s own sign-in at the identity provider (`identity.md`).
 - **Restore** (spec 038, ADR 0032): `serendipd restore --kit <file>` puts a

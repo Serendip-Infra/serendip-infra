@@ -42,11 +42,11 @@ type SetupRecorder func(ctx context.Context, what string, done bool) error
 // has.
 func (h *HTTPS) EnsureSetup(ctx context.Context, issuer, organization string, record SetupRecorder) error {
 	return h.managing(ctx, []string{issuer}, func(hc *http.Client, token string) error {
-		return writeSetup(ctx, h.base, hc, token, organization, record)
+		return writeSetup(ctx, h.base, hc, token, issuer, organization, record)
 	})
 }
 
-func writeSetup(ctx context.Context, base string, hc *http.Client, token, organization string, record SetupRecorder) error {
+func writeSetup(ctx context.Context, base string, hc *http.Client, token, issuer, organization string, record SetupRecorder) error {
 	// Each step calls begin before a write, and answers whether it wrote.
 	type begin = func() error
 	flow := func(want map[string]any) func(begin) (bool, error) {
@@ -60,6 +60,8 @@ func writeSetup(ctx context.Context, base string, hc *http.Client, token, organi
 		name string
 		do   func(begin) (bool, error)
 	}{
+		// First, so nothing else that fails keeps an address there.
+		{SetupConsoleAddress, func(b begin) (bool, error) { return dropLocalConsoles(ctx, base, hc, token, issuer, b) }},
 		{SetupLinkStamp, func(b begin) (bool, error) {
 			return putPersonAttribute(ctx, base, hc, token, linkStamp, "Serendip: password link", b)
 		}},
@@ -79,31 +81,37 @@ func writeSetup(ctx context.Context, base string, hc *http.Client, token, organi
 		{SetupSignInUse, func(b begin) (bool, error) { return useSignInFlow(ctx, base, hc, token, signIn, b) }},
 		{SetupOrganization, func(b begin) (bool, error) { return nameOrganization(ctx, base, hc, token, organization, b) }},
 	} {
-		begun := false
-		wrote, err := step.do(func() error {
-			if begun {
-				return nil // one entry, however many writes
-			}
-			begun = true
-			if err := record(ctx, step.name, false); err != nil {
-				return fmt.Errorf("thunderid: %s: not recorded, so not changed: %w", step.name, err)
-			}
-			return nil
-		})
-		if err != nil {
+		if err := recordedStep(ctx, record, step.name, step.do); err != nil {
 			return err
 		}
-		if !wrote {
-			continue
+	}
+	return nil
+}
+
+// recordedStep runs do, which calls begin before its first write and answers
+// whether it wrote, with an entry in Activity before and one after. No entry,
+// no write.
+func recordedStep(ctx context.Context, record SetupRecorder, name string, do func(begin func() error) (bool, error)) error {
+	begun := false
+	wrote, err := do(func() error {
+		if begun {
+			return nil // one entry, however many writes
 		}
-		log.Printf("thunderid: set up %s", step.name)
-		// It's done, whatever becomes of the caller.
-		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), recordTimeout)
-		err = record(rctx, step.name, true)
-		cancel()
-		if err != nil {
-			log.Printf("thunderid: Activity says that %s is being changed, not yet that it was: %v", step.name, err)
+		begun = true
+		if err := record(ctx, name, false); err != nil {
+			return fmt.Errorf("thunderid: %s: not recorded, so not changed: %w", name, err)
 		}
+		return nil
+	})
+	if err != nil || !wrote {
+		return err
+	}
+	log.Printf("thunderid: set up %s", name)
+	// It's done, whatever becomes of the caller.
+	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), recordTimeout)
+	defer cancel()
+	if err := record(rctx, name, true); err != nil {
+		log.Printf("thunderid: Activity says that %s is being changed, not yet that it was: %v", name, err)
 	}
 	return nil
 }

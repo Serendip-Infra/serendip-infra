@@ -70,6 +70,17 @@ func main() {
 		}
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "identity" {
+		// Also when the terminal closes: the address it registered goes then.
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+		err := runIdentity(ctx, os.Args[2:], os.Stderr, openIdentityConsole)
+		stop()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "serendipd identity:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "cluster-identity" {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		err := runClusterIdentity(ctx, os.Args[2:], os.Stdout, os.Stderr)
@@ -93,7 +104,7 @@ func main() {
 	// Not the server for a command this build doesn't know: its unit runs one
 	// as root before the start.
 	if len(os.Args) > 1 {
-		fmt.Fprintf(os.Stderr, "serendipd: unknown command %q: version, cluster-identity, restore or break-glass; none runs the server\n", os.Args[1])
+		fmt.Fprintf(os.Stderr, "serendipd: unknown command %q: version, cluster-identity, identity, restore or break-glass; none runs the server\n", os.Args[1])
 		os.Exit(2)
 	}
 	if err := run(); err != nil {

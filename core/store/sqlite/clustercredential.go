@@ -69,6 +69,17 @@ func RecordIdentitySetup(ctx context.Context, db *sql.DB, what string, done bool
 	return recordOutsideRow(ctx, db, audit.KindIdentitySetup, map[string]string{"what": what, "state": state}, !done, false)
 }
 
+// RecordIdentityConsole writes the audit row for the identity provider's own
+// console being opened on the server at url, or closed: what's done in there
+// has no entry here.
+func RecordIdentityConsole(ctx context.Context, db *sql.DB, url string, open bool) error {
+	state := "closed"
+	if open {
+		state = "opened"
+	}
+	return recordOutsideRow(ctx, db, audit.KindIdentitySetup, map[string]string{"what": "the identity provider's own console at " + url, "state": state}, false, false)
+}
+
 // recordOutside writes the audit row of a change made outside the store to
 // the platform's one thing of kind. once leaves out a row that says what the
 // last one did.
