@@ -425,8 +425,8 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 		}
 		designed = true
 	}
-	setup := newIdentitySetup(db, func(ctx context.Context, issuer, organization string, record thunderid.SetupRecorder) error {
-		return identityHTTPS.EnsureSetup(ctx, issuer, organization, record)
+	setup := newIdentitySetup(db, func(ctx context.Context, issuer string, want thunderid.SetupWanted, record thunderid.SetupRecorder) error {
+		return identityHTTPS.EnsureSetup(ctx, issuer, want, record)
 	})
 	// useIssuer makes serendipd take issuer, once the provider serves it:
 	// the token verifier (tokens under another issuer are refused from
@@ -488,6 +488,9 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 	identityHTTPS = thunderid.NewHTTPS(identityDeployer, thunderid.HTTPSOptions{
 		Override: issuerOverride, Console: consoleTLS, Use: useIssuer, Check: checkIssuer,
 	})
+	signInSettings := sqlite.NewStore[resource.SignInSettingsSpec, resource.SignInSettingsStatus](db, resource.KindSignInSettings).SetBus(bus)
+	engine.Register(resource.KindSignInSettings, reconcile.NewSignInSettingsReconciler(signInSettings,
+		newSignInPage(db, setup, identityHTTPS.Current, identityHTTPS.EnsureSignInLinks)), lister(signInSettings, resource.KindSignInSettings))
 	// Spec 036: a workload identity that's turned off or deleted loses its
 	// access and its role assignments (plan decision 8).
 	revoke := reconcile.IdentityRevoker(secrets, func(ctx context.Context, principalID, reason string) (int, error) {

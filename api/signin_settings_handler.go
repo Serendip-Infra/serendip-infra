@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"sync"
 
@@ -51,25 +52,33 @@ func (h *signInSettingsHandler) put(w http.ResponseWriter, r *http.Request) {
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	cur, exists, err := h.current(r.Context())
-	if err != nil {
-		writeStoreErr(w, r, err)
-		return
+	saved, status, err := h.replace(r.Context(), body)
+	// Without a version of the caller's, a conflict is the reconciler's
+	// status, written in between.
+	for try := 1; try < 5 && body.Metadata.ResourceVersion == 0 && errors.Is(err, store.ErrConflict); try++ {
+		saved, status, err = h.replace(r.Context(), body)
 	}
-	if exists && body.Metadata.ResourceVersion != 0 && body.Metadata.ResourceVersion != cur.Metadata.ResourceVersion {
-		writeStoreErr(w, r, store.ErrConflict)
-		return
-	}
-	cur.Spec, cur.Metadata.Labels = body.Spec, body.Metadata.Labels
-	status, write := http.StatusOK, h.settings.Update
-	if !exists {
-		cur.Metadata.Name = "signin"
-		status, write = http.StatusCreated, h.settings.Create
-	}
-	saved, err := write(r.Context(), cur)
 	if err != nil {
 		writeStoreErr(w, r, err)
 		return
 	}
 	writeJSON(w, status, saved)
+}
+
+func (h *signInSettingsHandler) replace(ctx context.Context, body resource.SignInSettings) (resource.SignInSettings, int, error) {
+	cur, exists, err := h.current(ctx)
+	if err != nil {
+		return cur, 0, err
+	}
+	if exists && body.Metadata.ResourceVersion != 0 && body.Metadata.ResourceVersion != cur.Metadata.ResourceVersion {
+		return cur, 0, store.ErrConflict
+	}
+	cur.Spec, cur.Metadata.Labels = body.Spec, body.Metadata.Labels
+	if !exists {
+		cur.Metadata.Name = "signin"
+		saved, err := h.settings.Create(ctx, cur)
+		return saved, http.StatusCreated, err
+	}
+	saved, err := h.settings.Update(ctx, cur)
+	return saved, http.StatusOK, err
 }

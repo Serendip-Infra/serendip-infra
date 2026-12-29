@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/serendip-infra/serendip-infra/core/resource"
 )
 
 // fakeSetup answers the rest of what setup.go reads and writes, over
@@ -59,7 +61,7 @@ func TestWriteSetup(t *testing.T) {
 			},
 		}
 		// Each flow it makes needs an ID of its own.
-		for id, want := range map[string]map[string]any{"link": linkFlow(), "out": signOutFlow(), "in": signInFlow()} {
+		for id, want := range map[string]map[string]any{"link": linkFlow(), "out": signOutFlow(), "in": signInFlow(resource.SignInSettingsSpec{})} {
 			f.flows[id] = map[string]any{"handle": want["handle"], "flowType": want["flowType"], "nodes": []any{}}
 		}
 		return f
@@ -70,7 +72,7 @@ func TestWriteSetup(t *testing.T) {
 		defer srv.Close()
 		f.writes = nil
 		changed, record := recorded(nil)
-		err := writeSetup(t.Context(), srv.URL, http.DefaultClient, "tok", installIssuer, "R & D", record)
+		err := writeSetup(t.Context(), srv.URL, http.DefaultClient, "tok", installIssuer, SetupWanted{Organization: "R & D"}, record)
 		if err != nil || !slices.Equal(changed(), want) || (len(changed()) == 0) != (len(f.writes) == 0) {
 			t.Errorf("changed %q, %v, want %q; writes %q", changed(), err, want, f.writes)
 		}
@@ -125,12 +127,12 @@ func TestWriteSetup(t *testing.T) {
 		f.failOn = "/flows/out"
 		var begun []string
 		changed, record := recorded(&begun)
-		err := writeSetup(t.Context(), srv.URL, http.DefaultClient, "tok", installIssuer, "", record)
+		err := writeSetup(t.Context(), srv.URL, http.DefaultClient, "tok", installIssuer, SetupWanted{}, record)
 		if err == nil || !slices.Equal(changed(), all[:5]) || !slices.Equal(begun, all[:6]) {
 			t.Errorf("changed %q, begun %q, %v", changed(), begun, err)
 		}
 		f.failOn, f.writes = "", nil
-		err = writeSetup(t.Context(), srv.URL, http.DefaultClient, "tok", installIssuer, "", func(context.Context, string, bool) error { return errors.New("busy") })
+		err = writeSetup(t.Context(), srv.URL, http.DefaultClient, "tok", installIssuer, SetupWanted{}, func(context.Context, string, bool) error { return errors.New("busy") })
 		if err == nil || len(f.writes) != 0 {
 			t.Errorf("%v, writes %q", err, f.writes)
 		}
@@ -168,5 +170,61 @@ func TestFlows_AskForPermissionFirst(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestSignInFlow_Links(t *testing.T) {
+	const privacy, terms = "https://example.com/p?a=1&b='2'", "https://example.com/t"
+	for _, c := range []struct {
+		links resource.SignInSettingsSpec
+		want  []string
+	}{
+		{resource.SignInSettingsSpec{}, nil},
+		{resource.SignInSettingsSpec{PrivacyURL: privacy}, []string{`href="https://example.com/p?a=1&amp;b=&#39;2&#39;"`, ">Privacy<"}},
+		{resource.SignInSettingsSpec{PrivacyURL: privacy, TermsURL: terms}, []string{">Privacy<", ` · `, `href="` + terms + `"`, ">Terms<"}},
+		{resource.SignInSettingsSpec{TermsURL: `x"><script>`}, []string{`href="x&#34;&gt;&lt;script&gt;"`}},
+	} {
+		shown := signInFlow(c.links)["nodes"].([]any)[1].(node)["meta"].(node)["components"].([]any)
+		last := shown[len(shown)-1].(node)
+		if (last["type"] == "RICH_TEXT") != (c.want != nil) {
+			t.Errorf("%+v: ends with %v", c.links, last)
+		}
+		for _, w := range c.want {
+			if !strings.Contains(last["label"].(string), w) {
+				t.Errorf("%+v: %v doesn't have %s", c.links, last["label"], w)
+			}
+		}
+	}
+}
+
+// Links that were just set, and what's said when the operator's own flow is
+// in use.
+func TestWriteSignInLinks(t *testing.T) {
+	client := func(id, flow string) map[string]any {
+		return map[string]any{"authFlowId": flow, "inboundAuthConfig": []any{map[string]any{"type": "oauth2", "config": map[string]any{"clientId": id}}}}
+	}
+	f := &fakeSetup{fakeConfirm: &fakeConfirm{
+		apps: map[string]map[string]any{"a": client(ClientID, defaultAuthFlowID), "b": client(DelegateClientID, defaultAuthFlowID)},
+		flows: map[string]map[string]any{defaultAuthFlowID: {"handle": "default-flow", "flowType": "AUTHENTICATION", "activeVersion": 1},
+			"in": {"handle": signInHandle, "flowType": "AUTHENTICATION", "nodes": []any{}}},
+	}}
+	srv := httptest.NewServer(f)
+	defer srv.Close()
+	run := func(what string, links resource.SignInSettingsSpec, want bool, names ...string) {
+		t.Helper()
+		changed, record := recorded(nil)
+		shown, err := writeSignInLinks(t.Context(), srv.URL, http.DefaultClient, "tok", links, record)
+		if err != nil || shown != want || !slices.Equal(changed(), names) {
+			t.Errorf("%s: %v, %v, changed %q", what, shown, err, changed())
+		}
+	}
+	links := resource.SignInSettingsSpec{TermsURL: "https://example.com/t"}
+	run("set", links, true, SetupSignInFlow, SetupSignInUse)
+	run("again", links, true)
+	run("cleared", resource.SignInSettingsSpec{}, true, SetupSignInFlow)
+	f.apps["a"]["authFlowId"] = "theirs"
+	run("their own flow", links, false, SetupSignInFlow)
+	if f.apps["a"]["authFlowId"] != "theirs" {
+		t.Error("their flow was replaced")
 	}
 }

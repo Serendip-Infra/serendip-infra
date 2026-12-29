@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/serendip-infra/serendip-infra/core/resource"
 	"github.com/serendip-infra/serendip-infra/providers/kubernetes"
 )
 
@@ -63,14 +64,14 @@ func TestSetup_Live(t *testing.T) {
 	setUp := func(what, org string, want ...string) {
 		t.Helper()
 		changed, record := recorded(nil)
-		must(what, h.EnsureSetup(ctx, issuer, org, record))
+		must(what, h.EnsureSetup(ctx, issuer, SetupWanted{Organization: org}, record))
 		check(what, slices.Equal(changed(), want), changed())
 	}
 
 	// The first run writes what isn't there yet, a second nothing.
 	const org = "Ann's & Co"
 	changed, record := recorded(nil)
-	must("set up", h.EnsureSetup(ctx, issuer, org, record))
+	must("set up", h.EnsureSetup(ctx, issuer, SetupWanted{Organization: org}, record))
 	t.Logf("the first run changed %q", changed())
 	setUp("a second run writes nothing", org)
 
@@ -100,7 +101,7 @@ func TestSetup_Live(t *testing.T) {
 	for _, f := range []struct {
 		flow map[string]any
 		name string
-	}{{linkFlow(), SetupLinkFlow}, {signOutFlow(), SetupSignOutFlow}, {signInFlow(), SetupSignInFlow}} {
+	}{{linkFlow(), SetupLinkFlow}, {signOutFlow(), SetupSignOutFlow}, {signInFlow(resource.SignInSettingsSpec{}), SetupSignInFlow}} {
 		edited := map[string]any{}
 		for k, v := range f.flow {
 			edited[k] = v
@@ -124,7 +125,7 @@ func TestSetup_Live(t *testing.T) {
 	setUp("another name", "Default", SetupOrganization)
 
 	// Both clients, moved back to the default flow, use Serendip's again.
-	signInID, _, err := putFlow(ctx, tunnelBase, hc, token, signInFlow(), func() error { return nil })
+	signInID, _, err := putFlow(ctx, tunnelBase, hc, token, signInFlow(resource.SignInSettingsSpec{}), func() error { return nil })
 	must("find the sign-in flow", err)
 	flowOf := func(clientID, set string) any {
 		t.Helper()

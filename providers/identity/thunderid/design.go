@@ -63,8 +63,8 @@ func signInTheme() map[string]any {
 // signInCSS is what a theme can't say: the page behind the card, a card
 // as wide as the console's, and fields whose edges can be seen.
 const signInCSS = `
-:root { --page: #f5f7f9; --edge: #848f9e; }
-:root[data-color-scheme="dark"] { --page: #1d242c; --edge: #6b7786; }
+:root { --page: #f5f7f9; --edge: #848f9e; --link: #1f5fbf; }
+:root[data-color-scheme="dark"] { --page: #1d242c; --edge: #6b7786; --link: #7aa9f7; }
 body { background: var(--page) !important; }
 .MuiPaper-root { background-image: none; border-radius: 12px; box-shadow: none; max-width: 400px; }
 .ThunderIDFlow--image { max-height: 48px; }
@@ -73,6 +73,8 @@ body { background: var(--page) !important; }
 .MuiInputBase-input { height: 22px; padding: 10px 12px; }
 .MuiInputBase-input::placeholder { opacity: 0 !important; }
 .MuiInputBase-root:not(.Mui-focused):not(.Mui-error) .MuiOutlinedInput-notchedOutline { border-color: var(--edge); }
+.rich-text-paragraph { margin: 0; font-size: 14px; }
+.rich-text-link { color: var(--link); }
 .MuiButton-contained, .MuiButton-contained:hover { min-height: 42px; box-shadow: none; }
 `
 

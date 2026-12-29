@@ -207,6 +207,16 @@ refused. An old one is a table test (`TestTerminal_NeedsThePasswordAgain`): wait
 - **Files:** `core/resource/signin.go`, `core/reconcile/signin.go`, `providers/identity/thunderid/flows.go`.
 - **Verify:** criterion 16 in a browser; `javascript:` and plain text are refused.
 
+**Done as** (2026-12-29): `core/reconcile/signin.go`, `signInFlow` and `EnsureSignInLinks` in `providers/identity/thunderid`, `cmd/serendipd/identitysetup.go`.
+- **Criterion 16, the sign-in page:** `TestSignInLinks_Live` sets both links, then one, then none on `serendip-t040`, and reads the page in Chrome each time: the
+  links are there with their addresses unchanged, and gone when cleared. `TestSignInSettings` (`api`) refuses `javascript:`, plain text, `http://` and more.
+- The hourly look and the reconciler write the same flow, one at a time.
+- **With a sign-in flow of the operator's own** the links don't show, and the condition `LinksShown` says so.
+- They open in a new tab, so nobody loses their place. The page that asks for the password again has none.
+- The page's look has the links in Serendip's colours, so `serendipd` writes its design once more after this update.
+- `contract-guardian` found three small things in what the status says, all fixed. The main one: links changed and quickly changed back could have left the ones in between on the page for an hour.
+- **For T016:** criterion 16's other half, the links in the console, and the settings page, which shows `LinksShown`. Someone with no role can't read `/v1/signin/settings`: decide how they see the links.
+
 ### T014: Backup and restore
 - **Do:** decision 13.
 - **Files:** `cmd/serendipd/platformbackup.go`, `restore_wiring.go`.

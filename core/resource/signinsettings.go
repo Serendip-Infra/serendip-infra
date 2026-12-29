@@ -20,7 +20,13 @@ type SignInSettingsSpec struct {
 	TermsURL   string `json:"termsUrl,omitempty"`
 }
 
+// SignInLinksShown is True once the sign-in page shows the links that are
+// set, and only those.
+const SignInLinksShown = "LinksShown"
+
 type SignInSettingsStatus struct {
+	// Observed is the spec that the condition is about.
+	Observed SignInSettingsSpec `json:"observed"`
 	Status
 }
 

@@ -31,11 +31,13 @@ const (
 // is logged and tried again: sign-in works without it, as it did before.
 type identitySetup struct {
 	// ensure puts it right, with an entry in Activity for each change.
-	ensure func(ctx context.Context, issuer, organization string) error
-	// organization names the organisation, "" when there's no one name.
-	organization func(ctx context.Context) (string, error)
-	now          func() time.Time
+	ensure func(ctx context.Context, issuer string, want thunderid.SetupWanted) error
+	// want reads what of it is chosen in Serendip.
+	want func(ctx context.Context) (thunderid.SetupWanted, error)
+	now  func() time.Time
 
+	// mu is held from reading what's chosen until it's written, or links set
+	// meanwhile could be undone.
 	mu   sync.Mutex
 	next time.Time
 }
@@ -49,9 +51,9 @@ func (s *identitySetup) keep(ctx context.Context, issuer string) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, identitySetupTimeout)
 	defer cancel()
-	organization, err := s.organization(ctx)
+	want, err := s.want(ctx)
 	if err == nil {
-		err = s.ensure(ctx, issuer, organization)
+		err = s.ensure(ctx, issuer, want)
 	}
 	if err != nil {
 		s.next = s.now().Add(identitySetupRetry)
@@ -61,26 +63,62 @@ func (s *identitySetup) keep(ctx context.Context, issuer string) {
 	s.next = s.now().Add(identitySetupRecheck)
 }
 
-func newIdentitySetup(db *sql.DB, ensure func(ctx context.Context, issuer, organization string, record thunderid.SetupRecorder) error) *identitySetup {
-	record := func(ctx context.Context, what string, done bool) error {
+// signInPage gives the sign-in page the links set in Serendip.
+type signInPage struct {
+	setup *identitySetup
+	// issuer is the provider's current one, "" while it's being set up.
+	issuer func() string
+	show   func(ctx context.Context, issuer string, links resource.SignInSettingsSpec, record thunderid.SetupRecorder) (bool, error)
+	record thunderid.SetupRecorder
+}
+
+var _ reconcile.SignInPage = (*signInPage)(nil)
+
+func (p *signInPage) ShowLinks(ctx context.Context, links resource.SignInSettingsSpec) (bool, error) {
+	issuer := p.issuer()
+	if issuer == "" || !p.setup.mu.TryLock() { // the reconciler doesn't wait for the hourly look
+		return false, reconcile.ErrProviderNotReady
+	}
+	defer p.setup.mu.Unlock()
+	return p.show(ctx, issuer, links, p.record)
+}
+
+func newSignInPage(db *sql.DB, setup *identitySetup, issuer func() string, show func(ctx context.Context, issuer string, links resource.SignInSettingsSpec, record thunderid.SetupRecorder) (bool, error)) *signInPage {
+	return &signInPage{setup: setup, issuer: issuer, show: show, record: recordIdentitySetup(db)}
+}
+
+func recordIdentitySetup(db *sql.DB) thunderid.SetupRecorder {
+	return func(ctx context.Context, what string, done bool) error {
 		return sqlite.RecordIdentitySetup(audit.WithInterface(audit.WithActor(ctx, reconcile.ActorName), reconcile.InterfaceName), db, what, done)
 	}
+}
+
+func newIdentitySetup(db *sql.DB, ensure func(ctx context.Context, issuer string, want thunderid.SetupWanted, record thunderid.SetupRecorder) error) *identitySetup {
+	record := recordIdentitySetup(db)
+	settings := sqlite.NewStore[resource.SignInSettingsSpec, resource.SignInSettingsStatus](db, resource.KindSignInSettings)
 	orgs := sqlite.NewStore[resource.OrganizationSpec, resource.OrganizationStatus](db, resource.KindOrganization)
 	return &identitySetup{now: time.Now,
-		ensure: func(ctx context.Context, issuer, organization string) error {
-			return ensure(ctx, issuer, organization, record)
+		ensure: func(ctx context.Context, issuer string, want thunderid.SetupWanted) error {
+			return ensure(ctx, issuer, want, record)
 		},
-		organization: func(ctx context.Context) (string, error) {
+		want: func(ctx context.Context) (want thunderid.SetupWanted, err error) {
+			links, err := settings.List(ctx, store.ListOptions{})
+			if err != nil {
+				return want, fmt.Errorf("read the sign-in page's links: %w", err)
+			}
+			if len(links) > 0 {
+				want.Links = links[0].Spec
+			}
 			all, err := orgs.List(ctx, store.ListOptions{})
 			if err != nil {
-				return "", fmt.Errorf("read the organisation's name: %w", err)
+				return want, fmt.Errorf("read the organisation's name: %w", err)
 			}
 			// One organisation per install, for now: with none, or several
 			// made through the API, the provider's keeps the name it has.
-			if len(all) != 1 {
-				return "", nil
+			if len(all) == 1 {
+				want.Organization = all[0].Metadata.Name
 			}
-			return all[0].Metadata.Name, nil
+			return want, nil
 		},
 	}
 }

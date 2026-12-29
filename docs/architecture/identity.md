@@ -616,7 +616,7 @@ written and again once it's done; without the first entry nothing is written (`p
 | The attribute `serendip_signin` on people, and in the tokens of the `serendip` and `serendip-mcp` clients | Telling a sign-in from before *Sign out everywhere* from a new one |
 | The flow `serendip-link`, as ThunderID's onboarding flow, for 24 hours | Links with which a person sets their password |
 | The flow `serendip-sign-out` | Ending a person's browser sign-ins |
-| The flow `serendip-sign-in`, used by the `serendip` and `serendip-mcp` clients | The sign-in page |
+| The flow `serendip-sign-in`, used by the `serendip` and `serendip-mcp` clients | The sign-in page, with the privacy and terms links that are set |
 | The organisation unit's name | The name of Serendip's Organization, when there's exactly one |
 
 - **The link and sign-out flows start only for a caller with ThunderID's
@@ -626,6 +626,13 @@ written and again once it's done; without the first entry nothing is written (`p
 - **An operator's own sign-in flow stays.** The clients move only from
   ThunderID's default flow, and only if that was never edited: an edited one
   may ask for more than Serendip's does.
+- **Privacy and terms links** (`SignInSettings`, one at `/`): a reconciler writes them
+  into `serendip-sign-in` as soon as they change, and the hourly look keeps
+  them. They're under the form and open in a new tab. With none set, nothing
+  shows. Only `https://` addresses are taken. The condition `LinksShown` says
+  whether they're there: with a sign-in flow of your own they aren't
+  (`OwnSignInPage`), so add them to it. The page that asks for the password
+  again has none.
 - The credential's role isn't in the list: `serendipd` can only look with a
   credential that works, and makes it again when it doesn't.
 

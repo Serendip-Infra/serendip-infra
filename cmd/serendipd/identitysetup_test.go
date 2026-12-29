@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -20,8 +21,8 @@ func TestIdentitySetup(t *testing.T) {
 	db, _ := openStore(t)
 	var asked []string
 	var fails error
-	s := newIdentitySetup(db, func(ctx context.Context, issuer, organization string, record thunderid.SetupRecorder) error {
-		asked = append(asked, issuer+" "+organization)
+	s := newIdentitySetup(db, func(ctx context.Context, issuer string, want thunderid.SetupWanted, record thunderid.SetupRecorder) error {
+		asked = append(asked, strings.TrimSuffix(issuer+" "+want.Organization+" "+want.Links.TermsURL, " "))
 		if fails != nil {
 			return errors.Join(fails, record(ctx, "a flow", false))
 		}
@@ -61,5 +62,38 @@ func TestIdentitySetup(t *testing.T) {
 			want = "iss "
 		}
 		step("with "+name, identitySetupRecheck, want)
+	}
+}
+
+// The hourly look and the reconciler write the same links, one at a time.
+func TestSignInPage(t *testing.T) {
+	db, _ := openStore(t)
+	links := resource.SignInSettingsSpec{TermsURL: "https://example.com/t"}
+	settings := sqlite.NewStore[resource.SignInSettingsSpec, resource.SignInSettingsStatus](db, resource.KindSignInSettings)
+	if _, err := settings.Create(t.Context(), resource.SignInSettings{Metadata: resource.Metadata{Name: "signin", Kind: resource.KindSignInSettings}, Spec: links}); err != nil {
+		t.Fatal(err)
+	}
+	var page *signInPage
+	issuer, shown := "", 0
+	s := newIdentitySetup(db, func(ctx context.Context, _ string, want thunderid.SetupWanted, _ thunderid.SetupRecorder) error {
+		if want.Links != links {
+			t.Errorf("the keeper has %+v", want.Links)
+		}
+		if _, err := page.ShowLinks(ctx, links); !errors.Is(err, reconcile.ErrProviderNotReady) || shown != 0 {
+			t.Errorf("written beside the keeper: %v", err)
+		}
+		return nil
+	})
+	page = newSignInPage(db, s, func() string { return issuer }, func(_ context.Context, iss string, got resource.SignInSettingsSpec, _ thunderid.SetupRecorder) (bool, error) {
+		shown++
+		return iss == "iss" && got == links, nil
+	})
+	if _, err := page.ShowLinks(t.Context(), links); !errors.Is(err, reconcile.ErrProviderNotReady) || shown != 0 {
+		t.Errorf("before the provider is there: %v", err)
+	}
+	issuer = "iss"
+	s.keep(t.Context(), "iss")
+	if ok, err := page.ShowLinks(t.Context(), links); !ok || err != nil || shown != 1 {
+		t.Errorf("%v, %v", ok, err)
 	}
 }

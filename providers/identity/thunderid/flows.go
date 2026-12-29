@@ -4,8 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html"
 	"net/http"
 	"net/url"
+	"strings"
+
+	"github.com/serendip-infra/serendip-infra/core/resource"
 )
 
 // The flows Serendip has in ThunderID, beside the password-again one
@@ -142,10 +146,33 @@ func passwordFlow(handle, name, title, button string) map[string]any {
 
 // signInFlow is the sign-in of the console and the CLI: ThunderID's default
 // one as it's shipped, without the links to register and to reset a password
-// that Serendip's clients never had on.
-func signInFlow() map[string]any {
-	return passwordFlow(signInHandle, "Serendip: sign in",
+// that Serendip's clients never had on. Under the form are the privacy and
+// terms links that are set (spec 040 plan decision 10).
+func signInFlow(links resource.SignInSettingsSpec) map[string]any {
+	f := passwordFlow(signInHandle, "Serendip: sign in",
 		"{{ t(signin:forms.credentials.title) }}", "{{ t(signin:forms.credentials.actions.submit.label) }}")
+	if label := linksHTML(links); label != "" {
+		meta := f["nodes"].([]any)[1].(node)["meta"].(node)
+		meta["components"] = append(meta["components"].([]any),
+			node{"id": "links", "type": "RICH_TEXT", "category": "DISPLAY", "resourceType": "ELEMENT", "label": label})
+	}
+	return f
+}
+
+// linksHTML is the links as the page's rich text, "" for none. They open
+// beside the page, so nobody loses their place in the sign-in; ThunderID adds
+// rel="noopener noreferrer" and leaves out what isn't a web address.
+func linksHTML(links resource.SignInSettingsSpec) string {
+	var out []string
+	for _, l := range []struct{ text, address string }{{"Privacy", links.PrivacyURL}, {"Terms", links.TermsURL}} {
+		if l.address != "" {
+			out = append(out, `<a href="`+html.EscapeString(l.address)+`" target="_blank" class="rich-text-link">`+l.text+`</a>`)
+		}
+	}
+	if len(out) == 0 {
+		return ""
+	}
+	return `<p class="rich-text-paragraph rich-text-align-center">` + strings.Join(out, " · ") + `</p>`
 }
 
 // linkFlow makes a link with which a person who exists sets their password,

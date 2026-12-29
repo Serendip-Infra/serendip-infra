@@ -57,7 +57,7 @@ func TestPeople_Live(t *testing.T) {
 	setUp := func() {
 		t.Helper()
 		_, record := recorded(nil)
-		must("set up", h.EnsureSetup(ctx, issuer, "", record))
+		must("set up", h.EnsureSetup(ctx, issuer, SetupWanted{}, record))
 	}
 	setUp()
 	d := NewDirectory(client, dep.Credential(), issuer)

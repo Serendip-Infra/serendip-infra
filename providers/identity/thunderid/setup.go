@@ -8,6 +8,8 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+
+	"github.com/serendip-infra/serendip-infra/core/resource"
 )
 
 // What Serendip sets up in ThunderID for people and sign-in, and keeps as it
@@ -36,18 +38,89 @@ const (
 // is about to be changed, and with done that it was.
 type SetupRecorder func(ctx context.Context, what string, done bool) error
 
+// SetupWanted is what of the setup is chosen in Serendip.
+type SetupWanted struct {
+	// Organization names ThunderID's organisation unit; "" leaves the name
+	// it has.
+	Organization string
+	// Links are what the sign-in page links to.
+	Links resource.SignInSettingsSpec
+}
+
 // EnsureSetup has everything Serendip needs in ThunderID be there and as
 // it's written here. Nothing is written unless record noted it first.
-// organization names ThunderID's organisation unit; "" leaves the name it
-// has.
-func (h *HTTPS) EnsureSetup(ctx context.Context, issuer, organization string, record SetupRecorder) error {
+func (h *HTTPS) EnsureSetup(ctx context.Context, issuer string, want SetupWanted, record SetupRecorder) error {
 	return h.managing(ctx, []string{issuer}, func(hc *http.Client, token string) error {
-		return writeSetup(ctx, h.base, hc, token, issuer, organization, record)
+		return writeSetup(ctx, h.base, hc, token, issuer, want, record)
 	})
 }
 
-func writeSetup(ctx context.Context, base string, hc *http.Client, token, issuer, organization string, record SetupRecorder) error {
-	// Each step calls begin before a write, and answers whether it wrote.
+// EnsureSignInLinks is EnsureSetup's part about the sign-in page, for links
+// that were just set. It answers false when a client of Serendip's signs
+// people in through another flow, which is the operator's and is left alone.
+func (h *HTTPS) EnsureSignInLinks(ctx context.Context, issuer string, links resource.SignInSettingsSpec, record SetupRecorder) (shown bool, err error) {
+	err = h.managing(ctx, []string{issuer}, func(hc *http.Client, token string) error {
+		var err error
+		shown, err = writeSignInLinks(ctx, h.base, hc, token, links, record)
+		return err
+	})
+	return shown && err == nil, err
+}
+
+func writeSignInLinks(ctx context.Context, base string, hc *http.Client, token string, links resource.SignInSettingsSpec, record SetupRecorder) (bool, error) {
+	flow := ""
+	if err := runSteps(ctx, record, signInSteps(ctx, base, hc, token, links, &flow)); err != nil {
+		return false, err
+	}
+	for _, clientID := range []string{DelegateClientID, ClientID} {
+		id, err := findApplication(ctx, base, hc, token, clientID)
+		if err != nil {
+			return false, err
+		}
+		if id == "" {
+			continue // an install from before it existed
+		}
+		var app struct {
+			Flow string `json:"authFlowId"`
+		}
+		if err := callJSON(ctx, hc, http.MethodGet, base+"/applications/"+url.PathEscape(id), token, nil, &app); err != nil {
+			return false, fmt.Errorf("thunderid: read the %s client: %w", clientID, err)
+		}
+		if app.Flow != flow {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+// setupStep puts one thing right. do calls begin before a write, and answers
+// whether it wrote.
+type setupStep struct {
+	name string
+	do   func(begin func() error) (bool, error)
+}
+
+func runSteps(ctx context.Context, record SetupRecorder, steps []setupStep) error {
+	for _, step := range steps {
+		if err := recordedStep(ctx, record, step.name, step.do); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// signInSteps are the sign-in flow, whose ID goes to flow, and its use.
+func signInSteps(ctx context.Context, base string, hc *http.Client, token string, links resource.SignInSettingsSpec, flow *string) []setupStep {
+	return []setupStep{
+		{SetupSignInFlow, func(b func() error) (wrote bool, err error) {
+			*flow, wrote, err = putFlow(ctx, base, hc, token, signInFlow(links), b)
+			return wrote, err
+		}},
+		{SetupSignInUse, func(b func() error) (bool, error) { return useSignInFlow(ctx, base, hc, token, *flow, b) }},
+	}
+}
+
+func writeSetup(ctx context.Context, base string, hc *http.Client, token, issuer string, want SetupWanted, record SetupRecorder) error {
 	type begin = func() error
 	flow := func(want map[string]any) func(begin) (bool, error) {
 		return func(b begin) (bool, error) {
@@ -56,10 +129,7 @@ func writeSetup(ctx context.Context, base string, hc *http.Client, token, issuer
 		}
 	}
 	signIn := ""
-	for _, step := range []struct {
-		name string
-		do   func(begin) (bool, error)
-	}{
+	steps := []setupStep{
 		// First, so nothing else that fails keeps an address there.
 		{SetupConsoleAddress, func(b begin) (bool, error) { return dropLocalConsoles(ctx, base, hc, token, issuer, b) }},
 		{SetupLinkStamp, func(b begin) (bool, error) {
@@ -74,18 +144,12 @@ func writeSetup(ctx context.Context, base string, hc *http.Client, token, issuer
 		{SetupLinkFlow, flow(linkFlow())},
 		{SetupLinkSettings, func(b begin) (bool, error) { return putLinkSettings(ctx, base, hc, token, b) }},
 		{SetupSignOutFlow, flow(signOutFlow())},
-		{SetupSignInFlow, func(b begin) (wrote bool, err error) {
-			signIn, wrote, err = putFlow(ctx, base, hc, token, signInFlow(), b)
-			return wrote, err
-		}},
-		{SetupSignInUse, func(b begin) (bool, error) { return useSignInFlow(ctx, base, hc, token, signIn, b) }},
-		{SetupOrganization, func(b begin) (bool, error) { return nameOrganization(ctx, base, hc, token, organization, b) }},
-	} {
-		if err := recordedStep(ctx, record, step.name, step.do); err != nil {
-			return err
-		}
 	}
-	return nil
+	steps = append(steps, signInSteps(ctx, base, hc, token, want.Links, &signIn)...)
+	steps = append(steps, setupStep{SetupOrganization, func(b begin) (bool, error) {
+		return nameOrganization(ctx, base, hc, token, want.Organization, b)
+	}})
+	return runSteps(ctx, record, steps)
 }
 
 // recordedStep runs do, which calls begin before its first write and answers

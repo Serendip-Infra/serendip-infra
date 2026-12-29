@@ -737,7 +737,7 @@ Administrator fill a role-assignable group.)
 - **One's own account** (`/v1/account`) needs no role. Only the person changes
   it, not an assistant.
 - **What the sign-in page links to** (`/v1/signin/settings`) is an Owner's to
-  write (`serendip/signinsettings/write`).
+  write (`serendip/signinsettings/write`), and a person's only.
 - **Not protected:** someone who can't manage access but holds other powerful
   roles, such as Contributor or Secrets Officer (RP-378).
 
