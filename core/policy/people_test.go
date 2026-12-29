@@ -149,10 +149,10 @@ func TestCheckManagePerson(t *testing.T) {
 		}
 	}
 
-	// Nobody blocks or removes themselves, an Owner included.
+	// Nobody blocks, removes or makes a password link for themselves, an Owner included.
 	for _, a := range personActions {
 		err := w.engine.CheckManagePerson(w.ctx, someone("owner"), a, policy.Target{ID: "owner"})
-		self := a == policy.ActionPeopleBlock || a == policy.ActionPeopleDelete
+		self := a == policy.ActionPeopleBlock || a == policy.ActionPeopleDelete || a == policy.ActionPeoplePasswordLink
 		if self != errors.Is(err, policy.ErrForbidden) || !self && err != nil {
 			t.Errorf("an Owner, %s, themselves: %v", a, err)
 		}

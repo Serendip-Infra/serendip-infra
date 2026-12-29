@@ -66,7 +66,8 @@ how terminals usually reach one.
   gains its own person at most the 60 minutes. The CLI can't tell an answer from typing: the
   person's own terminal gives it both alike.
 - A person's own AI tool that drives the CLI can't be told from the person. The Environment's
-  setting is the control (RP-362).
+  setting is the control (RP-362). Since spec 040 the person enters their password before each terminal, so such a tool can't
+  open one unseen.
 
 ## Revisit
 

@@ -82,6 +82,12 @@ func peopleOperations() []Operation {
 		{Name: "account_get", CLI: []string{"account", "get"},
 			Summary: "Your own account: your details and groups. managed is false when your identity provider manages it itself",
 			Method:  "GET", Path: "/v1/account", Hints: Hints{ReadOnly: true}},
+		{Name: "account_password", CLI: []string{"account", "password"}, PasswordAgain: true,
+			Summary: "Change your own password. Your browser asks for the old one first. It signs you out everywhere, here too",
+			Method:  "POST", Path: "/v1/account/password",
+			Params: []Param{{Name: "password", In: InField, Required: true, Stdin: true, CLIOnly: passwordNotMCP,
+				Description: "The new password, at least 12 characters, read from the first line of standard input (--password-stdin); never the command line"}},
+			Hints: Hints{Destructive: true}},
 		{Name: "account_sign_out", CLI: []string{"account", "sign-out"},
 			Summary: "Sign yourself out everywhere: every browser, CLI and assistant, this one too (logout ends only this one)",
 			Method:  "POST", Path: "/v1/account/signOut", Hints: Hints{Destructive: true}},
@@ -152,6 +158,8 @@ func signInSettingsEdit(doc, args map[string]any) (map[string]any, error) {
 	return doc, nil
 }
 
+const passwordNotMCP = "a password never passes through a model, and is a person's own to change (spec 040)"
+
 const peopleNotMCP = "who can sign in, and what they reach, is a person's to change, never an assistant's (spec 040)"
 
 func peopleExclusions(e map[string]Exclusion) {
@@ -162,7 +170,5 @@ func peopleExclusions(e map[string]Exclusion) {
 	}
 	e["GET /v1/account"] = Exclusion{MCP: "a person's own page; an assistant reads who it acts for with session_get"}
 	e["GET /v1/signin/settings"] = Exclusion{MCP: "the sign-in page's links are a person's to set; an assistant reads people and groups only (spec 040)"}
-	e["POST /v1/account/password"] = Exclusion{
-		CLI: "it takes entering the old password again, which only the console can ask for until spec 040 T011 gives the CLI its own way",
-		MCP: "a password never passes through a model, and is a person's own to change"}
+	e["POST /v1/account/password"] = Exclusion{MCP: passwordNotMCP}
 }

@@ -365,7 +365,7 @@ func run() error {
 	}
 	if kube != nil {
 		serverOpts = append(serverOpts, api.WithDirectory(kube.directory), api.WithMemberships(kube.members), api.WithPersonAccess(kube.access), api.WithDirectoryManagers(kube.directory.managers), api.WithRuntime(kube.runtime), api.WithConfigSchemas(kube.schemas), api.WithPlatformView(kube.platformView), api.WithPackages(kube.packages), api.WithBuilds(kube.builds), api.WithObservability(kube.observability), api.WithTracing(kube.tracing), api.WithNetworking(kube.network.Facts), api.WithSecretsStatus(kube.secrets), api.WithSecretEnvChanged(kube.secretEnvChanged), api.WithResourceMetadata(api.ResourceMetadata{
-			Issuer: kube.issuer, CLIClient: thunderid.ClientID, AssistantClient: thunderid.DelegateClientID,
+			Issuer: kube.issuer, CLIClient: thunderid.ClientID, AssistantClient: thunderid.DelegateClientID, ConfirmClient: thunderid.ConfirmClientID,
 		}), api.WithMCP())
 	}
 	// The inference capability (spec 029): the connection test reaches the

@@ -8735,13 +8735,16 @@ The text below is the T013 record.
 - **What:** `serendip deployments terminal` works for a person who signed in themselves. An AI tool that
   runs commands on that person's machine, with their sign-in, can start it too. The server can't tell the
   two apart, so Activity names the person. In the terminal the tool can read every Secret given to the app.
+- **Narrowed, 2026-12-29 (spec 040 T011):** each terminal takes the person's password in their browser, so a tool can't open one
+  unseen. It still can when the person enters it without asking why, or when the tool drives a console where they did within 5 minutes.
+  With an Owner's sign-in it can also add another person, give them the role and sign in as them; each step is in Activity.
 - **Kept small by:** the ways an assistant is known by are refused: MCP has no terminal tool, and agents,
   delegated assistants, investigation runs and API keys are turned away. The CLI wants a real screen, which stops a
   tool that only pipes commands, not one that makes a pseudo-terminal. Terminals are off in an Environment until an
   Owner allows them, and opening one is always recorded.
 - **What to do:** leave terminals off where the Secrets matter (production), and give Terminal User only to
   those who need it.
-- **Revisit when:** sign-in can ask for a fresh proof that a person is there, such as a passkey, before a terminal.
+- **Revisit when:** passkeys come (spec 040 part 2), whose prompt can't be answered by something that knows the password.
 
 ## RP-363 — Serendip's words on the sign-in page show for every application of ThunderID's
 
@@ -8785,12 +8788,12 @@ The text below is the T013 record.
 
 - **Kind:** security. **Status:** Accepted, 2026-12-28 (spec 035 T054).
 - **What:** the console's session gets a secret's value only within 5 minutes of its person's password. Someone with a stolen session,
-  or at a console left open, can still do the rest that person may: give the secret to an app they control, open a
-  terminal where the app has it, or name it as the key of an AI connection or alert channel at an address of theirs. For those 5 minutes the session alone is enough. A sign-in of the CLI, and an API key,
+  or at a console left open, can still do the rest that person may: give the secret to an app they control, or name it as the key of an AI connection or alert channel at an address of theirs. For those 5 minutes the session alone is enough. A sign-in of the CLI, and an API key,
   read values with no password again. It rests on `serendip-confirm`'s own flow, which an administrator of ThunderID could change: `serendipd` puts it back within the hour.
-- **Why accepted:** it closes the easy way, a click that leaves nothing changed. The others leave a changed app or setting in Activity, or a recorded
-  terminal, and terminals are off until an Owner allows them. Azure Key Vault doesn't ask again at all.
-- **Revisit when:** "People and sign-in" brings passkeys: ask before a terminal too (RP-362).
+- **Terminals ask too since spec 040 T011** (2026-12-29), of the CLI's sign-in as well.
+- **Why accepted:** it closes the easy way, a click that leaves nothing changed. The others leave a changed app or setting in Activity.
+  Azure Key Vault doesn't ask again at all.
+- **Revisit when:** passkeys come (spec 040 part 2).
 
 ## RP-368 — Serendip's credential controls all of ThunderID
 

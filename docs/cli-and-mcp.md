@@ -142,15 +142,18 @@ serendip people add --username ann --email ann@example.com --name "Ann Lee" \
   CLI says which and exits 1: the person is added, so do only that step again.
   A role with a delegation is given with `serendip access assignments create`.
 - **`serendip people password-link <id>`** makes another link, for a forgotten
-  password too.
+  password too. Not for yourself: that's `serendip account password`.
 - **`serendip people block <id>`**, `unblock` and `sign-out` count from the
   person's next request. **`serendip people remove <id>`** is recorded as an
   Approval.
 - **`serendip groups members add <group> <person>`** and `remove` change who's
   in a group.
 - **`serendip account get`** shows your own account, and **`serendip account
-  sign-out`** signs you out everywhere. Your password is changed
-  in the console for now.
+  sign-out`** signs you out everywhere.
+- **`serendip account password --password-stdin`** changes your password. The
+  new one is the first line of standard input. Your browser asks for the old one
+  first ([below](#entering-your-password-again)), and you're signed out
+  everywhere afterwards, here too.
 - **`serendip signin settings set --privacy-url https://… --terms-url
   https://…`** sets the sign-in page's links; `""` takes one away.
 - **An AI assistant** has `people_list`, `people_get`, `groups_list` and
@@ -297,12 +300,27 @@ serendip people add --username ann --email ann@example.com --name "Ann Lee" \
 - **MCP tools answer once,** so `deployments_logs` and `builds_logs` read
   recent lines and have no `follow`.
 
+## Entering your password again
+
+Opening a terminal and changing your password need more than a sign-in: your
+browser opens and asks for your password on the sign-in page, and the command
+goes on. The CLI never sees the password, and keeps nothing for the next command,
+so each one asks.
+
+- **No browser on this machine?** Add `--no-browser`. It prints a link to open
+  anywhere; paste back the address it ends at. It's read from standard input,
+  so with `--password-stdin` type both lines, rather than pipe the password in.
+- **With `SERENDIP_TOKEN`,** run `serendip login` once on that machine first, so
+  that the CLI knows which sign-in page is yours.
+
 ## A terminal in a running app
 
 - **`serendip deployments terminal <id>`** joins your screen to a shell in a
   running instance: colours, `vi`, resizing and Ctrl+C work as at home.
   `exit` leaves. `--instance` and `--container` choose where, and `serendip
   deployments terminals <id>` lists what there is.
+- **It asks for your password first,** each time
+  ([above](#entering-your-password-again)).
 - **Who and where:** Owner or Terminal User, in an Environment where an Owner
   allowed terminals (`spec.terminals: true`). Only a person who signed in
   themselves: not an API key, an agent or an assistant, so there's no MCP tool.
@@ -837,6 +855,7 @@ tools.
 | `serendip access roles list` | `access_roles_list` | `GET /v1/authorization/roleDefinitions` | Role definitions, built-in and custom |
 | `serendip access roles update <id>` | — | `PUT /v1/authorization/roleDefinitions/{id}` | Change a custom role definition. Everyone who holds the role gets the change at once |
 | `serendip account get` | — | `GET /v1/account` | Your own account: your details and groups. managed is false when your identity provider manages it itself |
+| `serendip account password` | — | `POST /v1/account/password` | Change your own password. Your browser asks for the old one first. It signs you out everywhere, here too |
 | `serendip account sign-out` | — | `POST /v1/account/signOut` | Sign yourself out everywhere: every browser, CLI and assistant, this one too (logout ends only this one) |
 | `serendip ai get` | `ai_connection_get` | `GET /v1/ai/connection` | The built-in runner's connection to an OpenAI-compatible endpoint. The API key is a Secret's ID, never its value |
 | `serendip ai settings get` | `ai_settings_get` | `GET /v1/ai/settings` | The AI settings: which masking classes (emails, publicIPs, tokens) are masked before anything reaches a runner, besides Secret values, which always are |
@@ -945,7 +964,7 @@ tools.
 | `serendip deployments logs <id>` | `deployments_logs` | `GET /v1/deployments/{id}/logs` | Recent log lines from a Deployment's running instances, oldest first. Logs can hold sensitive data, so they need their own permission |
 | `serendip deployments promote <id>` | `deployments_promote` | `POST /v1/deployments/{id}/promote` | Run the release a Deployment runs now in the next Environment of the Project's pipeline. The target keeps its own overrides |
 | `serendip deployments runtime <id>` | `deployments_runtime` | `GET /v1/deployments/{id}/runtime` | What a Deployment runs as on the platform: its objects with their health, then each running instance |
-| `serendip deployments terminal <id>` | — | `POST /v1/deployments/{id}/terminals` | Open a terminal in a Deployment's running instance, where its Environment allows terminals. It ends after 10 minutes without typing, and after 60 in any case. That it was opened is recorded; what's typed and shown isn't |
+| `serendip deployments terminal <id>` | — | `POST /v1/deployments/{id}/terminals` | Open a terminal in a Deployment's running instance, where its Environment allows terminals. Your browser asks for your password first. It ends after 10 minutes without typing, and after 60 in any case. That it was opened is recorded; what's typed and shown isn't |
 | `serendip deployments terminals <id>` | — | `GET /v1/deployments/{id}/terminals` | The running instances of a Deployment and the containers in each that a terminal can be opened in, or why none can |
 | `serendip deployments update <id>` | `deployments_update` | `PUT /v1/deployments/{id}` | Replace a Deployment's spec (send the version read, for a conflict check). Secret variables are spec.overrides.secretEnv: [{"env": NAME, "secret": a Secret ID, "key": a key of its value}]; naming a Secret needs reading its value. Secret files are spec.overrides.secretFiles: {"mountPath": a directory, "files": [{"name": a file name, "secret": a Secret ID, "key": a key of its value}]}, read by each Deployment's own identity, which needs Secrets User on the Secret. spec.identity {"type": "SystemAssigned" or "None"} gives the Deployment its own workload identity; status.identity.principalId names it in role assignments. spec.overrides.volumes [{"name": "data", "sizeBytes": 2147483648}] gives one of the Component's volumes another size here |
 | `serendip environments create` | — | `POST /v1/environments` | Create an Environment |
@@ -1172,8 +1191,7 @@ tools.
 | `GET /v1/authorization/principals` | MCP | directory data, readable only by those who may assign roles, which agents never may |
 | `GET /v1/heartbeat` | MCP | a platform-wide setting, changed by people |
 | `GET /v1/signin/settings` | MCP | the sign-in page's links are a person's to set; an assistant reads people and groups only (spec 040) |
-| `POST /v1/account/password` | CLI | it takes entering the old password again, which only the console can ask for until spec 040 T011 gives the CLI its own way |
-| `POST /v1/account/password` | MCP | a password never passes through a model, and is a person's own to change |
+| `POST /v1/account/password` | MCP | a password never passes through a model, and is a person's own to change (spec 040) |
 | `POST /v1/account/signOut` | MCP | who can sign in, and what they reach, is a person's to change, never an assistant's (spec 040) |
 | `POST /v1/approvals/{id}/approve` | MCP | only a person or an API key decides an approval (spec 019); an AI never does |
 | `POST /v1/approvals/{id}/reject` | MCP | only a person or an API key decides an approval (spec 019); an AI never does |

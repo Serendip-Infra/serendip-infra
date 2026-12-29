@@ -24,6 +24,8 @@ type fakeDirectory struct {
 	groups  map[string]identity.Group
 	members map[string][]string
 	noLinks bool
+	// passwords are the ones people chose for themselves, after their token.
+	passwords []string
 }
 
 func pageOfAll[T any](all map[string]T, p identity.Page, name func(T) string) identity.Listed[T] {
@@ -119,6 +121,12 @@ func (d *fakeDirectory) RemoveMember(_ context.Context, group, person string) er
 	return nil
 }
 
+// SetOwnPassword takes the caller's own token.
+func (d *fakeDirectory) SetOwnPassword(_ context.Context, token string, password []byte) error {
+	d.passwords = append(d.passwords, token+" "+string(password))
+	return nil
+}
+
 func newPeopleCLI(t *testing.T) (*world, *fakeDirectory) {
 	t.Helper()
 	d := &fakeDirectory{people: map[string]identity.Person{"sub-owner": {ID: "sub-owner", Username: "owner", Email: "owner@example.com"}},
@@ -126,7 +134,7 @@ func newPeopleCLI(t *testing.T) (*world, *fakeDirectory) {
 		members: map[string][]string{}}
 	mem := identity.NewMemberships(func(context.Context, string) ([]identity.DirectoryEntry, error) { return nil, nil })
 	mem.ByID()
-	w := newWorldWith(t, nil, api.WithPersonAccess(identity.NewAccess(true)), api.WithMemberships(mem),
+	w := newWorldConfirming(t, nil, fakeProofs{}, api.WithPersonAccess(identity.NewAccess(true)), api.WithMemberships(mem),
 		api.WithDirectoryManagers(func() (identity.PeopleManager, identity.GroupManager, error) { return d, d, nil }))
 	return w, d
 }

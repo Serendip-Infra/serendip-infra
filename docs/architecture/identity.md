@@ -511,6 +511,18 @@ password again. `GET /v1/secrets/{id}/value` with the session cookie answers
 last 5 minutes. API keys and bearer tokens are as before. The recovery kit
 (`POST /v1/platformbackup/policy/kit`), which holds three values, needs the same.
 
+**Two things need it with a bearer token too** (spec 040 plan decision 9): opening a terminal, and changing one's own password
+(`refuseUnproved`, `api/confirm.go`).
+
+- The request carries the proof in **`Serendip-Sign-In-Proof`**: an ID token of `serendip-confirm`. `serendipd` checks its signature, that it's
+  for that client, that it's the caller's own, and that they entered the password within the last 5 minutes. ThunderID makes it last a minute, so in
+  practice it's good for one command. It signs nobody in, and is never logged or kept.
+- Without it the answer is the same 403 as the console's. While `serendipd` can't check one it's a 503.
+- A proof that isn't accepted is in Activity as a refusal. **Nobody makes a password link for themselves,** an Owner included: with one, a stolen
+  sign-in could choose a new password and prove itself with that (`CheckManagePerson`).
+- The CLI finds the client in `/.well-known/oauth-protected-resource` (`serendip_confirm_client_id`), and comes back to its own loopback address,
+  which the client has beside the console's. It asks only a provider that its person signed in with before, and keeps the proof in memory.
+
 - `GET /auth/confirm?return=<path>` sends the signed-in browser to the
   provider, and `/auth/callback` finishes it. The browser then goes back to
   the path whatever happened; the next read says whether it worked, and why
@@ -654,7 +666,8 @@ A directory may also be a `PeopleManager` and a `GroupManager` (`core/identity/p
   nothing is changed. A password, a link or a token is never in Activity, a log or an error; a new link is in one answer, once.
 - **A removal** is an Approval: Serendip refuses the person and ends their roles at once, and the approval reconciler removes them at the provider
   (approvals.md).
-- **Changing one's own password** takes the old one, entered at the identity provider within 5 minutes, and signs the person out everywhere.
+- **Changing one's own password** takes the old one, entered at the identity provider within 5 minutes ("The password again"), and signs the person out
+  everywhere. The console and the CLI can do it.
 - **Another identity provider** may not be managed from here. Then these routes answer 501 and say where people are managed; blocking and signing out still work.
 
 - **People and groups go by ID.** A name can be used again; an ID can't.

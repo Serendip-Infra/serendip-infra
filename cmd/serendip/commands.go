@@ -303,7 +303,7 @@ func runOperation(ctx context.Context, c *apiClient, op catalog.Operation, args 
 		}
 		return exitOK
 	}
-	resp, err := c.do(ctx, req)
+	resp, err := c.doProved(ctx, req, nil)
 	if err != nil {
 		fmt.Fprintln(stderr, "serendip:", err)
 		if errors.Is(err, errSignedOut) {
@@ -478,8 +478,11 @@ func printSuccess(op catalog.Operation, resp response, g globals, stdout, stderr
 	default:
 		printHuman(body, stdout)
 	}
-	if op.Name == "account_sign_out" {
+	switch op.Name {
+	case "account_sign_out":
 		fmt.Fprintln(stderr, "You're signed out everywhere, here too. Sign in again with serendip login.")
+	case "account_password":
+		printPasswordChanged(body, stderr)
 	}
 	if id := resp.Header.Get("Serendip-Approval-Id"); id != "" {
 		fmt.Fprintf(stderr, "Recorded as approval %s.\n", id)
@@ -1289,6 +1292,9 @@ func commandHelp(op catalog.Operation, out io.Writer) {
 			desc += ": " + strings.Join(p.Enum, ", ")
 		}
 		fmt.Fprintf(tw, "  %s\t%s%s\n", flag, desc, req)
+	}
+	if op.PasswordAgain {
+		fmt.Fprintf(tw, "  --no-browser\tPrint the link for entering your password, and paste back the address it ends at\n")
 	}
 	tw.Flush()
 	fmt.Fprintf(out, "\nAPI: %s %s\n", op.Method, op.Path)

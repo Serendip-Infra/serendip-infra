@@ -17,6 +17,10 @@ type ResourceMetadata struct {
 	// AssistantClient is the client a person's token is exchanged for when
 	// they act through an AI assistant (spec 021 plan decision 1).
 	AssistantClient string
+	// ConfirmClient is the public client a person proves again through that
+	// it's them, for the CLI to ask for their password (spec 040 plan
+	// decision 9).
+	ConfirmClient string
 }
 
 // WithResourceMetadata serves m at /.well-known/oauth-protected-resource.
@@ -64,6 +68,7 @@ func resourceMetadataHandler(m ResourceMetadata, originOf func(*http.Request) st
 			// use, so a CLI needs nothing configured but the server address.
 			"serendip_cli_client_id":       m.CLIClient,
 			"serendip_assistant_client_id": m.AssistantClient,
+			"serendip_confirm_client_id":   m.ConfirmClient,
 		})
 	}
 }

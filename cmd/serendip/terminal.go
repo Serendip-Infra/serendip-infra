@@ -67,7 +67,11 @@ func runTerminal(ctx context.Context, c *apiClient, op catalog.Operation, args m
 	// Closing the window or stopping the CLI must still give the screen back.
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
-	resp, err := c.do(ctx, req)
+	resp, err := c.doProved(ctx, req, func() (response, bool) {
+		// Whether one can be opened there at all, before asking for a password.
+		may, err := c.do(ctx, catalog.Request{Method: http.MethodGet, Path: req.Path})
+		return may, err == nil && may.Status != http.StatusOK
+	})
 	if err != nil {
 		return terminalError(stderr, err)
 	}

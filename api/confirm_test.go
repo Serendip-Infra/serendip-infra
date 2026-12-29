@@ -38,6 +38,19 @@ func (f *fakeConfirmer) Confirmed(_ context.Context, _, _, nonce string) (string
 	return f.subject, f.at, f.err
 }
 
+// Proved takes "proof:<subject>" for that person's, just made or as old as f.at
+// says, and nothing else.
+func (f *fakeConfirmer) Proved(_ context.Context, proof string) (string, time.Time, error) {
+	sub, ok := strings.CutPrefix(proof, "proof:")
+	if f.err != nil {
+		return "", time.Time{}, f.err
+	}
+	if !ok {
+		return "", time.Time{}, identity.ErrInvalidCredential
+	}
+	return sub, f.at, nil
+}
+
 // Spec 035 T054: the console is given a secret's value only within five
 // minutes of its person entering their password again.
 func TestConsole_SecretValueNeedsThePasswordAgain(t *testing.T) {

@@ -285,6 +285,9 @@
     entering their password again (`confirm.go`, spec 035 T054): a new route
     that answers with a value calls `refuseUnconfirmed` first. The proof
     comes from `identity.Confirmer`, never from a sign-in.
+  - A terminal and one's own new password need it of a bearer token too (spec
+    040): call `refuseUnproved`, which takes `SignInProofHeader`. Never log,
+    keep or answer with a proof.
   - Login routes (`/auth/*`) live on the outer mux beside the console's
     static files, outside `AuthMiddleware`.
 - Hardening applies to every client (`hardening.go`): server timeouts,

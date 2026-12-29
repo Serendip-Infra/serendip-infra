@@ -878,7 +878,7 @@ Plan decision 15. (Azure: `Microsoft.App/containerApps/exec/action`, which Contr
 values from Contributor, and a terminal shows them, so it doesn't.)
 - **Opening one** is `serendip/deployments/terminal/action` at the Deployment: Owner and Terminal User. Only a person
   who signed in themselves: agents, assistants, investigation runs **and API keys** are refused whatever their roles
-  (`terminalRefused`).
+  (`terminalRefused`). Whoever has it also enters their password again, in the console and the CLI (identity.md, "The password again").
 - **Allowing them** in an Environment (`spec.terminals`, off when absent) is `serendip/environments/allowTerminals/action`:
   Owner only, never an agent or an assistant (`personOnly`). An Owner's API key may, so a script can set up
   environments: it still opens no terminal. It's needed at the Environment to turn them on, and at the

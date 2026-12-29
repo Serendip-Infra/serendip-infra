@@ -16,7 +16,7 @@ import (
 // the one people sign in with.
 const (
 	confirmHandle = "serendip-confirm"
-	confirmNote   = "A person proving again that it's them, before Serendip shows a secret. Keep it asking for the password each time."
+	confirmNote   = "A person proving again that it's them, before Serendip shows a secret or opens a terminal. Keep it asking for the password each time."
 )
 
 // confirmFlow asks for the password each time, and nothing else gets through
@@ -41,7 +41,7 @@ func confirmClientDocument(flowID, redirectURI string) map[string]any {
 		"allowedUserTypes":          []string{"Person"},
 		"inboundAuthConfig": []any{map[string]any{"type": "oauth2", "config": map[string]any{
 			"clientId":                ConfirmClientID,
-			"redirectUris":            []string{redirectURI},
+			"redirectUris":            []string{redirectURI, LoopbackRedirectURI},
 			"grantTypes":              []string{"authorization_code"},
 			"responseTypes":           []string{"code"},
 			"pkceRequired":            true,
@@ -56,7 +56,8 @@ func confirmClientDocument(flowID, redirectURI string) map[string]any {
 }
 
 // EnsureConfirm makes sure the serendip-confirm client exists, sends people
-// back to redirectURI and has its own flow as it's written here. It signs in
+// back to redirectURI, or to the CLI (LoopbackRedirectURI, spec 040 plan
+// decision 9), and has its own flow as it's written here. It signs in
 // to the management API under issuer to look each time: a client moved to
 // another flow, or a step added to this one, would let an earlier sign-in
 // pass for a password, and can't be seen from outside. It answers whether it
@@ -100,6 +101,7 @@ func writeConfirm(ctx context.Context, base string, hc *http.Client, token, redi
 		return false, err
 	}
 	changed := addURI(cfg, "redirectUris", redirectURI)
+	changed = addURI(cfg, "redirectUris", LoopbackRedirectURI) || changed
 	if app["authFlowId"] != flow {
 		app["authFlowId"], changed = flow, true
 	}

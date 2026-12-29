@@ -152,3 +152,16 @@ func addedCode(body []byte) int {
 	}
 	return exitOK
 }
+
+// printPasswordChanged says what a new password of one's own did to earlier
+// sign-ins, this CLI's too.
+func printPasswordChanged(body []byte, errOut io.Writer) {
+	var a struct {
+		SignedOut bool `json:"signedOut"`
+	}
+	if json.Unmarshal(body, &a) == nil && a.SignedOut {
+		fmt.Fprintln(errOut, "Your password is changed, and you're signed out everywhere, here too. Sign in again with serendip login.")
+		return
+	}
+	fmt.Fprintln(errOut, "Your password is changed, but your earlier sign-ins couldn't be ended. End them with serendip account sign-out.")
+}

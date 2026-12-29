@@ -96,22 +96,14 @@ type passwordChanged struct {
 }
 
 // setPassword sets the caller's own password, within 5 minutes of proving the
-// old one (GET /auth/confirm). A bearer token is no such proof, so for now
-// only the console can. Everyone signed in as them signs in again.
+// old one: at GET /auth/confirm for the console, in SignInProofHeader for a
+// bearer token. Everyone signed in as them signs in again.
 func (h accountHandler) setPassword(w http.ResponseWriter, r *http.Request) {
 	caller, ok := h.self(w, r, true)
 	if !ok {
 		return
 	}
 	reqID := audit.RequestIDFrom(r.Context())
-	if r.Context().Value(sessionContextKey{}) == nil {
-		writeProblemType(w, ProblemConfirmSignIn, http.StatusForbidden, "enter your password again",
-			"changing your password takes entering the old one, which only the web console can ask for: use your account's page there", reqID)
-		return
-	}
-	if refuseUnconfirmed(w, r) {
-		return
-	}
 	var body struct {
 		Password string `json:"password"`
 	}
@@ -123,6 +115,11 @@ func (h accountHandler) setPassword(w http.ResponseWriter, r *http.Request) {
 		WriteProblem(w, http.StatusBadRequest, "validation failed", strings.TrimPrefix(err.Error(), identity.ErrInvalidFirstAdmin.Error()+": "), reqID)
 		return
 	}
+	// After the password's own mistakes: nobody enters the old one for a new
+	// one that can't be used.
+	if h.console.refuseUnproved(w, r, "changing your password takes entering the old one", h.az.recordDenied, resource.KindPerson, caller.ID) {
+		return
+	}
 	pm, _, err := h.manage()
 	if err != nil {
 		h.fail(w, r, err)
@@ -130,10 +127,12 @@ func (h accountHandler) setPassword(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), manageTimeout)
 	defer cancel()
-	token, err := h.console.accessToken(ctx)
-	if err != nil {
-		h.fail(w, r, err)
-		return
+	token, ok := bearerToken(r) // the person's own, or self had refused them
+	if !ok {
+		if token, err = h.console.accessToken(ctx); err != nil {
+			h.fail(w, r, err)
+			return
+		}
 	}
 	known, err := h.seen(ctx)
 	if err != nil {

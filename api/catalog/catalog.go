@@ -132,6 +132,10 @@ type Operation struct {
 	// SecretValue marks an operation that reads or writes a Secret's
 	// value: an MCP server can leave these out altogether.
 	SecretValue bool
+	// PasswordAgain marks an operation the API does only for a person who just
+	// entered their password again; the CLI has them do it (spec 040 plan
+	// decision 9).
+	PasswordAgain bool
 	// MCPQuery is query parameters an MCP tool always sends, such as
 	// metrics' summary=true, so an assistant gets a summary (specs/023
 	// plan decision 11). The parameters they set should be CLI-only.

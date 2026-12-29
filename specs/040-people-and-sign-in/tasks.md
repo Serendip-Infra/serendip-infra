@@ -169,6 +169,19 @@ with a stand-in for ThunderID.
 - **Files:** `api/terminal_handler.go`, `api/confirm.go`, `cmd/serendip/terminal.go`, `providers/identity/thunderid/confirm.go`.
 - **Verify:** criterion 12 in the console and the CLI; another person's proof, an old one and a normal sign-in's token are refused.
 
+**Done as** (2026-12-29): `refuseUnproved` in `api/confirm.go`, `identity.Confirmer.Proved`, `cmd/serendip/proof.go`. `TestPeopleAPI_Live` passes on
+`serendip-t040` in 11 s, with the CLI's binary and ThunderID's real tokens: no proof, another person's, a normal sign-in's ID token and its access token are
+refused. An old one is a table test (`TestTerminal_NeedsThePasswordAgain`): waiting for one live takes minutes. The shell isn't real there.
+- **The CLI asks each time,** not once in 5 minutes: ThunderID's proof lasts a minute, and decision 9 has the CLI keep it in memory only.
+- `serendip account password --password-stdin` is new, so nothing is left off the CLI. Both commands take `--no-browser`.
+- The new password's own mistakes are said before the old one is asked for.
+- The CLI asks where a terminal can be opened first, so nobody enters a password to be told no.
+- `contract-guardian` found three things, all fixed. The one that mattered: an Owner could make a password link for themselves, so a stolen sign-in could
+  choose a password and prove itself with it. Nobody can now; that's for `account password`, or T012's command.
+- **For T012:** a person whose password was forgotten can't make a proof: `break-glass reset-password` is their way.
+- **For T016:** the console goes to the password page and comes back, and the person presses *Open terminal* once more, with the instance chosen again.
+  The page's first note says that it asks.
+
 ### T012: The administrator, and the private console
 - **Do:** decisions 11 and 12.
 - **Files:** `cmd/serendipd/breakglass.go`, `identityconsole.go`.

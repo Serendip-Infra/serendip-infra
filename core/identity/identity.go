@@ -116,6 +116,11 @@ type Confirmer interface {
 	// Confirmed trades the code the browser came back with for who proved
 	// it's them, and when the provider says they did.
 	Confirmed(ctx context.Context, code, codeVerifier, nonce string) (subject string, at time.Time, err error)
+	// Proved is Confirmed for someone away from the browser's session: proof
+	// is what their own client got there for the same thing (spec 040 plan
+	// decision 9). Whoever asks compares the subject with the caller's, and
+	// decides how old it may be.
+	Proved(ctx context.Context, proof string) (subject string, at time.Time, err error)
 }
 
 // ActorPrefix starts every audit actor that names an authenticated person,

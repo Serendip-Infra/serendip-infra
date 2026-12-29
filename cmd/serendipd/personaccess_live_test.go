@@ -92,7 +92,8 @@ func TestPersonAccess_Live(t *testing.T) {
 	issuer, err := dep.InstalledIssuer(ctx)
 	must("issuer", err)
 	db, _ := openStore(t)
-	newIdentitySetup(db, thunderid.NewHTTPS(dep, thunderid.HTTPSOptions{}).EnsureSetup).keep(ctx, issuer)
+	https := thunderid.NewHTTPS(dep, thunderid.HTTPSOptions{})
+	newIdentitySetup(db, https.EnsureSetup).keep(ctx, issuer)
 	d := thunderid.NewDirectory(client, dep.Credential(), issuer)
 	directory := &lazyDirectory{} // set later: until then the provider is "down"
 	bus := event.NewInProcessBus()
@@ -108,6 +109,8 @@ func TestPersonAccess_Live(t *testing.T) {
 	rp, err := oidc.NewRelyingParty(oidc.RPConfig{Issuer: issuer, BackChannelURL: thunderid.ProxyBaseURL(client), ClientID: thunderid.ClientID,
 		RedirectURL: thunderid.LoopbackRedirectURI, Verifier: v, HTTPClient: client.HTTPClient()})
 	must("console login", err)
+	confirmer, _, err := newConfirms(client, db, "http://127.0.0.1:8080/auth/callback", https.EnsureConfirm).make(ctx, issuer, "http://127.0.0.1:8080/auth/callback")
+	must("confirm client", err)
 
 	// An app with a terminal, and a person who may open it.
 	name, password := "t008-"+strings.ToLower(rand.Text()[:6]), "Pass#"+rand.Text()
@@ -134,7 +137,7 @@ func TestPersonAccess_Live(t *testing.T) {
 	origin, err := api.ParseOrigin("http://"+ts.Listener.Addr().String(), false)
 	must("origin", err)
 	console := &api.Console{Handler: http.NotFoundHandler(), Origin: origin, Sessions: api.NewSessions(api.SessionConfig{}),
-		Login: func() identity.LoginClient { return rp }}
+		Login: func() identity.LoginClient { return rp }, Confirm: func() identity.Confirmer { return confirmer }}
 	ts.Config = api.NewServer(db, bus, nil, v, nil, nil, console, api.WithPolicyEngine(pol), api.WithTerminals(terminals), api.WithMCP(), api.WithPersonAccess(access))
 	ts.Start()
 	defer ts.Close()
@@ -176,7 +179,7 @@ func TestPersonAccess_Live(t *testing.T) {
 		must("callback", err)
 		return back.Query()
 	}
-	token := func(form url.Values) (access, refresh string) {
+	tokens := func(form url.Values) map[string]any {
 		t.Helper()
 		resp, err := hc.PostForm(thunder+"/oauth2/token", form)
 		must("token", err)
@@ -186,6 +189,11 @@ func TestPersonAccess_Live(t *testing.T) {
 		if str(out, "access_token") == "" {
 			t.Fatalf("no token: %s %v", resp.Status, out["error"])
 		}
+		return out
+	}
+	token := func(form url.Values) (access, refresh string) {
+		t.Helper()
+		out := tokens(form)
 		return str(out, "access_token"), str(out, "refresh_token")
 	}
 	verifier := rand.Text() + rand.Text()
@@ -294,7 +302,14 @@ func TestPersonAccess_Live(t *testing.T) {
 	openTerminal := func(h held) (ended func() (string, time.Duration)) {
 		t.Helper()
 		path := "/v1/deployments/" + app.Metadata.ID + "/terminals"
-		resp := send("POST", path, `{}`, bearer(h.token))
+		// She entered her password again, as the CLI has her do.
+		q := signIn(issuer + "/oauth2/authorize?" + url.Values{"response_type": {"code"}, "client_id": {thunderid.ConfirmClientID}, "redirect_uri": {thunderid.LoopbackRedirectURI},
+			"scope": {"openid"}, "state": {"s"}, "code_challenge": {base64.RawURLEncoding.EncodeToString(sum[:])}, "code_challenge_method": {"S256"}}.Encode())
+		proof := tokens(url.Values{"grant_type": {"authorization_code"}, "client_id": {thunderid.ConfirmClientID}, "code": {q.Get("code")},
+			"redirect_uri": {thunderid.LoopbackRedirectURI}, "code_verifier": {verifier}})
+		with := bearer(h.token)
+		with[api.SignInProofHeader] = str(proof, "id_token")
+		resp := send("POST", path, `{}`, with)
 		var made struct{ ID string }
 		must("open a terminal", json.NewDecoder(resp.Body).Decode(&made))
 		resp.Body.Close()

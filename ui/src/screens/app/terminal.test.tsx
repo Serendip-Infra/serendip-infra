@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App";
 import type { ShellScreenEvents } from "../../lib/shellScreen";
+import { leave } from "../../lib/passwordAgain";
 import { overviewOf } from "../../test-overview";
 
 const fake = vi.hoisted(() => ({ on: undefined as ShellScreenEvents | undefined, shown: "", stopped: 0, disposed: 0, aloud: false }));
@@ -164,6 +165,26 @@ describe("the terminal's page", () => {
     page();
     await press("Open terminal");
     expect(await screen.findByText(/you have 2 terminals open/)).toBeTruthy();
+  });
+
+  it("asks for the password first, comes back here, and says why when that wasn't enough", async () => {
+    const went = vi.spyOn(leave, "to").mockImplementation(() => {});
+    opening = () => json(403, { type: "urn:serendip:problem:confirm-sign-in", title: "enter your password again", status: 403, detail: "Your password wasn't confirmed. Try again." });
+    page();
+    await press("Open terminal");
+    const here = "/projects/p1/applications/a1/components/web/terminal?env=dev";
+    await waitFor(() => expect(went).toHaveBeenCalledWith(`/auth/confirm?return=${encodeURIComponent(here)}`));
+    expect(screen.queryByText(/wasn't confirmed/)).toBeNull();
+    // Back from there: nothing opens by itself, since opening is recorded.
+    cleanup();
+    sent = [];
+    page();
+    await screen.findByRole("button", { name: "Open terminal" });
+    expect(posted("")).toEqual([]);
+    await press("Open terminal");
+    expect(await screen.findByText(/wasn't confirmed/)).toBeTruthy();
+    expect(went).toHaveBeenCalledTimes(1);
+    went.mockRestore();
   });
 
   it("stays open through a passing error of the page around it", async () => {

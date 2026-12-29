@@ -100,6 +100,19 @@ func TestWriteConfirm(t *testing.T) {
 		t.Errorf("client = %v", app)
 	}
 
+	// One from before the CLI could ask (spec 040) learns its address.
+	cfg["redirectUris"] = []any{testCallback}
+	f.writes = nil
+	for range 2 {
+		if err := write(testCallback); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cfg, _ = oauthConfig(f.apps["applications-new"])
+	if len(f.writes) != 1 || !slices.Equal(cfg["redirectUris"].([]any), []any{testCallback, LoopbackRedirectURI}) {
+		t.Errorf("writes = %v, redirects = %v", f.writes, cfg["redirectUris"])
+	}
+
 	// Another callback is added, the same one changes nothing.
 	f.writes = nil
 	for range 2 {
@@ -108,7 +121,7 @@ func TestWriteConfirm(t *testing.T) {
 		}
 	}
 	cfg, _ = oauthConfig(f.apps["applications-new"])
-	if len(f.writes) != 1 || len(cfg["redirectUris"].([]any)) != 2 {
+	if len(f.writes) != 1 || len(cfg["redirectUris"].([]any)) != 3 {
 		t.Errorf("writes = %v, redirects = %v", f.writes, cfg["redirectUris"])
 	}
 
@@ -133,7 +146,7 @@ func TestWriteConfirm(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg, _ = oauthConfig(f.apps["applications-new"])
-	if !slices.Equal(cfg["redirectUris"].([]any), []any{testCallback}) || f.noToken {
+	if !slices.Equal(cfg["redirectUris"].([]any), []any{testCallback, LoopbackRedirectURI}) || f.noToken {
 		t.Errorf("redirects = %v, a call without the token = %v", cfg["redirectUris"], f.noToken)
 	}
 }

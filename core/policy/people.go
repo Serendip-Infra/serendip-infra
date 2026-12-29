@@ -50,8 +50,10 @@ var managingActions = slices.Concat(accessManagementActions,
 // CheckManagePerson decides whether caller may do action to target: they need
 // the action at "/", and must be an Owner there if target can manage access
 // or people anywhere, or controls the identity provider. What can't be known
-// counts as if they did. Nobody blocks or removes themselves. For a block or
-// a removal, CheckOwnersRemain comes next.
+// counts as if they did. Nobody blocks or removes themselves, nor makes
+// themselves a password link: whoever held only their sign-in could then choose
+// a password, and with it pass for them wherever it's asked for again. For a
+// block or a removal, CheckOwnersRemain comes next.
 func (e *Engine) CheckManagePerson(ctx context.Context, caller Principal, action string, target Target) error {
 	if !slices.Contains(managePersonActions, action) {
 		return fmt.Errorf("policy: %s isn't something done to a person", action)
@@ -59,8 +61,13 @@ func (e *Engine) CheckManagePerson(ctx context.Context, caller Principal, action
 	if err := e.require(ctx, caller, action); err != nil {
 		return err
 	}
-	if (action == ActionPeopleBlock || action == ActionPeopleDelete) && caller.Type == resource.PrincipalPerson && caller.ID == target.ID {
-		return fmt.Errorf("%w: you can't block or remove yourself", ErrForbidden)
+	if caller.Type == resource.PrincipalPerson && caller.ID == target.ID {
+		switch action {
+		case ActionPeopleBlock, ActionPeopleDelete:
+			return fmt.Errorf("%w: you can't block or remove yourself", ErrForbidden)
+		case ActionPeoplePasswordLink:
+			return fmt.Errorf("%w: you can't make yourself a password link; change your password on your account's page, or with serendip account password", ErrForbidden)
+		}
 	}
 	protected := target.ProviderManaged || target.GroupsUnknown
 	for _, a := range managingActions {

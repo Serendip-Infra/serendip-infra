@@ -618,7 +618,8 @@ func TestPeople_NoWayToGainAccess(t *testing.T) {
 // Someone who can sign in stays Owner, whichever way another goes.
 func TestPeople_AnOwnerRemains(t *testing.T) {
 	w := newPeopleWorld(t)
-	w.expect("tok-owner", "POST", "/v1/people/sub-owner/block", nil, 403) // nobody blocks themselves
+	w.expect("tok-owner", "POST", "/v1/people/sub-owner/block", nil, 403)        // nobody blocks themselves
+	w.expect("tok-owner", "POST", "/v1/people/sub-owner/passwordLink", nil, 403) // or a stolen sign-in would be a password
 	w.expect("tok-owner", "DELETE", "/v1/people/sub-owner", nil, 403)
 	w.expect("key-ci", "POST", "/v1/people/sub-owner/block", nil, 409) // g-owners is empty
 	w.dir.members["g-owners"] = []string{"sub-ann"}
@@ -931,6 +932,46 @@ func TestPeople_NothingSecretIsKept(t *testing.T) {
 				t.Errorf("%s has %s", where, what)
 			}
 		}
+	}
+}
+
+// Spec 040 T011: the CLI changes its person's password with their own token and
+// a proof of the old one.
+func TestAccount_PasswordWithAToken(t *testing.T) {
+	w := newPeopleWorld(t)
+	cf := &fakeConfirmer{at: time.Now()}
+	origin, _ := api.ParseOrigin(testOrigin, false)
+	console := &api.Console{Handler: http.NotFoundHandler(), Origin: origin, Sessions: api.NewSessions(api.SessionConfig{}),
+		Confirm: func() identity.Confirmer { return cf }}
+	h := api.NewServer(w.db, w.bus, map[string]string{"key-ci": "ci"}, &fakeAuthn{tokens: people}, nil, nil, console, api.WithPersonAccess(w.access),
+		api.WithMemberships(w.mem), api.WithDirectoryManagers(w.managers)).Handler
+	for _, tt := range []struct {
+		name, token, proof, password string
+		code                         int
+	}{
+		{"too short, said before asking for the old one", "tok-bob", "", "short", 400},
+		{"no proof", "tok-bob", "", "a long password", 403},
+		{"their token as the proof", "tok-bob", "tok-bob", "a long password", 403},
+		{"someone else's proof", "tok-bob", "proof:sub-ann", "a long password", 403},
+		{"their assistant", "tok-ai", "proof:sub-owner", "a long password", 403},
+		{"an API key", "key-ci", "proof:ci", "a long password", 403},
+		{"theirs", "tok-bob", "proof:sub-bob", "a long password", 200},
+	} {
+		r := req("POST", "/v1/account/password", []byte(`{"password":"`+tt.password+`"}`))
+		r.Header.Set("Authorization", "Bearer "+tt.token)
+		if tt.proof != "" {
+			r.Header.Set(api.SignInProofHeader, tt.proof)
+		}
+		got := serve(h, r)
+		if got.Code != tt.code {
+			t.Errorf("%s: %d %s, want %d", tt.name, got.Code, got.Body, tt.code)
+		}
+		if n := len(w.dir.tokens); (n == 1) != (tt.code == 200) {
+			t.Errorf("%s: the provider was asked %d times", tt.name, n)
+		}
+	}
+	if len(w.dir.tokens) != 1 || w.dir.tokens[0] != "tok-bob" {
+		t.Errorf("the provider got %v, want their own token", w.dir.tokens)
 	}
 }
 

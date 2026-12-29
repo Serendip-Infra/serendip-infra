@@ -644,7 +644,7 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	templates.Register(apiMux)
 	runtime := NewRuntimeHandler(deployStore, envStore, opts.runtime)
 	runtime.Register(apiMux)
-	newTerminalHandler(opts.terminals, opts.members, recordDeniedIn(db)).Register(apiMux)
+	newTerminalHandler(opts.terminals, opts.members, recordDeniedIn(db), console).Register(apiMux)
 	// Builds (spec 022): triggered and cancelled through the store; logs
 	// share the Deployment logs' caps.
 	(&BuildHandler{

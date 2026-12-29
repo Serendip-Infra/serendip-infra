@@ -2,19 +2,22 @@ package api
 
 import (
 	"context"
+	"errors"
 	"log"
 	"net/http"
 	"time"
 
 	"github.com/serendip-infra/serendip-infra/core/audit"
 	"github.com/serendip-infra/serendip-infra/core/identity"
+	"github.com/serendip-infra/serendip-infra/core/resource"
 )
 
 // Before the console is given a secret's value, the person at it proves
 // again that it's them (spec 035 plan decision 35): a console left open, or
 // a session cookie taken from a browser, isn't enough. Only the session
 // cookie needs it; a bearer token is asked for by its holder each hour, and
-// isn't a browser left open.
+// isn't a browser left open. A terminal and one's own new password need it of
+// every caller (refuseUnproved).
 
 const (
 	// confirmedFor is how long one proof is good for.
@@ -27,12 +30,21 @@ const (
 const (
 	confirmNotReady = "Asking for your password isn't ready yet. Try again in a minute."
 	confirmNotDone  = "Your password wasn't confirmed. Try again."
+	confirmClocks   = "The sign-in service's clock differs from Serendip's. An administrator must correct it."
+
+	confirmSomeoneElse = "Someone else signed in there. Use your own account."
 )
 
 // ProblemConfirmSignIn is the problem type of a request that needs the
 // person to prove again that it's them, at GET /auth/confirm. Clients tell
 // it apart from a plain 403 by this type.
 const ProblemConfirmSignIn = "urn:serendip:problem:confirm-sign-in"
+
+// SignInProofHeader carries that proof with a bearer token (spec 040 plan
+// decision 9): an ID token of the client the resource metadata names as
+// serendip_confirm_client_id. It's as secret as a password for as long as it
+// lasts: never logged, kept or put in an error.
+const SignInProofHeader = "Serendip-Sign-In-Proof"
 
 // noteConfirmed records that sess's person just proved it's them, unless
 // it has ended meanwhile.
@@ -91,6 +103,66 @@ func refuseUnconfirmed(w http.ResponseWriter, r *http.Request) bool {
 	}
 	writeProblemType(w, ProblemConfirmSignIn, http.StatusForbidden, "enter your password again", detail, audit.RequestIDFrom(r.Context()))
 	return true
+}
+
+// refuseUnproved is refuseUnconfirmed for what even a bearer token isn't
+// enough for: opening a terminal, and one's own new password. A console
+// session needs its person's proof as before, and any other caller sends one
+// with the request (SignInProofHeader). why says what it's for. A proof that
+// isn't accepted is recorded as a refusal of kind and id; none at all is only
+// how a client learns that it's needed.
+func (c *Console) refuseUnproved(w http.ResponseWriter, r *http.Request, why string, recordDenied dbForAudit, kind resource.Kind, id string) bool {
+	if r.Context().Value(sessionContextKey{}) != nil {
+		return refuseUnconfirmed(w, r)
+	}
+	reqID := audit.RequestIDFrom(r.Context())
+	refuse := func(detail string) bool {
+		writeProblemType(w, ProblemConfirmSignIn, http.StatusForbidden, "enter your password again", detail, reqID)
+		return true
+	}
+	proof := r.Header.Get(SignInProofHeader)
+	if proof == "" {
+		return refuse(why)
+	}
+	reject := func(detail string) bool {
+		if err := recordDenied(r.Context(), kind, id, "deny: entering the password again: "+detail); err != nil {
+			log.Printf("api: audit a refused proof (request %s): %v", reqID, err)
+		}
+		return refuse(detail)
+	}
+	var cf identity.Confirmer
+	if c != nil {
+		cf = c.confirmerFor(r)
+	}
+	if cf == nil {
+		WriteProblem(w, http.StatusServiceUnavailable, "not ready", confirmNotReady, reqID)
+		return true
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), providerCallTimeout)
+	defer cancel()
+	sub, at, err := cf.Proved(ctx, proof)
+	if err != nil {
+		log.Printf("api: a sign-in's proof wasn't accepted (request %s): %v", reqID, err)
+		if !errors.Is(err, identity.ErrInvalidCredential) {
+			WriteProblem(w, http.StatusServiceUnavailable, "not ready", confirmNotReady, reqID)
+			return true
+		}
+		return reject(confirmNotDone)
+	}
+	caller, _ := callerFrom(r.Context())
+	if caller.Type != resource.PrincipalPerson || sub != caller.ID {
+		log.Printf("api: a sign-in's proof is someone else's (request %s)", reqID)
+		return reject(confirmSomeoneElse)
+	}
+	now := c.now()
+	if at.After(now.Add(confirmSkew)) {
+		log.Printf("api: a sign-in's proof is from %s, not yet (request %s)", at.UTC().Format(time.RFC3339), reqID)
+		return reject(confirmClocks)
+	}
+	if now.Sub(at) >= confirmedFor {
+		return reject("That was more than 5 minutes ago. Enter your password again.")
+	}
+	return false
 }
 
 // confirmerFor is the Confirmer for r's listener, as loginFor.
@@ -158,7 +230,7 @@ func (c *Console) finishConfirm(r *http.Request, p pendingLogin, code string) {
 		return
 	}
 	if at.Before(p.created.Add(-confirmSkew)) || at.After(c.now().Add(confirmSkew)) {
-		refuse("The sign-in service's clock differs from Serendip's. An administrator must correct it.", "the identity provider says they signed in at %s, not now", at.UTC().Format(time.RFC3339))
+		refuse(confirmClocks, "the identity provider says they signed in at %s, not now", at.UTC().Format(time.RFC3339))
 		return
 	}
 	if err := p.confirms.acquire(ctx); err != nil {
@@ -168,7 +240,7 @@ func (c *Console) finishConfirm(r *http.Request, p pendingLogin, code string) {
 	person := p.confirms.principal
 	p.confirms.release()
 	if sub != person.Subject {
-		refuse("Someone else signed in there. Use your own account.", "someone other than %s signed in", identity.Actor(person))
+		refuse(confirmSomeoneElse, "someone other than %s signed in", identity.Actor(person))
 		return
 	}
 	if !c.Sessions.noteConfirmed(p.confirms) {

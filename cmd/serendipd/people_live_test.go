@@ -4,18 +4,25 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"log"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httputil"
 	"net/url"
 	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/serendip-infra/serendip-infra/api"
+	"github.com/serendip-infra/serendip-infra/core/audit"
 	"github.com/serendip-infra/serendip-infra/core/event"
 	"github.com/serendip-infra/serendip-infra/core/graph"
 	"github.com/serendip-infra/serendip-infra/core/identity"
@@ -31,13 +38,15 @@ import (
 // TestPeopleAPI_Live adds a person with a role and a group through the API,
 // has them choose a password, sign in to the console and change it, then
 // removes the group and them, all in a throwaway ThunderID (spec 040 T009).
-// Nothing kept or logged may have a password or a link.
+// Nothing kept or logged may have a password or a link. In between they open a
+// terminal (its shell isn't real) and change their password with the CLI's
+// binary, SERENDIP_CLI, each after entering it again (T011).
 //
-//	SERENDIP_PEOPLE_API_LIVE=1 SERENDIP_KUBECONFIG=... go test ./cmd/serendipd -run TestPeopleAPI_Live -v
+//	SERENDIP_PEOPLE_API_LIVE=1 SERENDIP_KUBECONFIG=... SERENDIP_CLI=... go test ./cmd/serendipd -run TestPeopleAPI_Live -v
 func TestPeopleAPI_Live(t *testing.T) {
-	kubeconfig := os.Getenv("SERENDIP_KUBECONFIG")
-	if os.Getenv("SERENDIP_PEOPLE_API_LIVE") == "" || kubeconfig == "" {
-		t.Skip("SERENDIP_PEOPLE_API_LIVE or SERENDIP_KUBECONFIG isn't set")
+	kubeconfig, cli := os.Getenv("SERENDIP_KUBECONFIG"), os.Getenv("SERENDIP_CLI")
+	if os.Getenv("SERENDIP_PEOPLE_API_LIVE") == "" || kubeconfig == "" || cli == "" {
+		t.Skip("SERENDIP_PEOPLE_API_LIVE, SERENDIP_KUBECONFIG or SERENDIP_CLI isn't set")
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
 	defer cancel()
@@ -112,8 +121,35 @@ func TestPeopleAPI_Live(t *testing.T) {
 		Metadata: resource.Metadata{Name: "ci"}, Spec: resource.RoleAssignmentSpec{Principal: resource.PrincipalRef{Type: resource.PrincipalAPIKey, ID: "ci"},
 			RoleDefinitionID: policy.OwnerRoleID, Scope: resource.RootScope}})
 	must("owner", err)
+	// The CLI reaches ThunderID here: the issuer's own address may be another
+	// cluster's on this machine.
+	idp := httptest.NewUnstartedServer(nil)
+	idpURL := "http://" + idp.Listener.Addr().String()
+	toThunder := &httputil.ReverseProxy{
+		Rewrite:   func(r *httputil.ProxyRequest) { r.Out.URL.Scheme, r.Out.URL.Host = "http", "thunderid" },
+		Transport: &http.Transport{DialContext: client.ServiceDialer(thunderid.Namespace, thunderid.ServiceName, thunderid.ServicePort), DisableCompression: true},
+		ModifyResponse: func(r *http.Response) error {
+			if r.Request.URL.Path != "/.well-known/openid-configuration" {
+				return nil
+			}
+			b, err := io.ReadAll(r.Body)
+			r.Body.Close()
+			b = bytes.ReplaceAll(b, []byte(issuer), []byte(idpURL))
+			r.Body, r.ContentLength = io.NopCloser(bytes.NewReader(b)), int64(len(b))
+			r.Header.Set("Content-Length", strconv.Itoa(len(b)))
+			return err
+		},
+	}
+	idp.Config.Handler = toThunder
+	idp.Start()
+	defer idp.Close()
+	pol, stopPolicy := api.NewPolicyEngine(db, bus)
+	defer stopPolicy()
+	terminals := newTerminals(db, quietShell{}, pol)
+	defer stopTerminals(terminals)
 	ts.Config = api.NewServer(db, bus, map[string]string{owner: "ci"}, v, nil, nil, console, api.WithPersonAccess(access), api.WithMemberships(members),
-		api.WithDirectoryManagers(directory.managers), api.WithActivity(sqlite.NewActivity(db)))
+		api.WithDirectoryManagers(directory.managers), api.WithActivity(sqlite.NewActivity(db)), api.WithPolicyEngine(pol), api.WithTerminals(terminals),
+		api.WithResourceMetadata(api.ResourceMetadata{Issuer: func() string { return idpURL }, CLIClient: thunderid.ClientID, ConfirmClient: thunderid.ConfirmClientID}))
 	ts.Start()
 	defer ts.Close()
 
@@ -275,6 +311,129 @@ func TestPeopleAPI_Live(t *testing.T) {
 	check("the old password doesn't work", !ok, nil)
 	cookie, ok = through("/auth/login", "", second)
 	check("the new one does", ok && cookie != "", nil)
+
+	// What the CLI gets from ThunderID, for a client.
+	type held struct {
+		AccessToken  string `json:"access_token"`
+		RefreshToken string `json:"refresh_token"`
+		IDToken      string `json:"id_token"`
+	}
+	tokens := func(clientID, password string) (h held) {
+		t.Helper()
+		verifier := rand.Text() + rand.Text()
+		sum := sha256.Sum256([]byte(verifier))
+		q, ok := signIn(idpURL+"/oauth2/authorize?"+url.Values{"response_type": {"code"}, "client_id": {clientID}, "redirect_uri": {thunderid.LoopbackRedirectURI}, "scope": {"openid"},
+			"state": {"s"}, "code_challenge": {base64.RawURLEncoding.EncodeToString(sum[:])}, "code_challenge_method": {"S256"}, "prompt": {"login"}, "max_age": {"0"}}.Encode(), password)
+		if !ok {
+			t.Fatalf("no sign-in through %s", clientID)
+		}
+		resp, err := hc.PostForm(thunder+"/oauth2/token", url.Values{"grant_type": {"authorization_code"}, "client_id": {clientID}, "code": {q.Get("code")},
+			"redirect_uri": {thunderid.LoopbackRedirectURI}, "code_verifier": {verifier}})
+		must("token", err)
+		defer resp.Body.Close()
+		must("token", json.NewDecoder(resp.Body).Decode(&h))
+		return h
+	}
+
+	// A terminal takes the password again (criterion 12).
+	actx := audit.WithActor(ctx, "test")
+	env, err := sqlite.NewStore[resource.EnvironmentSpec, resource.EnvironmentStatus](db, resource.KindEnvironment).Create(actx,
+		resource.Environment{Metadata: resource.Metadata{Name: "dev"}, Spec: resource.EnvironmentSpec{Terminals: true}})
+	must("environment", err)
+	app, err := sqlite.NewStore[resource.DeploymentSpec, resource.DeploymentStatus](db, resource.KindDeployment).Create(actx, resource.Deployment{
+		Metadata: resource.Metadata{Name: "web", OwnerRefs: []resource.OwnerRef{{Kind: resource.KindEnvironment, ID: env.Metadata.ID}}}})
+	must("deployment", err)
+	call(201, "POST", "/v1/authorization/roleAssignments", map[string]any{"spec": map[string]any{"principal": map[string]any{"type": "person", "id": ann},
+		"roleDefinitionId": policy.TerminalUserRoleID, "scope": resource.RootScope}}, nil)
+	atTerminals := "/v1/deployments/" + app.Metadata.ID + "/terminals"
+	mine, proof := tokens(thunderid.ClientID, second), tokens(thunderid.ConfirmClientID, second)
+	check("the proof's client gives no refresh token", proof.IDToken != "" && proof.RefreshToken == "", nil)
+	// Someone else, with a proof of their own.
+	first2, was2 := "Else#"+rand.Text(), name
+	name += "-b"
+	var other struct {
+		Person       struct{ ID string }
+		PasswordLink struct{ URL string }
+	}
+	call(201, "POST", "/v1/people", map[string]any{"username": name, "email": name + "@example.com"}, &other)
+	defer func() { _ = d.RemovePerson(context.WithoutCancel(ctx), other.Person.ID) }()
+	check("someone else chose a password", choose(other.PasswordLink.URL, first2), nil)
+	theirs := tokens(thunderid.ConfirmClientID, first2)
+	name = was2
+	open := func(proof string) (int, string) {
+		t.Helper()
+		h := map[string]string{"Authorization": "Bearer " + mine.AccessToken}
+		if proof != "" {
+			h[api.SignInProofHeader] = proof
+		}
+		resp, out := send("POST", atTerminals, "{}", h)
+		return resp.StatusCode, out
+	}
+	for _, tt := range []struct{ what, proof string }{{"no proof", ""}, {"a normal sign-in's ID token", mine.IDToken}, {"its access token", mine.AccessToken}, {"someone else's proof", theirs.IDToken}} {
+		code, out := open(tt.proof)
+		check("a terminal with "+tt.what+" is refused", code == 403 && strings.Contains(out, api.ProblemConfirmSignIn), out)
+	}
+	code, out = open(proof.IDToken)
+	check("with their own it opens", code == 201, out)
+	resp, _ := send("GET", "/v1/session", "", map[string]string{"Authorization": "Bearer " + proof.IDToken})
+	check("a proof signs nobody in", resp.StatusCode == 401, resp.Status)
+	resp, _ = send("GET", "/v1/session", "", map[string]string{"Authorization": "Bearer " + proof.AccessToken})
+	check("nor does the token beside it", resp.StatusCode == 401, resp.Status)
+	code, out = as("POST", atTerminals, "{}")
+	check("the console asks too", code == 403 && strings.Contains(out, api.ProblemConfirmSignIn), out)
+	_, ok = through("/auth/confirm?return=/", cookie, second)
+	check("they proved it there", ok, nil)
+	code, out = as("POST", atTerminals, "{}")
+	check("and it opens", code == 201, out)
+
+	// Their password, changed with the CLI: signed in as serendip login leaves it.
+	third := "Third#" + rand.Text()
+	cliDir := t.TempDir()
+	for file, doc := range map[string]any{
+		"credentials.json": map[string]any{"server": ts.URL, "issuer": idpURL, "clientId": thunderid.ClientID, "accessToken": mine.AccessToken,
+			"refreshToken": mine.RefreshToken, "expiry": time.Now().Add(time.Hour)},
+		"trusted-servers.json": map[string]string{ts.URL: idpURL}} {
+		b, err := json.Marshal(doc)
+		must(file, err)
+		must(file, os.WriteFile(filepath.Join(cliDir, file), b, 0o600))
+	}
+	run := exec.CommandContext(ctx, cli, "account", "password", "--password-stdin", "--no-browser")
+	run.Env = append(os.Environ(), "SERENDIP_CONFIG_DIR="+cliDir, "SERENDIP_SERVER="+ts.URL, "SERENDIP_TOKEN=", "SERENDIP_API_KEY=")
+	in, err := run.StdinPipe()
+	must("cli", err)
+	shown, err := run.StderrPipe()
+	must("cli", err)
+	must("cli", run.Start())
+	_, err = io.WriteString(in, third+"\n")
+	must("cli", err)
+	said := ""
+	for b := make([]byte, 4<<10); !strings.Contains(said, "Paste"); {
+		n, err := shown.Read(b)
+		said += string(b[:n])
+		if err != nil {
+			t.Fatalf("the CLI: %v: %s", err, said)
+		}
+	}
+	for _, word := range strings.Fields(said) {
+		if strings.HasPrefix(word, idpURL) {
+			q, ok := signIn(word, second)
+			check("the CLI's link takes the old password", ok, nil)
+			_, err = io.WriteString(in, thunderid.LoopbackRedirectURI+"?"+q.Encode()+"\n")
+			must("cli", err)
+		}
+	}
+	rest, _ := io.ReadAll(shown)
+	err = run.Wait()
+	check("the CLI changed it", err == nil && strings.Contains(string(rest), "signed out everywhere"), string(rest))
+	check("and showed no secret", !strings.Contains(said+string(rest), third) && !strings.Contains(said+string(rest), "eyJ"), nil)
+	resp, _ = send("GET", "/v1/session", "", map[string]string{"Authorization": "Bearer " + mine.AccessToken})
+	check("the CLI is signed out", resp.StatusCode == 401, resp.Status)
+	time.Sleep(3 * time.Second) // the provider gets the new stamp
+	_, ok = through("/auth/login", "", second)
+	check("the second password doesn't work", !ok, nil)
+	second = third
+	cookie, ok = through("/auth/login", "", second)
+	check("the third does", ok && cookie != "", nil)
 
 	// Out of the group, then all of it removed.
 	reconcileAll := func() {

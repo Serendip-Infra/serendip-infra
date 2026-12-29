@@ -50,6 +50,7 @@ type terminalHandler struct {
 	m            *terminal.Manager // nil without an application platform
 	members      *identity.Memberships
 	recordDenied dbForAudit
+	console      *Console // asks for the password again
 
 	mu   sync.Mutex
 	open map[string]*openTerminal // by session ID
@@ -94,8 +95,8 @@ func (t *openTerminal) setSize(seq int64, size terminal.Size) error {
 	return nil
 }
 
-func newTerminalHandler(m *terminal.Manager, members *identity.Memberships, recordDenied dbForAudit) *terminalHandler {
-	return &terminalHandler{m: m, members: members, recordDenied: recordDenied, open: map[string]*openTerminal{}}
+func newTerminalHandler(m *terminal.Manager, members *identity.Memberships, recordDenied dbForAudit, console *Console) *terminalHandler {
+	return &terminalHandler{m: m, members: members, recordDenied: recordDenied, console: console, open: map[string]*openTerminal{}}
 }
 
 func (h *terminalHandler) Register(mux Mux) {
@@ -150,7 +151,9 @@ func (h *terminalHandler) instances(w http.ResponseWriter, r *http.Request) {
 }
 
 // start opens a session and answers 201 with its ID and place. Its output must
-// be read within 30 seconds.
+// be read within 30 seconds. The person entered their password within the last
+// 5 minutes, whatever they signed in with (spec 040 plan decision 9): a
+// terminal reads every Secret the app has.
 func (h *terminalHandler) start(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Instance  string `json:"instance"`
@@ -158,6 +161,9 @@ func (h *terminalHandler) start(w http.ResponseWriter, r *http.Request) {
 		terminal.Size
 	}
 	if !h.ready(w, r) || !decodeStrict(w, r, &body) {
+		return
+	}
+	if h.console.refuseUnproved(w, r, "opening a terminal takes entering your password again", h.recordDenied, resource.KindDeployment, r.PathValue("id")) {
 		return
 	}
 	if body.Size == (terminal.Size{}) {

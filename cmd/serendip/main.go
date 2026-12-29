@@ -261,6 +261,13 @@ func runWith(ctx context.Context, args []string, e env) int {
 		commandHelp(op, e.stdout)
 		return exitOK
 	}
+	lo := e.login
+	if op.PasswordAgain {
+		opArgs = slices.DeleteFunc(slices.Clone(opArgs), func(a string) bool {
+			lo.noBrowser = lo.noBrowser || a == "--no-browser"
+			return a == "--no-browser"
+		})
+	}
 	parsed, err := parseArgs(op, opArgs, e.stdin)
 	if err != nil {
 		fmt.Fprintln(e.stderr, "serendip:", err)
@@ -283,6 +290,10 @@ func runWith(ctx context.Context, args []string, e env) int {
 		return exitUsage
 	}
 	c := &apiClient{server: server, hc: hc, clientName: "cli", bearer: cred, scheme: scheme}
+	if op.PasswordAgain {
+		lo.insecure, lo.dir = g.insecure, dir
+		c.prove = func(ctx context.Context) (string, error) { return askPassword(ctx, hc, server, lo) }
+	}
 	if op.Name == catalog.TerminalOperation && !g.dryRun {
 		return runTerminal(ctx, c, op, parsed, e.screen, g, e.stdout, e.stderr)
 	}

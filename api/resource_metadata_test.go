@@ -17,7 +17,7 @@ func TestResourceMetadata(t *testing.T) {
 	var issuer atomic.Value
 	issuer.Store("")
 	srv := api.NewServer(newTestDB(t), event.NewInProcessBus(), nil, nil, nil, nil, nil, api.WithResourceMetadata(api.ResourceMetadata{
-		Issuer: func() string { return issuer.Load().(string) }, CLIClient: "cli", AssistantClient: "assistant",
+		Issuer: func() string { return issuer.Load().(string) }, CLIClient: "cli", AssistantClient: "assistant", ConfirmClient: "again",
 	}))
 	get := func() *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
@@ -33,7 +33,7 @@ func TestResourceMetadata(t *testing.T) {
 	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &doc) != nil {
 		t.Fatalf("ready: %d %s", rec.Code, rec.Body)
 	}
-	if doc["resource"] != "http://serendip.example" || doc["serendip_cli_client_id"] != "cli" || doc["serendip_assistant_client_id"] != "assistant" {
+	if doc["resource"] != "http://serendip.example" || doc["serendip_cli_client_id"] != "cli" || doc["serendip_assistant_client_id"] != "assistant" || doc["serendip_confirm_client_id"] != "again" {
 		t.Errorf("document = %v", doc)
 	}
 	if as, _ := doc["authorization_servers"].([]any); len(as) != 1 || as[0] != "https://idp.example" {
