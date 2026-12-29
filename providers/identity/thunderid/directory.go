@@ -19,8 +19,7 @@ import (
 // (kubernetes.Client.ServiceDialer), the one channel that keeps the
 // Authorization header (ADR 0015; specs/018-agent-manager-poc plan.md
 // decisions 2-4),
-// as the bootstrap administrator: serendipd already deploys ThunderID and
-// holds that password, so this adds no privilege. Only reads are made.
+// with serendipd's own credential (credential.go). Only reads are made.
 
 const (
 	// pageSize is the largest page ThunderID 1.0.1 serves.
@@ -31,7 +30,7 @@ const (
 	maxScanned = 1000
 	// maxResults bounds what one search returns.
 	maxResults = 50
-	// tokenSlack renews the admin token this long before it expires.
+	// tokenSlack renews the token this long before it expires.
 	tokenSlack = time.Minute
 	// fallbackTokenLife is assumed when the token response has no
 	// expires_in.
@@ -47,12 +46,11 @@ const tunnelBase = "http://thunderid"
 type Directory struct {
 	client *kubernetes.Client
 	issuer string
-	// username is the administrator it signs in as.
-	username string
-	hc       *http.Client
-	now      func() time.Time
+	cred   *Credential
+	hc     *http.Client
+	now    func() time.Time
 
-	loginMu sync.Mutex // one admin login at a time
+	loginMu sync.Mutex // one login at a time
 	mu      sync.Mutex
 	token   string
 	expiry  time.Time
@@ -61,16 +59,15 @@ type Directory struct {
 var _ identity.Directory = (*Directory)(nil)
 
 // NewDirectory returns a Directory reaching ThunderID through client. issuer
-// is the public issuer URL, which the admin login's redirect URI is built
-// from; adminUsername is the first administrator's username, whose password
-// is in the admin Secret. It does no I/O.
-func NewDirectory(client *kubernetes.Client, issuer, adminUsername string) *Directory {
+// is the public issuer URL, where the administrator can sign in should cred
+// have to be made. It does no I/O.
+func NewDirectory(client *kubernetes.Client, cred *Credential, issuer string) *Directory {
 	return &Directory{
-		client:   client,
-		issuer:   issuer,
-		username: adminUsername,
-		hc:       managementClient(client),
-		now:      time.Now,
+		client: client,
+		issuer: issuer,
+		cred:   cred,
+		hc:     managementClient(client),
+		now:    time.Now,
 	}
 }
 
@@ -176,7 +173,7 @@ func (d *Directory) GroupsOf(ctx context.Context, subject string) ([]string, err
 // inspect.
 func (d *Directory) get(ctx context.Context, path string, out any, want404 bool) error {
 	for attempt := 0; ; attempt++ {
-		token, err := d.adminToken(ctx)
+		token, err := d.managementToken(ctx)
 		if err != nil {
 			return err
 		}
@@ -196,9 +193,9 @@ func (d *Directory) get(ctx context.Context, path string, out any, want404 bool)
 	}
 }
 
-// adminToken returns a cached administrator token, logging in when there
+// managementToken returns a cached management token, logging in when there
 // is none or it is about to expire.
-func (d *Directory) adminToken(ctx context.Context) (string, error) {
+func (d *Directory) managementToken(ctx context.Context) (string, error) {
 	if tok, ok := d.cached(); ok {
 		return tok, nil
 	}
@@ -207,11 +204,7 @@ func (d *Directory) adminToken(ctx context.Context) (string, error) {
 	if tok, ok := d.cached(); ok { // another caller logged in meanwhile
 		return tok, nil
 	}
-	password, err := d.adminPassword(ctx)
-	if err != nil {
-		return "", fmt.Errorf("%w: thunderid directory: %w", reconcile.ErrProviderNotReady, err)
-	}
-	tok, life, err := managementToken(ctx, tunnelBase, noRedirects(d.hc), d.issuer, d.username, password)
+	tok, life, err := d.cred.token(ctx, tunnelBase, noRedirects(d.hc), []string{d.issuer})
 	if err != nil {
 		return "", fmt.Errorf("%w: thunderid directory: %w", reconcile.ErrProviderNotReady, err)
 	}
@@ -243,13 +236,6 @@ func (d *Directory) forget(token string) {
 	if d.token == token {
 		d.token = ""
 	}
-}
-
-// adminPassword reads the administrator's password from its Secret. It is
-// read for each login and never kept.
-func (d *Directory) adminPassword(ctx context.Context) (string, error) {
-	pw, err := AdminPassword(ctx, d.client)
-	return string(pw), err
 }
 
 // add appends e to res unless res is full, in which case it marks res

@@ -54,6 +54,7 @@ const kindWords: Record<string, string> = {
   PlatformProtection: "the cluster's protection",
   ClusterCredential: "Serendip's certificate in the cluster",
   SignInPage: "the sign-in page",
+  IdentityCredential: "Serendip's credential at the identity provider",
 };
 
 /** "AlertRule" is "alert rule"; a Component is an app, as everywhere in the console. */

@@ -19,7 +19,8 @@ import (
 	"github.com/serendip-infra/serendip-infra/providers/kubernetes"
 )
 
-// The management API is reached as ThunderID's own built-in console client
+// The administrator signs in as ThunderID's own built-in console client, to
+// make serendipd's credential (credential.go) and in the operator's tool,
 // with the "system" scope (specs/016-ui-mvp plan.md decision 7, T001 spike
 // finding 1). The resource indicator is required: without it authorize
 // fails with invalid_target (spec 015 spike finding 10).
@@ -284,6 +285,9 @@ func addURI(cfg map[string]any, key, uri string) bool {
 // issuer changes, until it's added).
 var errRedirectRefused = errors.New("the CONSOLE client doesn't accept this redirect URI")
 
+// errNotAccepted is ThunderID refusing the username or the password.
+var errNotAccepted = errors.New("credentials not accepted")
+
 // managementTokenFirst signs in as managementToken does, with the redirect
 // under each of issuers in turn until one isn't refused (spec 034 plan
 // decision 10: the issuer serendipd uses, then the one before it). Empty
@@ -366,7 +370,7 @@ func managementToken(ctx context.Context, base string, hc *http.Client, issuer, 
 		return "", 0, fmt.Errorf("thunderid: management login: credentials: %w", err)
 	}
 	if done.Assertion == "" {
-		return "", 0, fmt.Errorf("thunderid: management login: credentials not accepted (flow status %q)", done.FlowStatus)
+		return "", 0, fmt.Errorf("thunderid: management login: %w (flow status %q)", errNotAccepted, done.FlowStatus)
 	}
 	var cb struct {
 		RedirectURI string `json:"redirect_uri"`

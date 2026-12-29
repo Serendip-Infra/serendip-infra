@@ -254,6 +254,10 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 	network.record = func(ctx context.Context, kind, id string, after json.RawMessage) error {
 		return sqlite.RecordExternalChange(ctx, db, kind, id, after)
 	}
+	identityDeployer.RecordCredential(func(ctx context.Context, done bool) error {
+		ctx = audit.WithInterface(audit.WithActor(ctx, reconcile.ActorName), reconcile.InterfaceName)
+		return sqlite.RecordIdentityCredential(ctx, db, thunderid.CredentialSecretName, done)
+	})
 	identityDeployer.SetConsoleRedirects(thunderid.ConsoleRedirects{Callback: console.callback, PostLogout: console.postLogout})
 	// The issuer depends on the gateway's endpoint, known only once the
 	// gateway is up, but a malformed override is a config error: fail now.
@@ -460,7 +464,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 			confirm.serveTLS(tls.Callback)
 			log.Printf("serendipd: console login over TLS enabled (callback %s, issuer %s)", tls.Callback, issuer)
 		}
-		directory.set(thunderid.NewDirectory(client, issuer, identityDeployer.AdminUsername()))
+		directory.set(thunderid.NewDirectory(client, identityDeployer.Credential(), issuer))
 		confirm.follow(ctx, issuer)
 		return nil
 	}

@@ -33,6 +33,12 @@ or a group follows ADR 0016, so its Approval is recorded first and a reconciler 
 - **Files:** `providers/identity/thunderid/credential.go`, `directory.go`, `https.go`, `clients.go`, `confirm.go`, `design.go`.
 - **Verify:** on `serendip-t040`, a fresh install and one from the last release both move over; after the password is changed in ThunderID, the live directory and a domain change work.
 
+**Done as** (2026-12-29): `TestCredential_Live` runs all of it on `serendip-t040` in 40 s, with only ThunderID installed.
+- The install from before is the same release with the credential, its role and its Secret taken away: the chart and its values are those of `main`.
+- The command that takes the current password is `serendipd break-glass identity-credential`, tried with the real binary.
+- `contract-guardian` found six things, all fixed. The two that mattered: an interrupted try could stay out of Activity, and a cluster outage was taken for a changed password.
+- The backup still holds the administrator's password: T014. `serendip-identity-redirects`, the operator's own tool, still asks for it.
+
 ### T004: The keeper and the flows
 - **Do:** decision 2, with the link, sign-out and sign-in flows.
 - **Files:** `providers/identity/thunderid/setup.go`, `flows.go`.

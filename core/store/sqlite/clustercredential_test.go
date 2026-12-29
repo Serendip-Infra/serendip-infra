@@ -47,3 +47,19 @@ func TestRecordSignInPage(t *testing.T) {
 		t.Errorf("rows = %+v, %v", rows, err)
 	}
 }
+
+// Before and after each have a row, which holds no secret. Trying again and
+// again doesn't fill Activity.
+func TestRecordIdentityCredential(t *testing.T) {
+	db := openMigrated(t)
+	ctx := audit.WithActor(t.Context(), "serendipd")
+	for _, done := range []bool{false, false, false, true} {
+		if err := sqlite.RecordIdentityCredential(ctx, db, "its-secret", done); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, err := sqlite.AuditRowsFor(ctx, db, string(audit.KindIdentityCredential), "platform", time.Time{}, time.Time{}, 0)
+	if err != nil || len(rows) != 2 || string(rows[0].After) != `{"secret":"its-secret","state":"being made"}` || string(rows[1].After) != `{"secret":"its-secret","state":"made"}` {
+		t.Errorf("rows = %+v, %v", rows, err)
+	}
+}

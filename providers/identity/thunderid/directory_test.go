@@ -118,8 +118,8 @@ func user(id, username, name, email string) map[string]any {
 }
 
 // newTestDirectory returns a Directory whose tunnel is a plain connection
-// to a fake ThunderID, and whose admin password comes from a fake
-// Kubernetes Secret.
+// to a fake ThunderID, and whose credential comes from a fake Kubernetes
+// Secret.
 func newTestDirectory(t *testing.T, f *fakeDirectory, withSecret bool) *Directory {
 	t.Helper()
 	login, _ := newFakeThunder(t, nil, nil)
@@ -128,10 +128,11 @@ func newTestDirectory(t *testing.T, f *fakeDirectory, withSecret bool) *Director
 	t.Cleanup(srv.Close)
 	kube, client := newFake(t)
 	if withSecret {
-		data, _ := json.Marshal(map[string][]byte{AdminSecretKey: []byte(login.password)})
-		kube.objects[adminSecretPath] = kubernetes.Object{APIVersion: "v1", Kind: "Secret", Data: data}
+		login.secret, login.role = "cl-secret", true
+		data, _ := json.Marshal(map[string][]byte{CredentialSecretKey: []byte(login.secret)})
+		kube.objects[credentialSecretPath] = kubernetes.Object{APIVersion: "v1", Kind: "Secret", Data: data}
 	}
-	d := NewDirectory(client, "http://identity.localhost:30080", AdminUsername)
+	d := NewDirectory(client, (&Deployer{client: client}).Credential(), "http://identity.localhost:30080")
 	addr := srv.Listener.Addr().String()
 	d.hc = &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, "tcp", addr)
@@ -361,7 +362,7 @@ func TestDirectory_NotReady(t *testing.T) {
 			t.Errorf("logins = %d, want 2 (one retry, then give up)", f.logins)
 		}
 	})
-	t.Run("no admin secret", func(t *testing.T) {
+	t.Run("no credential and no admin secret", func(t *testing.T) {
 		_, err := newTestDirectory(t, &fakeDirectory{}, false).People(t.Context(), "")
 		if !errors.Is(err, reconcile.ErrProviderNotReady) {
 			t.Errorf("err = %v, want ErrProviderNotReady", err)
@@ -379,11 +380,11 @@ func TestDirectory_NotReady(t *testing.T) {
 	})
 }
 
-func TestDirectory_ErrorsNeverCarryThePassword(t *testing.T) {
+func TestDirectory_ErrorsNeverCarryTheSecret(t *testing.T) {
 	f := &fakeDirectory{revoked: true}
 	d := newTestDirectory(t, f, true)
 	_, err := d.People(t.Context(), "")
-	if err == nil || strings.Contains(err.Error(), f.login.password) || strings.Contains(err.Error(), "mgmt-token") {
-		t.Errorf("err = %v; it must exist and carry neither password nor token", err)
+	if err == nil || strings.Contains(err.Error(), f.login.secret) || strings.Contains(err.Error(), "mgmt-token") {
+		t.Errorf("err = %v; it must exist and carry neither secret nor token", err)
 	}
 }

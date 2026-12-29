@@ -248,8 +248,43 @@ The bootstrap administrator:
 - The Secret is created once, on a fresh install. If it's deleted later,
   it is **not** recreated: a new random password wouldn't be the stored
   admin's. `serendipd` logs that instead.
+- `serendipd` uses it once, to make its own credential (below). After that
+  the password can change freely.
 - Add more people in ThunderID's own console for now. There's no
   Serendip-level user management yet.
+
+### Serendip's own credential (spec 040, ADR 0037)
+
+`serendipd` manages ThunderID as an application of its own, `serendipd`, not
+as the administrator (`providers/identity/thunderid/credential.go`). Azure's
+analogue is a service principal.
+
+- **What it is:** a `client_credentials` application, a role `serendipd` with
+  ThunderID's `system` permission (RP-368), and a random secret in
+  `serendip-identity/serendip-identity-client`, key `clientSecret`.
+- **Made by itself,** on a fresh install and on one from before it existed: at
+  the first management call, `serendipd` signs in once with the
+  administrator's password. The Secret is written before ThunderID is told,
+  so an interrupted try is finished by the next one. Activity has an entry
+  before it's made and one after; if the first can't be written, it isn't
+  made.
+- **Made again by itself** when ThunderID refuses it, or its Secret is gone,
+  for as long as the install's password still works (a refused one is tried
+  again after a minute). ThunderID or the cluster not answering isn't a
+  refusal.
+- **If that password was changed,** also after a restore without the Secret,
+  `serendipd` says so in its log. On a machine that `install.sh` set up:
+
+  ```
+  read -rs SERENDIP_IDENTITY_ADMIN_PASSWORD; export SERENDIP_IDENTITY_ADMIN_PASSWORD
+  sudo --preserve-env=SERENDIP_IDENTITY_ADMIN_PASSWORD -u serendip \
+    env PATH=/usr/local/lib/serendip/bin:$PATH serendipd break-glass identity-credential \
+    --kubeconfig /var/lib/serendip/kubeconfig --db /var/lib/serendip/serendip.db
+  ```
+
+  Elsewhere, give `serendipd`'s own kubeconfig and store. The command takes the current password from the environment, never a flag, and keeps
+  it nowhere. Until then people sign in as before, but the live directory and
+  changes to sign-in wait.
 
 ### The first administrator (spec 033)
 
@@ -270,9 +305,8 @@ keeps `admin`.
 - **ThunderID's `Deployer`** implements it: it writes the Secret above
   before ThunderID's first install, and keeps the name. The name goes to
   the chart's `setup.admin.username`, which ThunderID imports on its first
-  install only, so setup is the only place that sets it (RP-300). `serendipd`'s own
-  sign-in to ThunderID's management channel, the live directory and the
-  console's redirect URIs use the same name (`choices.adminUsername` in
+  install only, so setup is the only place that sets it (RP-300). `serendipd`
+  makes its own credential under the same name (`choices.adminUsername` in
   the setup record, read at every start).
 - **The subject stays fixed** (`AdminSubject`), so the bootstrap Owner and
   Secrets Officer assignments (`authorization.md`, "Bootstrap, lockout and
@@ -428,8 +462,8 @@ cookie would then cross a network in clear.
   issuer to `https://identity.<D>`, and the console gets a second login
   client, under `https://<D>`. The identity step registers, before the
   chart changes, `<new issuer>/console` on ThunderID's `CONSOLE` client
-  (it keeps the redirect it was installed with, and `serendipd` signs in
-  to the management API through it) and `https://<D>/auth/callback` and
+  (it keeps the redirect it was installed with, and the administrator signs
+  in through it) and `https://<D>/auth/callback` and
   `https://<D>/` on the `serendip` client. Then the chart takes the new
   `publicUrl`, and the route, the verifier, both logins and the directory
   follow. Once that's done, what the previous HTTPS domain registered is
@@ -553,8 +587,8 @@ It answers `reconcile.ErrProviderNotReady` when it can't, and
     (`providers/kubernetes` `ServiceDialer`, the kubelet's
     `v4.channel.k8s.io` WebSocket protocol), which keeps the
     `Authorization` header the Service proxy strips;
-  - logged in as the bootstrap administrator. The password is read from
-    its Secret per login and the token is kept in memory only.
+  - with `serendipd`'s own credential (above). Its secret is read per
+    sign-in and the token is kept in memory only.
   - Only reads are made.
 - **Search:** ThunderID 1.0.1 filters by exact match only. So a search
   pages through at most 1,000 entries and returns at most 50 substring

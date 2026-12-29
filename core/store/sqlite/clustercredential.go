@@ -45,6 +45,18 @@ func RecordConfirmClient(ctx context.Context, db *sql.DB, callback string) error
 	return recordOutside(ctx, db, audit.KindSignInPage, map[string]string{"passwordAgain": callback}, false)
 }
 
+// RecordIdentityCredential writes the audit row for the credential Serendip
+// makes for itself in the identity provider, whose secret is in the cluster
+// under name: one before it's made, however
+// often that's tried in a row, and one with done each time it was.
+func RecordIdentityCredential(ctx context.Context, db *sql.DB, name string, done bool) error {
+	state := "being made"
+	if done {
+		state = "made"
+	}
+	return recordOutside(ctx, db, audit.KindIdentityCredential, map[string]string{"secret": name, "state": state}, !done)
+}
+
 // recordOutside writes the audit row of a change made outside the store to
 // the platform's one thing of kind. once leaves out a row that says what the
 // last one did.

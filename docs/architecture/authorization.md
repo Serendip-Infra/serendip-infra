@@ -711,6 +711,8 @@ log. It needs no action of its own:
   - It needs host access to the store file, never the API.
   - It's audited with interface `break-glass` and prints a warning.
   - A running `serendipd` applies it within 30 s.
+  - `serendipd break-glass identity-credential` is its sibling for
+    `serendipd`'s own sign-in at the identity provider (`identity.md`).
 - **Restore** (spec 038, ADR 0032): `serendipd restore --kit <file>` puts a
   platform backup onto a new, empty Serendip. Like break-glass, access to the
   machine and the kit is the permission. Since spec 033 a new install can
