@@ -348,9 +348,10 @@ administrator's password.
   `localhost`; other machines sign in at `https://identity.<D>` once HTTPS
   is on (spec 034, below). Browsers won't do OIDC over plain HTTP on other
   hosts anyway.
-- **No revocation before expiry for bearer tokens.** They're verified
-  offline, so a token stays valid until it expires (1 h by default). The
-  console is different: logging out ends its session at once (below).
+- **Signing out ends one sign-in only.** Bearer tokens are verified
+  offline, so another copy of a token stays valid until it expires (1 h by
+  default). Blocking a person, or signing them out everywhere, ends them all
+  at once (spec 040, "Blocking and signing out everywhere" below).
 - **The audit actor is the username.** Since spec 017 each audit row
   also records the stable `sub` (`actor_subject`); rows from before that
   have only the username, so a renamed or reused one is ambiguous there.
@@ -422,9 +423,9 @@ Login routes are rate limited per client address. Errors go to
   before anything else can fail.
   - A refused refresh ends the session.
   - An unreachable provider keeps it and answers 503.
-- **Removing someone:** ThunderID has no "disabled" state. Delete the
-  person in ThunderID; their next refresh fails, so console access ends
-  within one access-token lifetime (≤ 1 hour).
+- **Someone deleted in ThunderID itself:** their next refresh fails, so
+  console access ends within one access-token lifetime (≤ 1 hour). To end
+  it at once, block them first.
 
 ### Logout
 
@@ -538,6 +539,7 @@ written and again once it's done; without the first entry nothing is written (`p
 | What | For |
 |---|---|
 | The attribute `serendip_link` on people | Refusing an earlier link once a newer one is made |
+| The attribute `serendip_signin` on people, and in the tokens of the `serendip` and `serendip-mcp` clients | Telling a sign-in from before *Sign out everywhere* from a new one |
 | The flow `serendip-link`, as ThunderID's onboarding flow, for 24 hours | Links with which a person sets their password |
 | The flow `serendip-sign-out` | Ending a person's browser sign-ins |
 | The flow `serendip-sign-in`, used by the `serendip` and `serendip-mcp` clients | The sign-in page |
@@ -653,6 +655,23 @@ them comes with spec 040's T009.
 - **`ProviderManaged`** marks whoever controls ThunderID: anyone, or any group, given a role there, and a group inside such a group. Those groups can't be
   changed through Serendip, whoever asks. If ThunderID can't say who controls it, no group is changed.
 - **ThunderID keeps group names escaped for HTML** (`R &amp; D`), in tokens too. The directory answers them as written.
+
+### Blocking and signing out everywhere (spec 040 T008)
+
+ThunderID 1.0.4 can't disable a person, and its tokens can't be called back. So Serendip keeps a `PersonAccess` for each person it matters for
+(`blocked`, `signInStamp`), and `core/identity.Access` checks it on every request, from memory. It wraps the `Authenticator`, so the console, the CLI, the API,
+MCP and an assistant's tokens all go through it. The API for it comes with T009.
+
+- **Signing out everywhere** gives the person a new stamp. A token carries the stamp from its sign-in, and one renewed or exchanged from it carries the same,
+  so all of them are refused (401) from the next request. Someone who was never signed out has no stamp, and any valid token of theirs counts.
+- **Blocking** refuses the person whatever their token says, and gives them a new stamp too. Unblocked, they sign in again and have the roles and groups they had.
+- **What's open ends at once:** console sessions, terminals, followed logs, chat answers and the person's AI runs.
+- **The identity provider follows.** A reconciler ends the person's browser sign-ins there, and only then writes the new stamp to them; the other way round, a
+  browser still signed in would get a token with the new stamp. `SignInsEnded` in the status says how it went. Until it's written, old tokens are refused and
+  new sign-ins wait. It's looked at again each hour, and put back if someone changed it.
+- **`serendipd` doesn't start** if it can't read who is blocked: it would let them in.
+- **Another identity provider** has no stamp in its tokens. Blocking works the same; signing out everywhere ends the console's sessions, and other tokens last
+  until they expire.
 
 ### Groups by ID (spec 040 T006)
 

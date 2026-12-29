@@ -115,11 +115,17 @@ type world struct {
 	endErr    error
 	conns     []*fakeConn
 	swept     []string
+
+	endsOpening bool // the sign-in ends after it was checked, before the session exists
 }
 
 func (w *world) TerminalInstances(context.Context, resource.Deployment, resource.Environment) ([]Instance, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if w.endsOpening {
+		w.signedIn, w.endsOpening = false, false
+		w.m.Recheck(w.person)
+	}
 	return w.instances, w.listErr
 }
 
@@ -439,6 +445,47 @@ func TestSession_NoOutputAfterPermissionEnds(t *testing.T) {
 			return nil
 		}); r != NotPermitted {
 			t.Errorf("reason %q", r)
+		}
+		<-s.Done()
+	})
+}
+
+// A sign-in that ended closes its person's terminals at once, and only theirs.
+func TestRecheck(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld()
+		s, _ := w.open(t)
+		go s.Stream(t.Context(), func([]byte) error { return nil })
+		began := time.Now()
+		w.m.Recheck("alex") // still signed in
+		synctest.Wait()
+		w.set(func() { w.signedIn = false })
+		w.m.Recheck("sam")
+		synctest.Wait()
+		if r := s.Reason(); r != "" {
+			t.Fatalf("ended: %q", r)
+		}
+		w.m.Recheck("alex")
+		w.m.Recheck("alex")
+		synctest.Wait()
+		if r := s.Reason(); r != SignedOut || time.Since(began) != 0 {
+			t.Errorf("%q after %s", r, time.Since(began))
+		}
+		<-s.Done()
+	})
+}
+
+// A sign-in that ends while the terminal is being opened closes it too.
+func TestRecheck_WhileOpening(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld()
+		began := time.Now()
+		w.set(func() { w.endsOpening = true })
+		s, _ := w.open(t)
+		go s.Stream(t.Context(), func([]byte) error { return nil })
+		synctest.Wait()
+		if r := s.Reason(); r != SignedOut || time.Since(began) != 0 {
+			t.Errorf("%q after %s", r, time.Since(began))
 		}
 		<-s.Done()
 	})

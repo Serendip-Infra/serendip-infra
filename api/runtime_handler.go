@@ -339,8 +339,8 @@ func followLogs(w http.ResponseWriter, r *http.Request, limit *streamLimiter, id
 	}
 	defer limit.release(caller.ID)
 
-	ctx, cancel := context.WithCancel(r.Context())
-	defer cancel()
+	ctx, stop := whileSignedIn(r.Context())
+	defer stop()
 	stream, err := open(ctx)
 	if err != nil {
 		failed(w, r, err)
@@ -390,6 +390,9 @@ func followLogs(w http.ResponseWriter, r *http.Request, limit *streamLimiter, id
 			}
 			idle.Reset(idleAfter)
 		case err := <-ended:
+			if ctx.Err() != nil {
+				return
+			}
 			if !errors.Is(err, io.EOF) {
 				log.Printf("api: %s %s: log stream failed (request %s): %v", r.Method, r.URL.Path, reqID, err)
 				end("error")
@@ -403,7 +406,7 @@ func followLogs(w http.ResponseWriter, r *http.Request, limit *streamLimiter, id
 		case <-deadline.C:
 			end("maxDuration")
 			return
-		case <-r.Context().Done():
+		case <-ctx.Done(): // the client went away, or may not read on
 			return
 		}
 	}

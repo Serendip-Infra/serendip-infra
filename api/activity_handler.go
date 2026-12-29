@@ -249,6 +249,7 @@ var activityReads = map[resource.Kind]string{
 	resource.KindRoleAssignment:   "serendip/authorization/roleAssignments/read",
 	resource.KindRoleDefinition:   "serendip/authorization/roleDefinitions/read",
 	resource.KindApproval:         "serendip/approvals/read",
+	resource.KindPersonAccess:     policy.ActionPeopleRead,
 	resource.KindAIConnection:     policy.ActionAIConnectionRead,
 	resource.KindAISettings:       policy.ActionAISettingsRead,
 	resource.KindInsightsSettings: policy.ActionInsightsSettingsRead,

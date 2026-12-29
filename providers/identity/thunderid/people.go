@@ -112,28 +112,15 @@ func (d *Directory) AddPerson(ctx context.Context, p identity.NewPerson) (identi
 // PasswordLink stamps the person anew, which ends an earlier link, and has
 // the link flow make one for that stamp.
 func (d *Directory) PasswordLink(ctx context.Context, id string) (identity.PasswordLink, error) {
-	select {
-	case d.editing <- struct{}{}:
-	case <-ctx.Done():
-		return identity.PasswordLink{}, notReady("wait for another change of a person", ctx.Err())
-	}
-	defer func() { <-d.editing }()
-
-	u, err := d.readUser(ctx, id)
+	done, err := d.edit(ctx)
 	if err != nil {
 		return identity.PasswordLink{}, err
 	}
+	defer done()
 	stamp := rand.Text()
-	if u.Attributes == nil {
-		u.Attributes = map[string]any{}
-	}
-	u.Attributes[linkStamp] = stamp
-	err = d.call(ctx, http.MethodPut, "/users/"+url.PathEscape(id), map[string]any{"type": u.Type, "ouId": u.OUID, "attributes": u.Attributes}, nil)
-	if refusal(err) == http.StatusNotFound {
-		return identity.PasswordLink{}, identity.ErrUnknownSubject
-	}
+	u, _, err := d.stamp(ctx, id, linkStamp, stamp)
 	if err != nil {
-		return identity.PasswordLink{}, notReady("stamp the person", err)
+		return identity.PasswordLink{}, err
 	}
 
 	// Counted from before the link, so it never says too late.
@@ -157,6 +144,57 @@ func (d *Directory) PasswordLink(ctx context.Context, id string) (identity.Passw
 		return identity.PasswordLink{}, unexpected(fmt.Sprintf("the link flow made no link (status %q, %s)", made.Status, made.Error.Code))
 	}
 	return identity.PasswordLink{URL: made.Data.Additional.InviteLink, Expires: expires}, nil
+}
+
+// edit waits until no other change of a person is under way, and keeps others
+// out until done is called.
+func (d *Directory) edit(ctx context.Context) (done func(), err error) {
+	select {
+	case d.editing <- struct{}{}:
+		return func() { <-d.editing }, nil
+	case <-ctx.Done():
+		return nil, notReady("wait for another change of a person", ctx.Err())
+	}
+}
+
+// stamp has the person's attribute be value, and answers them as they were
+// read and whether it wrote. Callers hold edit.
+func (d *Directory) stamp(ctx context.Context, id, attribute, value string) (personDoc, bool, error) {
+	u, err := d.readUser(ctx, id)
+	if err != nil || u.attr(attribute) == value {
+		return u, false, err
+	}
+	if u.Attributes == nil {
+		u.Attributes = map[string]any{}
+	}
+	u.Attributes[attribute] = value
+	err = d.call(ctx, http.MethodPut, "/users/"+url.PathEscape(id), map[string]any{"type": u.Type, "ouId": u.OUID, "attributes": u.Attributes}, nil)
+	if refusal(err) == http.StatusNotFound {
+		return u, false, identity.ErrUnknownSubject
+	}
+	if err != nil {
+		return u, false, notReady("stamp the person", err)
+	}
+	return u, true, nil
+}
+
+// StampSignIns writes the stamp that ThunderID copies into tokens at sign-in,
+// and reads it back.
+func (d *Directory) StampSignIns(ctx context.Context, id, stamp string) (bool, error) {
+	done, err := d.edit(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer done()
+	_, changed, err := d.stamp(ctx, id, signInStamp, stamp)
+	if err != nil || !changed {
+		return false, err
+	}
+	u, err := d.readUser(ctx, id)
+	if err == nil && u.attr(signInStamp) != stamp {
+		err = unexpected("the person's sign-in stamp wasn't kept")
+	}
+	return true, err
 }
 
 // EndSignIns runs the sign-out flow for the person.

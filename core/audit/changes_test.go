@@ -93,6 +93,7 @@ var docs = map[resource.Kind][]any{
 	resource.KindPlatformRecoveryPoint: {resource.PlatformRecoveryPoint{}, struct {
 		PlatformRestore resource.PlatformRestore `json:"platformRestore"`
 	}{}},
+	resource.KindPersonAccess: {resource.PersonAccess{}},
 	resource.KindHTTPS: {resource.HTTPSSetting{}, struct {
 		Credentials map[string]string `json:"credentials"`
 	}{}},

@@ -121,6 +121,38 @@ func (l *lazyDirectory) GetGroup(ctx context.Context, id string) (identity.Group
 	return gm.GetGroup(ctx, id)
 }
 
+// people is the provider's PeopleManager, or identity.ErrUnsupported when its
+// people are managed elsewhere (spec 040).
+func (l *lazyDirectory) people() (identity.PeopleManager, error) {
+	d, err := l.get()
+	if err != nil {
+		return nil, err
+	}
+	pm, ok := d.(identity.PeopleManager)
+	if !ok {
+		return nil, identity.ErrUnsupported
+	}
+	return pm, nil
+}
+
+var _ reconcile.SignInEnder = (*lazyDirectory)(nil)
+
+func (l *lazyDirectory) EndSignIns(ctx context.Context, person string) error {
+	pm, err := l.people()
+	if err != nil {
+		return err
+	}
+	return pm.EndSignIns(ctx, person)
+}
+
+func (l *lazyDirectory) StampSignIns(ctx context.Context, person, stamp string) (bool, error) {
+	pm, err := l.people()
+	if err != nil {
+		return false, err
+	}
+	return pm.StampSignIns(ctx, person, stamp)
+}
+
 type lazyStorage struct {
 	lazy[reconcile.StorageProvider]
 	// replicated is set while the replicated storage package is ready.

@@ -40,6 +40,10 @@ type Principal struct {
 	// roles decide, with an agent's guardrails, so the AI is never the
 	// person and never more than them. Only for a person.
 	Via string
+	// SignInStamp is what the person's token says about its sign-in, for
+	// Access. A renewed token keeps it, and so does an assistant's made from
+	// it. Empty when the provider doesn't send one.
+	SignInStamp string
 }
 
 // Authenticator verifies a bearer credential.

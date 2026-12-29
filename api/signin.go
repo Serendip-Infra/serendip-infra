@@ -22,6 +22,29 @@ type signIn struct {
 	// active says that the person did something, where the request alone
 	// doesn't (keepsItself). nil for a token, which has no idle time.
 	active func()
+	// person and access say when it ends early (whileSignedIn).
+	person string
+	access *identity.Access
+}
+
+// whileSignedIn is ctx until its person is blocked or signed out everywhere,
+// for an answer that goes on for long. stop must be called.
+func whileSignedIn(ctx context.Context) (_ context.Context, stop func()) {
+	ctx, cancel := context.WithCancel(ctx)
+	s := signInFrom(ctx)
+	if s == nil || s.access == nil {
+		return ctx, cancel
+	}
+	unwatch := s.access.Watch(func(person string) {
+		if person == s.person {
+			cancel()
+		}
+	})
+	// It may have ended since the request was let in.
+	if _, ok, err := s.still(ctx); err == nil && !ok {
+		cancel()
+	}
+	return ctx, func() { unwatch(); cancel() }
 }
 
 type signInKey struct{}

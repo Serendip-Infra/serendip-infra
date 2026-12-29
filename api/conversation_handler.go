@@ -597,6 +597,8 @@ func (h *chatHandler) stream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = rc.Flush()
+	ctx, stop := whileSignedIn(r.Context())
+	defer stop()
 	deadline := time.NewTimer(maxChatStream)
 	defer deadline.Stop()
 	off := 0
@@ -619,7 +621,7 @@ func (h *chatHandler) stream(w http.ResponseWriter, r *http.Request) {
 			_ = enc.Encode(streamLine{End: "maxDuration"})
 			_ = rc.Flush()
 			return
-		case <-r.Context().Done():
+		case <-ctx.Done():
 			return
 		}
 	}
@@ -753,6 +755,12 @@ func (h *chatHandler) claim(w http.ResponseWriter, r *http.Request) {
 		h.sessions.unreserve()
 		h.finish(systemCtx(ctx, m.Metadata.ID), t, resource.MessageFailed, resource.ReasonRunnerError, "the claim couldn't be made", nil) //nolint:errcheck // answered below
 		writeStoreErr(w, r, err)
+		return
+	}
+	if h.sessions.signedOutSince(ctx, s) {
+		h.sessions.end(s)
+		h.finish(systemCtx(ctx, m.Metadata.ID), t, resource.MessageFailed, resource.ReasonRunnerError, "the sign-in of whoever asked has ended", nil) //nolint:errcheck // answered below
+		refuseSignedOut(w, reqID)
 		return
 	}
 	// A raise between the read above and the add isn't in the session

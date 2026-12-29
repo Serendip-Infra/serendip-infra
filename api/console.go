@@ -85,6 +85,9 @@ type Console struct {
 	// authn verifies access tokens after an exchange or refresh; set by
 	// NewServer from its authn argument.
 	authn identity.Authenticator
+	// access refuses who is blocked or signed out everywhere; set by
+	// NewServer, nil for nobody.
+	access *identity.Access
 
 	pendingMu sync.Mutex
 	pending   map[string]pendingLogin
@@ -207,8 +210,8 @@ func loginCookieFor(r *http.Request) (name, path string) {
 	return loginCookie, "/auth"
 }
 
-func (c *Console) init(authn identity.Authenticator) {
-	c.authn = authn
+func (c *Console) init(authn identity.Authenticator, access *identity.Access) {
+	c.authn, c.access = authn, access
 	c.pending = map[string]pendingLogin{}
 	c.limiter = newRateLimiter(10, 20, c.now)
 	if c.Login == nil {
@@ -407,8 +410,14 @@ func (c *Console) callback(w http.ResponseWriter, r *http.Request) {
 }
 
 func reasonFor(err error) string {
-	if errors.Is(err, reconcile.ErrProviderNotReady) {
+	switch {
+	case errors.Is(err, reconcile.ErrProviderNotReady):
 		return "provider_unavailable"
+	case errors.Is(err, identity.ErrBlocked):
+		return "blocked"
+	case errors.Is(err, identity.ErrSignedOut):
+		// They just signed in: the provider doesn't have the new stamp yet.
+		return "signed_out"
 	}
 	return "invalid_request"
 }
@@ -526,7 +535,7 @@ func (c *Console) authenticateCookie(w http.ResponseWriter, r *http.Request, id 
 	case err == nil:
 	case errors.Is(err, errSessionEnded):
 		c.Sessions.removeSession(sess)
-		log.Printf("api: console session ended by the identity provider (request %s)", reqID)
+		log.Printf("api: console session ended: it couldn't be renewed, or its person is blocked or signed out (request %s)", reqID)
 		WriteProblem(w, http.StatusUnauthorized, "unauthorized", "the session has ended; sign in again", reqID)
 		return identity.Principal{}, nil, false
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
@@ -550,6 +559,9 @@ func (c *Console) ensureFresh(ctx context.Context, sess *session) (identity.Prin
 		return identity.Principal{}, err
 	}
 	defer sess.release()
+	if c.access.Check(sess.principal) != nil {
+		return identity.Principal{}, errSessionEnded
+	}
 	if c.now().Add(refreshMargin).Before(sess.tokens.Expiry) {
 		return sess.principal, nil
 	}

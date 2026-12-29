@@ -459,3 +459,31 @@ func TestVerifier_Concurrent(t *testing.T) {
 		t.Fatalf("after concurrent use: %v", err)
 	}
 }
+
+// The claim that tells sign-ins apart is read when it's named, and refused
+// when it isn't text.
+func TestAuthenticate_SignInStamp(t *testing.T) {
+	is, now := newIssuer(t), time.Now()
+	for name, tt := range map[string]struct {
+		claim string
+		value any
+		want  string
+		bad   bool
+	}{
+		"named":     {"stamp", "s1", "s1", false},
+		"not named": {"", "s1", "", false},
+		"absent":    {"stamp", nil, "", false},
+		"not text":  {"stamp", 7, "", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			v, err := oidc.NewVerifier(oidc.Config{Issuer: is.url(), Audience: "serendip", SignInStampClaim: tt.claim})
+			if err != nil {
+				t.Fatal(err)
+			}
+			p, err := v.Authenticate(t.Context(), is.sign("RS256", "rsa1", is.claims(now, map[string]any{"stamp": tt.value})))
+			if errors.Is(err, identity.ErrInvalidCredential) != tt.bad || !tt.bad && err != nil || p.SignInStamp != tt.want {
+				t.Errorf("%q, %v", p.SignInStamp, err)
+			}
+		})
+	}
+}

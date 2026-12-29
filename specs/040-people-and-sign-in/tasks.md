@@ -111,6 +111,20 @@ or a group follows ADR 0016, so its Approval is recorded first and a reconciler 
 - **Files:** `core/resource/personaccess.go`, `core/reconcile/personaccess.go`, `api/middleware.go`, `session.go`, `terminal_handler.go`, `providers/identity/oidc`.
 - **Verify:** criteria 4 and 5 live, with an unexpired token in the console, CLI, API and an assistant, and an open terminal; a token refreshed after signing out is refused; the middleware's benchmark is no more than 5% slower.
 
+**Done as** (2026-12-29): `core/identity/access.go` (the check), `core/reconcile/personaccess.go` (`PersonAccessWriter`, the reconciler), `cmd/serendipd/personaccess.go`. It works as `identity.md` says under "Blocking and signing out everywhere". There's no route or button yet: T009 and T010 on.
+- **Live** (`TestPersonAccess_Live`, ThunderID on `serendip-t040`): criteria 4 and 5 pass with real tokens in the console, the CLI's binary, the API, an assistant's exchanged token and MCP. An open terminal closed within a few milliseconds. The shell behind it was a stand-in, since that cluster runs no apps.
+- Also live: a code from before signing out, redeemed after, is refused; so is a token renewed twice.
+- **Benchmark:** `BenchmarkAuth` against the code before: API key +2.9%, session cookie 0.0% (medians of six, alternating; differences between runs are larger). With the check on, among 1000 blocked people, no difference shows (`BenchmarkPersonAccess`).
+- **Beyond decision 4:** blocking gives a new stamp too, so someone unblocked signs in again, with the same roles and groups. The provider's sign-ins end before the new stamp is written there. Followed logs, chat answers and the person's AI runs end as well.
+- `contract-guardian` found three things. Two are fixed: a stamp that the provider doesn't keep made the reconciler try again without a pause, and a terminal being opened during a block stayed up to 30 seconds. The third can't happen on an upgrade: nothing gets a new stamp before the tokens carry it (the order in `setup.go`).
+- An AI run that ended this way shows as running until its lease lapses. Its token is refused at once.
+- ThunderID doesn't renew a sign-in made in the same second as the password was set: that person signs in again when the token expires.
+- **For T009:**
+  - Make a `PersonAccessWriter` from the store and the `Access` in the server's options, and call it while holding `LockAssignments`. It answers once `Access` has the change.
+  - `OwnerPeople.CanSignIn` must be false when `Access.Blocked`. Nothing implements it yet.
+  - Removing a person: block them first, so that they're refused at once and the ID stays refused, then remove them.
+  - `SignInsEnded` in the status says whether they can sign in again yet: show it.
+
 ### T009: The API
 - **Do:** the people, groups, account and settings routes, removal by Approval, Activity.
 - **Files:** `api/*_handler.go`, `api/authz.go`.

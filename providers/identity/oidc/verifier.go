@@ -43,6 +43,9 @@ type Config struct {
 	// GroupsClaim names the access-token claim listing the person's group
 	// names. Defaults to "groups". A token without it has no groups.
 	GroupsClaim string
+	// SignInStampClaim names the access-token claim that tells a person's
+	// sign-ins apart (identity.Principal.SignInStamp); empty reads none.
+	SignInStampClaim string
 	// Kind is what an accepted token becomes. A person (the default) may
 	// not present a client_credentials token: a machine is never a person.
 	// An agent's token must say it is a client_credentials one, must carry
@@ -415,11 +418,11 @@ func (v *Verifier) checkClaims(payload []byte) (identity.Principal, error) {
 	if err != nil {
 		return identity.Principal{}, err
 	}
-	groups, err := v.groups(payload)
+	groups, stamp, err := v.ownClaims(payload)
 	if err != nil {
 		return identity.Principal{}, err
 	}
-	return identity.Principal{Subject: c.Sub, Name: displayName(c), Groups: groups, Via: via}, nil
+	return identity.Principal{Subject: c.Sub, Name: displayName(c), Groups: groups, Via: via, SignInStamp: stamp}, nil
 }
 
 const tokenExchange = "urn:ietf:params:oauth:grant-type:token-exchange"
@@ -514,14 +517,26 @@ const (
 	maxGroupRunes = 128
 )
 
+// ownClaims reads the claims whose names are configured: the groups, and the
+// sign-in stamp, a string or absent.
+func (v *Verifier) ownClaims(payload []byte) (groups []string, stamp string, err error) {
+	var all map[string]json.RawMessage
+	if err := json.Unmarshal(payload, &all); err != nil {
+		return nil, "", invalid("claims: " + err.Error())
+	}
+	if raw, ok := all[v.cfg.SignInStampClaim]; ok && v.cfg.SignInStampClaim != "" {
+		if err := json.Unmarshal(raw, &stamp); err != nil {
+			return nil, "", invalid("malformed " + v.cfg.SignInStampClaim + " claim")
+		}
+	}
+	groups, err = v.groups(all)
+	return groups, stamp, err
+}
+
 // groups reads the configured groups claim: absent or null means none; it
 // must otherwise be an array of non-empty strings without control
 // characters, within the bounds above. Duplicates are dropped.
-func (v *Verifier) groups(payload []byte) ([]string, error) {
-	var all map[string]json.RawMessage
-	if err := json.Unmarshal(payload, &all); err != nil {
-		return nil, invalid("claims: " + err.Error())
-	}
+func (v *Verifier) groups(all map[string]json.RawMessage) ([]string, error) {
 	raw, ok := all[v.cfg.GroupsClaim]
 	if !ok || string(raw) == "null" {
 		return nil, nil

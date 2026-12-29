@@ -93,6 +93,10 @@
     put in an error what's typed or shown. `signIn.still` must not count as
     activity. Write deadlines are per write and cleared after: over HTTP/2
     one that passes ends an idle stream.
+  - Blocked and signed-out people (spec 040, `core/identity.Access`): the
+    guard is around the `Authenticator`, so never authenticate a person past
+    it. An answer that goes on for long runs under `whileSignedIn`, and a run
+    session made for a person checks `signedOutSince` once it's added.
   - Nodes, invitations and plans (spec 031, `node_handler.go`): a
     Node's spec and its non-hardware status are the server's
     (`nodeServerFields`). Joins, drains, removes and plan applies are

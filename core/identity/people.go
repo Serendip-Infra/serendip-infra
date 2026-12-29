@@ -97,6 +97,10 @@ type PeopleManager interface {
 	// EndSignIns ends the person's browser sign-ins at the provider. Tokens
 	// they already hold aren't touched.
 	EndSignIns(ctx context.Context, id string) error
+	// StampSignIns has the tokens of every later sign-in of the person carry
+	// stamp (Principal.SignInStamp), and answers whether that had to be
+	// changed. Tokens they already hold keep theirs, also when renewed.
+	StampSignIns(ctx context.Context, id, stamp string) (changed bool, err error)
 	// RemovePerson removes the person, and answers nil once they're gone,
 	// also when they already were.
 	RemovePerson(ctx context.Context, id string) error

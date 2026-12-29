@@ -20,6 +20,9 @@ const (
 	// password is theirs: a new link changes it, so an earlier one is
 	// refused (spec 040 plan decision 3).
 	linkStamp = "serendip_link"
+	// signInStamp is the attribute that tells a person's sign-ins apart:
+	// tokens carry the one from their sign-in, renewed or exchanged ones too.
+	signInStamp = "serendip_signin"
 	// linkMakeAction has the link flow make a link for the person and stamp
 	// it's given.
 	linkMakeAction = "make"

@@ -363,6 +363,30 @@ func TestPasswordLink(t *testing.T) {
 	}
 }
 
+func TestStampSignIns(t *testing.T) {
+	f := newFakePeople()
+	d := peopleDirectory(t, f)
+	for i, changed := range []bool{true, false} {
+		if got, err := d.StampSignIns(t.Context(), "u-ann", "s1"); err != nil || got != changed {
+			t.Errorf("time %d: %v, %v", i+1, got, err)
+		}
+	}
+	if p := f.people["u-ann"]; p.attr(signInStamp) != "s1" || p.attr("mobile_number") != "1" || p.Type != "Person" || len(f.writes) != 1 {
+		t.Errorf("stamped: %+v, writes %q", p, f.writes)
+	}
+	// A link made since leaves it, and the other way round.
+	if _, err := d.PasswordLink(t.Context(), "u-ann"); err != nil || f.people["u-ann"].attr(signInStamp) != "s1" {
+		t.Errorf("after a link: %v", err)
+	}
+	if _, err := d.StampSignIns(t.Context(), "u-gone", "s1"); !errors.Is(err, identity.ErrUnknownSubject) {
+		t.Errorf("for nobody: %v", err)
+	}
+	f.ignore = true
+	if _, err := d.StampSignIns(t.Context(), "u-ann", "s2"); !errors.Is(err, reconcile.ErrProviderNotReady) {
+		t.Errorf("not kept: %v", err)
+	}
+}
+
 func TestEndSignInsAndRemovePerson(t *testing.T) {
 	f := newFakePeople()
 	d := peopleDirectory(t, f)

@@ -42,7 +42,8 @@ func (f *fakeSetup) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func TestWriteSetup(t *testing.T) {
 	const settings, unit, person = "/server-config/flow", "/organization-units/" + defaultOUID, "/user-types/" + personTypeID
 	client := func(id, flow string) map[string]any {
-		return map[string]any{"authFlowId": flow, "inboundAuthConfig": []any{map[string]any{"type": "oauth2", "config": map[string]any{"clientId": id}}}}
+		return map[string]any{"authFlowId": flow, "inboundAuthConfig": []any{map[string]any{"type": "oauth2", "config": map[string]any{"clientId": id,
+			"token": map[string]any{"accessToken": map[string]any{"userConfig": map[string]any{"attributes": []any{"username"}}}}}}}}
 	}
 	start := func() *fakeSetup {
 		flows := map[string]any{"userOnboardingFlow": map[string]any{"defaultHandle": "default-flow", "expirySeconds": 86400}, "authFlow": map[string]any{"expirySeconds": 3600}}
@@ -74,7 +75,7 @@ func TestWriteSetup(t *testing.T) {
 			t.Errorf("changed %q, %v, want %q; writes %q", changed(), err, want, f.writes)
 		}
 	}
-	all := []string{SetupLinkStamp, SetupLinkFlow, SetupLinkSettings, SetupSignOutFlow, SetupSignInFlow, SetupSignInUse, SetupOrganization}
+	all := []string{SetupLinkStamp, SetupSignInStamp, SetupTokenStamp, SetupLinkFlow, SetupLinkSettings, SetupSignOutFlow, SetupSignInFlow, SetupSignInUse, SetupOrganization}
 
 	t.Run("sets up, then writes nothing, then puts back", func(t *testing.T) {
 		f := start()
@@ -90,7 +91,16 @@ func TestWriteSetup(t *testing.T) {
 		f.docs[settings]["merged"].(map[string]any)["userOnboardingFlow"].(map[string]any)["expirySeconds"] = 9
 		f.docs[unit]["name"] = "Mine"
 		f.apps["a"]["authFlowId"] = defaultAuthFlowID
-		run(t, f, SetupLinkSettings, SetupSignOutFlow, SetupSignInUse, SetupOrganization)
+		cfg, err := oauthConfig(f.apps["b"])
+		if err != nil {
+			t.Fatal(err)
+		}
+		sent := cfg["token"].(map[string]any)["accessToken"].(map[string]any)["userConfig"].(map[string]any)
+		if !slices.Equal(sent["attributes"].([]any), []any{"username", signInStamp}) {
+			t.Errorf("an assistant's tokens carry %v", sent["attributes"])
+		}
+		sent["attributes"] = []any{"username"}
+		run(t, f, SetupTokenStamp, SetupLinkSettings, SetupSignOutFlow, SetupSignInUse, SetupOrganization)
 		run(t, f)
 	})
 	t.Run("a stamp that isn't a plain text is put back", func(t *testing.T) {
@@ -116,7 +126,7 @@ func TestWriteSetup(t *testing.T) {
 		var begun []string
 		changed, record := recorded(&begun)
 		err := writeSetup(t.Context(), srv.URL, http.DefaultClient, "tok", "", record)
-		if err == nil || !slices.Equal(changed(), all[:3]) || !slices.Equal(begun, all[:4]) {
+		if err == nil || !slices.Equal(changed(), all[:5]) || !slices.Equal(begun, all[:6]) {
 			t.Errorf("changed %q, begun %q, %v", changed(), begun, err)
 		}
 		f.failOn, f.writes = "", nil

@@ -76,6 +76,7 @@ func NewServer(db *sql.DB, bus event.Bus, apiKeys map[string]string, authn ident
 	for _, opt := range opts {
 		opt(&o)
 	}
+	authn = o.access.Guard(authn)
 	engine, stopPolicy := o.policy, func() {}
 	if engine == nil {
 		engine, stopPolicy = NewPolicyEngine(db, bus)
@@ -92,6 +93,16 @@ func NewServer(db *sql.DB, bus event.Bus, apiKeys map[string]string, authn ident
 	apiMux := &authzMux{mux: http.NewServeMux(), a: newAuthorizer(engine, graph.NewSQLiteGraph(db), recordDeniedIn(db), approvals, resourceExistsIn(db), singletonIn(db), versionIDIn(templateVersionStore(db, nil)))}
 	o.investigations = investigationWriter(db, bus, o.investigations)
 	o.runs = newRunSessions(o.investigations, investigationStore(db, bus))
+	o.runs.access = o.access
+	stopAccess := o.access.Watch(func(person string) {
+		if console != nil {
+			console.Sessions.removePerson(person)
+		}
+		o.runs.endPerson(person)
+		if o.terminals != nil {
+			o.terminals.Recheck(person)
+		}
+	})
 	apiMux.pause = o.pause
 	apiMux.setup = o.setupGate
 	o.inner = apiMux.mux
@@ -132,7 +143,7 @@ func NewServer(db *sql.DB, bus event.Bus, apiKeys map[string]string, authn ident
 	// go through AuthMiddleware at all -- it's mounted directly on
 	// topMux, not apiMux, so there's no bypass logic to get wrong inside
 	// a shared handler.
-	v1 := apiHardening(authMiddleware(apiKeys, authn, console, sqlite.NewPrincipalRegistry(db), sponsorLookup(engine), o.runs, nodeCredentialsIn(db), o.setup, recordDeniedIn(db), o.members)(apiMux.mux))
+	v1 := apiHardening(authMiddleware(apiKeys, authn, console, sqlite.NewPrincipalRegistry(db), sponsorLookup(engine), o.runs, nodeCredentialsIn(db), o.setup, recordDeniedIn(db), o.members, o.access)(apiMux.mux))
 	topMux.Handle("/v1/", v1)
 	// Whether setup is awaited, without sign-in (spec 033): the console
 	// asks before it knows how to sign in. With a credential, it's v1's,
@@ -156,7 +167,7 @@ func NewServer(db *sql.DB, bus event.Bus, apiKeys map[string]string, authn ident
 		// after the cross-site return from login the browser withholds the
 		// Strict session cookie from the document request, so the shell
 		// must load without it (spec 016 T001 spike finding 6).
-		console.init(authn)
+		console.init(authn, o.access)
 		console.register(topMux)
 	} else {
 		// Same reasoning as apiMux's catch-all, for paths outside /v1/ and
@@ -173,6 +184,7 @@ func NewServer(db *sql.DB, bus event.Bus, apiKeys map[string]string, authn ident
 		MaxHeaderBytes:    MaxHeaderBytes,
 	}
 	srv.RegisterOnShutdown(stopPolicy)
+	srv.RegisterOnShutdown(stopAccess)
 	return srv
 }
 
@@ -328,6 +340,8 @@ type serverOptions struct {
 	directory identity.Directory
 	// members says which groups a person is in; nil: their token does.
 	members *identity.Memberships
+	// access says who is blocked or was signed out everywhere; nil: nobody.
+	access  *identity.Access
 	runtime reconcile.RuntimeProvider
 	// imagePorts reads an image's ports from its registry (WithImagePorts).
 	imagePorts ImagePortsFunc
@@ -464,6 +478,13 @@ func WithDirectory(d identity.Directory) ServerOption {
 // it, the names in their token do.
 func WithMemberships(m *identity.Memberships) ServerOption {
 	return func(o *serverOptions) { o.members = m }
+}
+
+// WithPersonAccess has a refuse people who are blocked and sign-ins that were
+// ended (spec 040): their requests, console sessions, runs, streams and
+// terminals. Without it, a sign-in lasts as long as its token.
+func WithPersonAccess(a *identity.Access) ServerOption {
+	return func(o *serverOptions) { o.access = a }
 }
 
 // WithConfigSchemas lets Deployments' configuration be checked against

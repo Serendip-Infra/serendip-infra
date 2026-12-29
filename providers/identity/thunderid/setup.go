@@ -22,6 +22,8 @@ const (
 // The names EnsureSetup gives what it changed, for Activity.
 const (
 	SetupLinkStamp    = "the person's link stamp"
+	SetupSignInStamp  = "the person's sign-in stamp"
+	SetupTokenStamp   = "the sign-in stamp in tokens"
 	SetupLinkFlow     = "the link flow"
 	SetupLinkSettings = "the link flow's use and lifetime"
 	SetupSignOutFlow  = "the sign-out flow"
@@ -61,6 +63,12 @@ func writeSetup(ctx context.Context, base string, hc *http.Client, token, organi
 		{SetupLinkStamp, func(b begin) (bool, error) {
 			return putPersonAttribute(ctx, base, hc, token, linkStamp, "Serendip: password link", b)
 		}},
+		{SetupSignInStamp, func(b begin) (bool, error) {
+			return putPersonAttribute(ctx, base, hc, token, signInStamp, "Serendip: sign-in", b)
+		}},
+		// Before the sign-out flow: without that, no new stamp is given out, and
+		// one that the tokens don't carry would keep its person out.
+		{SetupTokenStamp, func(b begin) (bool, error) { return stampTokens(ctx, base, hc, token, b) }},
 		{SetupLinkFlow, flow(linkFlow())},
 		{SetupLinkSettings, func(b begin) (bool, error) { return putLinkSettings(ctx, base, hc, token, b) }},
 		{SetupSignOutFlow, flow(signOutFlow())},
@@ -71,7 +79,12 @@ func writeSetup(ctx context.Context, base string, hc *http.Client, token, organi
 		{SetupSignInUse, func(b begin) (bool, error) { return useSignInFlow(ctx, base, hc, token, signIn, b) }},
 		{SetupOrganization, func(b begin) (bool, error) { return nameOrganization(ctx, base, hc, token, organization, b) }},
 	} {
+		begun := false
 		wrote, err := step.do(func() error {
+			if begun {
+				return nil // one entry, however many writes
+			}
+			begun = true
 			if err := record(ctx, step.name, false); err != nil {
 				return fmt.Errorf("thunderid: %s: not recorded, so not changed: %w", step.name, err)
 			}
@@ -153,6 +166,44 @@ func putLinkSettings(ctx context.Context, base string, hc *http.Client, token st
 		return false, fmt.Errorf("thunderid: use the link flow: %w", err)
 	}
 	return true, nil
+}
+
+// stampTokens has the access tokens of Serendip's clients carry the sign-in
+// stamp.
+func stampTokens(ctx context.Context, base string, hc *http.Client, token string, begin func() error) (wrote bool, err error) {
+	for _, clientID := range []string{DelegateClientID, ClientID} {
+		id, err := findApplication(ctx, base, hc, token, clientID)
+		if err != nil {
+			return wrote, err
+		}
+		if id == "" {
+			continue // an install from before it existed
+		}
+		appURL := base + "/applications/" + url.PathEscape(id)
+		var app map[string]any
+		if err := callJSON(ctx, hc, http.MethodGet, appURL, token, nil, &app); err != nil {
+			return wrote, fmt.Errorf("thunderid: read the %s client: %w", clientID, err)
+		}
+		cfg, err := oauthConfig(app)
+		if err != nil {
+			return wrote, err
+		}
+		added, err := addTokenAttributes(cfg, []string{signInStamp})
+		if err != nil {
+			return wrote, err
+		}
+		if !added {
+			continue
+		}
+		if err := begin(); err != nil {
+			return wrote, err
+		}
+		if err := callJSON(ctx, hc, http.MethodPut, appURL, token, app, nil); err != nil {
+			return wrote, fmt.Errorf("thunderid: update the %s client: %w", clientID, err)
+		}
+		wrote = true
+	}
+	return wrote, nil
 }
 
 // useSignInFlow has Serendip's clients sign people in through flow, where

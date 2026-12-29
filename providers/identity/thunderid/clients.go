@@ -192,7 +192,7 @@ func updateClient(ctx context.Context, base string, hc *http.Client, token, redi
 	}
 	changed := addURI(cfg, "redirectUris", redirectURI)
 	changed = addURI(cfg, "postLogoutRedirectUris", postLogoutURI) || changed
-	added, err := addTokenAttributes(cfg)
+	added, err := addTokenAttributes(cfg, tokenAttributes)
 	if err != nil {
 		return err
 	}
@@ -213,18 +213,18 @@ func updateClient(ctx context.Context, base string, hc *http.Client, token, redi
 
 // addTokenAttributes appends to the access token's attribute allow-list
 // (token.accessToken.userConfig.attributes, spec 017 T001 spike finding 4)
-// each of tokenAttributes it lacks, and reports whether it added any. A
+// each of attributes it lacks, and reports whether it added any. A
 // client without that structure is an error, not something to invent.
-func addTokenAttributes(cfg map[string]any) (bool, error) {
+func addTokenAttributes(cfg map[string]any, attributes []string) (bool, error) {
 	tok, _ := cfg["token"].(map[string]any)
 	at, _ := tok["accessToken"].(map[string]any)
 	user, ok := at["userConfig"].(map[string]any)
 	if !ok {
-		return false, fmt.Errorf("thunderid: the %s client has no token.accessToken.userConfig", ClientID)
+		return false, fmt.Errorf("thunderid: the %v client has no token.accessToken.userConfig", cfg["clientId"])
 	}
 	list, _ := user["attributes"].([]any)
 	added := false
-	for _, a := range tokenAttributes {
+	for _, a := range attributes {
 		if !slices.Contains(list, any(a)) {
 			list = append(list, a)
 			added = true

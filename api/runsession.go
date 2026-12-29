@@ -105,7 +105,9 @@ type runSessions struct {
 	// turns are the chat answers being written: a turn's session is good
 	// while its turn holds it.
 	turns *turnHub
-	now   func() time.Time
+	// access says who is blocked; nil for nobody.
+	access *identity.Access
+	now    func() time.Time
 }
 
 func newRunSessions(writer *reconcile.InvestigationWriter, invs store.Store[resource.InvestigationSpec, resource.InvestigationStatus]) *runSessions {
@@ -207,6 +209,38 @@ func (t *runSessions) end(s *runSession) {
 	s.ended = true
 	s.bodies, s.kept, s.keptLen, s.mask = nil, nil, 0, nil
 	s.mu.Unlock()
+}
+
+// endPerson ends the runs claimed by the person.
+func (t *runSessions) endPerson(person string) {
+	t.mu.Lock()
+	var theirs []*runSession
+	for _, s := range t.byHash {
+		if s.caller.Type == resource.PrincipalPerson && s.caller.ID == person {
+			theirs = append(theirs, s)
+		}
+	}
+	t.mu.Unlock()
+	for _, s := range theirs {
+		t.end(s)
+	}
+}
+
+// signedOutSince reports whether the claimant's sign-in ended since the claim
+// on ctx was let in, or, for a job the server runs for them, whether they're
+// blocked. It's asked once the session is in the table: endPerson finds
+// whatever ends later.
+func (t *runSessions) signedOutSince(ctx context.Context, s *runSession) bool {
+	if in := signInFrom(ctx); in != nil {
+		_, ok, err := in.still(ctx)
+		return err == nil && !ok
+	}
+	return s.caller.Type == resource.PrincipalPerson && t.access.Blocked(s.caller.ID)
+}
+
+// refuseSignedOut answers a claim that signedOutSince refuses.
+func refuseSignedOut(w http.ResponseWriter, reqID string) {
+	WriteProblem(w, http.StatusUnauthorized, "unauthorized", "the sign-in of whoever claims this has ended", reqID)
 }
 
 // leaseCtx is the context lease keeping is written under: the server's
@@ -603,6 +637,14 @@ func (h *runHandler) claim(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		h.sessions.unreserve()
 		writeStoreErr(w, r, err)
+		return
+	}
+	if h.sessions.signedOutSince(ctx, s) {
+		h.sessions.end(s)
+		if _, err := h.sessions.writer.Release(ctx, s.investigation, s.claimID, resource.ReasonRunnerError, "the sign-in of whoever claimed it has ended"); err != nil {
+			log.Printf("api: claim %s: not released (request %s): %v", s.investigation, reqID, err)
+		}
+		refuseSignedOut(w, reqID)
 		return
 	}
 	out := claimResponse{RunToken: token, LeaseExpiresAt: s.expires, Purpose: claimed.Spec.Purpose, Notes: s.mask.apply(claimed.Spec.Notes), Access: s.access}

@@ -115,7 +115,7 @@ type terminalWorld struct {
 	consoleServer http.Handler
 }
 
-func newTerminalWorld(t *testing.T, overTLS bool) *terminalWorld {
+func newTerminalWorld(t *testing.T, overTLS bool, opts ...api.ServerOption) *terminalWorld {
 	t.Helper()
 	w := &terminalWorld{shells: &shells{}, clk: &clock{t: time.Unix(1_800_000_000, 0)}}
 	w.authzWorld = newAuthzWorld(t, func(w *authzWorld) {
@@ -159,7 +159,7 @@ func newTerminalWorld(t *testing.T, overTLS bool) *terminalWorld {
 	fl := &fakeLogin{clk: w.clk}
 	console := &api.Console{Handler: http.NotFoundHandler(), Origin: origin, Login: func() identity.LoginClient { return fl },
 		Sessions: api.NewSessions(api.SessionConfig{Now: w.clk.Now}), Now: w.clk.Now}
-	srv := api.NewServer(w.db, w.bus, map[string]string{"key-ci": "ci"}, w.authn, nil, nil, console, api.WithPolicyEngine(engine), api.WithTerminals(w.m))
+	srv := api.NewServer(w.db, w.bus, map[string]string{"key-ci": "ci"}, w.authn, nil, nil, console, append(opts, api.WithPolicyEngine(engine), api.WithTerminals(w.m))...)
 	w.consoleServer = srv.Handler
 	// Short enough that a stream outliving them is seen.
 	srv.ReadTimeout, srv.WriteTimeout = 300*time.Millisecond, 300*time.Millisecond

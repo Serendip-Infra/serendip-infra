@@ -10,6 +10,8 @@ const reasons: Record<string, string> = {
   expired: "That sign-in took too long or was already used.",
   invalid_request: "The sign-in couldn't be verified.",
   denied: "The sign-in was cancelled or refused.",
+  blocked: "You're blocked from Serendip. Ask an administrator.",
+  signed_out: "You were just signed out everywhere, and that's still finishing. Try again in a minute.",
 };
 
 /** Where a sign-in starts; `returnTo` is where to land afterwards (validated server side too). */

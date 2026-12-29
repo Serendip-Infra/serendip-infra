@@ -74,6 +74,7 @@ var shownFields = map[resource.Kind][]string{
 		"spec.permissions[].dataActions", "spec.permissions[].notDataActions", "spec.assignableScopes[] scope"},
 	resource.KindRoleAssignment: {"spec.principal.type", "spec.principal.id", "spec.roleDefinitionId", "spec.scope scope",
 		"spec.delegation.roleDefinitionIds", "spec.delegation.principalTypes"},
+	resource.KindPersonAccess: {"spec.blocked"},
 	resource.KindApproval: {"spec.action.verb", "spec.action.target scope", "spec.action.cascade", "spec.action.role",
 		"spec.action.address", "spec.action.recoveryPoint ref:RecoveryPoint", "spec.reason", "status.phase", "status.decision.byPolicy"},
 
