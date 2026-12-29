@@ -3,9 +3,11 @@ package api
 import (
 	"context"
 	"errors"
+	"log"
 	"net/http"
 	"sync"
 
+	"github.com/serendip-infra/serendip-infra/core/audit"
 	"github.com/serendip-infra/serendip-infra/core/resource"
 	"github.com/serendip-infra/serendip-infra/core/store"
 )
@@ -29,6 +31,16 @@ func (h *signInSettingsHandler) current(ctx context.Context) (resource.SignInSet
 		return resource.SignInSettings{Metadata: resource.Metadata{Kind: resource.KindSignInSettings}}, false, err
 	}
 	return list[0], true, nil
+}
+
+// links are what everyone signed in may see of the settings. None when they
+// can't be read: no reason to fail what asks.
+func (h *signInSettingsHandler) links(ctx context.Context) resource.SignInSettingsSpec {
+	s, _, err := h.current(ctx)
+	if err != nil {
+		log.Printf("api: the privacy and terms links can't be read (request %s): %v", audit.RequestIDFrom(ctx), err)
+	}
+	return s.Spec
 }
 
 func (h *signInSettingsHandler) get(w http.ResponseWriter, r *http.Request) {

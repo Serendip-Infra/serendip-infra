@@ -21,6 +21,7 @@ import (
 	"github.com/serendip-infra/serendip-infra/core/audit"
 	"github.com/serendip-infra/serendip-infra/core/identity"
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
+	"github.com/serendip-infra/serendip-infra/core/resource"
 )
 
 // Cookie and header names (specs/016-ui-mvp plan.md decisions 3 and 6).
@@ -694,12 +695,22 @@ type sessionInfo struct {
 	Subject       string     `json:"subject,omitempty"`
 	ExpiresAt     *time.Time `json:"expiresAt,omitempty"`
 	IdleExpiresAt *time.Time `json:"idleExpiresAt,omitempty"`
+	// What the sign-in page links to (spec 040), for everyone signed in:
+	// GET /v1/signin/settings takes a role.
+	PrivacyURL string `json:"privacyUrl,omitempty"`
+	TermsURL   string `json:"termsUrl,omitempty"`
 }
 
-// sessionHandler serves GET /v1/session: who the caller is and, for a
-// console session, when it ends.
-func (c *Console) sessionHandler(w http.ResponseWriter, r *http.Request) {
-	info := sessionInfo{Actor: audit.ActorFrom(r.Context()), Method: "bearer"}
+// sessionHandler serves GET /v1/session: who the caller is, the privacy and
+// terms links and, for a console session, when it ends.
+func (c *Console) sessionHandler(links func(context.Context) resource.SignInSettingsSpec) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		c.session(w, r, links(r.Context()))
+	}
+}
+
+func (c *Console) session(w http.ResponseWriter, r *http.Request, links resource.SignInSettingsSpec) {
+	info := sessionInfo{Actor: audit.ActorFrom(r.Context()), Method: "bearer", PrivacyURL: links.PrivacyURL, TermsURL: links.TermsURL}
 	if c != nil {
 		if sess, ok := r.Context().Value(sessionContextKey{}).(*session); ok {
 			abs, idle := c.Sessions.expiries(sess)

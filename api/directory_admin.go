@@ -131,6 +131,14 @@ func (h *directoryAdmin) write(ctx context.Context, d sqlite.DirectoryChange, do
 	return err
 }
 
+// providerAddress is the identity provider's, "" when unknown.
+func (h *directoryAdmin) providerAddress() string {
+	if h.issuer == nil {
+		return ""
+	}
+	return h.issuer()
+}
+
 // explain is an error as it's answered. Nothing in a 5xx comes from err.
 func (h *directoryAdmin) explain(err error) Problem {
 	switch {
@@ -146,8 +154,8 @@ func (h *directoryAdmin) explain(err error) Problem {
 		return Problem{Status: http.StatusConflict, Title: "conflict", Detail: "this group controls the identity provider itself, so it can't be changed here"}
 	case errors.Is(err, identity.ErrUnsupported):
 		where := "your identity provider"
-		if h.issuer != nil && h.issuer() != "" {
-			where += " (" + h.issuer() + ")"
+		if at := h.providerAddress(); at != "" {
+			where += " (" + at + ")"
 		}
 		return Problem{Type: ProblemManagedElsewhere, Status: http.StatusNotImplemented, Title: "managed elsewhere", Detail: "people and groups are managed in " + where + ", not here"}
 	case errors.Is(err, reconcile.ErrProviderNotReady), errors.Is(err, context.DeadlineExceeded):

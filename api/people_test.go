@@ -573,6 +573,9 @@ func TestPeople_NoWayToGainAccess(t *testing.T) {
 	}
 	w.expect("tok-owner", "POST", "/v1/people/sub-ann/passwordLink", nil, 200)
 	cancelled(w.do("tok-owner", "PUT", "/v1/groups/g-devs/members/sub-ann", nil).Body, 1)
+	// In it already, she gains nothing, so a new link stays.
+	w.expect("tok-owner", "POST", "/v1/people/sub-ann/passwordLink", nil, 200)
+	cancelled(w.do("tok-owner", "PUT", "/v1/groups/g-devs/members/sub-ann", nil).Body, 0)
 	w.expect("tok-owner", "POST", "/v1/people/sub-ann/passwordLink", nil, 200)
 	cancelled(w.do("tok-owner", "POST", "/v1/authorization/roleAssignments", assign("group", "g-devs")).Body, 1)
 
@@ -775,6 +778,22 @@ func TestPeople_ProviderAwayOrElsewhere(t *testing.T) {
 	}
 	w.expect("tok-owner", "POST", "/v1/people/sub-ann/block", nil, 200)
 	w.expect("tok-ann", "GET", "/v1/session", nil, 401)
+	blocked := map[string]bool{}
+	for _, p := range readAnswer[[]struct {
+		ID      string
+		Blocked bool
+	}](t, w.do("tok-owner", "GET", "/v1/authorization/principals?type=person", nil).Body) {
+		blocked[p.ID] = p.Blocked
+	}
+	if own, ok := blocked["sub-owner"]; !ok || own || !blocked["sub-ann"] {
+		t.Errorf("who is blocked, elsewhere: %v", blocked)
+	}
+	// Who may only give roles in one project isn't told.
+	w.expect("tok-owner", "POST", "/v1/authorization/roleAssignments", map[string]any{"spec": map[string]any{"principal": map[string]any{"type": "person", "id": "sub-bob"},
+		"roleDefinitionId": policy.UserAccessAdministratorRoleID, "scope": w.scope("projA")}}, 201)
+	if got := w.do("tok-bob", "GET", "/v1/authorization/principals?type=person", nil); got.Code != 200 || strings.Contains(got.Body.String(), `"blocked"`) {
+		t.Errorf("a project's access administrator: %d %s", got.Code, got.Body)
+	}
 	if got := readAnswer[struct{ Managed bool }](t, w.do("tok-owner", "GET", "/v1/account", nil).Body); got.Managed {
 		t.Error("the account says it's managed here")
 	}
@@ -823,6 +842,116 @@ func TestSignInSettings(t *testing.T) {
 	}
 	if got := []int{put("https://example.com/privacy?lang=en#top"), put("https://example.com/2"), put("")}; !slices.Equal(got, []int{201, 200, 200}) {
 		t.Errorf("setting them: %v", got)
+	}
+}
+
+// Everyone signed in gets the two links, with no role at all (criterion 16).
+func TestSession_Links(t *testing.T) {
+	w := newPeopleWorld(t)
+	type links struct{ PrivacyURL, TermsURL string }
+	get := func() links { return readAnswer[links](t, w.do("tok-bob", "GET", "/v1/session", nil).Body) }
+	if got := get(); got != (links{}) {
+		t.Errorf("none set: %+v", got)
+	}
+	want := links{"https://example.com/privacy", "https://example.com/terms"}
+	w.expect("tok-owner", "PUT", "/v1/signin/settings", map[string]any{"spec": map[string]any{"privacyUrl": want.PrivacyURL, "termsUrl": want.TermsURL}}, 201)
+	if got := get(); got != want {
+		t.Errorf("set: %+v", got)
+	}
+	w.expect("tok-bob", "GET", "/v1/signin/settings", nil, 403)
+	w.expect("tok-owner", "PUT", "/v1/signin/settings", map[string]any{"spec": map[string]any{}}, 200)
+	if got := get(); got != (links{}) {
+		t.Errorf("cleared: %+v", got)
+	}
+}
+
+// What the console's pages show, as the checks behind each change decide it.
+func TestPeople_WhatOneMayChange(t *testing.T) {
+	w := newPeopleWorld(t)
+	w.dir.members["g-owners"] = []string{"sub-bob"}
+	needsOwner := func(tok, person string) bool {
+		t.Helper()
+		got := w.do(tok, "GET", "/v1/people/"+person, nil)
+		if got.Code != 200 {
+			t.Fatalf("%s reads %s: %d %s", tok, person, got.Code, got.Body)
+		}
+		return readAnswer[struct{ NeedsOwner bool }](t, got.Body).NeedsOwner
+	}
+	for _, tt := range []struct {
+		tok, person string
+		want        bool
+	}{
+		{"tok-users", "sub-ann", false},
+		{"tok-users", "sub-owner", true},
+		{"tok-users", "sub-bob", true}, // through a group
+		{"tok-users", "sub-groups", true},
+		{"tok-owner", "sub-bob", false},
+		{"tok-groups", "sub-bob", false}, // may change nobody: their roles say so
+	} {
+		if got := needsOwner(tt.tok, tt.person); got != tt.want {
+			t.Errorf("%s on %s: needsOwner %v", tt.tok, tt.person, got)
+		}
+		// The page and the refusal agree.
+		if code := w.do(tt.tok, "POST", "/v1/people/"+tt.person+"/signOut", nil).Code; tt.tok == "tok-users" && (code == 403) != tt.want {
+			t.Errorf("%s signs %s out: %d", tt.tok, tt.person, code)
+		}
+	}
+	for _, tt := range []struct {
+		tok, group string
+		want       bool
+	}{{"tok-groups", "g-plain", false}, {"tok-groups", "g-devs", true}, {"tok-groups", "g-idp", false}, {"tok-owner", "g-devs", false}, {"tok-users", "g-devs", false}} {
+		if got := readAnswer[struct{ NeedsRoles bool }](t, w.do(tt.tok, "GET", "/v1/groups/"+tt.group, nil).Body); got.NeedsRoles != tt.want {
+			t.Errorf("%s on %s: needsRoles %v", tt.tok, tt.group, got.NeedsRoles)
+		}
+	}
+}
+
+// One's own roles need no right to read who has which role.
+func TestAccount_OwnRoles(t *testing.T) {
+	w := newPeopleWorld(t)
+	w.dir.members["g-devs"] = []string{"sub-ann"}
+	type held struct {
+		Role  string
+		Scope resource.Scope
+		Group *struct{ ID, Name string }
+	}
+	roles := func(tok string) []held {
+		t.Helper()
+		got := w.do(tok, "GET", "/v1/account", nil)
+		if got.Code != 200 || !strings.Contains(got.Body.String(), `"roles":[`) {
+			t.Fatalf("%s: %d %s", tok, got.Code, got.Body)
+		}
+		return readAnswer[struct{ Roles []held }](t, got.Body).Roles
+	}
+	if got := roles("tok-users"); len(got) != 1 || got[0].Role != "User Administrator" || !got[0].Scope.IsRoot() || got[0].Group != nil {
+		t.Errorf("a role of their own: %+v", got)
+	}
+	if got := roles("tok-ann"); len(got) != 1 || got[0].Role != "Contributor" || got[0].Scope != w.scope("projA") || got[0].Group == nil || got[0].Group.Name != "devs" {
+		t.Errorf("through a group: %+v", got)
+	}
+	if got := roles("tok-bob"); len(got) != 0 {
+		t.Errorf("none: %+v", got)
+	}
+}
+
+// The role definitions say which a person can hold, and where.
+func TestRoleDefinitions_ForPeople(t *testing.T) {
+	w := newPeopleWorld(t)
+	type def struct {
+		Metadata                              struct{ ID string }
+		AssignableToPeople, WholePlatformOnly bool
+	}
+	for _, d := range readAnswer[[]def](t, w.do("tok-owner", "GET", "/v1/authorization/roleDefinitions", nil).Body) {
+		for _, tt := range []struct {
+			at   resource.Scope
+			says bool
+		}{{resource.RootScope, d.AssignableToPeople}, {w.scope("projA"), d.AssignableToPeople && !d.WholePlatformOnly}} {
+			got := w.do("tok-owner", "POST", "/v1/authorization/roleAssignments", map[string]any{"spec": map[string]any{
+				"principal": map[string]any{"type": "person", "id": "sub-1"}, "roleDefinitionId": d.Metadata.ID, "scope": tt.at}})
+			if (got.Code == 201) != tt.says {
+				t.Errorf("%s at %s: said %v, answered %d %s", d.Metadata.ID, tt.at, tt.says, got.Code, got.Body)
+			}
+		}
 	}
 }
 

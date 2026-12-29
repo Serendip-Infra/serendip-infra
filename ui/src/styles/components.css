@@ -1761,6 +1761,19 @@ legend {
   gap: var(--space-3);
 }
 
+/* The search box over a list. */
+.input--find {
+  max-width: 420px;
+}
+
+/* A choice of several out of many, in a dialog. */
+.pick-list {
+  display: grid;
+  gap: var(--space-1);
+  max-height: 280px;
+  overflow-y: auto;
+}
+
 /* On a phone a table scrolls inside its box, so what a row is about keeps room for its words. */
 @media (max-width: 640px) {
   .table td:first-child {

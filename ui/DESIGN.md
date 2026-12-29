@@ -157,7 +157,11 @@ review; "Start empty" is never preselected there.
 | Trace waterfall | A trace's spans as table rows (spec 025): name indented by depth (classes `waterfall-depth-N`, never inline style), component, duration, and an SVG bar placed by start time in `--chart-series`, a failed span's in `--danger` with an "Error" status word. Choosing a span lists its attributes. |
 | Terminal (screen) | A shell in an app's instance (spec 035 T033): what to know first, as `.notes`, then the screen (`.shell-box`), which fills the page. Its state is a `StatusText` in words above it, and its end stays there with "Open again". Ctrl+C copies when something is selected and Ctrl+V pastes, as everywhere else. The shell takes Tab, so Ctrl+Shift+Enter moves the focus out, and the page says so. Colours come from the tokens, a program's own are kept readable (4.5:1). |
 | `AvailabilityGate` | A feature that needs an optional package: the feature once ready, otherwise the section greyed out (sunken surface, muted text) with the package's state, why, and the package's name. Nothing is mocked in its place. |
-| `DeleteConfirm` | A `Dialog` that asks before a delete (spec 019): what goes with it, counted by kind and named, with every ID one click away; a note when secrets' values or files are erased, the volumes that were never backed up by name, what calls or uses it; and the DELETE request. When other things or data go too, the name must be typed. The server records the delete as an Approval; the screen then opens it. |
+| `DeleteConfirm` | A `Dialog` that asks before a delete (spec 019): what goes with it, counted by kind and named, with every ID one click away; a note when secrets' values or files are erased, the volumes that were never backed up by name, what calls or uses it; and the DELETE request. When other things or data go too, the name must be typed. The server records the delete as an Approval; the screen then opens it. `words` replaces "Delete" where a person would say something else (removing someone, taking them out of a group), `goes` lists what goes too and isn't in the ownership graph, and `mustTypeWord` always asks for that word. |
+| `LinkBox` (`screens/people/parts`) | A password link, shown once with its Copy button and when it ends. It's in component state only, and gone when the box closes. |
+| `RolesTable`, `GiveRole` (`screens/people/parts`) | Someone's or a group's roles: which, where, and whether it's their own or through a group; and giving one. |
+| `.input--find` | The search box over a list, no wider than what's typed in it. |
+| `.pick-list` | Choosing several out of many in a dialog: checkboxes in a box that scrolls. |
 | `Dialog` | The browser's own modal dialog: focus stays inside, Escape closes it, and focus returns to what opened it. |
 | `Actions`, `More` | A page's action bar and its drop-down, three dots, for what's done to the thing on the page. What's set up once is in Settings. Arrow keys, Home, End and Escape work; an action that can't be used stays listed with its reason; deleting is last and red. |
 | `OrderList` | The order versions move through the environments (spec 035): a list of stops, each dragged by the handle at its end or moved with the arrow keys on it. A stop takes versions from the one above, and its "from" field follows while it's dragged. One environment may lead to several by choosing the same "from". Escape puts it back, and nothing is sent before "Save order". |
@@ -218,6 +222,14 @@ goes in its muted second line), `WithPanel` and `SidePanel` show the chosen one.
   who gets what, where, before it's given. No role is chosen for the person.
 - A role from higher up links to where it was given: it's changed there.
 - An identifier is shown only when a name doesn't tell two people apart.
+- **People and groups** (spec 040): the list says who and how they are, never
+  roles; those are on the person's page. What the caller may not do to someone
+  is said once, on the page, with the reason the server gives (`needsOwner`,
+  `needsRoles`). A person's own page sends them to Your account.
+- When people are managed at another identity provider, the pages say so and
+  link there. They still list who has signed in, and still block.
+- What can't be read is said ("Your roles don't show who has which role"),
+  never shown as none.
 
 ### A page about one number
 

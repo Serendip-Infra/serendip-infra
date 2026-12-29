@@ -484,7 +484,8 @@ Login routes are rate limited per client address. Errors go to
   checks, not `SameSite`, are what keep an app's page from acting as a
   signed-in person (RP-307).
 - **`GET /v1/session`** says who the caller is and when the session ends.
-  It never returns a credential.
+  It never returns a credential. It also has the privacy and terms links that
+  are set, since someone with no role can't read `/v1/signin/settings`.
 
 ### Expiry, refresh and removing someone
 
@@ -633,6 +634,9 @@ written and again once it's done; without the first entry nothing is written (`p
 
 - **The link and sign-out flows start only for a caller with ThunderID's
   permission to manage people.**
+- **The link flow ends on a page** that says the password is set. ThunderID's
+  page would otherwise leave the form as it was. Only a caller that asks for
+  pages (`verbose`) is shown it; for others the flow is complete at once.
 - **ThunderID's own *invite a user* stops working**, since 1.0.4 has one
   onboarding flow at a time and starts it in no other way.
 - **An operator's own sign-in flow stays.** The clients move only from
@@ -749,6 +753,8 @@ A directory may also be a `PeopleManager` and a `GroupManager` (`core/identity/p
   (approvals.md).
 - **Changing one's own password** takes the old one, entered at the identity provider within 5 minutes ("The password again"), and signs the person out
   everywhere. The console and the CLI can do it.
+- **`GET /v1/account`** has the person's own roles, their groups' too, so they need no right to read role assignments. `managedAt` is where their account
+  is kept when that's another identity provider.
 - **Another identity provider** may not be managed from here. Then these routes answer 501 and say where people are managed; blocking and signing out still work.
 
 - **People and groups go by ID.** A name can be used again; an ID can't.

@@ -94,7 +94,7 @@ export function App() {
 
   return (
     // Until its names are known an address opens nothing, so the frame is the platform's.
-    <SignedIn path={names === "ready" ? path : "/projects"} query={names === "ready" ? query : new URLSearchParams()} actor={session.info.actor} onSignOut={handleSignOut} unfinished={setup?.state === "installed"}>
+    <SignedIn path={names === "ready" ? path : "/projects"} query={names === "ready" ? query : new URLSearchParams()} info={session.info} onSignOut={handleSignOut} unfinished={setup?.state === "installed"}>
       <ErrorBoundary at={path}>
         <Suspense fallback={<LoadingState what="the page" />}>
           {names === "ready" ? (
@@ -116,7 +116,7 @@ export function App() {
   );
 }
 
-function SignedIn({ path, query, actor, onSignOut, unfinished, children }: { path: string; query: URLSearchParams; actor: string; onSignOut: () => void; unfinished: boolean; children: React.ReactNode }) {
+function SignedIn({ path, query, info, onSignOut, unfinished, children }: { path: string; query: URLSearchParams; info: SessionInfo; onSignOut: () => void; unfinished: boolean; children: React.ReactNode }) {
   // Paused after a restore (spec 038): said on every page until someone
   // resumes. Anyone who can't read the review gets nothing here, and the
   // server's 409 says why on their first change.
@@ -160,7 +160,7 @@ function SignedIn({ path, query, actor, onSignOut, unfinished, children }: { pat
   // The bell's firing counts, by severity (spec 024).
   const alerts = usePoll((s) => apiFetch<AlertSummary>("GET", "/v1/alerts/summary", undefined, s), 30_000, "bell");
   return (
-    <Shell path={path} query={query} opens={opens} actor={actor} onSignOut={onSignOut} banner={banner} waiting={waiting === "0" ? undefined : waiting} alerts={alerts.data}>
+    <Shell path={path} query={query} opens={opens} actor={info.actor} links={{ privacy: info.privacyUrl, terms: info.termsUrl }} onSignOut={onSignOut} banner={banner} waiting={waiting === "0" ? undefined : waiting} alerts={alerts.data}>
       {children}
     </Shell>
   );

@@ -57,7 +57,7 @@ const comp = "/projects/p1/applications/a1/components/c1";
 describe("the menus", () => {
   it("have the order the spec gives, everywhere", () => {
     const words = (k: MenuKind) => menus[k].map((g) => g.map((e) => e.label).join(", "));
-    expect(words("platform")).toEqual(["Home, Projects", "Alerts, Incidents, Approvals, Activity", "Nodes, Packages, Backup, Costs, Templates", "Settings"]);
+    expect(words("platform")).toEqual(["Home, Projects", "Alerts, Incidents, Approvals, Activity", "People, Groups", "Nodes, Packages, Backup, Costs, Templates", "Settings"]);
     expect(words("project")).toEqual(["Overview, Activity", "Apps, Secrets, Volumes", "Alerts, Incidents, Delivery, Costs", "Settings"]);
     expect(words("component")).toEqual(["Overview, Activity", "Deployments, Builds", "Logs, Metrics, Traces, Network, Alerts, Costs", "Terminal, Settings"]);
     for (const kind of ["project", "application", "component"] as const) expect(words(kind)[0]).toBe("Overview, Activity");

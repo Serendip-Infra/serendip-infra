@@ -337,6 +337,9 @@ export interface SessionInfo {
   subject?: string;
   expiresAt?: string;
   idleExpiresAt?: string;
+  /** What the sign-in page links to, for everyone (spec 040). */
+  privacyUrl?: string;
+  termsUrl?: string;
 }
 
 /** RFC 7807 problem+json, as api/problem.go writes it. */
@@ -382,7 +385,7 @@ export interface RoleDefinitionSpec {
  * GET /v1/authorization/roleDefinitions: built-ins are marked, and the
  * server says which roles an agent may hold (spec 018).
  */
-export type RoleDefinition = Resource<RoleDefinitionSpec, BaseStatus> & { builtIn: boolean; assignableToAgents?: boolean; assignableToWorkloads?: boolean };
+export type RoleDefinition = Resource<RoleDefinitionSpec, BaseStatus> & { builtIn: boolean; assignableToAgents?: boolean; assignableToWorkloads?: boolean; assignableToPeople?: boolean; wholePlatformOnly?: boolean };
 
 /** "workload" is a Deployment's own identity (spec 036); "node" a joined machine (spec 031). */
 export type PrincipalType = "person" | "group" | "apiKey" | "agent" | "workload" | "node";
@@ -421,6 +424,8 @@ export interface KnownPrincipal {
   lastSeen: string;
   /** A workload's Deployment (spec 036). */
   deployment?: string;
+  /** A person Serendip refuses (spec 040). */
+  blocked?: boolean;
 }
 
 /** Where a directory answer came from: the identity provider now, or sign-ins. */

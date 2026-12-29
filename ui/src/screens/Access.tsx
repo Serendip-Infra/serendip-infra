@@ -294,7 +294,7 @@ export function AccessControl({ scope, name, envs, envsUnread = false, crumbs, i
  * RemoveAssignment asks before taking a role away, and shows the request.
  * The server refuses to remove the last Owner of the whole platform (409).
  */
-function RemoveAssignment({ assignment, role, who, place, onDone, onClose }: { assignment: RoleAssignment; role: string; who: string; place: string; onDone: () => void; onClose: () => void }) {
+export function RemoveAssignment({ assignment, role, who, place, onDone, onClose }: { assignment: RoleAssignment; role: string; who: string; place: string; onDone: () => void; onClose: () => void }) {
   const me = useMyName();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<ApiError | NetworkError>();

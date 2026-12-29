@@ -102,28 +102,7 @@
     "operations": ["GET /v1/graph/{kind}/{id}/blast-radius"]
   },
   {
-    "reason": "The People, Groups and Account pages come with spec 040 T016.",
-    "operations": [
-      "GET /v1/people",
-      "POST /v1/people",
-      "GET /v1/people/{id}",
-      "DELETE /v1/people/{id}",
-      "POST /v1/people/{id}/passwordLink",
-      "POST /v1/people/{id}/block",
-      "POST /v1/people/{id}/unblock",
-      "POST /v1/people/{id}/signOut",
-      "GET /v1/groups",
-      "POST /v1/groups",
-      "GET /v1/groups/{id}",
-      "PUT /v1/groups/{id}",
-      "DELETE /v1/groups/{id}",
-      "PUT /v1/groups/{id}/members/{person}",
-      "DELETE /v1/groups/{id}/members/{person}",
-      "GET /v1/account",
-      "POST /v1/account/password",
-      "POST /v1/account/signOut",
-      "GET /v1/signin/settings",
-      "PUT /v1/signin/settings"
-    ]
+    "reason": "The privacy and terms links are set once, with the CLI (serendip signin settings set): two links aren't worth a settings page. Everyone sees them, from GET /v1/session.",
+    "operations": ["GET /v1/signin/settings", "PUT /v1/signin/settings"]
   }
 ]

@@ -2,6 +2,7 @@ package policy
 
 import (
 	"maps"
+	"slices"
 
 	"github.com/serendip-infra/serendip-infra/core/resource"
 )
@@ -369,6 +370,13 @@ const (
 // rootOnlyRoles act on the whole install, so anywhere but "/" they'd grant
 // nothing.
 var rootOnlyRoles = []string{UserAdministratorRoleID, GroupsAdministratorRoleID}
+
+// RootOnly reports whether a role can be given only at "/".
+func RootOnly(id string) bool { return slices.Contains(rootOnlyRoles, id) }
+
+// PersonMayHold reports whether a role can be given to a person or a group:
+// every one but Node Agent, which is a machine's own.
+func PersonMayHold(id string) bool { return id != NodeAgentRoleID }
 
 // builtInRoles mirror Azure's built-in roles of the same names and meaning
 // (spec.md "Built-in roles").

@@ -80,6 +80,15 @@ const backup = area(() => import("./screens/PlatformBackup"));
 const PlatformBackupPage = backup.page((m) => m.PlatformBackupPage);
 const PlatformBackupDetail = backup.page((m) => m.PlatformBackupDetail);
 const PlatformRestorePage = backup.page((m) => m.PlatformRestorePage);
+const people = area(() => import("./screens/People"));
+const PeopleList = people.page((m) => m.PeopleList);
+const AddPerson = people.page((m) => m.AddPerson);
+const PersonPage = people.page((m) => m.PersonPage);
+const groups = area(() => import("./screens/Groups"));
+const GroupList = groups.page((m) => m.GroupList);
+const GroupPage = groups.page((m) => m.GroupPage);
+const account = area(() => import("./screens/Account"));
+const AccountPage = account.page((m) => m.AccountPage);
 const secrets = area(() => import("./screens/Secrets"));
 const SecretList = secrets.page((m) => m.SecretList);
 const SecretPage = secrets.page((m) => m.SecretPage);
@@ -267,6 +276,12 @@ export const routes: Route[] = [
   { at: "/nodes/:id", area: nodes, show: (p) => <NodeDetail id={p.id!} /> },
   { at: "/nodes/:id/activity", area: activity, show: (p) => <ActivityPage scope={{ kind: "Node", id: p.id! }} /> },
   { at: "/nodes/:id/volumes", area: nodes, show: (p) => <NodeVolumes id={p.id!} /> },
+  { at: "/people", area: people, show: () => <PeopleList /> },
+  { at: "/people/new", area: people, show: () => <AddPerson /> },
+  { at: "/people/:id", area: people, show: (p) => <PersonPage key={p.id} id={p.id!} /> },
+  { at: "/groups", area: groups, show: () => <GroupList /> },
+  { at: "/groups/:id", area: groups, show: (p) => <GroupPage key={p.id} id={p.id!} /> },
+  { at: "/account", area: account, show: () => <AccountPage /> },
   { at: "/activity", area: activity, show: () => <ActivityPage /> },
   { at: "/activity/:id", area: activity, show: (p) => <ActivityDetail id={p.id!} /> },
   { at: "/approvals", area: approvals, show: () => <ApprovalList /> },

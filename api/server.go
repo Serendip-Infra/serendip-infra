@@ -930,10 +930,11 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		readiness.agentChannel = opts.agentChannel.Readiness
 	}
 	readiness.Register(apiMux)
-	(&signInSettingsHandler{
+	signInSettings := &signInSettingsHandler{
 		settings: sqlite.NewStore[resource.SignInSettingsSpec, resource.SignInSettingsStatus](db, resource.KindSignInSettings).SetBus(bus),
 		mu:       &sync.Mutex{},
-	}).Register(apiMux)
+	}
+	signInSettings.Register(apiMux)
 	az := &AuthorizationHandler{
 		engine:       engine,
 		assignments:  sqlite.NewStore[resource.RoleAssignmentSpec, resource.RoleAssignmentStatus](db, resource.KindRoleAssignment).SetBus(bus),
@@ -956,7 +957,7 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	peopleHandler{people}.Register(apiMux)
 	groupsHandler{people}.Register(apiMux)
 	accountHandler{people, console}.Register(apiMux)
-	apiMux.HandleFunc("GET /v1/session", console.sessionHandler)
+	apiMux.HandleFunc("GET /v1/session", console.sessionHandler(signInSettings.links))
 	// Catch-all for anything under /v1/ that doesn't match a registered
 	// kind/graph/registry route -- without this, an unmatched /v1/ path
 	// falls through to Go's default plain-text 404, violating acceptance
@@ -978,6 +979,7 @@ func newDirectoryAdmin(db *sql.DB, bus event.Bus, az *AuthorizationHandler, opts
 	if opts.metadata != nil {
 		h.issuer = opts.metadata.Issuer
 	}
+	az.blocked = access.Blocked
 	if opts.managers != nil {
 		az.cancelLinks, az.ownersRemain, az.removing = h.cancelLinks, h.ownersRemain, h.removing
 	}

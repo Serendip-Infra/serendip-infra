@@ -278,5 +278,5 @@ func (e *Engine) IsRootOwner(ctx context.Context, p Principal) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return slices.ContainsFunc(all, func(a resource.RoleAssignment) bool { return ownsRoot(a) && appliesTo(a.Spec, p) }), nil
+	return slices.ContainsFunc(all, func(a resource.RoleAssignment) bool { return ownsRoot(a) && AppliesTo(a.Spec, p) }), nil
 }

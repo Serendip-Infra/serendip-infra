@@ -219,7 +219,15 @@ func linkFlow() map[string]any {
 				"prompts": []any{node{"inputs": []any{flowInput("input_password", "password", "PASSWORD_INPUT")},
 					"action": node{"ref": "set", "nextNode": "latest"}}}},
 			find("latest", "save"),
-			taskNode("save", "CredentialSetter", "end"),
+			taskNode("save", "CredentialSetter", "saved"),
+			// Without a page that says so, ThunderID's leaves the form as it
+			// was, as if nothing had happened (T016). Only the end follows it,
+			// and a used link doesn't open it again.
+			node{"id": "saved", "type": "PROMPT", "next": "end",
+				"meta": node{"components": []any{
+					pageText("saved_title", "HEADING_1", "Your password is set"),
+					pageText("saved_text", "BODY_1", "You can close this page and sign in."),
+				}}},
 			endNode(),
 		},
 	}

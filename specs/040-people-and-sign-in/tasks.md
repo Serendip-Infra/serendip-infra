@@ -251,6 +251,20 @@ clusters: spec 035's `serendipd` and its backup, the update, a second backup, th
 - **Files:** `ui/src/screens/{People,Groups,Account}.tsx`, `ui/src/lib/menus.ts`, `App.tsx`.
 - **Verify:** component tests; the console checks; criteria 1 to 7 by hand on `serendip-t040`.
 
+**Done as** (2026-12-29): People, a person, Add a person, Groups, a group and Your account, as in the mockup. `testdata/t016/walk.mjs` goes through criteria 1 to 7 in two
+browsers on `serendip-t040`, one the administrator's and one the added person's: all pass, and no password or link is in Activity, the approvals or the log.
+- **Criterion 4's CLI, API and assistant** are `TestPersonAccess_Live`'s, which passes. It failed once in four runs, with several sign-ins in one second (RP-364).
+- **ThunderID's page said nothing after *Set password*** (the open question from T012): the form stayed as if it had failed. The link flow now ends on a page that says it's set.
+  `serendipd` updates the flow by itself. A used link, and its form sent again, still do nothing.
+- **Privacy and terms links** are under the person's name for everyone, from `GET /v1/session`. Only the CLI sets them (`console-omissions.json`).
+- **The server says beforehand** what the caller can't do to someone (`needsOwner`, `needsRoles`), so the page gives the reason instead of a button that fails.
+- **Differences from the mockup:** "their password link stopped working" shows only to whoever made the change, right then, since the API doesn't keep it. Giving a role again that failed while adding
+  someone ends their link, so the page makes a new one by itself. A person's page doesn't list roles that come from a group around their group.
+- **With another identity provider** the pages are covered by component tests with the API's real answers (501), not tried against a live one.
+- **`contract-guardian`** found four small things, all fixed: the pages said "sees nothing" where a group around a group may bring a role; who is blocked was told to anyone who gives roles in one project;
+  a removal's dialog left the roles out when they couldn't be read; and adding someone already in a group ended their password link.
+- **For T019:** `testdata/t016/up.py` starts a separate `serendipd` for the walk.
+
 ## Closing
 
 ### T017: Cost and docs [A]

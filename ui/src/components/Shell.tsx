@@ -9,7 +9,7 @@ import { entryPath, isCurrent, kindOf, menus, settingsTabs, tabOf, type Entry } 
 import { Link, useLocation } from "../lib/router";
 import { EnvironmentSwitch, ProjectSwitch } from "./EnvironmentSwitch";
 import { Icon } from "./Icon";
-import { PersonMenu } from "./PersonMenu";
+import { PersonMenu, type LegalLinks } from "./PersonMenu";
 import { Toast } from "./Small";
 import { Tabs } from "./Tabs";
 
@@ -22,7 +22,7 @@ const enc = encodeURIComponent;
 /** Each kind's list, as the way back from one of them. */
 const thingLists: Record<Thing["kind"], string> = { secret: "All secrets", node: "All nodes" };
 /** Pages in no menu still say what they are in the top bar. */
-const others: Record<string, string> = { applications: "App groups", secrets: "Secrets", volumes: "Volumes", access: "Access control", setup: "Setup" };
+const others: Record<string, string> = { applications: "App groups", secrets: "Secrets", volumes: "Volumes", access: "Access control", setup: "Setup", account: "Your account" };
 const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent);
 
 /**
@@ -35,6 +35,7 @@ export function Shell({
   path,
   query,
   actor,
+  links,
   onSignOut,
   banner,
   waiting,
@@ -46,6 +47,8 @@ export function Shell({
   query: URLSearchParams;
   /** Who is signed in; undefined if the server didn't say. */
   actor: string | undefined;
+  /** The operator's privacy and terms pages. */
+  links?: LegalLinks;
   onSignOut: () => void;
   banner?: ReactNode;
   waiting?: string | undefined;
@@ -141,7 +144,7 @@ export function Shell({
             ))}
           </ul>
         ))}
-        <PersonMenu person={person} onSignOut={onSignOut} />
+        <PersonMenu person={person} {...(links ? { links } : {})} onSignOut={onSignOut} />
       </nav>
       {open && <div className="side-veil" onClick={() => setOpen(false)} />}
 

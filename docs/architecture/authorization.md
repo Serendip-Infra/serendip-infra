@@ -734,6 +734,13 @@ Administrator fill a role-assignable group.)
 - **Someone being removed** can't be given a role, nor sponsor an agent.
 - **The handlers hold `LockAssignments`** over the checks and the change, calls
   to the identity provider included (RP-380).
+- **What the console is told beforehand:** `needsOwner` on `GET /v1/people/{id}`
+  and `needsRoles` on `GET /v1/groups/{id}` say that the caller would be
+  refused, and `blocked` on `/v1/authorization/principals` who is blocked,
+  to those who may read people.
+  They're for showing only: each change is decided again when it's asked for.
+- **Role definitions** say which roles a person may hold (`assignableToPeople`)
+  and which are given only at `/` (`wholePlatformOnly`).
 - **One's own account** (`/v1/account`) needs no role. Only the person changes
   it, not an assistant.
 - **What the sign-in page links to** (`/v1/signin/settings`) is an Owner's to

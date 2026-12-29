@@ -163,10 +163,19 @@ export function DeleteConfirm({
   note,
   warning,
   path: fixedPath,
+  words = { title: `Delete ${noun} ${target.name ?? target.id}?`, confirm: `Delete ${noun}`, busy: "Deleting…", intro: undefined },
+  goes = [],
+  mustTypeWord,
   onDeleted,
   onCancel,
 }: Target & {
   cascade: boolean;
+  /** Its own words, where "delete" isn't one a person would use: removing someone, taking them out of a group. */
+  words?: { title: string; confirm: string; busy: string; intro?: string | undefined };
+  /** What goes with it that the ownership graph doesn't hold. */
+  goes?: ReactNode[];
+  /** What to type before it can be pressed, whatever goes with it. */
+  mustTypeWord?: string;
   /** What to call it, when its kind isn't a plain word ("package"). */
   noun?: string;
   /** What else the delete takes with it, such as stored data. */
@@ -186,8 +195,9 @@ export function DeleteConfirm({
   // name, when other things or data go too.
   const [typed, setTyped] = useState("");
   const name = target.name ?? target.id;
+  const word = mustTypeWord ?? name;
   const others = (removed.refs ?? []).filter((r) => r.kind !== target.kind || r.id !== target.id);
-  const mustType = others.length > 0 || volumes > 0;
+  const mustType = mustTypeWord !== undefined || others.length > 0 || volumes > 0;
 
   async function remove() {
     setBusy(true);
@@ -201,8 +211,15 @@ export function DeleteConfirm({
   }
 
   return (
-    <Dialog title={`Delete ${noun} ${name}?`} onClose={onCancel} busy={busy}>
-      <p>{others.length > 0 ? "This goes with it, and can't be undone:" : "This can't be undone."}</p>
+    <Dialog title={words.title} onClose={onCancel} busy={busy}>
+      <p>{words.intro ?? (others.length > 0 ? "This goes with it, and can't be undone:" : "This can't be undone.")}</p>
+      {goes.length > 0 && (
+        <ul className="plain-list">
+          {goes.map((g, i) => (
+            <li key={i}>{g}</li>
+          ))}
+        </ul>
+      )}
       {removed.error ? (
         <Notice tone="danger">
           <p>What this would remove couldn't be listed: {removed.error.message}</p>
@@ -230,14 +247,14 @@ export function DeleteConfirm({
       {warning && <Notice>{warning}</Notice>}
       {note && <p className="field-hint">{note}</p>}
       {failure && <DeleteFailure error={failure} />}
-      {removed.refs && mustType && <TextField id="confirm-name" label={`Type ${name} to confirm`} value={typed} onChange={(e) => setTyped(e.target.value)} disabled={busy} />}
+      {removed.refs && mustType && <TextField id="confirm-name" label={`Type ${word} to confirm`} value={typed} onChange={(e) => setTyped(e.target.value)} disabled={busy} />}
       <ApiEquivalent request={{ method: "DELETE", path }} />
       <div className="form-actions">
         <button type="button" className="button" onClick={onCancel} disabled={busy}>
           Cancel
         </button>
-        <button type="button" className="button button--danger" onClick={remove} disabled={busy || !removed.refs || (mustType && typed.trim() !== name)}>
-          {busy ? "Deleting…" : `Delete ${noun}`}
+        <button type="button" className="button button--danger" onClick={remove} disabled={busy || !removed.refs || (mustType && typed.trim() !== word)}>
+          {busy ? words.busy : words.confirm}
         </button>
       </div>
     </Dialog>
@@ -273,7 +290,11 @@ function DeleteFailure({ error }: { error: ApiError | NetworkError }) {
         : (error.detail ?? error.title);
   return (
     <Notice tone="danger">
-      <p>{detail} Nothing was deleted.</p>
+      <p>
+        {detail}
+        {/* After a 5xx it may have been: the detail says what's known. */}
+        {error.status < 500 && " Nothing was deleted."}
+      </p>
       {error.requestId && (
         <p className="request-id">
           Request ID <span className="mono">{error.requestId}</span>

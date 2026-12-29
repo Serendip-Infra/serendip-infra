@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/serendip-infra/serendip-infra/core/audit"
@@ -32,6 +33,53 @@ func (h accountHandler) Register(mux Mux) {
 type accountView struct {
 	personDetail
 	Managed bool `json:"managed"`
+	// ManagedAt is that provider's address.
+	ManagedAt string `json:"managedAt,omitempty"`
+	// Roles are what the caller holds, whether or not they may read who has
+	// which role.
+	Roles []heldRole `json:"roles"`
+}
+
+// heldRole is a role of the caller's own. Group is the one it comes through.
+type heldRole struct {
+	ID    string         `json:"id"` // the assignment's
+	Role  string         `json:"role"`
+	Scope resource.Scope `json:"scope"`
+	Group *groupRef      `json:"group,omitempty"`
+}
+
+type groupRef struct {
+	ID   string `json:"id"`
+	Name string `json:"name,omitempty"`
+}
+
+func (h accountHandler) roles(ctx context.Context, caller policy.Principal, groups []groupView) ([]heldRole, error) {
+	all, err := h.az.engine.Assignments(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := []heldRole{}
+	for _, a := range all {
+		if !policy.AppliesTo(a.Spec, caller) {
+			continue
+		}
+		role, ok, err := h.az.engine.Role(ctx, a.Spec.RoleDefinitionID)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			continue // it grants nothing
+		}
+		held := heldRole{ID: a.Metadata.ID, Role: role.RoleName, Scope: a.Spec.Scope}
+		if p := a.Spec.Principal; p.Type == resource.PrincipalGroup {
+			held.Group = &groupRef{ID: p.ID}
+			if i := slices.IndexFunc(groups, func(g groupView) bool { return g.ID == p.ID }); i >= 0 {
+				held.Group.Name = groups[i].Name
+			}
+		}
+		out = append(out, held)
+	}
+	return out, nil
 }
 
 // self is the caller, if they're a person. change also refuses an assistant
@@ -79,14 +127,23 @@ func (h accountHandler) get(w http.ResponseWriter, r *http.Request) {
 		for _, g := range caller.Groups {
 			d.Groups = append(d.Groups, groupView{ID: g, Name: g})
 		}
-		writeJSON(w, http.StatusOK, accountView{personDetail: d})
+		h.answer(w, r, caller, accountView{personDetail: d, ManagedAt: h.providerAddress()})
 		return
 	}
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, accountView{personDetail: d, Managed: true})
+	h.answer(w, r, caller, accountView{personDetail: d, Managed: true})
+}
+
+func (h accountHandler) answer(w http.ResponseWriter, r *http.Request, caller policy.Principal, v accountView) {
+	var err error
+	if v.Roles, err = h.roles(r.Context(), caller, v.Groups); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
 }
 
 // passwordChanged answers a new password. SignedOut false: earlier sign-ins

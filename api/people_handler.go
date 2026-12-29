@@ -99,6 +99,8 @@ type personDetail struct {
 	SignIns *signInsView `json:"signIns,omitempty"`
 	// Agents are those they sponsor, for who may remove them.
 	Agents []string `json:"agents,omitempty"`
+	// NeedsOwner: the caller may manage people, but only an Owner this one.
+	NeedsOwner bool `json:"needsOwner,omitempty"`
 }
 
 // signInsView: until Ended, new sign-ins of the person wait too.
@@ -198,7 +200,40 @@ func (h peopleHandler) get(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if d.NeedsOwner, err = h.needsOwner(ctx, id); err != nil {
+		h.fail(w, r, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, d)
+}
+
+// needsOwner says whether the caller may sign people out, but not this one.
+// Blocking and the others ask the same of the person.
+func (h *directoryAdmin) needsOwner(ctx context.Context, id string) (bool, error) {
+	caller, ok := callerFrom(ctx)
+	if !ok {
+		return false, nil
+	}
+	may, err := allowedAt(ctx, policy.Action{Name: policy.ActionPeopleSignOut}, resource.RootScope)
+	if err != nil || !may {
+		return false, err
+	}
+	if owner, err := h.az.engine.IsRootOwner(ctx, caller); err != nil || owner {
+		return false, err // spares the reading below
+	}
+	pm, gm, err := h.manage()
+	if err != nil {
+		return false, err
+	}
+	_, _, t, err := h.target(ctx, &change{pm: pm, gm: gm}, id)
+	if err != nil {
+		return false, err
+	}
+	err = h.az.engine.CheckManagePerson(ctx, caller, policy.ActionPeopleSignOut, t)
+	if errors.Is(err, policy.ErrForbidden) {
+		return true, nil
+	}
+	return false, err
 }
 
 func (h *directoryAdmin) detail(ctx context.Context, id string) (personDetail, error) {
@@ -231,6 +266,10 @@ func (h *directoryAdmin) detail(ctx context.Context, id string) (personDetail, e
 	}
 	return d, nil
 }
+
+// nobody stands for a person who isn't there yet. It's nobody's ID, ever:
+// ValidDirectoryID refuses it.
+const nobody = "new:person"
 
 // maxGiven bounds the roles, and the groups, given with a new person.
 const maxGiven = 20
@@ -292,8 +331,6 @@ func (h peopleHandler) add(w http.ResponseWriter, r *http.Request) {
 	}
 	defer c.end()
 
-	// Nobody's ID yet, and nobody's ever: ValidDirectoryID refuses it.
-	const nobody = "new:person"
 	var roles []resource.RoleAssignmentSpec
 	for i, given := range body.Roles {
 		spec := resource.RoleAssignmentSpec{Principal: resource.PrincipalRef{Type: resource.PrincipalPerson, ID: nobody},

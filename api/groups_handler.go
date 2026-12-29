@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"log"
 	"net/http"
 	"slices"
@@ -46,6 +47,9 @@ func (v *peopleViews) group(g identity.Group) groupView {
 type groupDetail struct {
 	groupView
 	Members listView[memberView] `json:"members"`
+	// NeedsRoles: the caller may change who is in groups, but not in this
+	// one: it brings roles that they can't give.
+	NeedsRoles bool `json:"needsRoles,omitempty"`
 }
 
 type memberView struct {
@@ -131,7 +135,32 @@ func (h groupsHandler) get(w http.ResponseWriter, r *http.Request) {
 		out.Members.Items = append(out.Members.Items, memberView{ID: m.ID, Username: m.Name, Blocked: h.access.Blocked(m.ID),
 			Removing: v.removing[resource.Scope{Kind: resource.KindGroupMembership, ID: resource.MembershipID(id, m.ID)}]})
 	}
+	if out.NeedsRoles, err = h.needsRoles(ctx, gm, g); err != nil {
+		h.fail(w, r, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// needsRoles says whether the caller may add people to groups, but not to g.
+func (h groupsHandler) needsRoles(ctx context.Context, gm identity.GroupManager, g identity.Group) (bool, error) {
+	caller, ok := callerFrom(ctx)
+	if !ok || g.ProviderManaged {
+		return false, nil
+	}
+	may, err := allowedAt(ctx, policy.Action{Name: policy.ActionGroupMembersWrite}, resource.RootScope)
+	if err != nil || !may {
+		return false, err
+	}
+	reach, err := gm.GroupReach(ctx, g.ID)
+	if err != nil {
+		return false, err
+	}
+	err = h.az.engine.CheckJoinGroup(ctx, caller, nobody, reach)
+	if errors.Is(err, policy.ErrForbidden) {
+		return true, nil
+	}
+	return false, err
 }
 
 func (h groupsHandler) add(w http.ResponseWriter, r *http.Request) {
@@ -320,8 +349,14 @@ func (h groupsHandler) addMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := membersView{Group: id, Person: person}
+	in, err := c.gm.GroupsOfPerson(c.ctx, person)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
 	brings, err := h.hasRoles(c.ctx, reach)
-	if err == nil && brings {
+	// Someone who's in it already gains nothing, so their link stays.
+	if err == nil && brings && !slices.ContainsFunc(in, func(g identity.Group) bool { return g.ID == id }) {
 		out.PasswordLinksCancelled, err = h.cancelLinks(c.ctx, resource.PrincipalRef{Type: resource.PrincipalPerson, ID: person})
 	}
 	if err == nil {

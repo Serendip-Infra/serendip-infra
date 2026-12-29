@@ -41,6 +41,8 @@ type AuthorizationHandler struct {
 	// (directoryAdmin; spec 040). Both may be nil.
 	cancelLinks  func(ctx context.Context, to ...resource.PrincipalRef) (int, error)
 	ownersRemain func(ctx context.Context, loss policy.Loss) error
+	// blocked says whether a person is blocked; may be nil.
+	blocked func(person string) bool
 	// removing says whether any of these is being removed; may be nil.
 	removing func(ctx context.Context, any ...resource.Scope) (bool, error)
 	// workload finds the Deployment holding a workload principal ID
@@ -75,12 +77,15 @@ func (h *AuthorizationHandler) Register(mux Mux) {
 // server will accept, without restating the rule (spec 018).
 // AssignableToWorkloads is the same for workload principals: whether the
 // role is in policy.WorkloadAssignableRoles (spec 036). A custom role never
-// is.
+// is. AssignableToPeople and WholePlatformOnly (given only at "/") are the
+// same for a person's or a group's role (spec 040).
 type roleDefinitionView struct {
 	resource.RoleDefinition
 	BuiltIn               bool `json:"builtIn"`
 	AssignableToAgents    bool `json:"assignableToAgents"`
 	AssignableToWorkloads bool `json:"assignableToWorkloads"`
+	AssignableToPeople    bool `json:"assignableToPeople"`
+	WholePlatformOnly     bool `json:"wholePlatformOnly,omitempty"`
 }
 
 func builtInView(id string, spec resource.RoleDefinitionSpec) roleDefinitionView {
@@ -89,11 +94,13 @@ func builtInView(id string, spec resource.RoleDefinitionSpec) roleDefinitionView
 		BuiltIn:               true,
 		AssignableToAgents:    policy.AgentMayHold(spec),
 		AssignableToWorkloads: slices.Contains(policy.WorkloadAssignableRoles, id),
+		AssignableToPeople:    policy.PersonMayHold(id),
+		WholePlatformOnly:     policy.RootOnly(id),
 	}
 }
 
 func customView(d resource.RoleDefinition) roleDefinitionView {
-	return roleDefinitionView{RoleDefinition: d, AssignableToAgents: policy.AgentMayHold(d.Spec)}
+	return roleDefinitionView{RoleDefinition: d, AssignableToAgents: policy.AgentMayHold(d.Spec), AssignableToPeople: true}
 }
 
 func (h *AuthorizationHandler) listDefinitions(w http.ResponseWriter, r *http.Request) {
@@ -645,8 +652,14 @@ func (h *AuthorizationHandler) listPrincipals(w http.ResponseWriter, r *http.Req
 			writeStoreErr(w, r, err)
 			return
 		}
+		// Whoever may only give roles somewhere isn't told who is blocked.
+		seesPeople, err := allowedAt(r.Context(), policy.Action{Name: policy.ActionPeopleRead}, resource.RootScope)
+		if err != nil {
+			writeStoreErr(w, r, err)
+			return
+		}
 		for _, p := range list {
-			out = append(out, principalView{KnownPrincipal: p})
+			out = append(out, principalView{KnownPrincipal: p, Blocked: seesPeople && h.blocked != nil && p.Type == resource.PrincipalPerson && h.blocked(p.ID)})
 		}
 	}
 	if t == "" || t == resource.PrincipalWorkload {
@@ -667,6 +680,10 @@ func (h *AuthorizationHandler) listPrincipals(w http.ResponseWriter, r *http.Req
 type principalView struct {
 	sqlite.KnownPrincipal
 	Deployment string `json:"deployment,omitempty"`
+	// Blocked: a person Serendip refuses (spec 040). Said here too, since
+	// GET /v1/people has nobody while another provider manages them; only to
+	// those who may read people.
+	Blocked bool `json:"blocked,omitempty"`
 }
 
 // readableWorkloads lists the workload principals whose Deployment the

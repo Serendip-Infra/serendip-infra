@@ -329,9 +329,9 @@ func (e *Engine) ScopeChain(ctx context.Context, target resource.Scope) ([]resou
 	return append(chain, resource.RootScope), nil
 }
 
-// appliesTo reports whether an assignment's principal is p or one of p's
+// AppliesTo reports whether an assignment's principal is p or one of p's
 // groups.
-func appliesTo(a resource.RoleAssignmentSpec, p Principal) bool {
+func AppliesTo(a resource.RoleAssignmentSpec, p Principal) bool {
 	if a.Principal.Type == resource.PrincipalGroup {
 		return slices.Contains(p.Groups, a.Principal.ID)
 	}
@@ -372,7 +372,7 @@ func (e *Engine) applicable(ctx context.Context, p Principal, target resource.Sc
 	var out []candidate
 	for id, a := range e.byID {
 		d, onChain := depth[a.Spec.Scope]
-		if !onChain || !appliesTo(a.Spec, p) {
+		if !onChain || !AppliesTo(a.Spec, p) {
 			continue
 		}
 		role, ok := builtInRoles[a.Spec.RoleDefinitionID]
@@ -553,7 +553,7 @@ func (e *Engine) CheckAssign(ctx context.Context, caller Principal, spec resourc
 	if spec.Principal.Type == resource.PrincipalNode && spec.RoleDefinitionID != NodeAgentRoleID {
 		return fmt.Errorf("%w: a node holds only Node Agent, at its own Node", ErrNotAssignable)
 	}
-	if slices.Contains(rootOnlyRoles, spec.RoleDefinitionID) && !spec.Scope.IsRoot() {
+	if RootOnly(spec.RoleDefinitionID) && !spec.Scope.IsRoot() {
 		return fmt.Errorf("%w: %s is assignable only at \"/\"", ErrNotAssignable, role.RoleName)
 	}
 	// A workload holds only the data roles its capabilities read through
@@ -822,7 +822,7 @@ func (e *Engine) GrantedAnywhere(ctx context.Context, p Principal, a Action) (bo
 	e.mu.RLock()
 	defer e.mu.RUnlock()
 	for _, x := range e.byID {
-		if !appliesTo(x.Spec, p) {
+		if !AppliesTo(x.Spec, p) {
 			continue
 		}
 		role, ok := builtInRoles[x.Spec.RoleDefinitionID]
@@ -858,7 +858,7 @@ func (e *Engine) AssignedScopes(ctx context.Context, p Principal) ([]resource.Sc
 		}
 		e.mu.RLock()
 		for _, a := range e.byID {
-			if appliesTo(a.Spec, p) {
+			if AppliesTo(a.Spec, p) {
 				seen[a.Spec.Scope] = true
 			}
 		}

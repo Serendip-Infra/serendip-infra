@@ -44,6 +44,10 @@ export const menus: Record<MenuKind, Entry[][]> = {
       { label: "Activity", icon: "activity", to: "/activity" },
     ],
     [
+      { label: "People", icon: "person", to: "/people" },
+      { label: "Groups", icon: "people", to: "/groups" },
+    ],
+    [
       { label: "Nodes", icon: "node", to: "/nodes" },
       { label: "Packages", icon: "app", to: "/packages" },
       { label: "Backup", icon: "disk", to: "/backup" },

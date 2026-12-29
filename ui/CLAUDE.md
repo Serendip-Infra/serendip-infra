@@ -24,7 +24,7 @@ rules: `ui/DESIGN.md`. Dependency decisions: ADR 0012.
   no address, storage, poll's cache or error, and "Same request through the
   API" shows `(hidden)`. Its field is `SecretValueFields`: not a password
   field, which browsers offer to remember.
-- One-time values (a join invitation's code, a backup vault's encryption
+- One-time values (a join invitation's code, a password link, a backup vault's encryption
   key) are shown once, from the answer that made them, and live only in
   that component's state until the person is done. They never go into a
   poll's cache, a URL or the "Same request through the API" box.

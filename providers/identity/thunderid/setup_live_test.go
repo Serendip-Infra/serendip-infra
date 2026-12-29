@@ -3,11 +3,13 @@ package thunderid
 import (
 	"context"
 	"crypto/rand"
+	"fmt"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -234,6 +236,23 @@ func TestSetup_Live(t *testing.T) {
 	check("a used link is refused", !s.asks("password") && s.Status != "COMPLETE", err)
 	asked, in := signIn(browser(), ClientID, LoopbackRedirectURI, first)
 	check("they sign in through Serendip's flow", asked && in, in)
+	// As the browser asks, with pages: it says that the password is set, and
+	// neither the link nor its form works after that.
+	shown := makeLink()
+	form, err := open(shown)
+	must("open the link", err)
+	set := map[string]any{"executionId": form.ExecutionID, "challengeToken": form.ChallengeToken, "action": "set", "inputs": map[string]string{"password": first}, "verbose": true}
+	var page map[string]any
+	must("set it from the page", callJSON(ctx, hc, http.MethodPost, tunnelBase+"/flow/execute", "", set, &page))
+	check("the page says it's set", strings.Contains(fmt.Sprint(page), "Your password is set"), page)
+	for _, token := range []any{form.ChallengeToken, page["challengeToken"]} {
+		set["challengeToken"], set["inputs"] = token, map[string]string{"password": second}
+		_ = callJSON(ctx, hc, http.MethodPost, tunnelBase+"/flow/execute", "", set, nil)
+	}
+	s, _ = open(shown)
+	check("the link is used", !s.asks("password"), s)
+	_, in = signIn(browser(), ClientID, LoopbackRedirectURI, second)
+	check("the form, sent again, set nothing", !in, in)
 	reset := makeLink()
 	s, err = open(reset)
 	must("open the reset", err)
