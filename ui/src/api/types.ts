@@ -440,10 +440,10 @@ export interface DirectoryView {
   items: DirectoryItem[];
 }
 
-/** GET /v1/authorization/principals/person/{id}/groups */
+/** GET /v1/authorization/principals/person/{id}/groups. A role names a group by its id. */
 export interface GroupsView {
   source: DirectorySource;
-  groups: string[];
+  groups: Array<{ id: string; name: string }>;
 }
 
 // Approvals (spec 019): the record of every destructive action.

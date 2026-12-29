@@ -836,3 +836,47 @@ func TestAssignedScopes(t *testing.T) {
 		}
 	}
 }
+
+// While a caller's groups aren't known, any group may be theirs.
+func TestDelegateWithUnknownGroupsCantGrantToAGroup(t *testing.T) {
+	w := newWorld(t)
+	delegate := policy.Principal{Type: resource.PrincipalPerson, ID: "sub-erin"}
+	w.grant(delegate, policy.RBACAdministratorRoleID, projA, &resource.Delegation{
+		RoleDefinitionIDs: []string{policy.ContributorRoleID},
+		PrincipalTypes:    []resource.PrincipalType{resource.PrincipalGroup, resource.PrincipalPerson},
+	})
+	delegate.GroupsUnknown = true
+	give := func(typ resource.PrincipalType, id string) error {
+		return w.engine.CheckAssign(w.ctx, delegate, resource.RoleAssignmentSpec{Principal: resource.PrincipalRef{Type: typ, ID: id}, RoleDefinitionID: policy.ContributorRoleID, Scope: app})
+	}
+	if err := give(resource.PrincipalGroup, "g-1"); !errors.Is(err, policy.ErrForbidden) {
+		t.Errorf("to a group: err = %v, want ErrForbidden", err)
+	}
+	if err := give(resource.PrincipalPerson, "sub-dave"); err != nil {
+		t.Errorf("to a person: %v", err)
+	}
+}
+
+// An Owner assignment whose group doesn't exist is no Owner.
+func TestLastOwnerDoesntCountAMissingGroup(t *testing.T) {
+	w := newWorld(t)
+	real := w.grant(alice, policy.OwnerRoleID, resource.RootScope, nil)
+	dead := w.grant(policy.Principal{Type: resource.PrincipalGroup, ID: "gone"}, policy.OwnerRoleID, resource.RootScope, nil)
+	if last, err := w.engine.IsLastRootOwner(w.ctx, real); err != nil || last {
+		t.Fatalf("with a second Owner: %v, %v", last, err)
+	}
+	a, err := w.assign.Get(w.ctx, dead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Status.Conditions = []resource.Condition{{Type: resource.ConditionPrincipalFound, Status: resource.ConditionFalse}}
+	if _, err := w.assign.Update(w.ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	if last, err := w.engine.IsLastRootOwner(w.ctx, real); err != nil || !last {
+		t.Errorf("the only real Owner: %v, %v; want last", last, err)
+	}
+	if last, err := w.engine.IsLastRootOwner(w.ctx, dead); err != nil || last {
+		t.Errorf("the missing group's: %v, %v; want it removable", last, err)
+	}
+}

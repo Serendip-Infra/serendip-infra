@@ -75,7 +75,7 @@ func RequestIDFromContext(ctx context.Context) string {
 // It looks up no agent sponsors: use it for people and API keys. NewServer
 // wires the full middleware, which records an agent's sponsor (spec 018).
 func AuthMiddleware(apiKeys map[string]string, authn identity.Authenticator) func(http.Handler) http.Handler {
-	return authMiddleware(apiKeys, authn, nil, nil, nil, nil, nil, nil, nil)
+	return authMiddleware(apiKeys, authn, nil, nil, nil, nil, nil, nil, nil, nil)
 }
 
 // authMiddleware is AuthMiddleware plus, when console is non-nil, the
@@ -108,7 +108,10 @@ func AuthMiddleware(apiKeys map[string]string, authn identity.Authenticator) fun
 // node:<name>. It's read on every request, so a revoked one is 401 at
 // once; a node token never goes on to the identity provider. nodeGate
 // then keeps it to its own Node's agent routes.
-func authMiddleware(apiKeys map[string]string, authn identity.Authenticator, console *Console, principals *sqlite.PrincipalRegistry, sponsorOf func(ctx context.Context, agentID string) (string, error), runs *runSessions, nodes nodeResolver, setup *setupCodes, recordRefused dbForAudit) func(http.Handler) http.Handler {
+//
+// A person's groups are members' answer (spec 040), read at every request,
+// for a run token's claimant too; nil takes the names in their token.
+func authMiddleware(apiKeys map[string]string, authn identity.Authenticator, console *Console, principals *sqlite.PrincipalRegistry, sponsorOf func(ctx context.Context, agentID string) (string, error), runs *runSessions, nodes nodeResolver, setup *setupCodes, recordRefused dbForAudit, members *identity.Memberships) func(http.Handler) http.Handler {
 	person := func(ctx context.Context, p identity.Principal) (context.Context, error) {
 		if p.Kind == identity.KindAgent {
 			id := identity.AgentID(p)
@@ -126,8 +129,15 @@ func authMiddleware(apiKeys map[string]string, authn identity.Authenticator, con
 			}
 			return ctx, nil
 		}
-		recordSeen(ctx, principals, sqlite.KnownPrincipal{Type: resource.PrincipalPerson, ID: p.Subject, DisplayName: p.Name, Groups: p.Groups})
-		ctx = withCaller(ctx, personPrincipal(p))
+		caller, groups := personPrincipal(ctx, members, p)
+		if !caller.GroupsUnknown { // or what was last seen would be lost
+			names := make(map[string]string, len(groups))
+			for _, g := range groups {
+				names[g.ID] = g.Name
+			}
+			recordSeen(ctx, principals, sqlite.KnownPrincipal{Type: resource.PrincipalPerson, ID: p.Subject, DisplayName: p.Name, Groups: caller.Groups, GroupNames: names})
+		}
+		ctx = withCaller(ctx, caller)
 		ctx = audit.WithSubject(audit.WithActor(ctx, identity.Actor(p)), p.Subject)
 		if p.Via != "" {
 			// A person acting through an AI assistant (spec 021): audited as
@@ -207,7 +217,7 @@ func authMiddleware(apiKeys map[string]string, authn identity.Authenticator, con
 					WriteProblem(w, http.StatusUnauthorized, "unauthorized", "missing or invalid bearer token", reqID)
 					return
 				}
-				next.ServeHTTP(w, r.WithContext(s.identity(r.Context())))
+				next.ServeHTTP(w, r.WithContext(s.identity(r.Context(), members)))
 				return
 			}
 			if actor, ok := apiKeys[token]; ok {

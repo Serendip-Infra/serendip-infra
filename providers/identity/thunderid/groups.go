@@ -21,6 +21,14 @@ var _ identity.GroupManager = (*Directory)(nil)
 // what may decide a change looks again.
 const controlsFor = time.Minute
 
+const (
+	// aroundFor is how long which groups are inside which is kept. With
+	// identity.Memberships' own 4 minutes, a change counts within 5.
+	aroundFor = time.Minute
+	// maxMembers bounds how many members of one group are read for it.
+	maxMembers = 20000
+)
+
 // groupDoc is a group as ThunderID has it. 1.0.4 keeps its name and description
 // escaped for HTML.
 type groupDoc struct {
@@ -32,6 +40,25 @@ type groupDoc struct {
 
 func (g groupDoc) group(controls map[string]bool) identity.Group {
 	return identity.Group{ID: g.ID, Name: html.UnescapeString(g.Name), Description: html.UnescapeString(g.Description), ProviderManaged: controls[g.ID]}
+}
+
+// GroupsNamed answers the groups that a name from a token may stand for.
+// Tokens have ThunderID's own spelling ("R &amp; D"), a name someone typed may
+// not. A group spelled as in the token goes before one spelled as typed.
+func GroupsNamed(groups []identity.Group, name string) []identity.Group {
+	named := func(n string) []identity.Group {
+		var found []identity.Group
+		for _, g := range groups {
+			if g.Name == n {
+				found = append(found, g)
+			}
+		}
+		return found
+	}
+	if found := named(html.UnescapeString(name)); len(found) > 0 {
+		return found
+	}
+	return named(name)
 }
 
 // memberDoc is a member of a group, or who a role is given to.
@@ -274,6 +301,51 @@ func (d *Directory) groupsOf(ctx context.Context, person string) ([]groupDoc, er
 		return nil, fmt.Errorf("%w: thunderid directory: %s is in more than %d groups", reconcile.ErrProviderNotReady, person, maxScanned)
 	}
 	return groups, err
+}
+
+// groupsAround answers, for each group that's inside others, those others.
+// ThunderID 1.0.4 can only list what's inside a group, so it reads every
+// group's members, and keeps the answer for a minute.
+func (d *Directory) groupsAround(ctx context.Context) (map[string][]groupDoc, error) {
+	d.nesting.Lock()
+	defer d.nesting.Unlock()
+	if d.around != nil && d.now().Sub(d.aroundAt) < aroundFor {
+		return d.around, nil
+	}
+	began := d.now()
+	groups, more, err := readAll(ctx, d, "/groups", func(l *listing) []groupDoc { return l.Groups })
+	if err != nil {
+		return nil, notReady("list the groups", err)
+	}
+	if more {
+		return nil, unexpected("too many groups to say which are inside others")
+	}
+	around := map[string][]groupDoc{}
+	for _, g := range groups {
+		for offset := 0; ; offset += pageSize {
+			if offset >= maxMembers {
+				return nil, unexpected("a group has too many members to say which groups are inside it")
+			}
+			var l listing
+			err := d.get(ctx, pageOf("/groups/"+url.PathEscape(g.ID)+"/members", offset, pageSize), &l, true)
+			if refusal(err) == http.StatusNotFound {
+				break // deleted meanwhile
+			}
+			if err != nil {
+				return nil, notReady("read a group's members", err)
+			}
+			for _, m := range l.Members {
+				if m.Type == "group" {
+					around[m.ID] = append(around[m.ID], g)
+				}
+			}
+			if lastPage(offset, len(l.Members), l.TotalResults) {
+				break
+			}
+		}
+	}
+	d.around, d.aroundAt = around, began
+	return around, nil
 }
 
 // GroupMembers lists the people in a group.

@@ -87,9 +87,10 @@ func (q Requester) IsZero() bool { return q.p.ID == "" }
 // Actor is the requester's audit actor.
 func (q Requester) Actor() string { return q.actor }
 
-// context puts the requester on ctx as the caller.
-func (q Requester) context(ctx context.Context) context.Context {
-	ctx = withCaller(ctx, q.p)
+// context puts the requester on ctx as the caller, in the groups they're in
+// now rather than when they asked.
+func (q Requester) context(ctx context.Context, members *identity.Memberships) context.Context {
+	ctx = withCaller(ctx, regrouped(ctx, members, q.p))
 	ctx = audit.WithSubject(audit.WithActor(ctx, q.actor), q.subject)
 	return audit.WithSponsor(ctx, q.sponsor)
 }
@@ -128,6 +129,7 @@ var ErrNoConnection = errors.New("api: the AI connection isn't enabled")
 // Local is the built-in runner's in-process door to /v1. NewServer fills
 // it (WithLocal); until then every call answers 503.
 type Local struct {
+	members   *identity.Memberships
 	mu        sync.RWMutex
 	v1        http.Handler
 	inner     http.Handler
@@ -259,7 +261,7 @@ func (l *Local) ClaimInvestigation(ctx context.Context, job InvestigationJob) Lo
 	}
 	path := "/v1/incidents/" + job.IncidentID + "/investigations/" + job.InvestigationID + "/claim"
 	if !job.As.IsZero() {
-		return l.serve(job.As.context(ctx), path)
+		return l.serve(job.As.context(ctx, l.members), path)
 	}
 	ctx, err := l.agent(ctx, job)
 	if err != nil {
@@ -305,7 +307,7 @@ func (l *Local) ClaimTurn(ctx context.Context, job TurnJob) LocalResponse {
 	if job.As.IsZero() {
 		return problem(http.StatusConflict, "no requester", "a chat answer is claimed as the person who asked")
 	}
-	return l.serve(job.As.context(ctx), "/v1/incidents/"+job.IncidentID+"/conversations/"+job.ConversationID+"/messages/"+job.MessageID+"/claim")
+	return l.serve(job.As.context(ctx, l.members), "/v1/incidents/"+job.IncidentID+"/conversations/"+job.ConversationID+"/messages/"+job.MessageID+"/claim")
 }
 
 func (l *Local) serve(ctx context.Context, path string) LocalResponse {

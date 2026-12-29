@@ -397,7 +397,7 @@ describe("access control", () => {
   });
 
   it("reads a person's groups live when it can", async () => {
-    open(reader, undefined, { "/v1/authorization/principals/person/sub-ann/groups": { source: "live", groups: ["platform", "t018-readers"] } });
+    open(reader, undefined, { "/v1/authorization/principals/person/sub-ann/groups": { source: "live", groups: [{ id: "g-1", name: "platform" }, { id: "g-2", name: "t018-readers" }] } });
     const form = await check();
     await waitFor(() => expect(form.querySelector('datalist option[value="ann"]')).toBeTruthy());
     fireEvent.change(within(form).getByLabelText("Name"), { target: { value: "ann" } });

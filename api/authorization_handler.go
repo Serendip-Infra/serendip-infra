@@ -33,6 +33,7 @@ type AuthorizationHandler struct {
 	// directory, when set, answers who can be granted a role and a
 	// person's current groups live; nil means sign-ins are the only source.
 	directory    identity.Directory
+	members      *identity.Memberships
 	exists       func(ctx context.Context, kind resource.Kind, id string) (bool, error)
 	recordDenied dbForAudit
 	// workload finds the Deployment holding a workload principal ID
@@ -386,6 +387,13 @@ func (h *AuthorizationHandler) createAssignment(w http.ResponseWriter, r *http.R
 		writeStoreErr(w, r, err)
 		return
 	}
+	// Read before the lock, which a slow directory mustn't hold; answered
+	// after the decision, as for a workload below.
+	var groupName string
+	var groupErr error
+	if a.Spec.Principal.Type == resource.PrincipalGroup {
+		groupName, groupErr = h.assignedGroup(ctx, a.Spec.Principal.ID)
+	}
 	unlock := h.engine.LockAssignments()
 	defer unlock()
 	if !h.scopeExists(w, r, a.Spec.Scope) {
@@ -405,6 +413,16 @@ func (h *AuthorizationHandler) createAssignment(w http.ResponseWriter, r *http.R
 	}
 	if err := h.engine.CheckAssign(ctx, caller, a.Spec); err != nil {
 		h.refuse(w, r, resource.KindRoleAssignment, "", err)
+		return
+	}
+	// Until groups go by ID (the one-time move hasn't succeeded yet), neither
+	// a name nor an ID would be right to keep.
+	if a.Spec.Principal.Type == resource.PrincipalGroup && h.members != nil && !h.members.IsByID() {
+		WriteProblem(w, http.StatusServiceUnavailable, "not ready", "roles can't be given to groups until the identity provider's groups have been read; retry later", audit.RequestIDFrom(ctx))
+		return
+	}
+	if groupErr != nil {
+		writeStoreErr(w, r, groupErr)
 		return
 	}
 	// Decided first (CheckAssign), so only a caller who may assign here
@@ -428,6 +446,9 @@ func (h *AuthorizationHandler) createAssignment(w http.ResponseWriter, r *http.R
 	if err != nil {
 		writeStoreErr(w, r, err)
 		return
+	}
+	if groupName != "" { // its name, for lists, before any member signs in
+		recordSeen(ctx, h.principals, sqlite.KnownPrincipal{Type: resource.PrincipalGroup, ID: a.Spec.Principal.ID, DisplayName: groupName})
 	}
 	writeJSON(w, http.StatusCreated, created)
 }

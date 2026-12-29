@@ -132,7 +132,7 @@ func NewServer(db *sql.DB, bus event.Bus, apiKeys map[string]string, authn ident
 	// go through AuthMiddleware at all -- it's mounted directly on
 	// topMux, not apiMux, so there's no bypass logic to get wrong inside
 	// a shared handler.
-	v1 := apiHardening(authMiddleware(apiKeys, authn, console, sqlite.NewPrincipalRegistry(db), sponsorLookup(engine), o.runs, nodeCredentialsIn(db), o.setup, recordDeniedIn(db))(apiMux.mux))
+	v1 := apiHardening(authMiddleware(apiKeys, authn, console, sqlite.NewPrincipalRegistry(db), sponsorLookup(engine), o.runs, nodeCredentialsIn(db), o.setup, recordDeniedIn(db), o.members)(apiMux.mux))
 	topMux.Handle("/v1/", v1)
 	// Whether setup is awaited, without sign-in (spec 033): the console
 	// asks before it knows how to sign in. With a credential, it's v1's,
@@ -142,7 +142,7 @@ func NewServer(db *sql.DB, bus event.Bus, apiKeys map[string]string, authn ident
 	// trust it before they can sign in (spec 034 plan decision 12).
 	topMux.Handle("GET /v1/platform/https/ca", apiHardening(http.HandlerFunc(o.httpsH.ca)))
 	if o.local != nil {
-		o.local.v1, o.local.inner = v1, apiMux.mux
+		o.local.v1, o.local.inner, o.local.members = v1, apiMux.mux, o.members
 	}
 	if o.agentChannel != nil {
 		o.agentChannel.handler, o.agentChannel.ch = o.agent.handler(v1), o.agent
@@ -326,7 +326,9 @@ type serverOptions struct {
 	// the store's own connection.
 	activity  store.ActivityReader
 	directory identity.Directory
-	runtime   reconcile.RuntimeProvider
+	// members says which groups a person is in; nil: their token does.
+	members *identity.Memberships
+	runtime reconcile.RuntimeProvider
 	// imagePorts reads an image's ports from its registry (WithImagePorts).
 	imagePorts ImagePortsFunc
 	schemas    reconcile.ConfigSchemaProvider
@@ -456,6 +458,12 @@ func WithActivity(log store.ActivityReader) ServerOption {
 // it they answer from the principals seen at sign-in.
 func WithDirectory(d identity.Directory) ServerOption {
 	return func(o *serverOptions) { o.directory = d }
+}
+
+// WithMemberships has m say which groups a person is in (spec 040). Without
+// it, the names in their token do.
+func WithMemberships(m *identity.Memberships) ServerOption {
+	return func(o *serverOptions) { o.members = m }
 }
 
 // WithConfigSchemas lets Deployments' configuration be checked against
@@ -606,7 +614,7 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	templates.Register(apiMux)
 	runtime := NewRuntimeHandler(deployStore, envStore, opts.runtime)
 	runtime.Register(apiMux)
-	newTerminalHandler(opts.terminals, recordDeniedIn(db)).Register(apiMux)
+	newTerminalHandler(opts.terminals, opts.members, recordDeniedIn(db)).Register(apiMux)
 	// Builds (spec 022): triggered and cancelled through the store; logs
 	// share the Deployment logs' caps.
 	(&BuildHandler{
@@ -898,6 +906,7 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		definitions:  sqlite.NewStore[resource.RoleDefinitionSpec, resource.RoleDefinitionStatus](db, resource.KindRoleDefinition).SetBus(bus),
 		principals:   sqlite.NewPrincipalRegistry(db),
 		directory:    opts.directory,
+		members:      opts.members,
 		recordDenied: recordDeniedIn(db),
 		exists:       resourceExistsIn(db),
 		workload: func(ctx context.Context, principalID string) (sqlite.WorkloadPrincipal, error) {

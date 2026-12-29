@@ -22,6 +22,7 @@ import (
 	"github.com/serendip-infra/serendip-infra/core/audit"
 	"github.com/serendip-infra/serendip-infra/core/event"
 	"github.com/serendip-infra/serendip-infra/core/graph"
+	coreidentity "github.com/serendip-infra/serendip-infra/core/identity"
 	"github.com/serendip-infra/serendip-infra/core/policy"
 	"github.com/serendip-infra/serendip-infra/core/provider"
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
@@ -108,6 +109,8 @@ type kubeWiring struct {
 	// confirm has a person enter their password again (spec 035 T054).
 	confirm   *confirms
 	directory *lazyDirectory
+	// members says which groups a person is in, by ID (spec 040).
+	members *coreidentity.Memberships
 	// identityHTTPS is the identity provider's part of HTTPS (spec 034
 	// T012).
 	identityHTTPS *thunderid.HTTPS
@@ -299,6 +302,8 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 	deployments, runtime, schemas, platformView := &lazyDeployments{}, &lazyRuntime{}, &lazySchemas{}, &lazyPlatformView{}
 	terminals := &lazyTerminals{}
 	directory := &lazyDirectory{}
+	members := coreidentity.NewMemberships(directory.GroupsOf)
+	groups := &groupIDs{db: db, bus: bus, members: members, directory: directory.get}
 	gatewayHTTPS := &lazyGatewayHTTPS{}
 	login, tlsLogin := &lazyLogin{}, &lazyLogin{}
 	builds := &lazyBuilds{}
@@ -454,6 +459,9 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 				return fmt.Errorf("console login over TLS: %w", err)
 			}
 		}
+		// Before anyone is let in: who they are to the policy depends on it.
+		directory.set(thunderid.NewDirectory(client, identityDeployer.Credential(), issuer))
+		groups.ensure(ctx)
 		registry.Register(capIdentity, v)
 		authn.set(v)
 		verifier.Store(v)
@@ -467,7 +475,6 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 			confirm.serveTLS(tls.Callback)
 			log.Printf("serendipd: console login over TLS enabled (callback %s, issuer %s)", tls.Callback, issuer)
 		}
-		directory.set(thunderid.NewDirectory(client, identityDeployer.Credential(), issuer))
 		confirm.follow(ctx, issuer)
 		return nil
 	}
@@ -629,6 +636,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 				ensureConsoleLogin(ctx, issuer)
 				ensureSignInDesign(ctx, issuer)
 				setup.keep(ctx, issuer)
+				groups.ensure(ctx)
 				confirm.follow(ctx, issuer)
 			})
 		},
@@ -692,7 +700,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 		capTracing:           tracingHandle(registry, tracing, obsplane.NewTracing(client).UseNames(names.Of)),
 		capReplicatedStorage: packageHandle[claimMaker](registry, capReplicatedStorage, "longhorn", &storage.replicated, replicatedClaims),
 	})
-	return &kubeWiring{client: client, clusterIdentity: kubernetes.NewClusterIdentity(client, cfg, kubeconfigPath), deployments: deployments, platform: platform, volumes: volumeReconciler, secretReconciler: secretReconciler, secrets: secrets, secretEnvChanged: enqueueComponentDeployments(workloads, engine.Enqueue), cleaners: cleaners, packages: packages, builds: builds, observability: observability, runtime: runtime, terminals: terminals, schemas: schemas, platformView: platformView, authn: authn, login: login, tlsLogin: tlsLogin, confirm: confirm, directory: directory, identityHTTPS: identityHTTPS, plan: plan, adminSubject: thunderid.AdminSubject, firstAdmin: identityDeployer, certificates: certificates, gatewayHTTPS: gatewayHTTPS, consoleBackend: findConsole, gatewayAddresses: gwAddresses, keyPairs: kubeKeyPairs(client), apps: dataPlane, issuer: issuer,
+	return &kubeWiring{client: client, clusterIdentity: kubernetes.NewClusterIdentity(client, cfg, kubeconfigPath), deployments: deployments, platform: platform, volumes: volumeReconciler, secretReconciler: secretReconciler, secrets: secrets, secretEnvChanged: enqueueComponentDeployments(workloads, engine.Enqueue), cleaners: cleaners, packages: packages, builds: builds, observability: observability, runtime: runtime, terminals: terminals, schemas: schemas, platformView: platformView, authn: authn, login: login, tlsLogin: tlsLogin, confirm: confirm, directory: directory, members: members, identityHTTPS: identityHTTPS, plan: plan, adminSubject: thunderid.AdminSubject, firstAdmin: identityDeployer, certificates: certificates, gatewayHTTPS: gatewayHTTPS, consoleBackend: findConsole, gatewayAddresses: gwAddresses, keyPairs: kubeKeyPairs(client), apps: dataPlane, issuer: issuer,
 		clusterRanges: network.clusterRanges(client.ClusterRanges), network: network, tracing: tracing,
 		hardware: hardware, models: chatModels(client), costs: wireCostCollector(db, client, names, observability, rollupAfter), compute: compute, copies: replicatedClaims}, nil
 }

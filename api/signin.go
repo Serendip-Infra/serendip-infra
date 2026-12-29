@@ -69,7 +69,24 @@ func (c *Console) signInOf(ctx context.Context) *signIn {
 	}}
 }
 
-// personPrincipal is a signed-in person as the policy sees them.
-func personPrincipal(p identity.Principal) policy.Principal {
-	return policy.Principal{Type: resource.PrincipalPerson, ID: p.Subject, Groups: p.Groups, Via: p.Via}
+// personPrincipal is a signed-in person as the policy sees them, and their
+// groups with names. members may be nil.
+func personPrincipal(ctx context.Context, members *identity.Memberships, p identity.Principal) (policy.Principal, []identity.DirectoryEntry) {
+	groups, known := members.Of(ctx, p)
+	out := policy.Principal{Type: resource.PrincipalPerson, ID: p.Subject, GroupsUnknown: !known, Via: p.Via}
+	for _, g := range groups {
+		out.Groups = append(out.Groups, g.ID)
+	}
+	return out, groups
+}
+
+// regrouped is caller, kept from an earlier request, with the groups they're
+// in now.
+func regrouped(ctx context.Context, members *identity.Memberships, caller policy.Principal) policy.Principal {
+	if caller.Type != resource.PrincipalPerson || !members.IsByID() {
+		return caller
+	}
+	now, _ := personPrincipal(ctx, members, identity.Principal{Subject: caller.ID})
+	caller.Groups, caller.GroupsUnknown = now.Groups, now.GroupsUnknown
+	return caller
 }

@@ -48,6 +48,7 @@ func WithTerminals(m *terminal.Manager) ServerOption {
 // What's typed and shown is never logged, nor put in an error.
 type terminalHandler struct {
 	m            *terminal.Manager // nil without an application platform
+	members      *identity.Memberships
 	recordDenied dbForAudit
 
 	mu   sync.Mutex
@@ -93,8 +94,8 @@ func (t *openTerminal) setSize(seq int64, size terminal.Size) error {
 	return nil
 }
 
-func newTerminalHandler(m *terminal.Manager, recordDenied dbForAudit) *terminalHandler {
-	return &terminalHandler{m: m, recordDenied: recordDenied, open: map[string]*openTerminal{}}
+func newTerminalHandler(m *terminal.Manager, members *identity.Memberships, recordDenied dbForAudit) *terminalHandler {
+	return &terminalHandler{m: m, members: members, recordDenied: recordDenied, open: map[string]*openTerminal{}}
 }
 
 func (h *terminalHandler) Register(mux Mux) {
@@ -113,8 +114,8 @@ func (h *terminalHandler) ready(w http.ResponseWriter, r *http.Request) bool {
 	return h.m != nil
 }
 
-// callerBy asks the sign-in current holds at the time.
-func callerBy(current *atomic.Pointer[signIn]) terminal.Caller {
+// callerBy asks the sign-in current holds at the time, and their groups.
+func (h *terminalHandler) callerBy(current *atomic.Pointer[signIn]) terminal.Caller {
 	return func(ctx context.Context) (policy.Principal, bool, error) {
 		s := current.Load()
 		if s == nil {
@@ -127,7 +128,8 @@ func callerBy(current *atomic.Pointer[signIn]) terminal.Caller {
 		if p.Kind == identity.KindAgent { // the route's rule refused it already
 			return policy.Principal{Type: resource.PrincipalAgent, ID: identity.AgentID(p)}, true, nil
 		}
-		return personPrincipal(p), true, nil
+		caller, _ := personPrincipal(ctx, h.members, p)
+		return caller, true, nil
 	}
 }
 
@@ -139,7 +141,7 @@ func (h *terminalHandler) instances(w http.ResponseWriter, r *http.Request) {
 	}
 	var by atomic.Pointer[signIn]
 	by.Store(signInFrom(r.Context()))
-	list, err := h.m.Instances(r.Context(), r.PathValue("id"), callerBy(&by))
+	list, err := h.m.Instances(r.Context(), r.PathValue("id"), h.callerBy(&by))
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -164,7 +166,7 @@ func (h *terminalHandler) start(w http.ResponseWriter, r *http.Request) {
 	t := &openTerminal{}
 	t.signIn.Store(signInFrom(r.Context()))
 	s, err := h.m.Open(r.Context(), terminal.Request{Deployment: r.PathValue("id"), Instance: body.Instance, Container: body.Container,
-		Size: body.Size, Caller: callerBy(&t.signIn)})
+		Size: body.Size, Caller: h.callerBy(&t.signIn)})
 	if err != nil {
 		if refused := (*terminal.Refused)(nil); errors.As(err, &refused) && refused.Reason != terminal.InstanceGone {
 			if err := h.recordDenied(r.Context(), resource.KindDeployment, r.PathValue("id"),

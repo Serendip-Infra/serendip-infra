@@ -99,12 +99,26 @@ func (l *lazyDirectory) Groups(ctx context.Context, query string) (identity.Dire
 	return d.Groups(ctx, query)
 }
 
-func (l *lazyDirectory) GroupsOf(ctx context.Context, subject string) ([]string, error) {
+func (l *lazyDirectory) GroupsOf(ctx context.Context, subject string) ([]identity.DirectoryEntry, error) {
 	d, err := l.get()
 	if err != nil {
 		return nil, err
 	}
 	return d.GroupsOf(ctx, subject)
+}
+
+// GetGroup reads one group by ID, or answers identity.ErrUnsupported when the
+// provider's groups are managed elsewhere (spec 040).
+func (l *lazyDirectory) GetGroup(ctx context.Context, id string) (identity.Group, error) {
+	d, err := l.get()
+	if err != nil {
+		return identity.Group{}, err
+	}
+	gm, ok := d.(identity.GroupManager)
+	if !ok {
+		return identity.Group{}, identity.ErrUnsupported
+	}
+	return gm.GetGroup(ctx, id)
 }
 
 type lazyStorage struct {

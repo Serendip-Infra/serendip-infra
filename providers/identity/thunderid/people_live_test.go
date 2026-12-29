@@ -3,11 +3,14 @@ package thunderid
 import (
 	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"html"
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -185,6 +188,30 @@ func TestPeople_Live(t *testing.T) {
 	check("its member", err == nil && in.Total == 1 && in.Items[0] == identity.DirectoryEntry{ID: ann.ID, Name: name}, in)
 	of, err := d.GroupsOfPerson(ctx, ann.ID)
 	check("the person's group", err == nil && len(of) == 1 && of[0].ID == g.ID, of)
+	// A group inside another: the token names both, and so must GroupsOf,
+	// or moving to IDs would take roles away (T006).
+	outer, err := d.AddGroup(ctx, "outer "+name, "")
+	must("add an outer group", err)
+	defer func() { must("clean up the outer group", d.RemoveGroup(context.WithoutCancel(ctx), outer.ID)) }()
+	must("put the group in it", d.call(ctx, http.MethodPost, "/groups/"+outer.ID+"/members/add", map[string]any{"members": []memberRef{{ID: g.ID, Type: "group"}}}, nil))
+	var claims struct {
+		Groups []string `json:"groups"`
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(strings.Split(signIn(third), ".")[1])
+	must("read the token", err)
+	must("read the token", json.Unmarshal(payload, &claims))
+	reach, err := d.GroupsOf(ctx, ann.ID)
+	must("the directory's groups", err)
+	var named, read []string
+	for i := range claims.Groups {
+		named = append(named, html.UnescapeString(claims.Groups[i]))
+	}
+	for _, e := range reach {
+		read = append(read, e.Name)
+	}
+	slices.Sort(named)
+	slices.Sort(read)
+	check("the directory answers the groups the token names", len(read) == 2 && slices.Equal(named, read), []any{named, read})
 	must("take the person out", d.RemoveMember(ctx, g.ID, ann.ID))
 	of, err = d.GroupsOfPerson(ctx, ann.ID)
 	check("they're out", err == nil && len(of) == 0, of)

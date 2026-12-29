@@ -16,6 +16,7 @@ import (
 
 	"github.com/serendip-infra/serendip-infra/api/catalog"
 	"github.com/serendip-infra/serendip-infra/core/audit"
+	"github.com/serendip-infra/serendip-infra/core/identity"
 	"github.com/serendip-infra/serendip-infra/core/policy"
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
 	"github.com/serendip-infra/serendip-infra/core/resource"
@@ -269,8 +270,8 @@ func (t *runSessions) resolve(ctx context.Context, token string) (*runSession, e
 }
 
 // identity puts the session's caller and audit identity on ctx.
-func (s *runSession) identity(ctx context.Context) context.Context {
-	ctx = withCaller(ctx, s.caller)
+func (s *runSession) identity(ctx context.Context, members *identity.Memberships) context.Context {
+	ctx = withCaller(ctx, regrouped(ctx, members, s.caller))
 	ctx = audit.WithSubject(audit.WithActor(ctx, s.actor), s.caller.ID)
 	ctx = audit.WithSponsor(ctx, s.sponsor)
 	return withRunSession(ctx, s)

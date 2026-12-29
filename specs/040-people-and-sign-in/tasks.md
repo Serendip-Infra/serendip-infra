@@ -71,6 +71,16 @@ or a group follows ADR 0016, so its Approval is recorded first and a reconciler 
 - **Files:** `core/policy/engine.go`, `api/middleware.go`, `cmd/serendipd/lazy.go`, migration `0028`.
 - **Verify:** on a copy of a real store, everyone's effective permissions are the same before and after; a removal counts on the next request; a deleted group's name used again gives nothing; ThunderID stopped for over an hour behaves as decided.
 
+**Done as** (2026-12-29): `TestGroupIDs_SamePermissions` compares everyone's permissions before and after on a copy of `serendip-t018`'s store (its groups made up from the names it had seen);
+`TestGroupIDs_Live` and `TestPeople_Live` pass on `serendip-t040`, ThunderID stopped included. The hour is tested with a clock, not waited for.
+- The move is Go, not SQL: it needs the directory. `0028` holds only its mark. Until it succeeds, names in tokens count as before, and roles can't be given to groups (503).
+- **Groups inside groups count:** tokens name the outer ones, so `GroupsOf` works them out (RP-377). `GroupsOfPerson` stays direct, for pages.
+- An assignment typed as `R & D` never matched before; the move gives it to that group.
+- `contract-guardian` found four things, all fixed. The two that mattered: nested groups would have lost their roles, and an Owner assignment to a missing group counted as an Owner.
+- **For T007:** "directly or through a group" must use `GroupsOf`, not `GroupsOfPerson`. `CheckOwnersRemain` must skip an assignment whose `PrincipalFound` is False (`ownsRoot`).
+- **For T009:** take the `GroupManager` through `Memberships.Managing`, or a change waits up to 5 minutes. Someone removed also needs `Memberships.Forget`.
+- **For T016:** who can't list principals sees a group's ID instead of its name, as with people.
+
 ### T007: Roles and the three checks
 - **Do:** decision 6.
 - **Files:** `core/policy/builtins.go`, `agents.go`, `people.go`.

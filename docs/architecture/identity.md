@@ -560,14 +560,17 @@ survives a renamed or reused username. The audit actor stays
 `person:<username>` for readability, and each audit row also records the
 subject (`actor_subject`).
 
-- **Groups** come from the access token's `groups` claim: names, flat as
-  sent, at most 100 of up to 128 characters each.
+- **Groups** come from the live directory, by ID (spec 040; "Groups by ID"
+  below). The access token's `groups` claim counts only for a provider
+  without a directory, and until an older install's role assignments have
+  been moved to IDs: names, flat as sent, at most 100 of up to 128
+  characters each.
   - A malformed or oversized claim rejects the token rather than being
     trimmed, so which groups apply never depends on an arbitrary cut.
   - ID tokens never carry groups (T001 spike), so only the access token
     is read.
-  - Group changes apply when the person's next token is issued: their
-    next sign-in, or the console's session refresh.
+  - Where the claim counts, a group change applies when the person's next
+    token is issued: their next sign-in, or the console's session refresh.
 - **ThunderID** puts `groups` in access tokens through the `serendip`
   client's token attributes. Fresh installs get it from the bootstrap
   file. Existing installs run `serendip-identity-redirects` once, which
@@ -601,7 +604,7 @@ subject (`actor_subject`).
 as they are now. Its three methods:
 - `People(query)`;
 - `Groups(query)`;
-- `GroupsOf(subject)`, a person's direct groups.
+- `GroupsOf(subject)`, the groups whose roles reach a person, with IDs and names: those they're in, and those around them.
 
 It answers `reconcile.ErrProviderNotReady` when it can't, and
 `ErrUnknownSubject` for someone the provider doesn't hold.
@@ -649,8 +652,23 @@ them comes with spec 040's T009.
 - **`PasswordLink`** puts a new stamp on the person, which ends an earlier link, then has ThunderID's flow make one. It works once, for 24 hours.
 - **`ProviderManaged`** marks whoever controls ThunderID: anyone, or any group, given a role there, and a group inside such a group. Those groups can't be
   changed through Serendip, whoever asks. If ThunderID can't say who controls it, no group is changed.
-- **ThunderID keeps group names escaped for HTML** (`R &amp; D`). These interfaces answer them as written; `Directory.Groups`, `GroupsOf` and tokens still have
-  ThunderID's spelling, until roles go by group ID (T006).
+- **ThunderID keeps group names escaped for HTML** (`R &amp; D`), in tokens too. The directory answers them as written.
+
+### Groups by ID (spec 040 T006)
+
+`core/identity.Memberships` says which groups a person is in, for every request, an assistant's and an investigation's too, and for an open terminal's re-check.
+
+- **Groups inside groups count,** as they do in ThunderID's tokens. 1.0.4 can't list the groups around a group, so the directory reads every group's
+  members and keeps that for a minute (RP-377).
+- **A reading is kept for 4 minutes,** so a change made in ThunderID counts within 5. A change made through Serendip (`Memberships.Managing`) drops the person's reading, so it counts from their next request.
+- **ThunderID not answering:** the last reading counts for up to an hour, with a new attempt every 30 seconds. After that no group counts, only roles given
+  to the person directly. Someone whose groups aren't known also can't give a role to a group through a limited delegation, since it might be their own.
+- **The one-time move.** Before anyone is let in, `serendipd` turns the group names in role assignments into IDs, each with an entry in Activity by
+  `system:group-ids` (`sqlite.MoveGroupAssignments`, marked in `group_ids`). If it can't, names in tokens go on counting and it tries again, so nobody loses access.
+- **An assignment whose group doesn't exist,** or whose name two groups have, keeps the name and grants nothing. Its `PrincipalFound` condition is False, Access
+  control says so, and the log lists them. A new group of that name brings it nothing.
+- **Giving a role** to a group takes its ID; a name is a 400. Before the move has succeeded it's a 503.
+- An Owner assignment to a missing group doesn't count as an Owner, so the last real one stays protected.
 
 ## Agent identities (spec 018)
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html"
 	"net/http"
 	"strings"
 	"sync"
@@ -57,6 +58,12 @@ type Directory struct {
 	// controls is who controls ThunderID, read at controlsAt (groups.go).
 	controls   map[string]bool
 	controlsAt time.Time
+
+	// around has the groups each group is directly inside of, read at
+	// aroundAt under nesting (groups.go).
+	nesting  sync.Mutex
+	around   map[string][]groupDoc
+	aroundAt time.Time
 
 	// editing (a one-slot semaphore, so a wait honours its context) keeps
 	// two callers from changing a person at once: ThunderID replaces all
@@ -131,8 +138,9 @@ func (d *Directory) Groups(ctx context.Context, query string) (identity.Director
 			return identity.DirectoryResult{}, err
 		}
 		for _, g := range page.Groups {
-			if q == "" || containsFold(q, g.Name) {
-				if !add(&res, identity.DirectoryEntry{ID: g.Name, Name: g.Name}) {
+			name := html.UnescapeString(g.Name)
+			if q == "" || containsFold(q, name) {
+				if !add(&res, identity.DirectoryEntry{ID: g.ID, Name: name}) {
 					return res, nil
 				}
 			}
@@ -143,18 +151,34 @@ func (d *Directory) Groups(ctx context.Context, query string) (identity.Director
 	}
 }
 
-// GroupsOf returns the names of subject's direct groups, as ThunderID writes
-// them in tokens.
-func (d *Directory) GroupsOf(ctx context.Context, subject string) ([]string, error) {
+// GroupsOf returns subject's groups and the groups around those, as ThunderID
+// puts them in tokens. Unlike GroupsOfPerson it doesn't ask who controls
+// ThunderID.
+func (d *Directory) GroupsOf(ctx context.Context, subject string) ([]identity.DirectoryEntry, error) {
 	groups, err := d.groupsOf(ctx, subject)
 	if err != nil {
 		return nil, err
 	}
-	var names []string
-	for _, g := range groups {
-		names = append(names, g.Name)
+	if len(groups) == 0 {
+		return nil, nil
 	}
-	return names, nil
+	around, err := d.groupsAround(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var in []identity.DirectoryEntry
+	seen := map[string]bool{}
+	for len(groups) > 0 {
+		g := groups[0]
+		groups = groups[1:]
+		if seen[g.ID] {
+			continue
+		}
+		seen[g.ID] = true
+		in = append(in, identity.DirectoryEntry{ID: g.ID, Name: html.UnescapeString(g.Name)})
+		groups = append(groups, around[g.ID]...)
+	}
+	return in, nil
 }
 
 // get GETs path from the management API into out. Every failure wraps

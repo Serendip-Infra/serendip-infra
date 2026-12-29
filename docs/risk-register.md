@@ -413,6 +413,7 @@ about ThunderID and OpenRiti that we reported or asked for is in `docs/upstream/
 | RP-374 | A password link is a key until it's used | Security | Accepted | Spec 040 plan, 2026-12-29 |
 | RP-375 | A password is the only way in until ThunderID 2.0 | Security | Accepted | Spec 040 plan, 2026-12-29 |
 | RP-376 | Serendip depends on ThunderID flows of its own making | Compatibility | Accepted | Spec 040 plan, 2026-12-29 |
+| RP-377 | Groups inside groups cost one call per group | Performance | Accepted | Spec 040 T006, 2026-12-29 |
 
 ---
 
@@ -8821,8 +8822,8 @@ The text below is the T013 record.
 ## RP-372 — A group change made in ThunderID counts within 5 minutes, or an hour when it's down
 
 - **Kind:** security, behaviour. **Status:** Accepted, 2026-12-29 (spec 040 plan).
-- **What:** Serendip keeps each person's groups for 5 minutes. A change made in Serendip counts at once; one made in ThunderID's own console waits. If ThunderID doesn't answer, the last reading counts for up to an hour.
-- **Why accepted:** better than today, when a change waits for the next sign-in or refresh. Refusing everyone's group roles as soon as ThunderID stops would lock people out during a restart.
+- **What:** Serendip keeps each person's groups for 5 minutes. A change made in Serendip counts at once; one made in ThunderID's own console waits. If ThunderID doesn't answer, the last reading counts for up to an hour. Built in T006 (`core/identity/memberships.go`); the readings are in memory, which is enough: after a restart nobody can sign in before ThunderID answers.
+- **Why accepted:** better than before, when a change waits for the next sign-in or refresh. Refusing everyone's group roles as soon as ThunderID stops would lock people out during a restart.
 - **Revisit when:** ThunderID can tell other systems about a change (events or webhooks).
 
 ## RP-373 — One person can remove another without a second person
@@ -8852,3 +8853,10 @@ The text below is the T013 record.
 - **What:** links, sign-out and the sign-in page are flows Serendip writes in ThunderID's own format, and 2.0 splits ThunderID into two parts. ThunderID 1.0.4 has one onboarding flow at a time, so its own console can't invite people any more.
 - **Why accepted:** they sit in one package and the trials are kept as scripts, to run again on a new version. ThunderID is pinned, and is never updated with OpenRiti.
 - **Revisit when:** a new ThunderID version is considered: run the trials first.
+
+## RP-377 — Groups inside groups cost one call per group
+
+- **Kind:** performance. **Status:** Accepted, 2026-12-29 (spec 040 T006).
+- **What:** a role reaches people through a group inside a group, and ThunderID 1.0.4 can't list the groups around one. Serendip reads every group's members instead, at most once a minute and only while people are active: about 2 ms a group. Past 1,000 groups, or 20,000 members in one, it can't say, and then only the last reading and roles given directly count.
+- **Why accepted:** leaving nested groups out would take access away from existing installs, since tokens include them.
+- **Revisit when:** ThunderID can answer a person's groups with those around them, or an install has hundreds of groups.

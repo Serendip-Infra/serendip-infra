@@ -38,7 +38,7 @@ scope            = "/" or one resource; applies to everything that resource owns
 | Type | ID | From |
 |---|---|---|
 | `person` | the identity provider's subject (`sub`) | OIDC access token, or the console session |
-| `group` | the group's name | the access token's `groups` claim |
+| `group` | the group's ID | the identity provider's directory (spec 040); its name in the access token's `groups` claim for a provider without one |
 | `apiKey` | the key's actor name | `SERENDIP_API_KEYS` |
 | `agent` | `<issuer alias>/<sub>` | a token from a trusted agent issuer (spec 018, `identity.md`); must carry a person sponsor |
 | `node` | the Node's ID (actor `node:<name>`) | an `snode_` credential issued when a machine redeems a join invitation (spec 031); only on the agent channel's routes |
@@ -50,9 +50,10 @@ is a `person` principal with `Via` set to the assistant's client
 guardrails below. A role assignment can never carry `Via` (400): roles are
 assigned to the person, never to their assistant.
 
-A person's groups come from **their current access token** at every
-request. A group change applies when their next token is issued (their
-next sign-in, or the console's session refresh), as in Azure.
+A person's groups come from **the identity provider's directory, by ID**
+(`identity.md`, "Groups by ID"). A change made through Serendip counts from
+their next request, one made in the provider itself within 5 minutes. A
+deleted group's name, used again, brings nothing.
 
 ### Built-in roles
 

@@ -29,6 +29,7 @@ type fakeDirectory struct {
 	users   []map[string]any
 	groups  []map[string]any
 	member  map[string][]string // user ID -> group names
+	inside  map[string][]string // groups in a group, by ID
 	logins  int
 	reject  int // answer this many management calls 401 first
 	pages   []string
@@ -94,6 +95,12 @@ func (f *fakeDirectory) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(list("users", f.users))
 	case r.URL.Path == "/groups":
 		json.NewEncoder(w).Encode(list("groups", f.groups))
+	case strings.HasPrefix(r.URL.Path, "/groups/") && strings.HasSuffix(r.URL.Path, "/members"):
+		var ms []map[string]any
+		for _, id := range f.inside[strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/groups/"), "/members")] {
+			ms = append(ms, map[string]any{"id": id, "type": "group"})
+		}
+		json.NewEncoder(w).Encode(map[string]any{"totalResults": len(ms), "members": page(ms)})
 	case strings.HasPrefix(r.URL.Path, "/users/") && strings.HasSuffix(r.URL.Path, "/groups"):
 		id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/users/"), "/groups")
 		names, ok := f.member[id]
@@ -210,7 +217,7 @@ func TestDirectory_Truncation(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !reflect.DeepEqual(res.Items, []identity.DirectoryEntry{{ID: "team-99", Name: "team-99"}}) || res.Truncated {
+		if !reflect.DeepEqual(res.Items, []identity.DirectoryEntry{{ID: "g99", Name: "team-99"}}) || res.Truncated {
 			t.Errorf("got %+v", res)
 		}
 		if len(f.pages) != 1 {
@@ -219,16 +226,16 @@ func TestDirectory_Truncation(t *testing.T) {
 	})
 }
 
-func TestDirectory_GroupsUseNamesAsIDs(t *testing.T) {
+func TestDirectory_GroupsHaveIDsAndPlainNames(t *testing.T) {
 	f := &fakeDirectory{groups: []map[string]any{
 		{"id": "01900000-0000-7000-8000-000000000040", "name": "Administrators"},
-		{"id": "01a1-x", "name": "t018-readers"},
+		{"id": "01a1-x", "name": "R &amp; D t018-readers"},
 	}}
-	res, err := newTestDirectory(t, f, true).Groups(t.Context(), "readers")
+	res, err := newTestDirectory(t, f, true).Groups(t.Context(), "r & d")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []identity.DirectoryEntry{{ID: "t018-readers", Name: "t018-readers"}}; !reflect.DeepEqual(res.Items, want) {
+	if want := []identity.DirectoryEntry{{ID: "01a1-x", Name: "R & D t018-readers"}}; !reflect.DeepEqual(res.Items, want) {
 		t.Errorf("Groups = %+v, want %+v", res.Items, want)
 	}
 }
@@ -245,7 +252,7 @@ func TestDirectory_GroupsOf(t *testing.T) {
 	}}
 	d := newTestDirectory(t, f, true)
 	got, err := d.GroupsOf(t.Context(), "01900000-0000-7000-8000-000000000030")
-	if err != nil || !reflect.DeepEqual(got, []string{"Administrators", "t018-readers"}) {
+	if err != nil || !reflect.DeepEqual(got, []identity.DirectoryEntry{{ID: "g-Administrators", Name: "Administrators"}, {ID: "g-t018-readers", Name: "t018-readers"}}) {
 		t.Errorf("GroupsOf(admin) = %v, %v", got, err)
 	}
 	if got, err := d.GroupsOf(t.Context(), "loner"); err != nil || len(got) != 0 {
@@ -266,6 +273,17 @@ func TestDirectory_GroupsOf(t *testing.T) {
 	}
 	if _, err := d.GroupsOf(t.Context(), "no-such-user"); !errors.Is(err, identity.ErrUnknownSubject) {
 		t.Errorf("GroupsOf(no-such-user) = %v, want ErrUnknownSubject", err)
+	}
+}
+
+func TestDirectory_GroupsOfNested(t *testing.T) {
+	f := &fakeDirectory{member: map[string][]string{"ann": {"web"}},
+		groups: []map[string]any{{"id": "g-web", "name": "web"}, {"id": "g-eng", "name": "eng"}, {"id": "g-all", "name": "R &amp; D"}, {"id": "g-other", "name": "other"}},
+		// web in eng in all, and all in web again: ThunderID may allow a circle.
+		inside: map[string][]string{"g-eng": {"g-web"}, "g-all": {"g-eng"}, "g-web": {"g-all"}}}
+	got, err := newTestDirectory(t, f, true).GroupsOf(t.Context(), "ann")
+	if want := []identity.DirectoryEntry{{ID: "g-web", Name: "web"}, {ID: "g-eng", Name: "eng"}, {ID: "g-all", Name: "R & D"}}; err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("GroupsOf = %v, %v; want %v", got, err, want)
 	}
 }
 

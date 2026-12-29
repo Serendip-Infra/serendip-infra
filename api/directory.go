@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -52,9 +53,49 @@ type directoryView struct {
 	Items     []directoryItem `json:"items"`
 }
 
+// groupsView is a person's groups. ID is what a role assignment names.
 type groupsView struct {
-	Source string   `json:"source"`
-	Groups []string `json:"groups"`
+	Source string      `json:"source"`
+	Groups []groupItem `json:"groups"`
+}
+
+type groupItem struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+func newGroupsView(source string, groups []groupItem) groupsView {
+	slices.SortFunc(groups, func(a, b groupItem) int { return cmp.Or(strings.Compare(a.Name, b.Name), strings.Compare(a.ID, b.ID)) })
+	return groupsView{Source: source, Groups: nonNil(groups)}
+}
+
+// groupReader is a directory that can read one group by its ID.
+type groupReader interface {
+	GetGroup(ctx context.Context, id string) (identity.Group, error)
+}
+
+// assignedGroup looks up the group a new role assignment names, so that one
+// naming it by its name, or a group that's gone, is refused rather than kept
+// to grant nothing. A directory that can't say doesn't stand in the way: such
+// an assignment grants nothing, and shows its ID.
+func (h *AuthorizationHandler) assignedGroup(ctx context.Context, id string) (name string, err error) {
+	d, ok := h.directory.(groupReader)
+	if !ok {
+		return "", nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, directoryTimeout)
+	defer cancel()
+	g, err := d.GetGroup(ctx, id)
+	switch {
+	case errors.Is(err, identity.ErrUnknownGroup):
+		return "", fmt.Errorf("%w: principal.id: the identity provider has no group with this ID; a group's name isn't its ID (GET /v1/authorization/directory?type=group finds it)", resource.ErrValidation)
+	case err != nil:
+		if !errors.Is(err, identity.ErrUnsupported) {
+			log.Printf("api: group %s not checked before giving it a role (request %s): %v", id, audit.RequestIDFrom(ctx), err)
+		}
+		return "", nil
+	}
+	return g.Name, nil
 }
 
 // searchDirectory answers GET /v1/authorization/directory?type=&q=.
@@ -134,11 +175,11 @@ func (h *AuthorizationHandler) personGroups(w http.ResponseWriter, r *http.Reque
 		cancel()
 		switch {
 		case err == nil:
-			if groups == nil {
-				groups = []string{}
+			var items []groupItem
+			for _, g := range groups {
+				items = append(items, groupItem(g))
 			}
-			slices.Sort(groups)
-			writeJSON(w, http.StatusOK, groupsView{Source: sourceLive, Groups: groups})
+			writeJSON(w, http.StatusOK, newGroupsView(sourceLive, items))
 			return
 		case errors.Is(err, identity.ErrUnknownSubject):
 			WriteProblem(w, http.StatusNotFound, "not found", "the identity provider has no such person", audit.RequestIDFrom(ctx))
@@ -158,10 +199,18 @@ func (h *AuthorizationHandler) personGroups(w http.ResponseWriter, r *http.Reque
 		WriteProblem(w, http.StatusNotFound, "not found", "no such person has signed in, and the identity provider can't be asked", audit.RequestIDFrom(ctx))
 		return
 	}
-	groups := slices.Clone(known[i].Groups)
-	if groups == nil {
-		groups = []string{}
+	seen, err := h.principals.List(ctx, resource.PrincipalGroup)
+	if err != nil {
+		writeStoreErr(w, r, err)
+		return
 	}
-	slices.Sort(groups)
-	writeJSON(w, http.StatusOK, groupsView{Source: sourceSignedIn, Groups: groups})
+	var items []groupItem
+	for _, id := range known[i].Groups {
+		item := groupItem{ID: id, Name: id}
+		if j := slices.IndexFunc(seen, func(p sqlite.KnownPrincipal) bool { return p.ID == id && p.DisplayName != "" }); j >= 0 {
+			item.Name = seen[j].DisplayName
+		}
+		items = append(items, item)
+	}
+	writeJSON(w, http.StatusOK, newGroupsView(sourceSignedIn, items))
 }

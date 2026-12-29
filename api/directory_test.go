@@ -20,7 +20,8 @@ import (
 // call returns, as an unreachable provider would.
 type fakeDirectory struct {
 	people, groups identity.DirectoryResult
-	member         map[string][]string
+	member         map[string][]identity.DirectoryEntry
+	group          map[string]identity.Group
 	err            error
 	queries        []string
 }
@@ -35,13 +36,24 @@ func (f *fakeDirectory) Groups(_ context.Context, q string) (identity.DirectoryR
 	return f.groups, f.err
 }
 
-func (f *fakeDirectory) GroupsOf(_ context.Context, subject string) ([]string, error) {
+func (f *fakeDirectory) GroupsOf(_ context.Context, subject string) ([]identity.DirectoryEntry, error) {
 	if f.err != nil {
 		return nil, f.err
 	}
 	g, ok := f.member[subject]
 	if !ok {
 		return nil, identity.ErrUnknownSubject
+	}
+	return g, nil
+}
+
+func (f *fakeDirectory) GetGroup(_ context.Context, id string) (identity.Group, error) {
+	if f.err != nil {
+		return identity.Group{}, f.err
+	}
+	g, ok := f.group[id]
+	if !ok {
+		return identity.Group{}, identity.ErrUnknownGroup
 	}
 	return g, nil
 }
@@ -61,8 +73,8 @@ type dirTestView struct {
 }
 
 type groupsTestView struct {
-	Source string   `json:"source"`
-	Groups []string `json:"groups"`
+	Source string                    `json:"source"`
+	Groups []identity.DirectoryEntry `json:"groups"`
 }
 
 func decode[T any](t *testing.T, w *authzWorld, token, path string, want int) T {
@@ -110,7 +122,7 @@ func TestDirectory_LiveSearch(t *testing.T) {
 }
 
 func TestDirectory_Gate(t *testing.T) {
-	w := newAuthzWorld(t, grantsForDirectory, api.WithDirectory(&fakeDirectory{member: map[string][]string{"sub-member": nil}}))
+	w := newAuthzWorld(t, grantsForDirectory, api.WithDirectory(&fakeDirectory{member: map[string][]identity.DirectoryEntry{"sub-member": nil}}))
 	for _, path := range []string{"directory?type=person", "principals/person/sub-member/groups"} {
 		w.expect("tok-reader", http.MethodGet, authzPath+path, nil, http.StatusForbidden)
 		w.expect("tok-nobody", http.MethodGet, authzPath+path, nil, http.StatusForbidden)
@@ -141,7 +153,7 @@ func TestDirectory_FallsBackToSignedIn(t *testing.T) {
 				t.Errorf("group search = %+v", g)
 			}
 			gv := decode[groupsTestView](t, w, "tok-admin", authzPath+"principals/person/sub-member/groups", http.StatusOK)
-			if gv.Source != "signedIn" || !reflect.DeepEqual(gv.Groups, []string{"platform"}) {
+			if gv.Source != "signedIn" || !reflect.DeepEqual(gv.Groups, []identity.DirectoryEntry{{ID: "platform", Name: "platform"}}) {
 				t.Errorf("groups = %+v", gv)
 			}
 			decode[groupsTestView](t, w, "tok-admin", authzPath+"principals/person/sub-unseen/groups", http.StatusNotFound)
@@ -150,8 +162,8 @@ func TestDirectory_FallsBackToSignedIn(t *testing.T) {
 }
 
 func TestDirectory_LiveGroups(t *testing.T) {
-	dir := &fakeDirectory{member: map[string][]string{
-		"sub-member": {"t018-readers", "platform"},
+	dir := &fakeDirectory{member: map[string][]identity.DirectoryEntry{
+		"sub-member": {{ID: "g-1", Name: "t018-readers"}, {ID: "g-2", Name: "platform"}},
 		"sub-alone":  nil,
 	}}
 	w := newAuthzWorld(t, grantsForDirectory, api.WithDirectory(dir))
@@ -159,7 +171,7 @@ func TestDirectory_LiveGroups(t *testing.T) {
 	// differs, which is the point.
 	w.do("tok-member", http.MethodGet, "/v1/session", nil)
 	gv := decode[groupsTestView](t, w, "tok-admin", authzPath+"principals/person/sub-member/groups", http.StatusOK)
-	if gv.Source != "live" || !reflect.DeepEqual(gv.Groups, []string{"platform", "t018-readers"}) {
+	if gv.Source != "live" || !reflect.DeepEqual(gv.Groups, []identity.DirectoryEntry{{ID: "g-2", Name: "platform"}, {ID: "g-1", Name: "t018-readers"}}) {
 		t.Errorf("groups = %+v, want live and sorted", gv)
 	}
 	gv = decode[groupsTestView](t, w, "tok-admin", authzPath+"principals/person/sub-alone/groups", http.StatusOK)

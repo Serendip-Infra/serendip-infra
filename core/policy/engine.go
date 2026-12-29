@@ -21,9 +21,13 @@ import (
 type Principal struct {
 	Type resource.PrincipalType
 	ID   string
-	// Groups are the group names the caller belongs to, from the identity
-	// provider. Assignments to any of them apply to the caller.
+	// Groups are the IDs of the groups the caller belongs to
+	// (identity.Memberships). Assignments to any of them apply to the caller.
 	Groups []string
+	// GroupsUnknown is set when the identity provider couldn't say which
+	// groups they are, so Groups is empty: what depends on the caller not
+	// being in a group is refused.
+	GroupsUnknown bool
 	// Via is set when a person acts through an AI assistant (spec 021): the
 	// person's own assignments apply, and so do an agent's guardrails.
 	Via string
@@ -654,10 +658,11 @@ func (e *Engine) assignsFreely(ctx context.Context, caller Principal, at resourc
 
 // isSelf reports whether an assignment's principal is the caller or one of
 // the caller's groups: through a constrained delegation, a caller may not
-// grant to either, or they could raise their own access via a group.
+// grant to either, or they could raise their own access via a group. Any
+// group may be the caller's while theirs aren't known.
 func isSelf(p resource.PrincipalRef, caller Principal) bool {
 	if p.Type == resource.PrincipalGroup {
-		return slices.Contains(caller.Groups, p.ID)
+		return caller.GroupsUnknown || slices.Contains(caller.Groups, p.ID)
 	}
 	return p.Type == caller.Type && p.ID == caller.ID
 }
@@ -737,8 +742,17 @@ func (e *Engine) checkAssignable(ctx context.Context, role resource.RoleDefiniti
 	return ErrNotAssignable
 }
 
+// ownsRoot reports whether a makes someone Owner at "/". One whose group was
+// never found names nobody, so it can't stand in for a real Owner.
+func ownsRoot(a resource.RoleAssignment) bool {
+	return a.Spec.RoleDefinitionID == OwnerRoleID && a.Spec.Scope.IsRoot() &&
+		!slices.ContainsFunc(a.Status.Conditions, func(c resource.Condition) bool {
+			return c.Type == resource.ConditionPrincipalFound && c.Status == resource.ConditionFalse
+		})
+}
+
 // IsLastRootOwner reports whether the assignment with id is the only Owner
-// assignment at "/". When the index can't be loaded it returns true with
+// assignment at "/" that names someone. When the index can't be loaded it returns true with
 // the error, so a caller that ignores the error still refuses rather than
 // risk a lockout.
 func (e *Engine) IsLastRootOwner(ctx context.Context, id string) (bool, error) {
@@ -748,12 +762,12 @@ func (e *Engine) IsLastRootOwner(ctx context.Context, id string) (bool, error) {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
 	a, ok := e.byID[id]
-	if !ok || a.Spec.RoleDefinitionID != OwnerRoleID || !a.Spec.Scope.IsRoot() {
+	if !ok || !ownsRoot(a) {
 		return false, nil
 	}
 	owners := 0
 	for _, x := range e.byID {
-		if x.Spec.RoleDefinitionID == OwnerRoleID && x.Spec.Scope.IsRoot() {
+		if ownsRoot(x) {
 			owners++
 		}
 	}
