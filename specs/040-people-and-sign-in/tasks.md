@@ -222,6 +222,16 @@ refused. An old one is a table test (`TestTerminal_NeedsThePasswordAgain`): wait
 - **Files:** `cmd/serendipd/platformbackup.go`, `restore_wiring.go`.
 - **Verify:** criterion 19 on a second throwaway cluster; a backup from before this spec restores and moves over.
 
+**Done as** (2026-12-29): backup format 4 holds `identity-credential` in place of `admin-password`. `testdata/t014/restore-live.py` runs the whole of it on throwaway kind
+clusters: spec 035's `serendipd` and its backup, the update, a second backup, then each backup restored on a new cluster.
+- **Criterion 19:** people with their passwords, a group with its ID, role and people, a block and the sign-in page's links come back, first paused and then resumed. Serendip adds a person with a link afterwards.
+- **Criterion 13, the platform backup:** it was made after the administrator's password had changed. After the restore they sign in with the new one, and the first is refused.
+- **A backup from before this spec** (format 3): `serendipd` makes its credential by itself while still paused, and its groups go by ID.
+- **The backup signs in with the credential first,** and has it made again if ThunderID refuses it. If that can't be done, it holds the install's password instead, as before.
+- After a restore, the Secret `serendip-identity-admin` holds a random password that is nobody's.
+- `contract-guardian` found two things, both fixed: a backup could have held a credential that no longer worked, which could lock everyone out after a restore; and messages that still pointed to that Secret after one.
+- **For T016:** the review's text says that people removed or blocked since may be back; the page shows it as it is.
+
 ## The console
 
 ### T015: The mockup

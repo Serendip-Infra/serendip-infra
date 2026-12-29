@@ -236,3 +236,57 @@ func TestCredential_TriesThePasswordAgainLater(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func (b *credentialBed) working(t *testing.T) (string, error) {
+	return b.cred.working(t.Context(), b.srv.URL, b.srv.Client(), []string{installIssuer})
+}
+
+// What a platform backup gets always works: a refused one is made again, one
+// that can't be is none at all, and no answer is an error.
+func TestWorkingCredential(t *testing.T) {
+	b := newCredentialBed(t)
+	b.setSecret(credentialSecretPath, CredentialSecretKey, "never-told-to-ThunderID")
+	if got, err := b.working(t); err != nil || got == "" || got != b.th.secret {
+		t.Fatalf("a refused one isn't made again: %v", err)
+	}
+	b.setSecret(credentialSecretPath, CredentialSecretKey, "refused")
+	b.setSecret(adminSecretPath, AdminSecretKey, "changed since")
+	if got, err := b.working(t); got != "" || err != nil {
+		t.Errorf("refused, and the password was changed: %v, %v", got != "", err)
+	}
+	b.srv.Close()
+	b.now = b.now.Add(refusedFor)
+	if got, err := b.working(t); got != "" || err == nil {
+		t.Errorf("ThunderID is down: %v, %v", got != "", err)
+	}
+}
+
+// A credential restored from a platform backup works at once: nobody signs
+// in as the administrator, whose install password is no longer theirs.
+func TestRestoreCredential(t *testing.T) {
+	b := newCredentialBed(t)
+	if _, err := b.token(t); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := b.working(t)
+	if err != nil || saved == "" {
+		t.Fatalf("read: %v", err)
+	}
+	// The new cluster, where an install was tried before.
+	delete(b.kube.objects, credentialSecretPath)
+	if got, err := b.cred.read(t.Context()); got != "" || err != nil {
+		t.Fatalf("a missing one = %v, %v", got != "", err)
+	}
+	if err := RestoreCredential(t.Context(), b.cred.client, []byte(saved)); err != nil {
+		t.Fatal(err)
+	}
+	if pw, err := AdminPassword(t.Context(), b.cred.client); err != nil || string(pw) == b.th.password || len(pw) < 12 {
+		t.Errorf("the setup job's password: %v", err)
+	}
+	if tok, err := b.token(t); err != nil || tok != "mgmt-token" || b.th.adminLogins != 1 {
+		t.Errorf("token = %q, %v, after %d administrator sign-ins", tok, err, b.th.adminLogins)
+	}
+	if err := RestoreCredential(t.Context(), b.cred.client, nil); err == nil {
+		t.Error("an empty one was restored")
+	}
+}

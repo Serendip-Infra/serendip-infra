@@ -203,7 +203,7 @@ func (h *platformRestoreHandler) review(ctx context.Context) (RestoreReview, err
 	}
 	v := RestoreReview{Paused: rs.Paused(), Version: rs.Version, Restore: *rs,
 		Approvals: []ReviewApproval{}, LostNodes: []ReviewRef{}, EndedByRestore: []ReviewRef{}, Rebuild: []ReviewRebuild{}, Volumes: []ReviewVolume{}, MissingReleases: []ReviewRebuild{}}
-	v.CannotKnow = fmt.Sprintf("Everything is as it was at %s, when the backup was made. Access removed, keys revoked and Secrets changed after that are back as they were then: check role assignments, API keys, node credentials and Secret values before resuming.",
+	v.CannotKnow = fmt.Sprintf("Everything is as it was at %s, when the backup was made. Access removed, keys revoked and Secrets changed after that are back as they were then: check role assignments, API keys, node credentials and Secret values before resuming. So are people: someone removed or blocked since may be back, with the password they had then. Check People, and once resumed, remove or block them again.",
 		rs.BackupAt.UTC().Format("2006-01-02 15:04 UTC"))
 
 	// The unsettled ones only, from their index: never every approval.

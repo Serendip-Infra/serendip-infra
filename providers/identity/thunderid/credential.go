@@ -148,6 +148,29 @@ func (c *Credential) renew(ctx context.Context, base string, hc *http.Client, is
 	return err == nil, err
 }
 
+// WorkingCredential answers the credential's secret for a platform backup
+// (spec 040 plan decision 13), after signing in with it: one that ThunderID
+// refuses would lock serendipd out of the restored install. It's made, or
+// made again, first if need be. "" is an install where that needs the
+// administrator's current password (ErrAdminPassword).
+func (d *Deployer) WorkingCredential(ctx context.Context) (string, error) {
+	issuer, err := d.InstalledIssuer(ctx)
+	if err != nil {
+		return "", err
+	}
+	return d.Credential().working(ctx, tunnelBase, noRedirects(managementClient(d.client)), []string{issuer})
+}
+
+func (c *Credential) working(ctx context.Context, base string, hc *http.Client, issuers []string) (string, error) {
+	switch _, _, err := c.token(ctx, base, hc, issuers); {
+	case errors.Is(err, ErrAdminPassword):
+		return "", nil
+	case err != nil:
+		return "", err
+	}
+	return c.read(ctx)
+}
+
 func (c *Credential) take(ctx context.Context) error {
 	select {
 	case c.turn <- struct{}{}:
@@ -228,20 +251,48 @@ func (c *Credential) write(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return secret, storeCredential(ctx, c.client, secret)
+}
+
+// RestoreCredential puts a platform backup's credential in the cluster,
+// before the install its volumes are filled in: ThunderID's restored
+// database knows the application by this secret.
+//
+// The chart's setup job also needs an administrator's password. What it
+// seeds is replaced by the backup's volumes, so it gets a random one, which
+// is nobody's afterwards: people keep the passwords the backup holds.
+func RestoreCredential(ctx context.Context, client *kubernetes.Client, secret []byte) error {
+	if len(secret) == 0 {
+		return errors.New("thunderid: the backup's credential is empty")
+	}
+	password, err := newPassword()
+	if err != nil {
+		return err
+	}
+	if err := WriteAdminPassword(ctx, client, []byte(password)); err != nil { // makes the namespace too
+		return err
+	}
+	if err := storeCredential(ctx, client, string(secret)); err != nil {
+		return fmt.Errorf("thunderid: restore Serendip's credential: %w", err)
+	}
+	return nil
+}
+
+func storeCredential(ctx context.Context, client *kubernetes.Client, secret string) error {
 	data, err := json.Marshal(map[string][]byte{CredentialSecretKey: []byte(secret)})
 	if err != nil {
-		return "", err
+		return err
 	}
-	if _, err := c.client.Apply(ctx, credentialSecretPath, kubernetes.Object{
+	if _, err := client.Apply(ctx, credentialSecretPath, kubernetes.Object{
 		APIVersion: "v1",
 		Kind:       "Secret",
 		Metadata: kubernetes.ObjectMeta{Name: CredentialSecretName, Namespace: Namespace,
 			Labels: map[string]string{"app.kubernetes.io/managed-by": "serendip"}},
 		Data: data,
 	}, kubernetes.FieldManager); err != nil {
-		return "", fmt.Errorf("store its secret: %w", err)
+		return fmt.Errorf("store its secret: %w", err)
 	}
-	return secret, nil
+	return nil
 }
 
 // credentialToken signs in as the application. errCredentialRefused is

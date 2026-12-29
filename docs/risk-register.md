@@ -7171,7 +7171,9 @@ The text below is the T013 record.
   Secret's value rotated after it is back as it was, until someone removes or
   rotates it again. Since spec 034 (T017) that includes the DNS token and an
   uploaded key pair: a token replaced after the backup comes back, so
-  replacing one means revoking the old one at the DNS provider too.
+  replacing one means revoking the old one at the DNS provider too. Since
+  spec 040 (T014) it also includes a block and a sign-out everywhere: someone
+  blocked since can sign in again, with the password they had then.
 - **What holds it:** the restore starts paused, and the review gives the
   backup's time and says to check these before resuming (criterion 8, live
   in T013). A daily schedule keeps the window to a day.
@@ -8801,7 +8803,7 @@ The text below is the T013 record.
 ## RP-368 — Serendip's credential controls all of ThunderID
 
 - **Kind:** security. **Status:** Accepted, 2026-12-29 (spec 040 plan).
-- **What:** `serendipd` signs in to ThunderID with a credential of its own that holds the full `system` permission. Whoever reads the Secret `serendip-identity-client` controls everyone's sign-in.
+- **What:** `serendipd` signs in to ThunderID with a credential of its own that holds the full `system` permission. Whoever reads the Secret `serendip-identity-client` controls everyone's sign-in. A platform backup holds it too, encrypted (T014).
 - **Why accepted:** no more than the administrator's password allows today, with the same custody. ThunderID 1.0.4 has narrower permissions for people and groups, but none for the apps, flows and pages Serendip sets up.
 - **Revisit when:** ThunderID has a permission for applications, flows and design.
 

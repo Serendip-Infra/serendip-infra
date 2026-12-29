@@ -92,11 +92,7 @@ func wireRestore(ctx context.Context, kubeconfigPath, credentialsPath, dbPath st
 		{
 			step: stepIdentity, part: resource.PartIdentity, keeper: notFoundStopped{thunderid.NewState(client)},
 			prepare: func(ctx context.Context, host hostFiles) error {
-				password, err := host(adminPasswordFile)
-				if err != nil {
-					return err
-				}
-				if err := thunderid.WriteAdminPassword(ctx, client, password); err != nil {
+				if err := restoreIdentityCredential(ctx, client, host, out); err != nil {
 					return err
 				}
 				return identity.InstallStopped(ctx, issuer)
@@ -113,6 +109,27 @@ func wireRestore(ctx context.Context, kubeconfigPath, credentialsPath, dbPath st
 	sender := notify.NewClient(notify.Options{})
 	sender.Check.SetClusterRanges(ranges)
 	return restoreDeps{vault: restic.NewProvider(sender).WithCluster(client), services: services}, nil
+}
+
+// restoreIdentityCredential puts back what serendipd signs in to the
+// identity provider with (spec 040 plan decision 13): its own credential, or
+// from an older backup the administrator's password, which serendipd makes
+// one with at its first start.
+func restoreIdentityCredential(ctx context.Context, client *kubernetes.Client, host hostFiles, out io.Writer) error {
+	credential, err := host(identityCredentialFile)
+	if err == nil {
+		return thunderid.RestoreCredential(ctx, client, credential)
+	}
+	if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	password, err := host(adminPasswordFile)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(out, "   the backup has no sign-in credential of Serendip's own: serendipd makes one at its start, with the administrator's password from the install")
+	fmt.Fprintln(out, "   if that password was changed since, serendipd's log says so: then run `serendipd break-glass identity-credential`")
+	return thunderid.WriteAdminPassword(ctx, client, password)
 }
 
 // restoreCertificates writes the certificates' Secrets back (spec 034 plan

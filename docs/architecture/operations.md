@@ -1710,7 +1710,7 @@ backups in a vault" how it's stored.
 |---|---|---|
 | `secrets` | OpenBao's data: every Secret's value | its volume, with OpenBao stopped |
 | `identity` | ThunderID's data: people, groups, passwords, sign-in clients, signing keys | its three volumes, with ThunderID stopped |
-| `host` | the store (every resource, role assignment, Approval and the audit log), OpenBao's unseal key and root token, the administrator's password, `serendipd`'s settings, each app's releases and a manifest | from `serendipd`'s machine, sent into a Job through the Kubernetes API |
+| `host` | the store (every resource, role assignment, Approval and the audit log), OpenBao's unseal key and root token, the secret `serendipd` signs in to ThunderID with (before backup format 4, the administrator's password), `serendipd`'s settings, each app's releases and a manifest | from `serendipd`'s machine, sent into a Job through the Kubernetes API |
 
 - **Whole or failed.** The `host` part is written last, and its manifest
   names the other parts and every file's checksum. A backup without it isn't
@@ -1897,8 +1897,8 @@ serendipd restore --kit kit.txt \
    to date.
 3. **It asks** for the word `restore` (`--yes` skips this, for scripts).
 4. Then six steps, each printed: fetch the files and check every checksum;
-   fill the Secrets service's volume and write its keys; write the
-   administrator's password, install sign-in with nothing running and fill its
+   fill the Secrets service's volume and write its keys; write Serendip's
+   own sign-in credential, install sign-in with nothing running and fill its
    volumes; prepare the store (migrations, a new install ID, paused, the old
    cluster's claims dropped); take the vault's mark for the new install;
    **move the store into place, last.**
@@ -1950,8 +1950,9 @@ Both forms of the restore handle the backup's settings the same way:
 (the banner's "Review the restore"). Only an Owner at `/` acts on it; a Reader at `/` may read it.
 
 - **What the backup can't know:** access removed, keys revoked and Secrets
-  changed after the backup's time are back as they were. Check them now, and
-  remove again what was removed (RP-285).
+  changed after the backup's time are back as they were. So are people:
+  someone removed or blocked since may be back, with the password they had
+  then. Check them now, and remove or block again who and what was (RP-285).
 - **Approvals approved but not run.** They run at the resume. Cancel one that
   shouldn't: `serendip platform-restore cancel-approval <id>`.
 - **Machines of the old cluster:** marked `Removed`, reason `LostInRestore`.

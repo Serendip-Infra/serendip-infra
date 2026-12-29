@@ -249,7 +249,8 @@ The bootstrap administrator:
   it is **not** recreated: a new random password wouldn't be the stored
   admin's. `serendipd` logs that instead.
 - `serendipd` uses it once, to make its own credential (below). After that
-  the password can change freely.
+  the password can change freely, and after a restore the Secret's is nobody's
+  ("In a platform backup").
 - They're a person like the others since spec 040: they change their password
   on their account page, or with `serendip account password`. More people are
   added in Serendip (`serendip people add`).
@@ -273,7 +274,7 @@ analogue is a service principal.
   for as long as the install's password still works (a refused one is tried
   again after a minute). ThunderID or the cluster not answering isn't a
   refusal.
-- **If that password was changed,** also after a restore without the Secret,
+- **If that password was changed,** also after a restore of an older backup,
   `serendipd` says so in its log. On a machine that `install.sh` set up:
 
   ```
@@ -384,13 +385,17 @@ keeps `admin`.
 
 `providers/identity/thunderid/state.go` (`StateKeeper`). A platform backup
 (`operations.md`, "Serendip's own backup") holds ThunderID's three volumes
-(database, certs, secrets) and, in its `host` part, the bootstrap
-administrator's password.
+(database, certs, secrets) and, in its `host` part, the secret of Serendip's
+own credential (`identity-credential`, format 4, spec 040). The backup signs in
+with it first, and has it made again if ThunderID refuses it. Older backups,
+and one made while `serendipd` has no credential that works, hold the password
+the administrator was installed with instead. If ThunderID doesn't answer, the
+backup fails.
 
 - **Stopped for the copy:** nobody can sign in for about 12 seconds. Tokens
   already issued keep verifying; a console session that refreshes then waits.
 - **Restored** by a platform restore (`serendipd restore` or the setup
-  wizard): the administrator's password Secret is
+  wizard): the credential's Secret is
   written, ThunderID is installed with no replicas, and its volumes are
   filled before it first starts. People keep their IDs (`sub`), passwords and
   groups, so their role assignments still match, and tokens are signed with
@@ -399,8 +404,15 @@ administrator's password.
   new machine, set them (`SERENDIP_IDENTITY_ISSUER`, `SERENDIP_PUBLIC_URL`)
   and add the console's URIs as in "The console's address at the identity
   provider": the restored client lists the old ones only.
-- **What came after:** a person removed or a password changed after the
-  backup is back as it was (RP-285).
+- **The Secret `serendip-identity-admin`** then holds a random password that is
+  nobody's: only the chart's setup job reads it, and what that job makes is
+  replaced. The administrator keeps the password they had at the backup.
+- **From an older backup,** `serendipd` makes its credential at its first start,
+  while still paused, with the password in the backup. If that had been
+  changed, its log names the command ("Serendip's own credential" above).
+- **What came after:** a person removed or blocked, a sign-out everywhere or a
+  password changed after the backup is back as it was (RP-285). The review
+  says so.
 
 ### Limits
 

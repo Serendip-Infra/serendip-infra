@@ -210,7 +210,7 @@ func (w *restoredWorld) review(token string) api.RestoreReview {
 func TestSpec038_ReviewAndResume(t *testing.T) {
 	w := newRestoredWorld(t)
 	v := w.review("tok-reader") // a Reader at "/" may read it
-	if !v.Paused || v.Version != 1 || v.Restore.RecoveryPoint != "01prp" || !strings.Contains(v.CannotKnow, "2026-12-20 03:00 UTC") {
+	if !v.Paused || v.Version != 1 || v.Restore.RecoveryPoint != "01prp" || !strings.Contains(v.CannotKnow, "2026-12-20 03:00 UTC") || !strings.Contains(v.CannotKnow, "removed or blocked since") {
 		t.Fatalf("review: %+v", v)
 	}
 	if len(v.Approvals) != 2 || v.Approvals[0].ID != w.ids["approval/Approved"] || !v.Approvals[0].Cancellable || v.Approvals[1].Cancellable {

@@ -61,7 +61,7 @@ func run(args []string) error {
 	}
 	password := os.Getenv("SERENDIP_IDENTITY_ADMIN_PASSWORD")
 	if password == "" {
-		return errors.New("set SERENDIP_IDENTITY_ADMIN_PASSWORD (from the Secret serendip-identity/serendip-identity-admin, key password)")
+		return errors.New("set SERENDIP_IDENTITY_ADMIN_PASSWORD (from the Secret serendip-identity/serendip-identity-admin, key password, unless it was changed or this install was restored from a backup)")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()

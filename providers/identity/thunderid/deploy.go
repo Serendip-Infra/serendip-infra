@@ -440,9 +440,10 @@ func (d *Deployer) InstallStopped(ctx context.Context, issuer string) error {
 }
 
 // WriteAdminPassword makes the first administrator's password Secret hold
-// password, creating or replacing it. A restore does this, since it brings
-// back the files the password was stored in (spec 038), and so does
-// SetFirstAdmin, before the first install (spec 033).
+// password, creating or replacing it. A restore does this (of a backup from
+// before spec 040 with the backup's, which makes Serendip's credential once
+// more; otherwise see RestoreCredential), and so does SetFirstAdmin, before
+// the first install (spec 033).
 func WriteAdminPassword(ctx context.Context, client *kubernetes.Client, password []byte) error {
 	if len(password) == 0 {
 		return errors.New("thunderid: no admin password to write")
