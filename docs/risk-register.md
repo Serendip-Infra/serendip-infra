@@ -8868,6 +8868,7 @@ The text below is the T013 record.
 
 - **Kind:** performance. **Status:** Accepted, 2026-12-29 (spec 040 T006).
 - **What:** a role reaches people through a group inside a group, and ThunderID 1.0.4 can't list the groups around one. Serendip reads every group's members instead, at most once a minute and only while people are active: about 2 ms a group. Past 1,000 groups, or 20,000 members in one, it can't say, and then only the last reading and roles given directly count.
+- **Measured, 2026-12-29 (T017):** ten people active in 50 groups took `serendipd` from 0.14% to 0.17% of a core, and ThunderID from 0.02% to 0.03%, on the desktop's kind. Not measured on the L480.
 - **Why accepted:** leaving nested groups out would take access away from existing installs, since tokens include them.
 - **Revisit when:** ThunderID can answer a person's groups with those around them, or an install has hundreds of groups.
 

@@ -743,6 +743,8 @@ It answers `reconcile.ErrProviderNotReady` when it can't, and
 
 ### Managing people and groups (spec 040, ADR 0037)
 
+How to do it is in `../guides/people-and-groups.md`.
+
 A directory may also be a `PeopleManager` and a `GroupManager` (`core/identity/people.go`): optional interfaces, which ThunderID's has
 (`people.go`, `groups.go`). They write at once and read back. They don't check who may do it or record it: their callers do, `/v1/people`,
 `/v1/groups` and `/v1/account` (`api/directory_admin.go`).

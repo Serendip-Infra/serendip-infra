@@ -271,6 +271,23 @@ browsers on `serendip-t040`, one the administrator's and one the added person's:
 - **Do:** idle memory and CPU before and after; the architecture docs, a guide to people and groups, the risk register, and hardening S12 closed.
 - **Verify:** criterion 20; every documented command is run as written.
 
+**Done as** (2026-12-29): the guide is `docs/guides/people-and-groups.md`; hardening S12 is closed. Scripts and results are in `testdata/t017/`.
+- **Criterion 20,** on a throwaway kind cluster with everything installed, each build on a copy of one store, twice in turn:
+
+  | | Before (`5d7e6d0c`) | After |
+  |---|---|---|
+  | Idle memory | 35.7 and 34.6 MiB | 34.8 and 37.8 MiB |
+  | of it the program's own (anonymous) | 11.0 and 10.4 MiB | 10.7 and 11.1 MiB |
+  | Idle CPU, of one core | 0.06% | 0.06 to 0.07% |
+  | CPU with ten people active in 50 groups | 0.14% | 0.17% |
+
+  No idle difference beyond what two runs of one build show, and far within constitution 4 (256 MB, 5%). **Not measured on the L480:** its next update is the time for that. Reading groups: RP-377.
+- **Every command** in the guide, `cli-and-mcp.md`'s people section and `identity.md`'s server sections ran as written, by `docs.py`, which takes them from the docs' own code blocks. It runs them on a
+  server laid out as `install.sh` does, the `ssh` one from a second machine. A script stood in for the browser. `docs.txt` has the answers.
+- `serendip deployments terminal` wasn't run again: it needs an app, and T011 ran it with the CLI's binary.
+- `break-glass identity-credential` was tried in the case it's for: the credential gone and the administrator's password changed.
+- **For T019:** README, GETTING-STARTED and the PRD name this spec as done when it closes.
+
 ### T018: The staging trial
 - **Do:** a private cluster in Google Cloud under the real domain, with test people. Delete it afterwards.
 - **Verify:** criterion 21, with the deletion shown.

@@ -126,7 +126,8 @@ serendip activity get <id>
 ## People, groups and your account (spec 040)
 
 People and groups live in the identity provider; these commands manage them
-there. When another provider manages its own, they say where.
+there. When another provider manages its own, they say where. Step by step:
+`guides/people-and-groups.md`.
 
 ```
 serendip access roles list
