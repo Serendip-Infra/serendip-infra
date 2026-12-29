@@ -63,7 +63,7 @@ var personOnly = []string{ActionInvestigationsAccess, ActionNodeRevokeCredential
 	ActionPlatformRecoveryPointsWrite, ActionPlatformRecoveryPointsDelete, ActionPlatformRestoreCancelApproval, ActionPlatformRestoreResume,
 	ActionCertificatesDelete, ActionProtectionWrite, ActionEnvironmentAllowTerminals,
 	ActionPeopleWrite, ActionPeopleDelete, ActionPeoplePasswordLink, ActionPeopleBlock, ActionPeopleUnblock, ActionPeopleSignOut,
-	ActionGroupsWrite, ActionGroupsDelete, ActionGroupMembersWrite, ActionGroupMembersDelete}
+	ActionGroupsWrite, ActionGroupsDelete, ActionGroupMembersWrite, ActionGroupMembersDelete, ActionSignInSettingsWrite}
 
 // isPersonOnly reports whether a is one of them.
 func isPersonOnly(a Action) bool {

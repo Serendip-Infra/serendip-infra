@@ -102,6 +102,10 @@ const (
 	// Project named by "project". Neither, or both, is decided at "/", and
 	// the handler answers 400.
 	targetDeliveryScope
+	// targetDirectory is what's at the identity provider (spec 040): a
+	// person or group named by {id}, or {person}'s membership of the group
+	// {id}. All of it is decided at "/", and the audit names it.
+	targetDirectory
 )
 
 // rule is one route's authorization requirement.
@@ -205,6 +209,11 @@ var nestedPaths = map[resource.Kind]string{
 	resource.KindHTTPS:               "platform/https",
 	resource.KindImportedCertificate: "platform/certificates",
 	resource.KindProtection:          "platform/protection",
+	// At the identity provider, not stored here (spec 040, ADR 0037). Their
+	// deletes are a person's only, so no approval request names them.
+	resource.KindPerson:          "people",
+	resource.KindGroup:           "groups",
+	resource.KindGroupMembership: "groups/members",
 }
 
 // approvableNested are the nestedPaths kinds an approval request may name:
@@ -256,6 +265,11 @@ func approvalsAction(verb string) policy.Action {
 }
 
 func action(kind resource.Kind, verb string) policy.Action {
+	if kind == resource.KindGroupMembership && verb == "read" {
+		// Who's in a group is part of reading it; Reader's "*/read" would
+		// pass a name of its own.
+		return policy.Action{Name: policy.ActionGroupsRead}
+	}
 	p, _ := actionPath(kind)
 	return policy.Action{Name: "serendip/" + p + "/" + verb}
 }
@@ -446,6 +460,7 @@ func routeTable() map[string]rule {
 	maps.Copy(t, httpsRoutes())
 	maps.Copy(t, protectionRoutes())
 	maps.Copy(t, activityRoutes())
+	maps.Copy(t, peopleRoutes())
 	// Built-in templates are readable by anyone signed in (spec 027 plan
 	// decision 5); a stored one is read at its scope as usual.
 	tp := resourcePaths[resource.KindTemplate]
@@ -828,7 +843,8 @@ func (a *authorizer) wrap(ru rule, h http.HandlerFunc) http.HandlerFunc {
 			// Every delete records an Approval (constitution 5, spec 019):
 			// policy allowed it, so policy approves it, and the store
 			// writes it in the delete's own transaction.
-			in := policyApproval(ctx, caller, ru, resourceID, r.URL.Query().Get("cascade") == "true", evidence)
+			in := policyApproval(ctx, caller, ru, resourceID,
+				ru.target != targetDirectory && r.URL.Query().Get("cascade") == "true", evidence)
 			if in.Approval.Spec.Action.Cascade {
 				// What a cascade removes must be what was just checked: a
 				// child added since then would go without its own delete
@@ -880,6 +896,11 @@ func (a *authorizer) checks(ctx context.Context, r *http.Request, ru rule) ([]ch
 	switch ru.target {
 	case targetRoot:
 		return []check{{ru.action, resource.RootScope}}, "", nil
+	case targetDirectory:
+		if ru.kind == resource.KindGroupMembership {
+			id = resource.MembershipID(id, r.PathValue("person"))
+		}
+		return []check{{ru.action, resource.RootScope}}, id, nil
 	case targetSingleton:
 		sid, ok, err := a.singleton(ctx, ru.kind)
 		if err != nil {
@@ -1240,6 +1261,10 @@ func asksFor(next http.HandlerFunc) http.HandlerFunc {
 // the one its rule's kind names, which on a nested route isn't {id}.
 func refusedOn(kind resource.Kind, ru rule, r *http.Request) (resource.Kind, string) {
 	switch ru.target {
+	case targetDirectory:
+		if kind == resource.KindGroupMembership {
+			return kind, resource.MembershipID(r.PathValue("id"), r.PathValue("person"))
+		}
 	case targetIncidentComment:
 		return kind, r.PathValue("commentId")
 	case targetInvestigation:

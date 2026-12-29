@@ -135,6 +135,21 @@ func (l *lazyDirectory) people() (identity.PeopleManager, error) {
 	return pm, nil
 }
 
+// managers are the provider's managers of people and groups (spec 040), or
+// identity.ErrUnsupported unless it has both.
+func (l *lazyDirectory) managers() (identity.PeopleManager, identity.GroupManager, error) {
+	d, err := l.get()
+	if err != nil {
+		return nil, nil, err
+	}
+	pm, ok := d.(identity.PeopleManager)
+	gm, both := d.(identity.GroupManager)
+	if !ok || !both {
+		return nil, nil, identity.ErrUnsupported
+	}
+	return pm, gm, nil
+}
+
 var _ reconcile.SignInEnder = (*lazyDirectory)(nil)
 
 func (l *lazyDirectory) EndSignIns(ctx context.Context, person string) error {

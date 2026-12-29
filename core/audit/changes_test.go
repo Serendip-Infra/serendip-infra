@@ -60,6 +60,15 @@ func TestShownFields_EveryKindHasAList(t *testing.T) {
 	}
 }
 
+// directoryDoc is sqlite.DirectoryRecords' note.
+type directoryDoc[S any] struct {
+	Spec   S `json:"spec"`
+	Change struct {
+		What  string `json:"what"`
+		State string `json:"state"`
+	} `json:"change"`
+}
+
 // docs are what each kind's rows hold. The kinds with notes of their own
 // (Setup, HTTPS, credentials) have those too.
 var docs = map[resource.Kind][]any{
@@ -93,7 +102,9 @@ var docs = map[resource.Kind][]any{
 	resource.KindPlatformRecoveryPoint: {resource.PlatformRecoveryPoint{}, struct {
 		PlatformRestore resource.PlatformRestore `json:"platformRestore"`
 	}{}},
-	resource.KindPersonAccess: {resource.PersonAccess{}},
+	resource.KindPersonAccess: {resource.PersonAccess{}}, resource.KindSignInSettings: {resource.SignInSettings{}},
+	resource.KindPerson: {directoryDoc[resource.PersonEntry]{}}, resource.KindGroup: {directoryDoc[resource.GroupEntry]{}},
+	resource.KindGroupMembership: {directoryDoc[resource.MembershipEntry]{}},
 	resource.KindHTTPS: {resource.HTTPSSetting{}, struct {
 		Credentials map[string]string `json:"credentials"`
 	}{}},

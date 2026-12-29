@@ -549,6 +549,23 @@ func (c *Console) authenticateCookie(w http.ResponseWriter, r *http.Request, id 
 	return p, c.withConfirmed(context.WithValue(r.Context(), sessionContextKey{}, sess), sess), true
 }
 
+// accessToken is the token of the console session behind ctx, for the one call
+// made to the identity provider as its person. Never log or keep it.
+func (c *Console) accessToken(ctx context.Context) (string, error) {
+	sess, _ := ctx.Value(sessionContextKey{}).(*session)
+	if sess == nil {
+		return "", errors.New("api: no console session")
+	}
+	if _, err := c.ensureFresh(ctx, sess); err != nil {
+		return "", err
+	}
+	if err := sess.acquire(ctx); err != nil {
+		return "", err
+	}
+	defer sess.release()
+	return sess.tokens.AccessToken, nil
+}
+
 // ensureFresh returns sess's principal, first renewing its access token if
 // that is about to lapse. The session's lock makes this run once at a time:
 // the identity provider rotates refresh tokens and revokes the whole family

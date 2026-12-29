@@ -87,9 +87,9 @@ func refuseUnconfirmed(w http.ResponseWriter, r *http.Request) bool {
 	}
 	detail, _ := r.Context().Value(confirmFailedKey{}).(string)
 	if detail == "" {
-		detail = "the console shows this only within 5 minutes of entering your password again"
+		detail = "the console allows this only within 5 minutes of entering your password again"
 	}
-	writeProblemType(w, ProblemConfirmSignIn, http.StatusForbidden, "sign in again to see this", detail, audit.RequestIDFrom(r.Context()))
+	writeProblemType(w, ProblemConfirmSignIn, http.StatusForbidden, "enter your password again", detail, audit.RequestIDFrom(r.Context()))
 	return true
 }
 

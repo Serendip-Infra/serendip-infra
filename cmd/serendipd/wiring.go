@@ -685,6 +685,15 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 	// the cluster only, so it needs no way to the vault.
 	cleaners[resource.KindRecoveryPoint] = reconcile.BackupCleanup(restic.NewRunner(client))
 	cleaners[resource.KindPlatformRecoveryPoint] = reconcile.PlatformBackupCleanup(restic.NewRunner(client))
+	// People, groups and memberships are removed at the identity provider (spec
+	// 040, ADR 0037).
+	maps.Copy(cleaners, reconcile.DirectoryCleanups(func() (coreidentity.PeopleManager, coreidentity.GroupManager, error) {
+		pm, gm, err := directory.managers()
+		if err != nil {
+			return nil, nil, err
+		}
+		return pm, members.Managing(gm), nil
+	}))
 	// The observability package's removal takes the trace collector with
 	// it, and holds tracing's installs off meanwhile.
 	obsRemoving := new(atomic.Bool)

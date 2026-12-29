@@ -8869,3 +8869,18 @@ The text below is the T013 record.
 - **Why accepted:** it's what the spec says, and what Entra ID does. Making a link is in Activity, and the person notices, since their password stops working. A stricter rule would leave a User Administrator unable to help most people.
 - **What to do:** give User Administrator only to someone you'd trust with the roles of the people they manage.
 - **Revisit when:** installs have User Administrators who aren't Owners and people who hold Secrets roles.
+
+## RP-379 — A group removal the identity provider didn't take leaves the access until it does
+
+- **Kind:** security. **Status:** Accepted, 2026-12-29 (spec 040 T009).
+- **What:** taking someone out of a group is recorded, then made at ThunderID. If ThunderID answers reads but not that write, the person keeps the group's roles until a retry works. Removing a person or deleting a group takes the access away at once.
+- **Why accepted:** the request answers 503 and says it isn't done, and Serendip goes on trying. Leaving the group out meanwhile would also have to leave out the groups around it, which another of the person's groups may still bring.
+- **What to do:** if it can't wait, block the person: that counts at once.
+- **Revisit when:** someone meets it, or ThunderID can say through which group a person is in another.
+
+## RP-380 — Changing people holds up changes of roles
+
+- **Kind:** performance. **Status:** Accepted, 2026-12-29 (spec 040 T009).
+- **What:** adding, removing or changing people and groups holds the lock on role assignments while it calls the identity provider: 20 to 125 ms on `serendip-t040`, and up to 40 seconds when it doesn't answer. Other changes of roles, people and groups wait. Reading and signing in don't.
+- **Why accepted:** without the lock, two Owners could remove each other at the same time. These changes are rare.
+- **Revisit when:** an install has hundreds of groups, or people are imported in bulk.

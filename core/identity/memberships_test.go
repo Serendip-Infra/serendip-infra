@@ -162,3 +162,27 @@ func TestMemberships_AReadingUnderWayIsForgotten(t *testing.T) {
 		t.Errorf("the old reading was kept: %v", got)
 	}
 }
+
+func (f *fakeGroups) RemoveGroup(context.Context, string) error {
+	f.in = nil
+	return nil
+}
+
+func TestMemberships_ARemovedGroupCountsForNobody(t *testing.T) {
+	f := &fakeGroups{in: []DirectoryEntry{{ID: "g-1"}}}
+	m := NewMemberships(f.read)
+	m.ByID()
+	for _, p := range []string{"ann", "bob"} {
+		if got, _ := m.Of(t.Context(), Principal{Subject: p}); len(got) != 1 {
+			t.Fatalf("%s: %v", p, got)
+		}
+	}
+	if err := m.Managing(f).RemoveGroup(t.Context(), "g-1"); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{"ann", "bob"} {
+		if got, known := m.Of(t.Context(), Principal{Subject: p}); len(got) != 0 || !known {
+			t.Errorf("%s after: %v, %v", p, got, known)
+		}
+	}
+}

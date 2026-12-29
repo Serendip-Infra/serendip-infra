@@ -25,7 +25,7 @@ stamp on the person) and setting one's own password are written to the provider 
   reconciler couldn't tell a person removed there from one still to be made here.
 - A password can't be desired state: it would sit in SQLite and in every platform backup.
 - The bounds: only the optional `PeopleManager` and `GroupManager` interfaces do it, only from the people, groups and account
-  handlers, and `serendipd break-glass reset-password` on the server itself. Each write passes the policy checks (break-glass: access to the server) and is read back.
+  handlers, from giving a role or changing one, only to cancel an earlier password link (T009), and `serendipd break-glass reset-password` on the server itself. Each write passes the policy checks (break-glass: access to the server) and is read back.
 - **No record, no write:** the attempt is recorded before the write and its outcome after, so a crash in between still shows. A step that failed halfway is reported and can be repeated.
 
 **Removing a person or a group follows ADR 0016,** not the exception above. One store transaction records the Approval, deletes the role assignments and, for a

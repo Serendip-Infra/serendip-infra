@@ -357,6 +357,11 @@ const (
 	ActionGroupMembersWrite  = "serendip/groups/members/write"
 	ActionGroupMembersDelete = "serendip/groups/members/delete"
 
+	// ActionSignInSettingsRead reads what the sign-in page links to (plan
+	// decision 10); ActionSignInSettingsWrite changes it, an Owner's alone.
+	ActionSignInSettingsRead  = "serendip/signinsettings/read"
+	ActionSignInSettingsWrite = "serendip/signinsettings/write"
+
 	actionPeople = "serendip/people/*"
 	actionGroups = "serendip/groups/*"
 )
@@ -375,7 +380,7 @@ var builtInRoles = map[string]resource.RoleDefinitionSpec{
 	},
 	ContributorRoleID: {
 		RoleName:    "Contributor",
-		Description: "Create, change and delete resources at the scope. Can't assign roles, read Secret values, let a notification channel reach a private address, change the AI connection or AI settings, change the insights settings, the secrets settings or expenses, change nodes, topology plans, backup vaults or the platform's own backups, change the domain and certificates, change the cluster's protection, open a terminal in an app or allow terminals in an environment, see or manage people and groups, or finish the first setup.",
+		Description: "Create, change and delete resources at the scope. Can't assign roles, read Secret values, let a notification channel reach a private address, change the AI connection or AI settings, change the insights settings, the secrets settings or expenses, change nodes, topology plans, backup vaults or the platform's own backups, change the domain and certificates, change the cluster's protection, open a terminal in an app or allow terminals in an environment, see or manage people and groups, change the sign-in settings, or finish the first setup.",
 		Permissions: []resource.Permission{{
 			Actions: []string{"*"},
 			NotActions: []string{"serendip/authorization/*/write", "serendip/authorization/*/delete", ActionAllowPrivateDestination, ActionAIConnectionWrite, ActionAISettingsWrite,
@@ -384,7 +389,7 @@ var builtInRoles = map[string]resource.RoleDefinitionSpec{
 				ActionBackupVaultsWrite, ActionBackupVaultsDelete, ActionBackupVaultActions,
 				actionPlatformBackupsWrite, actionPlatformBackupsDelete, actionPlatformBackupsActions, ActionSetupFinish,
 				ActionHTTPSWrite, ActionCertificatesWrite, ActionCertificatesDelete, ActionProtectionWrite,
-				ActionDeploymentTerminal, ActionEnvironmentAllowTerminals, actionPeople, actionGroups},
+				ActionDeploymentTerminal, ActionEnvironmentAllowTerminals, actionPeople, actionGroups, ActionSignInSettingsWrite},
 		}},
 	},
 	ReaderRoleID: {

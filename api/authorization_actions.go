@@ -23,9 +23,6 @@ var handlerActions = []string{
 	policy.ActionNodeJoin, policy.ActionNodeDrain, policy.ActionNodeRemove, policy.ActionTopologyPlanApply,
 	policy.ActionVolumesRestore,
 	policy.ActionSetupRead,
-	policy.ActionPeopleRead, policy.ActionPeopleWrite, policy.ActionPeopleDelete, policy.ActionPeoplePasswordLink,
-	policy.ActionPeopleBlock, policy.ActionPeopleUnblock, policy.ActionPeopleSignOut,
-	policy.ActionGroupsRead, policy.ActionGroupsWrite, policy.ActionGroupsDelete, policy.ActionGroupMembersWrite, policy.ActionGroupMembersDelete,
 }
 
 // knownActions is every action a custom role can sensibly grant, sorted:

@@ -725,6 +725,19 @@ Administrator fill a role-assignable group.)
   block, a removal, leaving or deleting a group, or deleting an assignment. API
   keys, agents and empty groups don't count. Nor does someone who is Owner only
   through a group inside a group, so it may refuse too much, never too little.
+- **A block by an Owner** while the identity provider is down needs no look at
+  who else is Owner: the one who blocks remains.
+- **More access ends earlier password links.** A role for a person or a group,
+  joining a group with roles, or a custom role's new permissions first cancel
+  the unused links of whoever gains by it. If one can't be cancelled, nothing
+  is given. Otherwise whoever made the link could use it and have that access.
+- **Someone being removed** can't be given a role, nor sponsor an agent.
+- **The handlers hold `LockAssignments`** over the checks and the change, calls
+  to the identity provider included (RP-380).
+- **One's own account** (`/v1/account`) needs no role. Only the person changes
+  it, not an assistant.
+- **What the sign-in page links to** (`/v1/signin/settings`) is an Owner's to
+  write (`serendip/signinsettings/write`).
 - **Not protected:** someone who can't manage access but holds other powerful
   roles, such as Contributor or Secrets Officer (RP-378).
 

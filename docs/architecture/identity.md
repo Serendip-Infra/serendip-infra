@@ -647,8 +647,15 @@ It answers `reconcile.ErrProviderNotReady` when it can't, and
 ### Managing people and groups (spec 040, ADR 0037)
 
 A directory may also be a `PeopleManager` and a `GroupManager` (`core/identity/people.go`): optional interfaces, which ThunderID's has
-(`people.go`, `groups.go`). They write at once and read back. They don't check who may do it or record it: their callers do. The API for
-them comes with spec 040's T009.
+(`people.go`, `groups.go`). They write at once and read back. They don't check who may do it or record it: their callers do, `/v1/people`,
+`/v1/groups` and `/v1/account` (`api/directory_admin.go`).
+
+- **No record, no write.** Each change is in Activity as started before it's made, and as done or failed after. If the first can't be written,
+  nothing is changed. A password, a link or a token is never in Activity, a log or an error; a new link is in one answer, once.
+- **A removal** is an Approval: Serendip refuses the person and ends their roles at once, and the approval reconciler removes them at the provider
+  (approvals.md).
+- **Changing one's own password** takes the old one, entered at the identity provider within 5 minutes, and signs the person out everywhere.
+- **Another identity provider** may not be managed from here. Then these routes answer 501 and say where people are managed; blocking and signing out still work.
 
 - **People and groups go by ID.** A name can be used again; an ID can't.
 - **`PasswordLink`** puts a new stamp on the person, which ends an earlier link, then has ThunderID's flow make one. It works once, for 24 hours.
@@ -660,7 +667,7 @@ them comes with spec 040's T009.
 
 ThunderID 1.0.4 can't disable a person, and its tokens can't be called back. So Serendip keeps a `PersonAccess` for each person it matters for
 (`blocked`, `signInStamp`), and `core/identity.Access` checks it on every request, from memory. It wraps the `Authenticator`, so the console, the CLI, the API,
-MCP and an assistant's tokens all go through it. The API for it comes with T009.
+MCP and an assistant's tokens all go through it. `POST /v1/people/{id}/block`, `unblock` and `signOut` set it, also while the identity provider doesn't answer: then only an Owner may.
 
 - **Signing out everywhere** gives the person a new stamp. A token carries the stamp from its sign-in, and one renewed or exchanged from it carries the same,
   so all of them are refused (401) from the next request. Someone who was never signed out has no stamp, and any valid token of theirs counts.

@@ -130,6 +130,24 @@ or a group follows ADR 0016, so its Approval is recorded first and a reconciler 
 - **Files:** `api/*_handler.go`, `api/authz.go`.
 - **Verify:** every route has a rule and a test; a search of Activity, logs and answers finds no password, link or token but the one shown link.
 
+**Done as** (2026-12-29): `api/directory_admin.go` (what they share), `people_handler.go`, `groups_handler.go`, `account_handler.go`,
+`signin_settings_handler.go`; records and removal in `core/store/sqlite/directory.go` (migration `0029`), clean-up in `core/reconcile/directory.go`.
+`TestPeople_Routes` tries every route as six callers; `TestPeople_NothingSecretIsKept` does the search. `TestPeopleAPI_Live` passes on `serendip-t040`
+in 7 s: a person added, their link, a password changed through ThunderID's own prompt, a group and the person removed.
+- **A new role ends earlier links.** Giving a role to a person or a group, adding someone to a group with roles, or changing a custom role's permissions
+  cancels their unused password links. The answer has `passwordLinksCancelled` (a role's change doesn't say).
+- **Sponsors:** someone who sponsors agents can't be removed (409, with the agents) until each has another.
+- **While the identity provider is down,** block, unblock and sign-out still work, for an Owner. With another provider they work too, and the rest
+  answers 501 `urn:serendip:problem:people-managed-elsewhere`, naming where people are managed.
+- `contract-guardian` found eight things. Seven are fixed, among them: blocking failed while ThunderID was down, and someone being removed could still be
+  given a role. The eighth is RP-379.
+- **For T010:** the CLI and MCP exclusions are in `api/catalog/investigations.go`. MCP gets reads only.
+- **For T011:** `POST /v1/account/password` with a bearer token is refused with `urn:serendip:problem:confirm-sign-in`: the CLI needs its own proof of the old password.
+- **For T013:** the `SignInSettings` kind and its route are there; nothing puts the links on the sign-in page yet.
+- **For T014:** `PersonAccess.spec.removed` marks who was removed, so a restore that brings them back can say so. Unblocking clears it.
+- **For T016:** the list doesn't have each person's groups; the person's page does. The new routes are in `ui/console-omissions.json`. Adding
+  someone back to a group right after taking them out can answer 409 for a moment.
+
 ### T010: CLI and MCP [P]
 - **Do:** `serendip people`, `groups`, `account`; MCP's reads.
 - **Files:** `cmd/serendip/people.go`, `api/mcp_handler.go`.

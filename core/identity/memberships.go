@@ -116,6 +116,13 @@ func (m *Memberships) Forget(person string) {
 	m.mu.Unlock()
 }
 
+// ForgetAll has everyone's groups read anew, once a group is gone.
+func (m *Memberships) ForgetAll() {
+	m.mu.Lock()
+	clear(m.people)
+	m.mu.Unlock()
+}
+
 func (m *Memberships) entry(person string) *membership {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -190,4 +197,9 @@ func (f forgetting) AddMember(ctx context.Context, group, person string) error {
 func (f forgetting) RemoveMember(ctx context.Context, group, person string) error {
 	defer f.m.Forget(person)
 	return f.GroupManager.RemoveMember(ctx, group, person)
+}
+
+func (f forgetting) RemoveGroup(ctx context.Context, id string) error {
+	defer f.m.ForgetAll()
+	return f.GroupManager.RemoveGroup(ctx, id)
 }

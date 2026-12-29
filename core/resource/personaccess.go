@@ -11,6 +11,9 @@ const KindPersonAccess Kind = "PersonAccess"
 // PersonAccessSpec is changed through reconcile.PersonAccessWriter only.
 type PersonAccessSpec struct {
 	Blocked bool `json:"blocked"`
+	// Removed says that they're blocked because they were removed. Unblocking
+	// clears both: a restored backup can bring someone back.
+	Removed bool `json:"removed,omitempty"`
 	// SignInStamp is what the person's tokens must carry. Signing them out
 	// everywhere changes it.
 	SignInStamp string `json:"signInStamp,omitempty"`

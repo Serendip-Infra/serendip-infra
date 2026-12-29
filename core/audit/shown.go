@@ -74,7 +74,12 @@ var shownFields = map[resource.Kind][]string{
 		"spec.permissions[].dataActions", "spec.permissions[].notDataActions", "spec.assignableScopes[] scope"},
 	resource.KindRoleAssignment: {"spec.principal.type", "spec.principal.id", "spec.roleDefinitionId", "spec.scope scope",
 		"spec.delegation.roleDefinitionIds", "spec.delegation.principalTypes"},
-	resource.KindPersonAccess: {"spec.blocked"},
+	resource.KindPersonAccess: {"spec.blocked", "spec.removed"},
+	// What's at the identity provider (sqlite.DirectoryRecords).
+	resource.KindPerson:          {"spec.username", "spec.name", "change.what", "change.state"},
+	resource.KindGroup:           {"spec.description", "change.what", "change.state"},
+	resource.KindGroupMembership: {"spec.group ref:Group", "spec.person ref:Person", "change.what", "change.state"},
+	resource.KindSignInSettings:  {"spec.privacyUrl url", "spec.termsUrl url"},
 	resource.KindApproval: {"spec.action.verb", "spec.action.target scope", "spec.action.cascade", "spec.action.role",
 		"spec.action.address", "spec.action.recoveryPoint ref:RecoveryPoint", "spec.reason", "status.phase", "status.decision.byPolicy"},
 

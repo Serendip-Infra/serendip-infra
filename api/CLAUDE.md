@@ -97,6 +97,16 @@
     guard is around the `Authenticator`, so never authenticate a person past
     it. An answer that goes on for long runs under `whileSignedIn`, and a run
     session made for a person checks `signedOutSince` once it's added.
+  - People, groups and the account (spec 040, ADR 0037, `directory_admin.go`):
+    the one place that writes to the identity provider from a request. Every
+    change starts with `begin` (the lock on role assignments, 503 while groups
+    go by name), asks `core/policy/people.go`, and goes through `write`, which
+    records it first: no record, no write. A removal goes through
+    `records.RemoveIn` and its Approval. Whatever gives someone more access
+    calls `cancelLinks` first. A password link is answered only by `makeLink`'s
+    callers; never log, record or put in an error a link, password or token.
+    `targetDirectory` decides at `/`. The console's token leaves its session
+    only through `Console.accessToken`, for one's own password.
   - Nodes, invitations and plans (spec 031, `node_handler.go`): a
     Node's spec and its non-hardware status are the server's
     (`nodeServerFields`). Joins, drains, removes and plan applies are

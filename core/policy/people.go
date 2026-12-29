@@ -75,7 +75,7 @@ func (e *Engine) CheckManagePerson(ctx context.Context, caller Principal, action
 	if !protected {
 		return nil
 	}
-	owner, err := e.isRootOwner(ctx, caller)
+	owner, err := e.IsRootOwner(ctx, caller)
 	if err != nil || owner {
 		return err
 	}
@@ -265,8 +265,8 @@ func (e *Engine) require(ctx context.Context, caller Principal, action string) e
 	return nil
 }
 
-// isRootOwner reports whether p is Owner at "/", directly or through a group.
-func (e *Engine) isRootOwner(ctx context.Context, p Principal) (bool, error) {
+// IsRootOwner reports whether p is Owner at "/", directly or through a group.
+func (e *Engine) IsRootOwner(ctx context.Context, p Principal) (bool, error) {
 	all, err := e.Assignments(ctx)
 	if err != nil {
 		return false, err

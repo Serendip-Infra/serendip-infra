@@ -36,6 +36,13 @@ type AuthorizationHandler struct {
 	members      *identity.Memberships
 	exists       func(ctx context.Context, kind resource.Kind, id string) (bool, error)
 	recordDenied dbForAudit
+	// cancelLinks ends the unused password links of whoever is about to get a
+	// role, and ownersRemain refuses a loss that leaves no person as Owner
+	// (directoryAdmin; spec 040). Both may be nil.
+	cancelLinks  func(ctx context.Context, to ...resource.PrincipalRef) (int, error)
+	ownersRemain func(ctx context.Context, loss policy.Loss) error
+	// removing says whether any of these is being removed; may be nil.
+	removing func(ctx context.Context, any ...resource.Scope) (bool, error)
 	// workload finds the Deployment holding a workload principal ID
 	// (store.ErrNotFound when none), workloads lists those whose identity
 	// is on, and ancestors walks the ownership graph up: a workload's
@@ -222,6 +229,25 @@ func (h *AuthorizationHandler) updateDefinition(w http.ResponseWriter, r *http.R
 	if d.Spec.RoleName != current.Spec.RoleName || !reflect.DeepEqual(d.Spec.Permissions, current.Spec.Permissions) || !slices.Equal(d.Spec.AssignableScopes, current.Spec.AssignableScopes) {
 		if err := h.engine.CheckRedefine(ctx, caller, id, d.Spec); err != nil {
 			h.refuse(w, r, resource.KindRoleDefinition, id, err)
+			return
+		}
+	}
+	if h.cancelLinks != nil && d.Metadata.ResourceVersion == current.Metadata.ResourceVersion && !reflect.DeepEqual(d.Spec.Permissions, current.Spec.Permissions) {
+		// Whoever has the role may be about to get more access, as when
+		// they're given one.
+		all, err := h.engine.Assignments(ctx)
+		if err != nil {
+			writeStoreErr(w, r, err)
+			return
+		}
+		var holders []resource.PrincipalRef
+		for _, a := range all {
+			if a.Spec.RoleDefinitionID == id {
+				holders = append(holders, a.Spec.Principal)
+			}
+		}
+		if _, err := h.cancelLinks(ctx, holders...); err != nil {
+			writeStoreErr(w, r, fmt.Errorf("cancel password links: %w", err))
 			return
 		}
 	}
@@ -438,6 +464,25 @@ func (h *AuthorizationHandler) createAssignment(w http.ResponseWriter, r *http.R
 			return
 		}
 	}
+	if h.removing != nil {
+		gone, err := h.removing(ctx, directoryScopes(a.Spec.Principal)...)
+		if err != nil {
+			writeStoreErr(w, r, err)
+			return
+		}
+		if gone {
+			conflict(w, r, "the person or group is being removed, so it can't be given a role")
+			return
+		}
+	}
+	// Before the role is given, or whoever has the link could use it.
+	cancelled := 0
+	if h.cancelLinks != nil {
+		if cancelled, err = h.cancelLinks(ctx, a.Spec.Principal); err != nil {
+			writeStoreErr(w, r, fmt.Errorf("cancel password links: %w", err))
+			return
+		}
+	}
 	if a.Metadata.Name == "" {
 		a.Metadata.Name = string(a.Spec.Principal.Type) + "-" + a.Spec.Principal.ID
 	}
@@ -450,7 +495,29 @@ func (h *AuthorizationHandler) createAssignment(w http.ResponseWriter, r *http.R
 	if groupName != "" { // its name, for lists, before any member signs in
 		recordSeen(ctx, h.principals, sqlite.KnownPrincipal{Type: resource.PrincipalGroup, ID: a.Spec.Principal.ID, DisplayName: groupName})
 	}
-	writeJSON(w, http.StatusCreated, created)
+	writeJSON(w, http.StatusCreated, createdAssignment{RoleAssignment: created, PasswordLinksCancelled: cancelled})
+}
+
+// directoryScopes are the person or group that p is, and its sponsor.
+func directoryScopes(p resource.PrincipalRef) (out []resource.Scope) {
+	switch p.Type {
+	case resource.PrincipalPerson:
+		out = append(out, resource.Scope{Kind: resource.KindPerson, ID: p.ID})
+	case resource.PrincipalGroup:
+		out = append(out, resource.Scope{Kind: resource.KindGroup, ID: p.ID})
+	}
+	if p.Sponsor != nil {
+		out = append(out, directoryScopes(*p.Sponsor)...)
+	}
+	return out
+}
+
+// createdAssignment is a new assignment. PasswordLinksCancelled counts the
+// unused links to set a password that stopped working because of it: whoever
+// made one could have got the role with it. Make a new one.
+type createdAssignment struct {
+	resource.RoleAssignment
+	PasswordLinksCancelled int `json:"passwordLinksCancelled,omitempty"`
 }
 
 // workloadReach checks an assignment to a workload principal (specs/036
@@ -512,6 +579,12 @@ func (h *AuthorizationHandler) deleteAssignment(w http.ResponseWriter, r *http.R
 	if err := h.engine.CheckUnassign(ctx, caller, id); err != nil {
 		h.refuse(w, r, resource.KindRoleAssignment, id, err)
 		return
+	}
+	if h.ownersRemain != nil {
+		if err := h.ownersRemain(ctx, policy.Loss{Assignment: id}); err != nil {
+			h.refuse(w, r, resource.KindRoleAssignment, id, err)
+			return
+		}
 	}
 	if err := h.assignments.Delete(ctx, id, false); err != nil {
 		writeStoreErr(w, r, err)

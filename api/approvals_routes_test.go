@@ -3,6 +3,8 @@ package api
 import (
 	"strings"
 	"testing"
+
+	"github.com/serendip-infra/serendip-infra/core/resource"
 )
 
 // policyApproval names a DELETE's target from its rule. A DELETE route
@@ -31,6 +33,12 @@ func TestEveryDeleteRouteCanNameItsApprovalTarget(t *testing.T) {
 			// The comment is named by {commentId}, beneath its Incident.
 			if ru.kind == "" || !approvableNested[ru.kind] || !strings.HasSuffix(pattern, "/{id}/comments/{commentId}") {
 				t.Errorf("%s: kind %q and path don't name an Incident's comment", pattern, ru.kind)
+			}
+			continue
+		case targetDirectory:
+			// Named by the path: a membership by its group and person.
+			if want := map[resource.Kind]string{resource.KindPerson: "/{id}", resource.KindGroup: "/{id}", resource.KindGroupMembership: "/{id}/members/{person}"}[ru.kind]; want == "" || !strings.HasSuffix(pattern, want) {
+				t.Errorf("%s: kind %q and path don't name anything at the identity provider", pattern, ru.kind)
 			}
 			continue
 		default:

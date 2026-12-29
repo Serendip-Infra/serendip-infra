@@ -59,7 +59,7 @@ func (w *PersonAccessWriter) Block(ctx context.Context, person string) (resource
 
 // Unblock lets the person sign in again, with the roles and groups they have.
 func (w *PersonAccessWriter) Unblock(ctx context.Context, person string) (resource.PersonAccess, error) {
-	return w.change(ctx, person, func(s *resource.PersonAccessSpec) { s.Blocked = false })
+	return w.change(ctx, person, func(s *resource.PersonAccessSpec) { s.Blocked, s.Removed = false, false })
 }
 
 // SignOut ends every sign-in the person has.
@@ -67,7 +67,56 @@ func (w *PersonAccessWriter) SignOut(ctx context.Context, person string) (resour
 	return w.change(ctx, person, func(s *resource.PersonAccessSpec) { s.SignInStamp = rand.Text() })
 }
 
+// Remove refuses the person from now on, in one transaction with record, which
+// writes the rest of their removal. Access has it once this answers.
+func (w *PersonAccessWriter) Remove(ctx context.Context, db store.Atomic, person string, record func(ctx context.Context, tx store.Tx) error) error {
+	st, ok := w.store.(interface {
+		store.TxCreator[resource.PersonAccessSpec, resource.PersonAccessStatus]
+		store.TxUpdater[resource.PersonAccessSpec, resource.PersonAccessStatus]
+	})
+	if !ok {
+		return errors.New("reconcile: the store of people's access has no transactions")
+	}
+	_, err := w.write(ctx, person, func(s *resource.PersonAccessSpec) {
+		if !s.Blocked {
+			s.SignInStamp = rand.Text()
+		}
+		s.Blocked, s.Removed = true, true
+	}, func(ctx context.Context, pa resource.PersonAccess, isNew, changed bool) (saved resource.PersonAccess, err error) {
+		err = db.Atomically(ctx, func(tx store.Tx) error {
+			switch saved = pa; {
+			case !changed:
+			case isNew:
+				saved, err = st.CreateIn(ctx, tx, pa)
+			default:
+				saved, err = st.UpdateIn(ctx, tx, pa)
+			}
+			if err != nil {
+				return err
+			}
+			return record(ctx, tx)
+		})
+		return saved, err
+	})
+	return err
+}
+
 func (w *PersonAccessWriter) change(ctx context.Context, person string, edit func(*resource.PersonAccessSpec)) (resource.PersonAccess, error) {
+	return w.write(ctx, person, edit, func(ctx context.Context, pa resource.PersonAccess, isNew, changed bool) (resource.PersonAccess, error) {
+		switch {
+		case !changed:
+			return pa, nil
+		case isNew:
+			return w.store.Create(ctx, pa)
+		}
+		return w.store.Update(ctx, pa)
+	})
+}
+
+// write has save store the person's access as edit leaves it, again when the
+// reconciler was quicker.
+func (w *PersonAccessWriter) write(ctx context.Context, person string, edit func(*resource.PersonAccessSpec),
+	save func(ctx context.Context, pa resource.PersonAccess, isNew, changed bool) (resource.PersonAccess, error)) (resource.PersonAccess, error) {
 	if person == "" {
 		return resource.PersonAccess{}, fmt.Errorf("%w: a person's ID is needed", resource.ErrValidation)
 	}
@@ -86,21 +135,16 @@ func (w *PersonAccessWriter) change(ctx context.Context, person string, edit fun
 		}
 		was := pa.Spec
 		edit(&pa.Spec)
-		if pa.Spec == was {
-			return pa, nil
-		}
-		write := w.store.Update
-		if isNew {
-			write = w.store.Create
-		}
-		saved, err := write(ctx, pa)
+		saved, err := save(ctx, pa, isNew, pa.Spec != was)
 		if errors.Is(err, store.ErrConflict) && try < accessWriteTries {
 			continue
 		}
 		if err != nil {
 			return pa, fmt.Errorf("write the person's access: %w", err)
 		}
-		w.access.Set(person, AccessStateOf(saved))
+		if pa.Spec != was {
+			w.access.Set(person, AccessStateOf(saved))
+		}
 		return saved, nil
 	}
 }

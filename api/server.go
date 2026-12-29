@@ -341,8 +341,10 @@ type serverOptions struct {
 	// members says which groups a person is in; nil: their token does.
 	members *identity.Memberships
 	// access says who is blocked or was signed out everywhere; nil: nobody.
-	access  *identity.Access
-	runtime reconcile.RuntimeProvider
+	access *identity.Access
+	// managers manage people and groups (WithDirectoryManagers).
+	managers reconcile.DirectoryManagers
+	runtime  reconcile.RuntimeProvider
 	// imagePorts reads an image's ports from its registry (WithImagePorts).
 	imagePorts ImagePortsFunc
 	schemas    reconcile.ConfigSchemaProvider
@@ -485,6 +487,13 @@ func WithMemberships(m *identity.Memberships) ServerOption {
 // terminals. Without it, a sign-in lasts as long as its token.
 func WithPersonAccess(a *identity.Access) ServerOption {
 	return func(o *serverOptions) { o.access = a }
+}
+
+// WithDirectoryManagers lets the API manage people and groups at the identity
+// provider (spec 040, ADR 0037). Without it, those routes say they're managed
+// elsewhere.
+func WithDirectoryManagers(m reconcile.DirectoryManagers) ServerOption {
+	return func(o *serverOptions) { o.managers = m }
 }
 
 // WithConfigSchemas lets Deployments' configuration be checked against
@@ -921,7 +930,11 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		readiness.agentChannel = opts.agentChannel.Readiness
 	}
 	readiness.Register(apiMux)
-	(&AuthorizationHandler{
+	(&signInSettingsHandler{
+		settings: sqlite.NewStore[resource.SignInSettingsSpec, resource.SignInSettingsStatus](db, resource.KindSignInSettings).SetBus(bus),
+		mu:       &sync.Mutex{},
+	}).Register(apiMux)
+	az := &AuthorizationHandler{
 		engine:       engine,
 		assignments:  sqlite.NewStore[resource.RoleAssignmentSpec, resource.RoleAssignmentStatus](db, resource.KindRoleAssignment).SetBus(bus),
 		definitions:  sqlite.NewStore[resource.RoleDefinitionSpec, resource.RoleDefinitionStatus](db, resource.KindRoleDefinition).SetBus(bus),
@@ -937,7 +950,12 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 			return sqlite.ListWorkloadPrincipals(ctx, db)
 		},
 		ancestors: graph.NewSQLiteGraph(db).Ancestors,
-	}).Register(apiMux)
+	}
+	people := newDirectoryAdmin(db, bus, az, opts)
+	az.Register(apiMux)
+	peopleHandler{people}.Register(apiMux)
+	groupsHandler{people}.Register(apiMux)
+	accountHandler{people, console}.Register(apiMux)
 	apiMux.HandleFunc("GET /v1/session", console.sessionHandler)
 	// Catch-all for anything under /v1/ that doesn't match a registered
 	// kind/graph/registry route -- without this, an unmatched /v1/ path
@@ -945,6 +963,25 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	// criterion 4's literal "every error response is valid ... problem+json"
 	// (T019 final-review gap fix, contract-guardian non-blocking finding).
 	apiMux.HandleFunc("/", notFoundHandler)
+}
+
+// newDirectoryAdmin makes what manages people and groups, and has az ask it
+// before roles change.
+func newDirectoryAdmin(db *sql.DB, bus event.Bus, az *AuthorizationHandler, opts serverOptions) *directoryAdmin {
+	access := opts.access
+	if access == nil {
+		access = identity.NewAccess(false) // nobody asks it: blocking needs WithPersonAccess
+	}
+	accesses := sqlite.NewStore[resource.PersonAccessSpec, resource.PersonAccessStatus](db, resource.KindPersonAccess).SetBus(bus)
+	h := &directoryAdmin{az: az, managers: opts.managers, access: access, accesses: accesses, writer: reconcile.NewPersonAccessWriter(accesses, access),
+		atomic: sqlite.NewDB(db), records: sqlite.NewDirectoryRecords(db, bus), now: time.Now}
+	if opts.metadata != nil {
+		h.issuer = opts.metadata.Issuer
+	}
+	if opts.managers != nil {
+		az.cancelLinks, az.ownersRemain, az.removing = h.cancelLinks, h.ownersRemain, h.removing
+	}
+	return h
 }
 
 func notFoundHandler(w http.ResponseWriter, r *http.Request) {
