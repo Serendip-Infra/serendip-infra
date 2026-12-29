@@ -14,15 +14,14 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-29 (spec 035 finished, PR #700 to merge)
+Last updated: 2026-12-29 (spec 035 merged, PR #700)
 
 ## Current phase
 
-**Spec 035, Hardening and console gaps (#76), is finished on branch `spec-035` (PR #700):** 39 of 39 criteria PASS, all 55 tasks done
-(#647 to #695, #697 to #699, #701 to #703), the ten journeys accepted by the user on 2026-12-29. Detail: `specs/035-hardening-and-console-gaps/tasks.md`
-and `verification.md`. ADR 0035, ADR 0036; RP-340 to RP-367; migrations 0021 to 0027.
-- **NEXT:** CI passes on the PR, ask the user, merge as `serendipinfra` with a merge commit (it closes epic #76). Then look at and delete
-  `~/.serendip-t018/before-035/`, `before-activity/`, `before-address-form.db` and `before-names.db`. The project `my-journey` is the user's.
+**Spec 035, Hardening and console gaps, merged** (PR #700, `5d7e6d0c`, 2026-12-29, by `serendipinfra` with a merge commit; epic #76 and all 55 task
+issues closed). 39 of 39 criteria PASS, the ten journeys accepted by the user. Detail: `specs/035-hardening-and-console-gaps/tasks.md`
+and `verification.md`. ADR 0035, ADR 0036; RP-340 to RP-367; migrations 0021 to 0027. Cleaned up: its copies in `~/.serendip-t018` are deleted.
+- **NEXT:** the spec "People and sign-in" below: `/new-spec`, from this branch (`after-035`: `main` plus this note).
 - **After 035, before 039** (the user, 2026-12-28): a new spec "People and sign-in": Google and GitHub for people already added, People and
   Groups pages, passkeys (RP-362, RP-367), private access to ThunderID's console, privacy and terms links, S12; tried on a private staging cluster in
   Google Cloud with a real domain. Then 039 (pre-GA tightening, epic #643, `docs/hardening-backlog.md`).
@@ -31,7 +30,7 @@ and `verification.md`. ADR 0035, ADR 0036; RP-340 to RP-367; migrations 0021 to 
 - **Asked, not to build now:** separate clusters for dev and prod. OpenChoreo's Environment names its DataPlane (`dataPlaneRef`), but Serendip
   points every one at `default`.
 - **Not tried live:** *Ask AI* and *Roll back* from a Logs answer (T045).
-- **The dev server** (`scripts/dev-up.ps1 -Restart -BuildUI`, `:8088`) runs this branch. Projects there: the user's.
+- **The dev server** (`scripts/dev-up.ps1 -Restart -BuildUI`, `:8088`) runs `6800fd55`, all of 035 but a text on the Secrets page. Projects there: the user's (`my-journey` was for the walk).
 - **Seeing a build without a new server:** `testdata/pages.mjs --dist=` opens every page of the dev server with the built console;
   `testdata/t034-secrets.mjs` and `t011-first-app.mjs` go through the forms and delete what they made.
 
