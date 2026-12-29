@@ -63,8 +63,7 @@ someone changed, with an entry in Activity. The organisation is ThunderID's defa
 
 **5. Groups by ID.** `policy.Principal.Groups` holds IDs. For ThunderID, Serendip reads a person's groups from the directory
 instead of trusting names in the token.
-- **Kept for 5 minutes,** and dropped at once when Serendip changes a membership. So a removal counts from the next request, and an addition too, which is
-  better than the spec asked. A change made in ThunderID's own console counts within 5 minutes.
+- **Kept for 5 minutes,** and dropped at once when Serendip changes a membership. So a removal counts from the next request, and an addition too. A change made in ThunderID's own console counts within 5 minutes.
 - **ThunderID not answering:** the last reading counts for up to an hour (a token's life today). After that, only roles given to the person directly count.
 - **Existing assignments** are moved from name to ID once, each recorded. One whose group doesn't exist grants nothing and is listed for an Owner.
 - **Another identity provider** keeps names from its token as the group's ID.
@@ -74,11 +73,11 @@ so agents and assistants are refused (reading stays allowed). In `core/policy`:
 - `CheckManagePerson`: someone who can manage access or people, directly or through a group, is managed only by an Owner at `/`. No one blocks or removes themselves.
 - `CheckJoinGroup`: whoever adds a person must be able to give each of the group's roles, by `CheckAssign`.
 - `CheckOwnersRemain`: at least one unblocked **person** is still Owner at `/`, counting group members. Today's guard counts assignments, so an Owner group with nobody in it would pass.
-- **ThunderID's own `Administrators` group is shown and can't be changed here:** its members control ThunderID itself.
+- **ThunderID's own `Administrators` group is shown and can't be changed here:** its members control ThunderID itself. The provider marks such a group `ProviderManaged`; core knows only the mark.
 
 **7. Removing a person or a group** goes through an Approval as every delete does today: a person who may do it confirms by typing the name, and the
 Approval is recorded and carried out at once. **It doesn't wait for a second person,** because an install with one administrator could then never remove anyone.
-- Order: block, remove role assignments, run ThunderID's removal flow, read back. It can be repeated if it stops halfway.
+- **Order** (ADR 0016): one transaction records the Approval, deletes the role assignments and marks the person removed, so they're refused at once. The approval reconciler then runs ThunderID's removal flow and retries until they're gone.
 - Agents the person sponsors are listed first, and removal is refused until each has another sponsor.
 - Their name is kept with their ID, so Activity still shows it.
 
@@ -97,14 +96,14 @@ sends the proof (an ID token) with the request; `serendipd` checks its signature
 **13. Backup.** The credential joins the platform backup's private files in place of the administrator's password (a new format; older backups still restore, then move over as in decision 1). Blocks and settings are in Serendip's store already.
 After a restore, the page says people removed since the backup may be back.
 
-**14. Writing straight to ThunderID** (constitution 3): people, groups and passwords are written at once from the request, read back and audited, as a Secret's value is. You approved this with the spec. **ADR 0037** records it, with
+**14. Writing straight to ThunderID** (constitution 3): people, groups and passwords are written at once from the request, read back and audited, as a Secret's value is. The attempt is recorded before the write and the outcome after. Removal goes through its Approval instead (decision 7). You approved this with the spec. **ADR 0037** records it, with
 the four gaps and that ThunderID 2.0's own suspending should replace decision 4.
 
 ## Interfaces and types
 
 | Where | What |
 |---|---|
-| `core/identity` | `PeopleManager` and `GroupManager` (optional interfaces), `Person`, `Group{ID, Name}`, `ErrNotSupported`; `Principal.SignInStamp` |
+| `core/identity` | `PeopleManager` and `GroupManager` (optional interfaces), `Person`, `Group{ID, Name, ProviderManaged}`, `ErrNotSupported`; `Principal.SignInStamp` |
 | `core/resource` | `PersonAccess`, `SignInSettings`, with status conditions |
 | `core/policy` | The actions, two built-in roles, the three checks of decision 6 |
 | `core/reconcile` | `PersonAccess` and `SignInSettings` reconcilers |

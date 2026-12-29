@@ -24,6 +24,10 @@ Status: Approved, 2026-12-29, with `plan.md`.
 - **Files:** `docs/decisions/0037-*.md`, `docs/build-vs-adopt.md`.
 - **Verify:** `contract-guardian` finds no conflict with the constitution.
 
+**Done as** (2026-12-29): `contract-guardian` found eight things, all fixed in the text. The main one: removing a person
+or a group follows ADR 0016, so its Approval is recorded first and a reconciler does the removal at the provider.
+`authorization.md` and `identity.md` change with the code (T003, T006, T017).
+
 ### T003: Serendip's own credential
 - **Do:** decision 1, for new and existing installs; every use of the administrator's password moves to it.
 - **Files:** `providers/identity/thunderid/credential.go`, `directory.go`, `https.go`, `clients.go`, `confirm.go`, `design.go`.

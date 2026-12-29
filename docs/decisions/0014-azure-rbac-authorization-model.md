@@ -86,3 +86,7 @@ are in `specs/017-authorization/plan.md`.
 - **Live directory lookups**, such as someone's current groups, were
   deferred to spec 018, which added them for the pickers and Check access
   (ADR 0015). Evaluation still reads groups from the token.
+
+## Amended by ADR 0037 (2026-12-29, spec 040)
+
+Groups come from the identity provider's directory, by ID, and no longer from the token by name.

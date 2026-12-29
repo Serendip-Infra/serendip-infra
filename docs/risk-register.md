@@ -26,7 +26,7 @@ about ThunderID and OpenRiti that we reported or asked for is in `docs/upstream/
 | Risks | What would remove or shrink them | Where to look | Last looked | Look again |
 |---|---|---|---|---|
 | RP-369, RP-375 | ThunderID 2.0 stable: suspending, lockout, authenticator codes | ThunderID releases | 2026-12-29: 2.0.0-m3, a pre-release, no date | 2027-02-01 |
-| RP-374 | Passkeys people manage themselves | ThunderID pull request 6324 | 2026-12-29: open | 2027-02-01 |
+| RP-374, RP-375 | Passkeys people manage themselves | ThunderID pull request 6324 | 2026-12-29: open | 2027-02-01 |
 | RP-368, RP-371, RP-372 | Narrower permissions; a recovery link without email; change events | ThunderID release notes | 2026-12-29: not in 1.0.4 | 2027-02-01 |
 | RP-363 | Sign-in page words per application | ThunderID release notes | 2026-12-29: not checked in 2.0 | 2027-02-01 |
 | RP-364 | Several sign-ins in one second | A reproduction of ours, on the newest version | 2026-12-29: not reported | 2027-02-01 |

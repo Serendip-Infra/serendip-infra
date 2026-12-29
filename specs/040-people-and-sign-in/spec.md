@@ -69,8 +69,8 @@ upgrade is tried on a copy of real data. Spec 039 doesn't wait for part 2.
 7. **A Groups page:** make, describe and delete groups, add and remove people, see each group's roles.
 8. **A group's name never carries access over.** Deleting a group takes an Approval and removes its role
    assignments first. Groups aren't renamed in this spec.
-9. **When a change counts:** removing someone from a group works from their next request. Being added may wait for their
-   next sign-in or refresh, and the page says so.
+9. **When a change counts:** adding someone to a group or removing them works from their next request. With another identity
+   provider it may wait for their next sign-in, and the page says so.
 
 **C. Who may do this**
 
@@ -92,7 +92,7 @@ upgrade is tried on a copy of real data. Spec 039 doesn't wait for part 2.
 
 **E. The administrator, and ThunderID's console**
 
-16. **Serendip has a credential of its own** in ThunderID, with the fewest rights that work. No person's password is used any
+16. **Serendip has a credential of its own** in ThunderID, with ThunderID's full permission, as 1.0.4 has no narrower one for all that Serendip sets up (RP-368). No person's password is used any
     more. Existing installs move to it on their own, and it's in the platform backup.
 17. **The first administrator is then a person like the others:** they change their password on their Account page.
 18. **A forgotten administrator password** is reset by a command on the server itself, beside the existing break-glass
