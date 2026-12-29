@@ -143,11 +143,19 @@ describe("a saved secret's eye", () => {
 
   it("names the keys there are when the variable asks for another", async () => {
     serve();
-    answers(() => json(200, { data: { DB_PASSWORD: "hunter2" } }));
+    answers(() => json(200, { data: { user: "ana", password: "hunter2" } }));
     await open();
     fireEvent.click(await eye());
-    expect((await screen.findByRole("alert")).textContent).toBe('The secret has no key "value". It has "DB_PASSWORD".');
+    expect((await screen.findByRole("alert")).textContent).toBe('No key "value" in this secret. It has "user", "password".');
     expect(document.body.textContent).not.toContain("hunter2");
+  });
+
+  it("shows the only part when it's called something else", async () => {
+    serve();
+    answers(() => json(200, { data: { password: "hunter2" } }));
+    await open();
+    fireEvent.click(await eye());
+    expect(await screen.findByText("hunter2")).toBeTruthy();
   });
 
   it("says where the app can't be updated for want of the key, and Edit shows the key", async () => {
@@ -155,9 +163,12 @@ describe("a saved secret's eye", () => {
     const broken = { ...dev, status: { ...dev.status, conditions: [missing] } };
     serve({ gets: (url) => (url === "/v1/deployments" ? [broken, prod] : undefined) });
     await open();
-    expect(await screen.findByText(/web can't be updated in development: the secret has no key "value"/)).toBeTruthy();
-    expect(screen.getAllByText(/can't be updated/)).toHaveLength(1);
-    const box = await choose("MAIL_KEY", "Edit");
+    // One short status, and the reason once it's asked for.
+    expect(await screen.findAllByText("Wrong key")).toHaveLength(1);
+    expect(screen.queryByText(/can't be updated/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Fix MAIL_KEY" }));
+    const box = await screen.findByRole("dialog");
+    expect(within(box).getByText(/web can't be updated in development/)).toBeTruthy();
     expect((within(box).getByLabelText("Key") as HTMLInputElement).value).toBe("value");
     expect(within(box).getByLabelText("Key").closest("details")?.open).not.toBe(false);
   });

@@ -768,7 +768,7 @@ provider's `secretenv.go`.
   |---|---|---|
   | True | `Delivered` | the Secret and version are in place |
   | False | `SecretHasNoValue` | a named Secret has never been written |
-  | False | `SecretKeyNotFound` | the key isn't in the value |
+  | False | `SecretKeyNotFound` | the key isn't in the value. `value` also means the only part of a value that has one |
   | False | `SecretNotFound` | the Secret is gone |
   | False | `SecretEnvTooLarge` | names and values over 64 KiB |
   | False | `NeedsNewRelease` | the running release's type predates secret variables |

@@ -346,6 +346,21 @@ func SecretString(data map[string]any) (string, error) {
 	return "", errors.New("the Secret's value isn't a string")
 }
 
+// secretValueAt is the part of a Secret's value a variable gets for key. As
+// with SecretString, "value" means the only part when there's just one,
+// whatever it's called.
+func secretValueAt(data map[string]any, key string) (any, bool) {
+	if v, ok := data[key]; ok {
+		return v, true
+	}
+	if key == "value" && len(data) == 1 {
+		for _, v := range data {
+			return v, true
+		}
+	}
+	return nil, false
+}
+
 // EraseValue erases the value of a Secret whose record a delete removed,
 // rebuilding what the provider needs (ID and path) from ref, the deleted
 // Secret as its Approval recorded it. The order is record first, value

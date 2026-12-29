@@ -1448,8 +1448,9 @@ Added 2026-12-28, before T039 (spec items 64 and 65; plan decision 36).
 - **Do:** hide which saved secret a variable uses when it's its own; offer to delete it with the variable; say on Home that Serendip was never backed up.
 - **Files:** `ui/src/screens/app/Variables.tsx`, `ui/src/components/UnusedSecret.tsx`, `ui/src/lib/attention.ts`.
 - **Verify:** console tests; `testdata/t034-secrets.mjs` on the dev cluster.
-- **Built** (2026-12-28): as planned; both pass. The user's try found a variable asking for a key its secret doesn't have: the
-  row now says so, and the eye names the keys there are.
+- **Built** (2026-12-28): as planned; both pass. The user's try found a variable asking for the key `value` of a secret whose only key was another:
+  that now means the only one, as for Serendip's own settings. With several keys the row says "Wrong key", and Fix explains. Secret files still
+  need the exact key: OpenBao delivers those itself.
 
 ### T039: Reviews, the journeys, and closing
 

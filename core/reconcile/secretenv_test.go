@@ -218,6 +218,18 @@ func TestSecretEnv_Delivered(t *testing.T) {
 	}
 }
 
+// "value" is a Secret's only part, whatever that's called (spec 035 T055),
+// as for Serendip's own settings.
+func TestSecretEnv_ValueIsTheOnlyPart(t *testing.T) {
+	f := newSecretEnvFixture(t)
+	f.setComponentSecretEnv(t, sev("ONE", f.secret(t, "one", map[string]any{"password": "pw"}), "value"),
+		sev("NAMED", f.secret(t, "named", map[string]any{"value": "v", "other": "o"}), "value"))
+	f.reconcile(t)
+	if len(f.platform.writes) != 1 || f.platform.writes[0]["ONE"] != "pw" || f.platform.writes[0]["NAMED"] != "v" {
+		t.Fatalf("writes = %v", f.platform.writes)
+	}
+}
+
 func TestSecretEnv_OverridesReplace(t *testing.T) {
 	f := newSecretEnvFixture(t)
 	dev := f.secret(t, "dev", map[string]any{"pw": "dev-pw"})
@@ -248,6 +260,10 @@ func TestSecretEnv_NotDelivered(t *testing.T) {
 		{name: "missing key", reason: reconcile.ReasonSecretKeyNotFound, status: resource.ConditionFalse,
 			setup: func(t *testing.T, f *secretEnvFixture) []resource.ComponentSecretEnv {
 				return []resource.ComponentSecretEnv{sev("A", f.secret(t, "s", map[string]any{"other": "x"}), "k")}
+			}},
+		{name: "value of several", reason: reconcile.ReasonSecretKeyNotFound, status: resource.ConditionFalse,
+			setup: func(t *testing.T, f *secretEnvFixture) []resource.ComponentSecretEnv {
+				return []resource.ComponentSecretEnv{sev("A", f.secret(t, "s", map[string]any{"user": "x", "password": "y"}), "value")}
 			}},
 		{name: "secret gone", reason: reconcile.ReasonSecretNotFound, status: resource.ConditionFalse,
 			setup: func(t *testing.T, f *secretEnvFixture) []resource.ComponentSecretEnv {

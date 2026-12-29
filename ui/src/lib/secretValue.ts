@@ -18,6 +18,13 @@ export interface ValueRow {
   value: string;
 }
 
+/** What a variable gets for key: "value" also means the only part there is (core/reconcile secretValueAt). */
+export function valueAt(data: Record<string, unknown>, key: string): unknown {
+  if (Object.hasOwn(data, key)) return data[key];
+  const parts = Object.values(data);
+  return key === usualKey && parts.length === 1 ? parts[0] : undefined;
+}
+
 let next = 15000;
 export const valueRow = (key: string): ValueRow => ({ rowKey: next++, key, value: "" });
 

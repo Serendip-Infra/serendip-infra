@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, apiFetch, isShown } from "../api/client";
 import { usePermissions } from "../hooks/usePermissions";
 import { askPassword, backFor, needsPassword } from "../lib/passwordAgain";
-import { valuePath } from "../lib/secretValue";
+import { valueAt, valuePath } from "../lib/secretValue";
 import { Icon } from "./Icon";
 
 const readValue = "serendip/secrets/value/read";
@@ -13,7 +13,7 @@ export const shownFor = 30_000;
 function noSuchKey(asked: string, has: string[]): string {
   if (has.length === 0) return "It has no value yet.";
   const named = has.slice(0, 5).map((k) => `"${k}"`).join(", ");
-  return `The secret has no key "${asked}". It has ${named}${has.length > 5 ? " and more" : ""}.`;
+  return `No key "${asked}" in this secret. It has ${named}${has.length > 5 ? " and more" : ""}.`;
 }
 
 /**
@@ -26,6 +26,7 @@ export function SecretPeek({
   secret,
   itemKey,
   written,
+  children,
 }: {
   /** What it's called here, as in "DB_PASSWORD in production". */
   of: string;
@@ -33,6 +34,8 @@ export function SecretPeek({
   itemKey: string;
   /** When its value was last saved: the one shown goes when that changes. */
   written: string | undefined;
+  /** Said under the value, before what went wrong showing it. */
+  children?: ReactNode;
 }) {
   const may = usePermissions({ kind: "Secret", id: secret }).can(readValue, true);
   const [value, setValue] = useState<string>();
@@ -47,7 +50,7 @@ export function SecretPeek({
     try {
       const { data } = await apiFetch<{ data: Record<string, unknown> | null }>("GET", valuePath(secret));
       if (!alive.current) return;
-      const got = data && Object.hasOwn(data, itemKey) ? data[itemKey] : undefined;
+      const got = valueAt(data ?? {}, itemKey);
       if (got === undefined) setWhy(noSuchKey(itemKey, Object.keys(data ?? {})));
       else setValue(typeof got === "string" ? got : JSON.stringify(got));
     } catch (err) {
@@ -90,6 +93,7 @@ export function SecretPeek({
           </button>
         )}
       </span>
+      {children}
       {why && (
         <span className="field-error" role="alert">
           {why}
