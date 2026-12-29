@@ -14,25 +14,6 @@ import (
 	"github.com/serendip-infra/serendip-infra/providers/kubernetes"
 )
 
-// flowStep is what ThunderID answers to a step of a flow.
-type flowStep struct {
-	ExecutionID    string `json:"executionId"`
-	ChallengeToken string `json:"challengeToken"`
-	Status         string `json:"flowStatus"`
-	Assertion      string `json:"assertion"`
-	Data           struct {
-		Inputs []struct {
-			Name string `json:"identifier"`
-		} `json:"inputs"`
-		Actions []struct {
-			Ref string `json:"ref"`
-		} `json:"actions"`
-		Additional struct {
-			InviteLink string `json:"inviteLink"`
-		} `json:"additionalData"`
-	} `json:"data"`
-}
-
 func (s flowStep) asks(name string) bool {
 	return slices.ContainsFunc(s.Data.Inputs, func(i struct {
 		Name string `json:"identifier"`
@@ -154,7 +135,7 @@ func TestSetup_Live(t *testing.T) {
 	defer func() {
 		var gone flowStep
 		err := callJSON(context.WithoutCancel(ctx), hc, http.MethodPost, tunnelBase+"/flow/execute", token,
-			map[string]any{"flowId": "01900000-0000-7000-8000-000000000077", "inputs": map[string]string{"subject": person.ID}}, &gone)
+			map[string]any{"flowId": removeFlowID, "inputs": map[string]string{"subject": person.ID}}, &gone)
 		check("the person is taken away again", err == nil && gone.Status == "COMPLETE", err)
 	}()
 	run := func(bearer string, body map[string]any) (flowStep, error) {

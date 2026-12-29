@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -19,7 +18,8 @@ import (
 // (kubernetes.Client.ServiceDialer), the one channel that keeps the
 // Authorization header (ADR 0015; specs/018-agent-manager-poc plan.md
 // decisions 2-4),
-// with serendipd's own credential (credential.go). Only reads are made.
+// with serendipd's own credential (credential.go). people.go and groups.go
+// write through the same channel.
 
 const (
 	// pageSize is the largest page ThunderID 1.0.1 serves.
@@ -54,6 +54,14 @@ type Directory struct {
 	mu      sync.Mutex
 	token   string
 	expiry  time.Time
+	// controls is who controls ThunderID, read at controlsAt (groups.go).
+	controls   map[string]bool
+	controlsAt time.Time
+
+	// editing (a one-slot semaphore, so a wait honours its context) keeps
+	// two callers from changing a person at once: ThunderID replaces all
+	// that's kept of them.
+	editing chan struct{}
 }
 
 var _ identity.Directory = (*Directory)(nil)
@@ -63,11 +71,12 @@ var _ identity.Directory = (*Directory)(nil)
 // have to be made. It does no I/O.
 func NewDirectory(client *kubernetes.Client, cred *Credential, issuer string) *Directory {
 	return &Directory{
-		client: client,
-		issuer: issuer,
-		cred:   cred,
-		hc:     managementClient(client),
-		now:    time.Now,
+		client:  client,
+		issuer:  issuer,
+		cred:    cred,
+		hc:      managementClient(client),
+		now:     time.Now,
+		editing: make(chan struct{}, 1),
 	}
 }
 
@@ -134,50 +143,43 @@ func (d *Directory) Groups(ctx context.Context, query string) (identity.Director
 	}
 }
 
-// GroupsOf returns the names of subject's direct groups. More than
-// maxScanned is an error rather than a partial list, which would understate
-// the person's access.
+// GroupsOf returns the names of subject's direct groups, as ThunderID writes
+// them in tokens.
 func (d *Directory) GroupsOf(ctx context.Context, subject string) ([]string, error) {
-	// A subject is one path segment: "." and ".." would be resolved as path
-	// steps by anything that normalises paths, and PathEscape keeps them.
-	if subject == "" || subject == "." || subject == ".." || strings.Contains(subject, "/") {
-		return nil, identity.ErrUnknownSubject
+	groups, err := d.groupsOf(ctx, subject)
+	if err != nil {
+		return nil, err
 	}
 	var names []string
-	for offset := 0; ; offset += pageSize {
-		if offset >= maxScanned {
-			return nil, fmt.Errorf("%w: thunderid directory: %s is in more than %d groups", reconcile.ErrProviderNotReady, subject, maxScanned)
-		}
-		var page groupPage
-		err := d.get(ctx, fmt.Sprintf("/users/%s/groups?limit=%d&offset=%d", url.PathEscape(subject), pageSize, offset), &page, true)
-		var se *statusError
-		if errors.As(err, &se) && se.code == http.StatusNotFound {
-			return nil, identity.ErrUnknownSubject
-		}
-		if err != nil {
-			return nil, err
-		}
-		for _, g := range page.Groups {
-			names = append(names, g.Name)
-		}
-		if lastPage(offset, len(page.Groups), page.TotalResults) {
-			return names, nil
-		}
+	for _, g := range groups {
+		names = append(names, g.Name)
 	}
+	return names, nil
 }
 
-// get GETs path from the management API into out, logging in first if
-// needed and once more if the cached token is refused. Every failure wraps
+// get GETs path from the management API into out. Every failure wraps
 // reconcile.ErrProviderNotReady, keeping its cause, except a 404 when
 // want404 is set, which is returned as a *statusError for the caller to
 // inspect.
 func (d *Directory) get(ctx context.Context, path string, out any, want404 bool) error {
+	err := d.call(ctx, http.MethodGet, path, nil, out)
+	if code := refusal(err); code != 0 && !(want404 && code == http.StatusNotFound) {
+		return fmt.Errorf("%w: thunderid directory: %w", reconcile.ErrProviderNotReady, err)
+	}
+	return err
+}
+
+// call makes one management call, logging in first if needed and once more
+// if the cached token is refused. ThunderID refusing what was asked (400,
+// 404 or 409) is answered as a plain *statusError; every other failure wraps
+// reconcile.ErrProviderNotReady, keeping its cause.
+func (d *Directory) call(ctx context.Context, method, path string, body, out any) error {
 	for attempt := 0; ; attempt++ {
 		token, err := d.managementToken(ctx)
 		if err != nil {
 			return err
 		}
-		err = callJSON(ctx, d.hc, http.MethodGet, tunnelBase+path, token, nil, out)
+		err = callJSON(ctx, d.hc, method, tunnelBase+path, token, body, out)
 		var se *statusError
 		switch {
 		case err == nil:
@@ -185,12 +187,22 @@ func (d *Directory) get(ctx context.Context, path string, out any, want404 bool)
 		case errors.As(err, &se) && se.code == http.StatusUnauthorized && attempt == 0:
 			d.forget(token)
 			continue
-		case want404 && errors.As(err, &se) && se.code == http.StatusNotFound:
-			return err
+		case errors.As(err, &se) && (se.code == http.StatusBadRequest || se.code == http.StatusNotFound || se.code == http.StatusConflict):
+			return se
 		default:
 			return fmt.Errorf("%w: thunderid directory: %w", reconcile.ErrProviderNotReady, err)
 		}
 	}
+}
+
+// refusal is the status of a call that ThunderID refused, 0 for any other
+// error or none.
+func refusal(err error) int {
+	var se *statusError
+	if errors.As(err, &se) && !errors.Is(err, reconcile.ErrProviderNotReady) {
+		return se.code
+	}
+	return 0
 }
 
 // managementToken returns a cached management token, logging in when there

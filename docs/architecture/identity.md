@@ -613,7 +613,7 @@ It answers `reconcile.ErrProviderNotReady` when it can't, and
     `Authorization` header the Service proxy strips;
   - with `serendipd`'s own credential (above). Its secret is read per
     sign-in and the token is kept in memory only.
-  - Only reads are made.
+  - `Directory` itself only reads. Writes are below.
 - **Search:** ThunderID 1.0.1 filters by exact match only. So a search
   pages through at most 1,000 entries and returns at most 50 substring
   matches, with `truncated` set when it stopped early.
@@ -638,6 +638,19 @@ It answers `reconcile.ErrProviderNotReady` when it can't, and
   - about 7 ms per read on a warm tunnel;
   - about 39 ms when a new tunnel opens (idle ones close at 30 s);
   - about 300 ms for the admin login, which is cached.
+
+### Managing people and groups (spec 040, ADR 0037)
+
+A directory may also be a `PeopleManager` and a `GroupManager` (`core/identity/people.go`): optional interfaces, which ThunderID's has
+(`people.go`, `groups.go`). They write at once and read back. They don't check who may do it or record it: their callers do. The API for
+them comes with spec 040's T009.
+
+- **People and groups go by ID.** A name can be used again; an ID can't.
+- **`PasswordLink`** puts a new stamp on the person, which ends an earlier link, then has ThunderID's flow make one. It works once, for 24 hours.
+- **`ProviderManaged`** marks whoever controls ThunderID: anyone, or any group, given a role there, and a group inside such a group. Those groups can't be
+  changed through Serendip, whoever asks. If ThunderID can't say who controls it, no group is changed.
+- **ThunderID keeps group names escaped for HTML** (`R &amp; D`). These interfaces answer them as written; `Directory.Groups`, `GroupsOf` and tokens still have
+  ThunderID's spelling, until roles go by group ID (T006).
 
 ## Agent identities (spec 018)
 

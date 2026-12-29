@@ -58,6 +58,14 @@ or a group follows ADR 0016, so its Approval is recorded first and a reconciler 
 - **Files:** `core/identity/people.go`, `providers/identity/thunderid/people.go`, `groups.go`.
 - **Verify:** table tests; a live test adds, links, resets and removes a person; an earlier, a used and an expired link are refused.
 
+**Done as** (2026-12-29): `TestPeople_Live` passes on `serendip-t040` in 7 s, own password with an ordinary console token included; table tests in `people_test.go`.
+- Not only `Administrators` is marked `ProviderManaged`: every group with a role in ThunderID is, and a group inside one, since 1.0.4 lets an operator make more. A person given such a role directly is marked too.
+- **For T007:** `CheckManagePerson` must also ask for an Owner when the person, or one of their groups, is `ProviderManaged`. Otherwise a User Administrator could reset a ThunderID administrator's password and control every sign-in. Removing such a person needs an Owner too.
+- **For T006:** ThunderID keeps group names escaped for HTML, so an assignment to `R & D` may be stored as `R &amp; D`. The move must match both.
+- `ErrNotSupported` wasn't added: `ErrUnsupported` was there, and the interfaces are optional. ThunderID doesn't say when someone last signed in or whether they have a password yet, so T009 and T016 can show only what Serendip knows.
+- **For T009:** an add whose answer was lost says `ErrTaken` when repeated, so look the person up by username then. `SetOwnPassword` leaves the password's rules to the handler (`ValidateAdminPassword`).
+- `contract-guardian` found three things, all fixed. The main one: describing a group would have moved it to the default organisation unit.
+
 ### T006: Groups by ID
 - **Do:** decision 5, with the one-time move of assignments.
 - **Files:** `core/policy/engine.go`, `api/middleware.go`, `cmd/serendipd/lazy.go`, migration `0028`.

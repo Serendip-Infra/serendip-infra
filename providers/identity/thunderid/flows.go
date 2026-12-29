@@ -24,11 +24,43 @@ const (
 	// it's given.
 	linkMakeAction = "make"
 
+	// removeFlowID is ThunderID's own flow that removes a person: out of
+	// their groups, with their sign-ins.
+	removeFlowID = "01900000-0000-7000-8000-000000000077"
+
 	// userScope is the permission that managing people takes in ThunderID.
 	userScope = "system:user"
 )
 
 type node = map[string]any
+
+const (
+	flowPath     = "/flow/execute"
+	flowsPath    = "/flows?limit=100"
+	flowComplete = "COMPLETE"
+)
+
+// flowStep is what ThunderID answers to a step of a flow.
+type flowStep struct {
+	ExecutionID    string `json:"executionId"`
+	ChallengeToken string `json:"challengeToken"`
+	Status         string `json:"flowStatus"`
+	Assertion      string `json:"assertion"`
+	Data           struct {
+		Inputs []struct {
+			Name string `json:"identifier"`
+		} `json:"inputs"`
+		Actions []struct {
+			Ref string `json:"ref"`
+		} `json:"actions"`
+		Additional struct {
+			InviteLink string `json:"inviteLink"`
+		} `json:"additionalData"`
+	} `json:"data"`
+	Error struct {
+		Code string `json:"code"`
+	} `json:"error"`
+}
 
 func startNode(next string) node { return node{"id": "start", "type": "START", "onSuccess": next} }
 func endNode() node              { return node{"id": "end", "type": "END"} }
@@ -185,34 +217,42 @@ func signOutFlow() map[string]any {
 	}
 }
 
+type flowList struct {
+	Flows []struct {
+		ID     string `json:"id"`
+		Handle string `json:"handle"`
+		Type   string `json:"flowType"`
+	} `json:"flows"`
+}
+
+// find answers the ID of the flow with want's handle and type, "" for none.
+func (l flowList) find(want map[string]any) string {
+	for _, f := range l.Flows {
+		if f.Handle == want["handle"] && f.Type == want["flowType"] {
+			return f.ID
+		}
+	}
+	return ""
+}
+
 // putFlow has want be the flow of its handle and type, and answers its ID
 // and whether it wrote. It calls begin before it writes, and doesn't if that
 // fails.
 func putFlow(ctx context.Context, base string, hc *http.Client, token string, want map[string]any, begin func() error) (string, bool, error) {
 	handle := want["handle"]
-	type flow struct {
-		ID     string `json:"id"`
-		Handle string `json:"handle"`
-		Type   string `json:"flowType"`
-	}
-	var list struct {
-		Flows []flow `json:"flows"`
-	}
-	if err := callJSON(ctx, hc, http.MethodGet, base+"/flows?limit=100", token, nil, &list); err != nil {
+	var list flowList
+	if err := callJSON(ctx, hc, http.MethodGet, base+flowsPath, token, nil, &list); err != nil {
 		return "", false, fmt.Errorf("thunderid: list the flows: %w", err)
 	}
-	for _, f := range list.Flows {
-		if f.Handle != handle || f.Type != want["flowType"] {
-			continue
-		}
-		flowURL := base + "/flows/" + url.PathEscape(f.ID)
+	if id := list.find(want); id != "" {
+		flowURL := base + "/flows/" + url.PathEscape(id)
 		var have map[string]any
 		if err := callJSON(ctx, hc, http.MethodGet, flowURL, token, nil, &have); err != nil {
 			return "", false, fmt.Errorf("thunderid: read the %s flow: %w", handle, err)
 		}
 		// 1.0.4 answers the nodes just as they were sent.
 		if sameJSON(have["nodes"], want["nodes"]) {
-			return f.ID, false, nil
+			return id, false, nil
 		}
 		if err := begin(); err != nil {
 			return "", false, err
@@ -220,12 +260,14 @@ func putFlow(ctx context.Context, base string, hc *http.Client, token string, wa
 		if err := callJSON(ctx, hc, http.MethodPut, flowURL, token, want, nil); err != nil {
 			return "", false, fmt.Errorf("thunderid: update the %s flow: %w", handle, err)
 		}
-		return f.ID, true, nil
+		return id, true, nil
 	}
 	if err := begin(); err != nil {
 		return "", false, err
 	}
-	var made flow
+	var made struct {
+		ID string `json:"id"`
+	}
 	if err := callJSON(ctx, hc, http.MethodPost, base+"/flows", token, want, &made); err != nil {
 		return "", false, fmt.Errorf("thunderid: create the %s flow: %w", handle, err)
 	}
