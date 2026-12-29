@@ -48,14 +48,16 @@ someone changed, with an entry in Activity. The organisation is ThunderID's defa
 - **Adding:** Serendip makes the person without a password, gives the roles and groups chosen, and shows the link once.
 - **A link works once, for 24 hours** (ThunderID's own default). Each new link writes a new random stamp on the person; the flow checks it when the link is
   opened and again when the password is saved, so an earlier link is refused.
+- **It can be opened again until it's used,** and survives a restart: the flow shows a page after making the link (T001).
 - The link is shown once and never stored by Serendip or written to a log.
 - If giving a role fails after the person is made, the page says so and offers to try again; nothing is hidden.
 
-**4. Blocking and signing out everywhere** are Serendip's own state: a resource `PersonAccess` per person (`blocked`, `signedOutBefore`).
+**4. Blocking and signing out everywhere** are Serendip's own state: a resource `PersonAccess` per person (`blocked`, `signInStamp`).
 - **Checked on every request** in `authMiddleware`, from memory, for the console, bearer tokens and assistants' tokens. If it can't be read at start, people aren't let in.
-- **Signing out:** a token counts from when its person *signed in*, not when it was last refreshed. ThunderID's tokens carry an ID made at that moment
-  (`tfid`), which a refresh keeps. The provider turns it into `Principal.SignedInAt`; core sees only a time.
-- **An assistant's token** must inherit that ID. ThunderID has a setting for it: T001 tries it.
+- **Signing out:** every person has a stamp in ThunderID, and tokens carry the one from their sign-in. Signing out everywhere changes it, and Serendip refuses a token with another stamp.
+  A refreshed token keeps the old one, and so does an assistant's token made from it (T001). Core sees it as `Principal.SignInStamp`.
+- **If ThunderID can't be reached** when the stamp changes, old tokens are refused at once and new sign-ins wait until it's written: the page says so.
+- **Another identity provider** has no stamp: console sessions end, and the page says that other sign-ins last until their tokens expire.
 - A reconciler then runs ThunderID's flow that ends the browser sign-ins, and its status says whether that's done. The refusal doesn't wait for it.
 - **Open terminals close,** as they do today when a permission goes: within the terminal's own re-check, and at once when blocked.
 
@@ -90,8 +92,7 @@ sends the proof (an ID token) with the request; `serendipd` checks its signature
 
 **11. The administrator.** The first administrator becomes a person like the others. `serendipd break-glass reset-password --username <name>` makes a link on the server, recorded in Activity as break-glass.
 
-**12. ThunderID's console, privately.** `serendipd identity console` serves it on `127.0.0.1` through a tunnel to the cluster, for someone with the cluster's kubeconfig. T001 tries it. **If it needs the
-management API on the public address, it's dropped,** as the spec says.
+**12. ThunderID's console, privately.** `serendipd identity console` serves it on `127.0.0.1` through a tunnel to the cluster, for someone with the cluster's kubeconfig. **T001 did it** with every request staying on the machine. The tunnel's address is added to ThunderID's `CONSOLE` client while the command runs, and taken off when it ends or at the keeper's next look.
 
 **13. Backup.** The credential joins the platform backup's private files in place of the administrator's password (a new format; older backups still restore, then move over as in decision 1). Blocks and settings are in Serendip's store already.
 After a restore, the page says people removed since the backup may be back.
@@ -103,7 +104,7 @@ the four gaps and that ThunderID 2.0's own suspending should replace decision 4.
 
 | Where | What |
 |---|---|
-| `core/identity` | `PeopleManager` and `GroupManager` (optional interfaces), `Person`, `Group{ID, Name}`, `ErrNotSupported`; `Principal.SignedInAt` |
+| `core/identity` | `PeopleManager` and `GroupManager` (optional interfaces), `Person`, `Group{ID, Name}`, `ErrNotSupported`; `Principal.SignInStamp` |
 | `core/resource` | `PersonAccess`, `SignInSettings`, with status conditions |
 | `core/policy` | The actions, two built-in roles, the three checks of decision 6 |
 | `core/reconcile` | `PersonAccess` and `SignInSettings` reconcilers |

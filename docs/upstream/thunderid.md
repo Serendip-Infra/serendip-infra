@@ -24,6 +24,8 @@ about it. Add to it whenever a spec hits something; check their issues first.
 | GitHub sign-in doesn't say whether the email is verified | [#7050](https://github.com/thunder-id/thunderid/issues/7050) | Any rule that goes by email | Open. We never match by email |
 | Linking leaves no audit record | [#7240](https://github.com/thunder-id/thunderid/issues/7240) | Activity | Open. Serendip records it itself |
 | Several sign-ins of one person in the same second can fail | Not reported | RP-364 | Needs a small reproduction first, on the newest version |
+| The Helm chart can't set `oauth.token_exchange.token_family` | Not reported | Ending an assistant's tokens with their person's sign-in (spec 040). We found another way | **A good first pull request:** small, and only the chart. Check their main branch first |
+| An invite step with no page before it: a link opened once can't be reopened, and the first try after a restart fails | Not reported | Our link flow (spec 040). Adding the page avoids it | Check their main branch first; perhaps only a note in their docs |
 | Texts of the sign-in page are for the whole install, not one application | Not reported | RP-363 | Check 2.0 first |
 
 **Looked at and not a bug:** one outside account can be linked to several people. That's meant for someone with

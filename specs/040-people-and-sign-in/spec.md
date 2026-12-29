@@ -107,7 +107,7 @@ upgrade is tried on a copy of real data. Spec 039 doesn't wait for part 2.
 
 **G. Everywhere**
 
-21. **API, CLI and console alike** (constitution 7). MCP can read people and groups and change nothing (item 12). 
+21. **API, CLI and console alike** (constitution 7). MCP can read people and groups and change nothing (item 12).
 22. **With another identity provider,** the pages show what it allows and say where people are managed instead.
 23. **A trial on a private staging cluster** in Google Cloud, under a real domain, with test people only.
 

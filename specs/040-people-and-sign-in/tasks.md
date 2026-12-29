@@ -15,6 +15,10 @@ Status: Approved, 2026-12-29, with `plan.md`.
 - **Files:** `testdata/t001-*.{py,md}`.
 - **Verify:** each has a result; decisions 4 and 12 are confirmed, or changed and brought to you.
 
+**Done as** (2026-12-29): `testdata/t001-results.md`, scripts in `testdata/trials/`.
+- Decision 12 is confirmed. Decision 4 now uses a stamp on the person, because the chart can't set what the first idea needed; what you see is the same.
+- The link flow gained a page, without which a link opened once couldn't be opened again.
+
 ### T002: ADR 0037 [P] [A]
 - **Do:** people live in the identity provider: direct writes, the four gaps, and what 2.0 should replace.
 - **Files:** `docs/decisions/0037-*.md`, `docs/build-vs-adopt.md`.
