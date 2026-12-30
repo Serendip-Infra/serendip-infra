@@ -28,7 +28,7 @@ It's deleted by **2027-03-05**, before the Google trial ends (about 2027-03-07; 
    Give it a minute or two.
 4. **Open https://stage.serendipinfra.com** and sign in as `admin`. The password is in
    `D:\t040\stage\admin-password.txt`.
-5. **When you're done:** nothing, or `scripts/staging.sh scale 0`. It turns itself off when nobody uses it, and at 19:00.
+5. **When you're done:** nothing, the *Stop staging* button, or `scripts/staging.sh scale 0`. It turns itself off when nobody uses it, and at 19:00.
 
 No SSH tunnel is needed. If a staging machine restarts, there's nothing to do: Serendip and Tailscale
 start with it.
@@ -76,7 +76,7 @@ sums came within 5%. Google's own page is a day or two late.
 | Nobody has used it for four hours | stage-1 stops too |
 | Every day at 19:00, Sri Lanka time | Everything stops |
 
-**When everything is off, opening the site doesn't start it:** nothing is on to notice. Use the button or `scale 7`.
+**When everything is off, opening the site doesn't start it:** nothing is on to notice. Use a button or `scale 7`.
 A console tab in front counts as use; one in the background doesn't.
 
 A stopped worker shows as not Ready, and Home says it's unhealthy: that's expected. Its apps start on a machine that's on within a few
@@ -87,8 +87,20 @@ version there, with Tailscale on: `scripts/staging.sh idle`. The times are in `/
 `ALL_AFTER`, in minutes); to turn it off, `sudo systemctl disable --now staging-idle`. For this stage-1 has a Google account that can
 start, stop and look at the six workers, and nothing else.
 
-**The button** may start stage-1 and see its status, nothing else. No key is stored: Google checks the token GitHub signs for each run, and accepts
-only that repository's main branch, started by hand. Whoever may write to the repository can press it. It was set up by
+**The buttons** are in the private repository `Yasindu007/serendip-stage-button`, under Actions. Pick one, then **Run workflow**:
+
+| Button | What it does |
+|---|---|
+| *Start staging* | Starts stage-1. The workers start when you open the site |
+| *Start all seven* | Starts every machine at once |
+| *Stop staging* | Stops every machine now, whoever is using it |
+| *Status* | Shows which machines are on: open the run to see it |
+
+They don't change the size you last chose with `scale`: saving a size needs the right to change a machine's metadata, which can also add an SSH
+key to it. Deleting stays on this PC too.
+
+The buttons may start, stop and look at the seven machines, nothing else. No key is stored: Google checks the token GitHub signs for each run,
+and accepts only that repository's main branch, started by hand. Whoever may write to the repository can press them. They were set up by
 `scripts/staging.sh button Yasindu007/serendip-stage-button`; `delete` takes the permission away, and the repository is then deleted by hand.
 
 ## Opening it
