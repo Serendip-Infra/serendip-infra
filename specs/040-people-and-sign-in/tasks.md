@@ -317,7 +317,11 @@ browsers on `serendip-t040`, one the administrator's and one the added person's:
 - [x] "Their password link stopped working" shows only when they haven't been active since the link was made.
 - [x] The eye on every password field.
 - [ ] A new password may be the old one: ThunderID's to add (RP-383).
-- [ ] Staging's own backup reads as failed: the schedule still points at the test vault of T018, on a machine that is in the cluster.
+- [x] Staging's own backup read as failed: the schedule pointed at T018's test vault, on a machine that is in the cluster. The schedule is deleted; staging has no backup of its own until it has a vault outside.
+- [x] The tab icon, on the console and on the sign-in page.
+- [x] Adding a person suggests a username from the name: `malith`, then `malithds`.
+- [x] An environment's page has its settings, access and delete at hand.
+- [x] People and Groups say which role it takes, not "missing serendip/people/read at /".
 
 ## You need to
 

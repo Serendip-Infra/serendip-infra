@@ -194,6 +194,17 @@ describe("Adding a person", () => {
     expect((screen.getByLabelText("Username") as HTMLInputElement).value).toBe("");
   });
 
+  it("suggests a username from the name, until one is typed", async () => {
+    open("/people/new", { "GET /v1/people": list({ ...mina, username: "malith" }) });
+    const name = await screen.findByLabelText("Name (optional)");
+    const user = screen.getByLabelText("Username") as HTMLInputElement;
+    fireEvent.change(name, { target: { value: "Malith de Silva" } });
+    await waitFor(() => expect(user.value).toBe("malithds"));
+    fireEvent.change(user, { target: { value: "mds" } });
+    fireEvent.change(name, { target: { value: "Someone Else" } });
+    expect(user.value).toBe("mds");
+  });
+
   it("gives a role of the whole platform nowhere else", async () => {
     open("/people/new");
     await screen.findByRole("option", { name: "User Administrator" });
@@ -342,6 +353,14 @@ describe("A person", () => {
     expect(screen.queryByText(/sees nothing/)).toBeNull();
     expect(sent("GET /v1/authorization/roleAssignments")).toHaveLength(0);
     expect(sent("GET /v1/platform/restore")).toHaveLength(0);
+  });
+});
+
+describe("Without a role on the whole platform", () => {
+  it.each(["people", "groups"])("says whose %s are", async (what) => {
+    open(`/${what}`, { [`GET /v1/${what}`]: problem(403, `missing serendip/${what}/read at /`) });
+    await screen.findByText(`You can't see ${what} here`);
+    expect(screen.queryByText(/missing serendip/)).toBeNull();
   });
 });
 

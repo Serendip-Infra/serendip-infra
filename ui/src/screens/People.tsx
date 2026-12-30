@@ -22,8 +22,9 @@ import { accessPath, assignRoles, parseScopeParam, peopleActions as can, removeR
 import { Link, navigate } from "../lib/router";
 import { scrollable } from "../lib/scrollable";
 import { formatAge } from "../lib/time";
+import { nameWords, suggestUsername } from "../lib/username";
 import { RemoveAssignment } from "./Access";
-import { changeWait, GiveRole, GroupBrings, isElsewhere, LinkBox, pageAt, pagesOf, ProviderLink, readGroups, RoleFields, RolesTable, RoleWords, Section, ShowMore, useKept, usePlaces, useProvider, useRoles, useSearch, type Given } from "./people/parts";
+import { changeWait, DirectoryError, GiveRole, GroupBrings, isElsewhere, LinkBox, pageAt, pagesOf, ProviderLink, readGroups, RoleFields, RolesTable, RoleWords, Section, ShowMore, useKept, usePlaces, useProvider, useRoles, useSearch, type Given } from "./people/parts";
 
 // People (spec 040): who can sign in. (Azure: Entra ID's Users.) ThunderID
 // holds them; with another identity provider the page lists who has signed in.
@@ -76,7 +77,7 @@ export function PeopleList() {
         <input type="search" className="input input--find" aria-label="Find a person" placeholder="Find by name, username or email" maxLength={100} autoComplete="off" value={search.text} onChange={(e) => search.setText(e.target.value)} />
       )}
       {error ? (
-        <RequestError error={error} what="people" />
+        <DirectoryError error={error} what="people" />
       ) : !people ? (
         <LoadingState what="people" />
       ) : people.length === 0 ? (
@@ -153,8 +154,12 @@ export function AddPerson() {
 const crumbs = [{ label: "People", to: "/people" }];
 
 function AddForm({ onAdded }: { onAdded: (a: AddedPerson, given: Given, group: string) => void }) {
-  const [username, setUsername] = useState("");
+  const [typed, setUsername] = useState<string>();
   const [name, setName] = useState("");
+  // Who has a username that starts like the name's first word.
+  const like = useSearch();
+  const taken = usePoll((s) => (like.query ? apiFetch<Listed<Person>>("GET", `/v1/people?q=${enc(like.query)}&${pageAt(0)}`, undefined, s) : Promise.resolve(undefined)), 60_000, `taken-${like.query}`);
+  const username = typed ?? suggestUsername(name, (taken.data?.items ?? []).map((p) => p.username));
   const [email, setEmail] = useState("");
   const [given, setGiven] = useState<Given>({ roleId: "", at: "" });
   const [group, setGroup] = useState("");
@@ -198,8 +203,17 @@ function AddForm({ onAdded }: { onAdded: (a: AddedPerson, given: Given, group: s
     <>
       <PageHeader crumbs={crumbs} title="Add a person" meta="You get a link to send them. They choose their own password with it." />
       <form className="form" onSubmit={submit} noValidate aria-label="Add a person">
-        <TextField id="un" label="Username" hint="What they sign in with. It can't be changed later." value={username} onChange={(e) => setUsername(e.target.value.trim())} autoCapitalize="none" {...(touched && errors.username ? { error: errors.username } : {})} required />
-        <TextField id="nm" label="Name (optional)" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
+        <TextField
+          id="nm"
+          label="Name (optional)"
+          value={name}
+          maxLength={100}
+          onChange={(e) => {
+            setName(e.target.value);
+            like.setText(nameWords(e.target.value)[0] ?? "");
+          }}
+        />
+        <TextField id="un" label="Username" hint="What they sign in with. It can't be changed later." value={username} onChange={(e) => setUsername(e.target.value.trim() || undefined)} autoCapitalize="none" {...(touched && errors.username ? { error: errors.username } : {})} required />
         <TextField id="em" label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value.trim())} {...(touched && errors.email ? { error: errors.email } : {})} required />
         <RoleFields given={given} onChange={setGiven} definitions={roles.definitions} places={places} none="None yet" errors={touched ? { at: errors.at } : {}} disabled={canGive === false ? "Your roles don't allow giving one here." : undefined} />
         <SelectField

@@ -211,6 +211,8 @@ func values(issuer string, console ConsoleRedirects, adminUsername string) ([]by
 		"ingress": map[string]any{"enabled": false},
 		"configuration": map[string]any{
 			"server": map[string]any{"httpOnly": true, "publicUrl": issuer},
+			// The sign-in page's tab.
+			"brand": map[string]any{"productName": "Serendip", "favicon": map[string]string{"light": LogoURL, "dark": LogoURL}},
 			"database": map[string]any{
 				"config": sqlite, "entity": sqlite, "runtime_persistent": sqlite, "runtime_transient": sqlite,
 			},

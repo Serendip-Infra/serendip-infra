@@ -6,9 +6,9 @@ import type { Environment, Project, RoleAssignment, RoleDefinition, Scope } from
 import { SafeLink } from "../../components/Data";
 import { DialogForm } from "../../components/DialogForm";
 import { SelectField } from "../../components/Field";
-import { FormFailure } from "../../components/RequestError";
+import { FormFailure, RequestError } from "../../components/RequestError";
 import { say } from "../../components/Small";
-import { Notice } from "../../components/States";
+import { EmptyState, Notice } from "../../components/States";
 import { usePermissions } from "../../hooks/usePermissions";
 import { usePoll, type Poll } from "../../hooks/usePoll";
 import { accessPath, parseScopeParam, readRoles, scopeParam } from "../../lib/permissions";
@@ -83,6 +83,17 @@ export function ShowMore({ list, onMore }: { list: Listed<unknown>; onMore: () =
 }
 
 export const isElsewhere = (err: unknown) => err instanceof ApiError && err.type === managedElsewhere;
+
+/** Why people or groups can't be read. Says which role it takes: Contributor isn't one, on any scope. */
+export function DirectoryError({ error, what }: { error: ApiError | NetworkError; what: "people" | "groups" }) {
+  if (error instanceof ApiError && error.status === 403)
+    return (
+      <EmptyState title={`You can't see ${what} here`}>
+        It takes the role Owner or {what === "people" ? "User" : "Groups"} Administrator, on the whole platform.
+      </EmptyState>
+    );
+  return <RequestError error={error} what={what} />;
+}
 
 /** Where people are managed, when that isn't Serendip. */
 export function useProvider(ask: boolean): string | undefined {

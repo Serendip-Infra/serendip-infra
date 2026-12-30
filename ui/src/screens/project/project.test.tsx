@@ -207,6 +207,15 @@ describe("one environment", () => {
     expect(screen.queryByText("This page covers all environments.")).toBeNull();
   });
 
+  it("has its own settings at hand", async () => {
+    open("/projects/p1?env=dev");
+    await title("shop, development");
+    fireEvent.click(await main().findByRole("button", { name: "More" }));
+    expect(main().getByRole("menuitem", { name: /Delete environment/ })).toBeTruthy();
+    fireEvent.click(main().getByRole("menuitem", { name: /Environment settings/ }));
+    expect(await screen.findByRole("dialog", { name: "Edit development" })).toBeTruthy();
+  });
+
   it("says when nothing runs there", async () => {
     open("/projects/p1?env=prod");
     await title("shop, production");

@@ -20,7 +20,7 @@ import { Link, navigate } from "../lib/router";
 import { scrollable } from "../lib/scrollable";
 import { RemoveAssignment } from "./Access";
 import { TakeOut } from "./People";
-import { changeWait, GiveRole, GroupBrings, isElsewhere, pageAt, pagesOf, ProviderLink, RolesTable, RoleWords, Section, ShowMore, useKept, usePlaces, useProvider, useRoles, useSearch } from "./people/parts";
+import { changeWait, DirectoryError, GiveRole, GroupBrings, isElsewhere, pageAt, pagesOf, ProviderLink, RolesTable, RoleWords, Section, ShowMore, useKept, usePlaces, useProvider, useRoles, useSearch } from "./people/parts";
 
 // Groups (spec 040): a role given once, to everyone in one. (Azure: Entra
 // ID's Groups.) Known by their ID: a new one by an old name has nothing.
@@ -64,7 +64,7 @@ export function GroupList() {
       {making && <NewGroup onClose={() => setMaking(false)} />}
       {!list.error && <input type="search" className="input input--find" aria-label="Find a group" placeholder="Find a group" maxLength={100} autoComplete="off" value={search.text} onChange={(e) => search.setText(e.target.value)} />}
       {list.error ? (
-        <RequestError error={list.error} what="groups" />
+        <DirectoryError error={list.error} what="groups" />
       ) : !list.data ? (
         <LoadingState what="groups" />
       ) : list.data.items.length === 0 ? (
