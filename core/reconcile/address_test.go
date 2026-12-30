@@ -18,12 +18,20 @@ import (
 // called env, with the names in taken held by others already.
 func addressed(t *testing.T, app, env, project string, ports []resource.ComponentPort, taken ...string) ([]string, func(...resource.ComponentPort) []string) {
 	t.Helper()
+	got, pass, _ := addressedAs(t, app, env, project, ports, taken...)
+	return got, pass
+}
+
+// addressedAs is addressed, and a way to change the Environment and the
+// app's name.
+func addressedAs(t *testing.T, app, env, project string, ports []resource.ComponentPort, taken ...string) ([]string, func(...resource.ComponentPort) []string, func(env, app string, production bool)) {
+	t.Helper()
 	ctx := context.Background()
 	s := newDeployStores(t)
 	book := sqlite.NewAppAddresses(s.db)
 	for i, label := range taken {
 		other := s.deployment(t, s.env)
-		if ok, err := book.Take(ctx, other.Metadata.ID, "p", label); err != nil || !ok {
+		if ok, err := book.Take(ctx, other.Metadata.ID, "p", label, false); err != nil || !ok {
 			t.Fatalf("take %q (%d): %v, %v", label, i, ok, err)
 		}
 	}
@@ -68,11 +76,52 @@ func addressed(t *testing.T, app, env, project string, ports []resource.Componen
 		}
 		var out []string
 		for _, at := range fake.extras.Addresses {
-			out = append(out, at.Port+"="+at.Label)
+			out = append(out, strings.Join(append([]string{at.Port + "=" + at.Label}, at.Former...), " "))
 		}
 		return out
 	}
-	return pass(), pass
+	rename := func(env, app string, production bool) {
+		t.Helper()
+		e.Metadata.Name, e.Spec.Production = env, production
+		if e, err = s.envs.Update(ctx, e); err != nil {
+			t.Fatal(err)
+		}
+		c.Metadata.Name = app
+		if c, err = s.components.Update(ctx, c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return pass(), pass, rename
+}
+
+// Spec 040 T019: an address follows what it's named after, and the ones
+// given out before keep working. Production isn't named in it.
+func TestDeploymentReconciler_AnAddressFollowsARename(t *testing.T) {
+	ports := []resource.ComponentPort{{Name: "http", Port: 80, Expose: true}, {Name: "admin", Port: 81, Expose: true}}
+	_, pass, rename := addressedAs(t, "web", "development", "shop", ports, "live-web-shop")
+	for _, step := range []struct {
+		env, app   string
+		production bool
+		want       []string // a trailing * is letters of its own
+	}{
+		{"dev", "web", false, []string{"http=dev-web-shop development-web-shop", "admin=dev-web-admin-shop development-web-admin-shop"}},
+		{"dev", "web", true, []string{"http=web-shop dev-web-shop development-web-shop", "admin=web-admin-shop dev-web-admin-shop development-web-admin-shop"}},
+		{"dev", "site", true, []string{"http=site-shop web-shop dev-web-shop development-web-shop", "admin=site-admin-shop web-admin-shop dev-web-admin-shop development-web-admin-shop"}},
+		{"dev", "web", false, []string{"http=dev-web-shop site-shop web-shop development-web-shop", "admin=dev-web-admin-shop site-admin-shop web-admin-shop development-web-admin-shop"}},
+		{"live", "web", false, []string{"http=live-web-shop-*", "admin=live-web-admin-shop *"}},
+	} {
+		rename(step.env, step.app, step.production)
+		got := pass()
+		for i, want := range step.want {
+			prefix, own := strings.CutSuffix(want, "*")
+			if own && !strings.HasPrefix(got[i], prefix) || !own && got[i] != want {
+				t.Errorf("after %+v address %d = %q", step, i, got[i])
+			}
+		}
+		if again := pass(); !slices.Equal(again, got) {
+			t.Errorf("the next pass gave %v, want the same %v", again, got)
+		}
+	}
 }
 
 // Spec 035 T040: a short name of the app's own, told apart from another's,

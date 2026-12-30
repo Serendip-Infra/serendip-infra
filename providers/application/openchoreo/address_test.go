@@ -21,6 +21,14 @@ func gatewayAnswer(accepted string) json.RawMessage {
 	}}})
 }
 
+func TestPlatformLabel(t *testing.T) {
+	for label, want := range map[string]bool{"env-0123456789-org": true, "development-9025-openchoreo-control-plane": true, "development-web-shop": false, "whoami-test": false} {
+		if PlatformLabel(label) != want {
+			t.Errorf("PlatformLabel(%q) = %v", label, !want)
+		}
+	}
+}
+
 // Spec 035 T040: the app's own address is a route beside the platform's,
 // at the root of a host of its own, reported once the gateway has it. Until
 // then, or if it never does, the platform's address is.
@@ -50,7 +58,7 @@ func TestObserveReachability_OwnAddress(t *testing.T) {
 			}
 			p := NewProvider(newTestKubeClient(t, api.handler(t)), testGateway)
 			binding := api.objects[nsItem("releasebindings", releaseBindingName(testCompID))]
-			at := []reconcile.AppAddress{{Port: "http", Label: "development-web-shop"}}
+			at := []reconcile.AppAddress{{Port: "http", Label: "development-web-shop", Former: []string{"old-web-shop"}}}
 			observe := func() reconcile.Reachability {
 				t.Helper()
 				reach, err := p.observeReachability(context.Background(), projectReleaseBindingName(testAppID), testComp(exposedSpec), binding, exposedPorts(exposedSpec), at)
@@ -76,6 +84,9 @@ func TestObserveReachability_OwnAddress(t *testing.T) {
 			}
 			if !strings.HasPrefix(string(spec["hostnames"]), `["development-web-shop.`) || !strings.Contains(string(spec["parentRefs"]), "serendip-external") {
 				t.Errorf("spec = %s", applied.Spec)
+			}
+			if got := string(spec["hostnames"]); !strings.Contains(got, `"old-web-shop.`) {
+				t.Errorf("hostnames = %s, want the earlier address too", got)
 			}
 			if o := applied.Metadata.OwnerReferences; len(o) != 1 || o[0].UID != "uid-1" || o[0].Kind != "HTTPRoute" || o[0].Name != "r1" {
 				t.Errorf("owner = %+v, want the platform's route, so both go together", o)

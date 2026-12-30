@@ -520,8 +520,9 @@ func directoryScopes(p resource.PrincipalRef) (out []resource.Scope) {
 }
 
 // createdAssignment is a new assignment. PasswordLinksCancelled counts the
-// unused links to set a password that stopped working because of it: whoever
-// made one could have got the role with it. Make a new one.
+// links to set a password that stopped working because of it, of people who
+// weren't active since theirs was made: whoever made one could have got the
+// role with it. Make a new one.
 type createdAssignment struct {
 	resource.RoleAssignment
 	PasswordLinksCancelled int `json:"passwordLinksCancelled,omitempty"`

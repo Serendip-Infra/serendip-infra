@@ -3,7 +3,6 @@ package sqlite_test
 import (
 	"context"
 	"errors"
-	"slices"
 	"testing"
 	"time"
 
@@ -103,7 +102,7 @@ func TestDirectoryRecords_PasswordLinks(t *testing.T) {
 	if err := d.PasswordLinkGone(t.Context(), "cat"); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := d.PasswordLinks(t.Context(), now); err != nil || !slices.Equal(got, []string{"ann"}) {
+	if got, err := d.PasswordLinks(t.Context(), now); err != nil || len(got) != 1 || !got["ann"].Equal(now.Add(time.Hour).Truncate(time.Microsecond)) && got["ann"].Sub(now.Add(time.Hour)).Abs() > time.Second {
 		t.Errorf("%v, %v; want only the one that still works", got, err)
 	}
 }

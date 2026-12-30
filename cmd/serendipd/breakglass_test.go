@@ -331,7 +331,7 @@ func TestResetPassword(t *testing.T) {
 			t.Errorf("Activity has %+v", r)
 		}
 	}
-	if links, err := records.PasswordLinks(t.Context(), time.Now()); err != nil || len(links) != 1 || links[0] != "p-1" {
+	if links, err := records.PasswordLinks(t.Context(), time.Now()); err != nil || len(links) != 1 || links["p-1"].IsZero() {
 		t.Errorf("links that a new role cancels: %v, %v", links, err)
 	}
 

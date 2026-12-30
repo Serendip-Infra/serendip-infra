@@ -213,21 +213,23 @@ func (d *DirectoryRecords) PasswordLinkGone(ctx context.Context, person string) 
 	return nil
 }
 
-// PasswordLinks are the people who may hold a link that works at now. Serendip
-// isn't told when one is used, so theirs may have been.
-func (d *DirectoryRecords) PasswordLinks(ctx context.Context, now time.Time) ([]string, error) {
-	rows, err := d.db.QueryContext(ctx, `SELECT person FROM password_links WHERE expires_at > ? ORDER BY person`, now.UTC().Format(timeLayout))
+// PasswordLinks are the people who may hold a link that works at now, and
+// until when. Serendip isn't told when one is used, so theirs may have been.
+func (d *DirectoryRecords) PasswordLinks(ctx context.Context, now time.Time) (map[string]time.Time, error) {
+	rows, err := d.db.QueryContext(ctx, `SELECT person, expires_at FROM password_links WHERE expires_at > ?`, now.UTC().Format(timeLayout))
 	if err != nil {
 		return nil, fmt.Errorf("sqlite: read password links: %w", err)
 	}
 	defer rows.Close()
-	var out []string
+	out := map[string]time.Time{}
 	for rows.Next() {
-		var p string
-		if err := rows.Scan(&p); err != nil {
+		var p, expires string
+		if err := rows.Scan(&p, &expires); err != nil {
 			return nil, fmt.Errorf("sqlite: read password links: %w", err)
 		}
-		out = append(out, p)
+		if out[p], err = time.Parse(timeLayout, expires); err != nil {
+			return nil, fmt.Errorf("sqlite: read password links: %w", err)
+		}
 	}
 	return out, rows.Err()
 }

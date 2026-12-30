@@ -2,7 +2,8 @@ package sqlite_test
 
 import (
 	"context"
-	"maps"
+	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/serendip-infra/serendip-infra/core/resource"
@@ -26,23 +27,27 @@ func TestAppAddresses_OneDeploymentsUntilFreed(t *testing.T) {
 	}
 	take := func(id, port, label string, want bool) {
 		t.Helper()
-		if got, err := book.Take(ctx, id, port, label); err != nil || got != want {
+		if got, err := book.Take(ctx, id, port, label, false); err != nil || got != want {
 			t.Errorf("Take(%s, %s) = %v, %v; want %v", port, label, got, err, want)
 		}
 	}
 	take(ids[0], "http", "web-dev", true)
-	take(ids[0], "http", "web-dev", true)    // again
-	take(ids[0], "http", "other-dev", false) // it keeps the one it has
+	take(ids[0], "http", "web-dev", true) // again
+	take(ids[1], "http", "other-dev", true)
+	take(ids[0], "http", "other-dev", false)
+	take(ids[0], "http", "web-stage", true) // renamed: the old one is still its own
+	take(ids[1], "admin", "web-dev", false)
+	take(ids[0], "http", "web-dev", true) // and back
 	take(ids[0], "admin", "web-dev", false)
 	take(ids[1], "http", "web-dev", false)
 	take("gone", "http", "free-dev", false)
 	if err := book.Move(ctx, ids[0], "http", "web"); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := book.Of(ctx, ids[0]); err != nil || !maps.Equal(got, map[string]string{"web": "web-dev"}) {
+	if got, err := book.Of(ctx, ids[0]); err != nil || len(got) != 1 || got["web"].Label != "web-dev" || !slices.Equal(got["web"].Former, []string{"web-stage"}) {
 		t.Errorf("after the move Of = %v, %v; want web-dev on web", got, err)
 	}
-	if _, err := book.Take(ctx, ids[1], "http", ""); err == nil {
+	if _, err := book.Take(ctx, ids[1], "http", "", false); err == nil {
 		t.Error("an empty name was taken")
 	}
 	var in store.ApprovalIntent
@@ -56,4 +61,17 @@ func TestAppAddresses_OneDeploymentsUntilFreed(t *testing.T) {
 		t.Fatal(err)
 	}
 	take(ids[1], "http", "web-dev", true)
+	// A route takes only so many: the oldest stop working, and stay held.
+	for i := range 12 {
+		take(ids[1], "http", fmt.Sprintf("web-%d", i), true)
+	}
+	got, err := book.Of(ctx, ids[1])
+	if f := got["http"].Former; err != nil || got["http"].Label != "web-11" || len(f) != 9 || f[0] != "web-10" || f[8] != "web-2" {
+		t.Errorf("after many names: %+v, %v", got, err)
+	}
+	again, err := deployments.Create(ctx, resource.Deployment{Metadata: resource.Metadata{Name: "three"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	take(again.Metadata.ID, "http", "web-0", false)
 }

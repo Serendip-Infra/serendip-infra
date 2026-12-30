@@ -27,6 +27,7 @@ about it. Add to it whenever a spec hits something; check their issues first.
 | The Helm chart can't set `oauth.token_exchange.token_family` | Not reported | Ending an assistant's tokens with their person's sign-in (spec 040). We found another way | **A good first pull request:** small, and only the chart. Check their main branch first |
 | An invite step with no page before it: a link opened once can't be reopened, and the first try after a restart fails | Not reported | Our link flow (spec 040). Adding the page avoids it | Check their main branch first; perhaps only a note in their docs |
 | The chart's console asks for `<publicUrl>/mcp`, but the resource server is registered as `https://localhost:8090/mcp`: signing in to the console ends in `invalid_target` | Not reported | The private console (spec 040). Our proxy corrects it | Seen on chart 1.0.4 with Serendip's values, 2026-12-29. Try it with the chart's own values, and their main branch, first |
+| Refuse a new password that was used before | [#5749](https://github.com/thunder-id/thunderid/issues/5749) | A reset can choose the same password again (RP-383) | Open, planned for their February 2027 milestone. Nothing in 1.0.4 or 1.1.2 |
 | Texts of the sign-in page are for the whole install, not one application | Not reported | RP-363 | Check 2.0 first |
 
 **Looked at and not a bug:** one outside account can be linked to several people. That's meant for someone with

@@ -133,13 +133,18 @@ the nodePort) and on K3s.
 `http://development-web-shop.localhost:30080/`, or `https://development-web-shop.D/`.
 The app is at the root, so a web app that asks for `/static/…` finds it.
 
-- **The name** is taken once per Deployment and open port and kept
-  (`app_address`, `core/reconcile/address.go`): the Environment, the app and
-  its Project (once, if the two are named alike), with letters of its own if
-  that's taken. A
-  second open port adds its name (`development-web-admin-shop`), and a renamed
-  port keeps the one it had. It's free again once the Deployment's clean-up
-  has undeployed it.
+- **The name** is the Environment, the app and its Project (once, if the two
+  are named alike), with letters of its own if that's taken. An Environment
+  marked production isn't named: `web-shop.D`. A second open port adds its name
+  (`development-web-admin-shop`), and a renamed port keeps the one it had. A
+  name always has a hyphen (`app-shop` for an app `shop` of a Project `shop` in
+  production), so no app can have a name the platform uses, or may come to.
+- **A rename is followed** (spec 040 T019): rename the Environment, app or
+  Project, or change its production mark, and the address changes within a
+  resync (30 s). The newest nine addresses before it are on the same
+  route and keep working. All of them stay that Deployment's, so nobody else can take
+  over a link given out (`app_address`, `core/reconcile/address.go`). All are
+  free again once the Deployment's clean-up has undeployed it.
 - **The route** is `<component>-<port name>-address`, applied by the
   application provider (`providers/application/openchoreo/address.go`) in
   the app's namespace. Its gateway and backend are copied from OpenChoreo's

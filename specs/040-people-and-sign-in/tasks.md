@@ -309,7 +309,15 @@ browsers on `serendip-t040`, one the administrator's and one the added person's:
 - [x] Logs: *Copy logs* and *Copy line*; *Copy link to this view* is gone, as the address bar has it.
 - [x] *Why it failed*: *Copy the reason*.
 - [x] The app's page: *Why did it fail?* beside the problem.
-- [ ] A package whose install keeps failing or waits for a machine that's off still says "installing; this can take several minutes". It should say what it waits for.
+- [x] A package whose install waits for a machine that's off, room or an image says so, instead of "installing; this can take several minutes".
+- [x] An app's address follows a rename of its environment, app or project; the earlier ones keep working. This changes spec 035 T040, where an address never changed.
+- [x] An environment marked production isn't named in its apps' addresses: `whoami-test.D`.
+- [x] *Where* for a role: the whole platform or a project, then all its environments or one.
+- [ ] A role for one environment name across every project, or for one app in one environment: a change of the role model, asked 2026-12-30.
+- [x] "Their password link stopped working" shows only when they haven't been active since the link was made.
+- [x] The eye on every password field.
+- [ ] A new password may be the old one: ThunderID's to add (RP-383).
+- [ ] Staging's own backup reads as failed: the schedule still points at the test vault of T018, on a machine that is in the cluster.
 
 ## You need to
 

@@ -370,6 +370,29 @@ func (r *ProviderInstanceReconciler) ensureAlertRules(ctx context.Context, inst 
 // installingMessage is shown while an install runs in the background.
 const installingMessage = "installing; this can take several minutes"
 
+// PackageWaiter is an installer that can say what holds its install up,
+// while it runs: "machine stage-2 is off or can't be reached", or "" when
+// nothing does.
+type PackageWaiter interface {
+	Waiting(ctx context.Context) (string, error)
+}
+
+// installing says how p's running install goes.
+func installing(ctx context.Context, p Package) string {
+	w, ok := p.Installer.(PackageWaiter)
+	if !ok {
+		return installingMessage
+	}
+	why, err := w.Waiting(ctx)
+	if err != nil {
+		log.Printf("reconcile: what the install of %s waits for: %v", p.Provider, err)
+	}
+	if err != nil || why == "" {
+		return installingMessage
+	}
+	return "still installing, but held up: " + why
+}
+
 // ReportStart reports each optional capability at start-up, before any
 // instance is reconciled: "starting" where an instance exists (so an
 // installed package isn't shown as missing while the platform comes up),
@@ -462,9 +485,9 @@ func (r *ProviderInstanceReconciler) Reconcile(ctx context.Context, ref graph.Re
 		if !busy && readyReason(inst) == ReasonInstalled {
 			return RequeueAfter{Delay: installPoll}
 		}
-		msg := installingMessage
-		if busy {
-			msg = "waiting for the package's removal to finish"
+		msg := "waiting for the package's removal to finish"
+		if !busy {
+			msg = installing(ctx, p)
 		}
 		r.report(capability, false, ReasonInstalling, msg)
 		if err := r.setReady(ctx, inst, resource.ConditionFalse, ReasonInstalling, msg); err != nil {

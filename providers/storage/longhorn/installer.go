@@ -435,3 +435,8 @@ func readNode(o kubernetes.Object) (node, error) {
 func usableNodes(nodes []node) []node {
 	return slices.DeleteFunc(slices.Clone(nodes), func(n node) bool { return !n.usable })
 }
+
+// Waiting says what holds the install up (reconcile.PackageWaiter).
+func (i *Installer) Waiting(ctx context.Context) (string, error) {
+	return kubernetes.WaitingFor(ctx, i.client, Namespace)
+}

@@ -579,6 +579,15 @@ func TestPeople_NoWayToGainAccess(t *testing.T) {
 	w.expect("tok-owner", "POST", "/v1/people/sub-ann/passwordLink", nil, 200)
 	cancelled(w.do("tok-owner", "POST", "/v1/authorization/roleAssignments", assign("group", "g-devs")).Body, 1)
 
+	// One who has signed in since used theirs: it ends too, and isn't counted.
+	w.expect("tok-owner", "POST", "/v1/people/sub-ann/passwordLink", nil, 200)
+	w.expect("tok-ann", "GET", "/v1/session", nil, 200)
+	links := w.dir.wrote("PasswordLink")
+	cancelled(w.do("tok-owner", "POST", "/v1/authorization/roleAssignments", map[string]any{"spec": map[string]any{"principal": map[string]any{"type": "person", "id": "sub-ann"}, "roleDefinitionId": policy.ReaderRoleID, "scope": resource.RootScope}}).Body, 0)
+	if w.dir.wrote("PasswordLink") != links+1 {
+		t.Error("the used link wasn't ended")
+	}
+
 	// So does one to someone whose role comes to allow more.
 	perms := func(actions ...string) map[string]any {
 		return map[string]any{"spec": map[string]any{"roleName": "Helper", "permissions": []any{map[string]any{"actions": actions}}, "assignableScopes": []any{w.scope("projA")}}}

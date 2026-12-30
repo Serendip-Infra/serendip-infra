@@ -418,6 +418,9 @@ about ThunderID and OpenRiti that we reported or asked for is in `docs/upstream/
 | RP-379 | A group removal the identity provider didn't take leaves the access until it does | Security | Accepted | Spec 040 T009, 2026-12-29 |
 | RP-380 | Changing people holds up changes of roles | Performance | Accepted | Spec 040 T009, 2026-12-29 |
 | RP-381 | A command on the server and `serendipd` can overwrite each other's change at ThunderID | Reliability | Accepted | Spec 040 T012, 2026-12-29 |
+| RP-382 | Serendip asks cert-manager for another try when Let's Encrypt hasn't caught up with itself | Reliability | Accepted | Spec 040 T018, 2026-12-30 |
+| RP-383 | A new password may be the old one | Security | Accepted | Spec 040 T019, 2026-12-30 |
+| RP-384 | Two apps' names can join up to the same address | Correctness, security (low) | Accepted | Spec 040 T019 review, 2026-12-30 |
 
 ---
 
@@ -8914,3 +8917,17 @@ The text below is the T013 record.
 - **Why accepted:** without it, a new install could have no HTTPS for an hour or more. The costs: Serendip writes a status that is cert-manager's, guarded by the version it read. It knows the two failures by their text, so a new wording turns the retry off and the hour's wait comes back. If both retries fail too, cert-manager's own wait has grown from one hour to about four. A retry is only in serendipd's log, not in Activity.
 - **What to do:** for a certificate that waits, `cmctl renew -n serendip-system <certificate>` tries at once.
 - **Revisit when:** cert-manager is upgraded (check the two messages), or it retries these by itself.
+
+## RP-383 — A new password may be the old one
+
+- **Kind:** security. **Status:** Accepted, 2026-12-30 (spec 040 T019, seen by the user on staging).
+- **What:** changing or resetting a password accepts the one it had before. ThunderID 1.0.4 keeps no history and doesn't compare. The page behind a password link is its own, so Serendip never sees what's typed there.
+- **Why accepted:** a check in Serendip would cover only *Change password*, and needs ThunderID's direct sign-in, a second way in that's off now. After a leak, a person who resets to the same password is no safer; *Block* works meanwhile.
+- **Revisit when:** ThunderID ships password history (#5749, planned for February 2027).
+
+## RP-384 — Two apps' names can join up to the same address
+
+- **Kind:** correctness, security (low). **Status:** Accepted, 2026-12-30 (spec 040 T019 review).
+- **What:** an address joins names with hyphens. A production app `dev` in a project `web-shop` and an app `web` in `shop`'s `dev` both come to `dev-web-shop`. A project may also have two production environments. The first to ask gets the plain name, the other one with letters of its own, so a person who can rename things can take a name another app would have got next.
+- **Why accepted:** a name an app has, or had, is never taken from it, so no link given out leads elsewhere. Another separator would make every address longer to prevent a rare case.
+- **Revisit when:** apps can have domains of their own, or projects belong to people who don't trust each other (Serendip Cloud).

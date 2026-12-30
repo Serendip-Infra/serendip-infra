@@ -403,3 +403,8 @@ func (i *TracingInstaller) deleteStream(ctx context.Context) error {
 	}
 	return nil
 }
+
+// Waiting says what holds the install up (reconcile.PackageWaiter).
+func (i *TracingInstaller) Waiting(ctx context.Context) (string, error) {
+	return kubernetes.WaitingFor(ctx, i.client, PlaneNamespace)
+}

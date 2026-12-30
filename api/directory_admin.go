@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -382,7 +383,9 @@ func (h *directoryAdmin) decided(ctx context.Context, caller policy.Principal, a
 
 // cancelLinks ends the password links of whoever is about to get more access:
 // whoever made one could still use it, and have that access. to are people, and
-// groups for everyone in them. It answers how many there were.
+// groups for everyone in them. It answers how many of them to make again: those of
+// people who weren't active since theirs was made. Serendip isn't told when a
+// link is used, and whoever is active can sign in without one.
 func (h *directoryAdmin) cancelLinks(ctx context.Context, to ...resource.PrincipalRef) (int, error) {
 	people, groups := map[string]bool{}, map[string]bool{}
 	for _, p := range to {
@@ -398,10 +401,14 @@ func (h *directoryAdmin) cancelLinks(ctx context.Context, to ...resource.Princip
 		return 0, err
 	}
 	if len(groups) == 0 {
-		live = slices.DeleteFunc(live, func(id string) bool { return !people[id] })
+		maps.DeleteFunc(live, func(id string, _ time.Time) bool { return !people[id] })
 	}
 	if len(live) == 0 {
 		return 0, nil
+	}
+	known, err := h.seen(ctx)
+	if err != nil {
+		return 0, err
 	}
 	pm, gm, err := h.manage()
 	if err != nil {
@@ -411,7 +418,7 @@ func (h *directoryAdmin) cancelLinks(ctx context.Context, to ...resource.Princip
 	defer cancel()
 	c := &change{pm: pm, gm: &reachOnce{GroupManager: gm, known: map[string][]string{}}}
 	n := 0
-	for _, id := range live {
+	for _, id := range slices.Sorted(maps.Keys(live)) {
 		person, _, t, err := h.target(ctx, c, id)
 		if errors.Is(err, identity.ErrUnknownSubject) {
 			continue
@@ -432,7 +439,9 @@ func (h *directoryAdmin) cancelLinks(ctx context.Context, to ...resource.Princip
 		if err := h.records.PasswordLinkGone(ctx, id); err != nil {
 			return n, err
 		}
-		n++
+		if !known[id].LastSeen.After(live[id].Add(-PasswordLinkLife)) {
+			n++
+		}
 	}
 	return n, nil
 }

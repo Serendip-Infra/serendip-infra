@@ -20,7 +20,11 @@ type slowPackage struct {
 	release   chan struct{}
 	state     reconcile.PackageState
 	cancelled chan bool
+	waiting   string
+	waitErr   error
 }
+
+func (p *slowPackage) Waiting(context.Context) (string, error) { return p.waiting, p.waitErr }
 
 func newSlowPackage() *slowPackage {
 	return &slowPackage{release: make(chan struct{}), cancelled: make(chan bool, 4),
@@ -72,6 +76,24 @@ func TestProviderInstanceReconciler_SlowInstallRunsInBackground(t *testing.T) {
 		got, _ := insts.Get(context.Background(), inst.Metadata.ID)
 		if c := readyCondition(t, got.Status.Conditions); c.Reason != reconcile.ReasonInstalling || log["build"] != reconcile.ReasonInstalling {
 			t.Fatalf("while installing: %+v, readiness %v", c, log)
+		}
+	}
+
+	// It says what holds it up, when something does.
+	for _, tc := range []struct {
+		why  string
+		err  error
+		want string
+	}{
+		{"machine b is off or can't be reached", nil, "still installing, but held up: machine b is off or can't be reached"},
+		{"", errors.New("the cluster is away"), "installing; this can take several minutes"},
+		{"", nil, "installing; this can take several minutes"},
+	} {
+		pkg.waiting, pkg.waitErr = tc.why, tc.err
+		checkRequeue(t, reconcileOnce(), true)
+		got, _ := insts.Get(context.Background(), inst.Metadata.ID)
+		if c := readyCondition(t, got.Status.Conditions); c.Message != tc.want {
+			t.Errorf("message %q, want %q", c.Message, tc.want)
 		}
 	}
 

@@ -592,3 +592,8 @@ func (i *FilesInstaller) CAChanged(ca string) {
 		log.Printf("openbao secret files: the CA changed, but its ConfigMap wasn't applied; the next install pass applies it: %v", err)
 	}
 }
+
+// Waiting says what holds the install up (reconcile.PackageWaiter).
+func (i *FilesInstaller) Waiting(ctx context.Context) (string, error) {
+	return kubernetes.WaitingFor(ctx, i.client, FilesNamespace)
+}
