@@ -7,7 +7,7 @@
 #   scripts/staging.sh up [1-7]      starts machines until that many run (default 7)
 #   scripts/staging.sh down [0-6]    stops machines until that many run (default 0: everything)
 #   scripts/staging.sh idle          sets up the scaling by use on stage-1 (restarts it the first time)
-#   scripts/staging.sh button OWNER/REPO  lets that GitHub repository's main branch start stage-1
+#   scripts/staging.sh button OWNER/REPO  lets that GitHub repository's main branch start and stop the machines
 #   scripts/staging.sh status        what runs, and an estimate of what it has cost
 #   scripts/staging.sh tunnel        SSH to each machine on localhost:2241 to 2247, until Ctrl+C
 #   scripts/staging.sh delete --yes  deletes the machines, their disks and the network
@@ -140,16 +140,18 @@ idle() {
 	say "stage-1 scales the workers by use"
 }
 
-# button lets GitHub Actions, on the main branch of one repository, start and
-# look at stage-1. No key: Google checks GitHub's own signed token for each run.
+# button lets GitHub Actions, on the main branch of one repository, start, stop
+# and look at the seven machines. No key: Google checks GitHub's own signed token
+# for each run. Not setting a size: that needs the right to change a machine's
+# metadata, which can also add an SSH key to it.
 button() {
-	local repo=${1:-} id number pool
+	local repo=${1:-} id number pool vm verb=create
 	[[ "$repo" == */* ]] || die "button takes OWNER/REPO"
 	id=$(gh api "repos/$repo" --jq .id) || die "can't read $repo"
 	number=$(g projects describe "$PROJECT" --format='value(projectNumber)' | tr -d '\r')
 	g services enable iam.googleapis.com sts.googleapis.com
-	[ -n "$(g iam roles list --project="$PROJECT" --filter="name~/$BUTTON_ROLE$" --format='value(name)')" ] ||
-		g iam roles create $BUTTON_ROLE --project="$PROJECT" --title='Serendip staging button' --permissions=compute.instances.start,compute.instances.get --stage=GA --format='value(name)'
+	[ -z "$(g iam roles list --project="$PROJECT" --filter="name~/$BUTTON_ROLE$" --format='value(name)')" ] || verb=update
+	g iam roles $verb $BUTTON_ROLE --project="$PROJECT" --title='Serendip staging button' --permissions=compute.instances.start,compute.instances.stop,compute.instances.get --stage=GA --format='value(name)'
 	[ -n "$(g iam workload-identity-pools list --location=global --filter="name~/$BUTTON$" --format='value(name)')" ] ||
 		g iam workload-identity-pools create $BUTTON --location=global --display-name='Staging button'
 	[ -n "$(g iam workload-identity-pools providers list --workload-identity-pool=$BUTTON --location=global --format='value(name)')" ] ||
@@ -157,7 +159,9 @@ button() {
 			--attribute-mapping='google.subject=assertion.sub,attribute.repository_id=assertion.repository_id' \
 			--attribute-condition="assertion.repository_id == '$id' && assertion.ref == 'refs/heads/main' && assertion.event_name == 'workflow_dispatch'"
 	pool=projects/$number/locations/global/workloadIdentityPools/$BUTTON
-	g compute instances add-iam-policy-binding stage-1 --zone="$ZONE" --member="principalSet://iam.googleapis.com/$pool/attribute.repository_id/$id" --role="projects/$PROJECT/roles/$BUTTON_ROLE" --format=none
+	for vm in "${VMS[@]}"; do
+		g compute instances add-iam-policy-binding "$vm" --zone="$ZONE" --member="principalSet://iam.googleapis.com/$pool/attribute.repository_id/$id" --role="projects/$PROJECT/roles/$BUTTON_ROLE" --format=none
+	done
 	say "provider: $pool/providers/github"
 }
 

@@ -32,7 +32,7 @@ and `verification.md`. ADR 0035, ADR 0036; RP-340 to RP-367; migrations 0021 to 
   on branch `spec-041`. Its mockup (T012) needs the user's yes before the pages.
 - **Staging has seven machines** and scales by use: `scripts/staging.sh scale 7`, and `docs/guides/staging.md`. The stop of the workers after an hour and the
   19:00 stop were seen working; stage-1's stop after four hours wasn't. $293.09 of the trial's $300 was left on 2026-12-30; it ends about 2027-03-07.
-- **Staging starts by a button** in the private repository `Yasindu007/serendip-stage-button`; the 09:00 start is gone.
+- **Staging has buttons** (start, start all seven, stop, status) in the private repository `Yasindu007/serendip-stage-button`; the 09:00 start is gone.
 - **Spec 042, what cloud machines cost:** `spec.md` approved by the user 2026-12-30, to be built beside 041. Next: its `plan.md` and `tasks.md`, for approval.
 - **Accepted by the user, 2026-12-30:** People, Groups and Your account.
 - **After 035, before 039** (the user, 2026-12-28): a new spec "People and sign-in": Google and GitHub for people already added, People and
