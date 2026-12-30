@@ -10,7 +10,7 @@ machines get it. Use test people only.
   network, so a browser needs Tailscale or a tunnel (below). The ways in are Tailscale, for its owner's own
   devices, and SSH through Google's IAP.
 
-It's deleted by **2027-03-05**, before the Google trial ends.
+It's deleted by **2027-03-05**, before the Google trial ends (about 2027-03-07; $293.09 of $300 was left on 2026-12-30).
 
 ## After restarting your PC
 
@@ -62,7 +62,9 @@ Then, whatever runs now:
 | `scripts/staging.sh status` | Shows what runs, and an estimate of the cost so far | |
 | `scripts/staging.sh delete --yes` | **Deletes** the machines, their data, the network and the schedule | |
 
-`scale 7` brings everything back after any of the others, `scale 0` included. The prices are worked out from Google's price list (2026-12-30), and came within a dollar of its billing page.
+`scale 7` brings everything back after any of the others, `scale 0` included. The prices are worked out from Google's price list
+(2026-12-30). Downloads come on top, at $0.045 a GB: a new build or a new machine downloads a few. Checked against Google's daily costs, the
+sums came within 5%. Google's own page is a day or two late.
 
 **By itself:**
 

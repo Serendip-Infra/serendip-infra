@@ -149,8 +149,9 @@ status() {
 
 # spend adds up the hours from the log. Prices are from Google's price list for
 # Singapore on 2026-12-30: an E2, the N1 and a small T2D with its memory, and what
-# the NAT gateway takes for each machine and for its address. Worked out this way,
-# everything the project ever ran came to $7.85 when Google's page said $7.
+# the NAT gateway takes for each machine and for its address. Not counted: $0.045
+# for each GB downloaded through it. With that, the days Google had billed by
+# 2026-12-30 came to $6.06, and its page said $5.80.
 spend() {
 	awk -F, -v now="$(date -u +%s)" '
 		function t(s,  a) { split(substr(s, 1, 19), a, /[-T:]/); return mktime(a[1]" "a[2]" "a[3]" "a[4]" "a[5]" "a[6], 1) }
@@ -162,7 +163,7 @@ spend() {
 		$2 ~ /insert$|start$/ { if (!(vm in on)) on[vm] = at; if ($2 ~ /insert$/ && !(vm in born)) born[vm] = at }
 		$2 ~ /stop$|delete$/ { if (vm in on) { x = (at - on[vm]) / 3600; h += x; c += x * rate(vm); delete on[vm] } if ($2 ~ /delete$/ && vm in born) { c += (at - born[vm]) / 3600 * disk(vm); delete born[vm] } }
 		END { for (vm in on) { x = (now - on[vm]) / 3600; h += x; c += x * rate(vm); r += rate(vm) } for (vm in born) { c += (now - born[vm]) / 3600 * disk(vm); r += disk(vm) }
-			printf "staging: %.1f machine-hours so far, about $%.2f with the disks; now about $%.2f an hour\n", h, c, r + 0.005 }'
+			printf "staging: %.1f machine-hours so far, about $%.2f with the disks, without downloads; now about $%.2f an hour\n", h, c, r + 0.005 }'
 }
 
 tunnel() {

@@ -17,15 +17,22 @@ Azure analogue: **Cost Management**: cost analysis from the meters' prices, and 
 
 ## What the cross-check showed (staging's Google project, 2026-12-30)
 
-| | |
-|---|---|
-| Google's billing page | $7 |
-| Worked out from Google's price list and the hours each machine ran | $7.85 |
-| Of that, machines / disks / network gateway | $7.00 / $0.74 / $0.12 |
-| The staging script before today, for staging's part | $3.07, where the price list gives $3.48 |
+Google's daily costs beside hours × list price, for the days Google had finished billing:
 
-So hours times list price is close enough to be useful. What had been missed: one machine is of a dearer type (40% more), and the network
-gateway charges for each machine. A machine that Google had refused to create was first counted for 11 days: only what really ran may count.
+| Days | Google | Machines and disks | With the gateway and its downloads |
+|---|---|---|---|
+| Five days, machines with their own public address | $0.59 | $0.62 | the same |
+| Three days, machines behind a network gateway, as staging is | $5.21 | $3.71 | $5.44 |
+| All | $5.80 | $4.33 | $6.06 (4% over) |
+
+What it teaches:
+
+- **Hours × list price is right** for machines and disks: within 2 cents a day.
+- **Downloads cost.** The gateway takes $0.045 for each GB. The three days downloaded 36 GB, mostly container images, for $1.63. Serendip can't see
+  that today, and leaving it out made the sum 25% too low.
+- **The cloud's page is late.** On 2026-12-30 it showed $0.74 for a day that comes to about $3. A comparison must use finished days only.
+- **Only what really ran counts.** A machine that Google refused to create was first counted for 11 days.
+- **Types differ.** One of staging's machines costs 40% more than the others of its size.
 
 ## Scope
 
@@ -36,10 +43,12 @@ gateway charges for each machine. A machine that Google had refused to create wa
 2. **When a machine was on** comes from what Serendip already records every 5 minutes. Hours when Serendip itself was off are shown as not
    known, never as free and never guessed.
 3. **Charges that belong to the cluster,** such as a network gateway or an address, by the hour or month, as shared cost.
+   Downloads too: a price for each GB, times what the machines received, which Serendip measures. It says that this is an upper limit: some of
+   it is traffic between machines or isn't charged.
 4. **Google's prices, fetched on request.** Serendip recognises a Google machine, its type and its region, and fills in the price from Google's
    public price list. The person sees the prices and saves them. Other clouds, and anything not recognised, are typed in.
 5. **Checking against the real bill.** Enter what the cloud says it charged for a period: Serendip shows its own figure beside it and the
-   difference, by machine, disk and shared.
+   difference, by machine, disk and shared. The last two days are left out, because clouds bill late.
 6. **Tuning.** If the person agrees, that period uses the real amount, spread the way Serendip worked it out. Prices aren't changed
    silently, and every figure says whether it's worked out or from the bill (constitution 6).
 7. **Credits.** A free trial's credit: the amount and its end date, how much is left by Serendip's figure, and when it runs out at the present
@@ -52,7 +61,7 @@ gateway charges for each machine. A machine that Google had refused to create wa
 - **Reading the bill from Google by itself.** That needs its billing export to BigQuery and a key kept in Serendip. A later step, if entering one
   number a month proves too much.
 - AWS and Azure price lists. Their machines can be entered by hand.
-- Discounts for long use, network traffic by app, currency conversion, invoices.
+- Discounts for long use, network traffic by app, uploads to the internet, currency conversion, invoices.
 - Turning machines on or off to save money.
 
 ## Affected resources and capabilities
