@@ -29,8 +29,17 @@ By itself, Google starts the main machine on weekdays at 09:00 and stops all fiv
 Sri Lanka time. Workers only start by hand. All five on cost about $0.46 an hour. Stopped machines
 still cost their disks.
 
-A stopped worker shows as not Ready, and comes back by itself when it starts. An app that ran there
-moves to another machine after about five minutes.
+A stopped worker shows as not Ready, and Home says it's unhealthy: that's expected. It comes back by
+itself when it starts.
+
+**An app on a stopped worker stays down when most of the machines are off.** Kubernetes then takes it
+for a network fault and moves nothing. Start the workers (`up 5`), or make the app move to a machine
+that runs, on stage-1:
+
+```
+sudo k3s kubectl get pods -A -o wide          # finds the pod and its namespace
+sudo k3s kubectl delete pod -n <namespace> <pod> --force
+```
 
 ## Opening it
 
@@ -43,9 +52,9 @@ prints, and allow the route in Tailscale's admin console. Those devices also rea
 ports (SSH, the Kubernetes API, the kubelet, the agent channel), each with its own sign-in or key,
 unless a Tailscale access rule says otherwise. When staging is deleted, remove `serendip-stage` there.
 
-**Without it, through a tunnel:**
+**Without it, through a tunnel** (only needed on a device without Tailscale):
 
-1. ` !` keeps SSH to the machines open: stage-1 is `localhost:2241`, up to
+1. `scripts/staging.sh tunnel` keeps SSH to the machines open: stage-1 is `localhost:2241`, up to
    stage-5 on `localhost:2245`.
 2. Forward the gateway through stage-1, and start a browser that finds the names there:
 
