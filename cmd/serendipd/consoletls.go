@@ -463,7 +463,7 @@ func loopbackAddr(addr string) bool {
 // HTTPS on.
 func plainNotLoopback(addr string) string {
 	return fmt.Sprintf("SERENDIP_ADDR=%s isn't a loopback address: with HTTPS on, the plain listener would serve the console "+
-		"in clear to other machines (spec 034 criterion 13). Set SERENDIP_ADDR=127.0.0.1:<port> and restart serendipd", addr)
+		"in clear to other machines. Set SERENDIP_ADDR=127.0.0.1:<port> and restart serendipd", addr)
 }
 
 // checkPlainListener refuses to start with HTTPS on and a plain listener

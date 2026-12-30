@@ -318,6 +318,8 @@ browsers on `serendip-t040`, one the administrator's and one the added person's:
 - [x] The eye on every password field.
 - [ ] A new password may be the old one: ThunderID's to add (RP-383).
 - [x] Staging's own backup read as failed: the schedule pointed at T018's test vault, on a machine that is in the cluster. The schedule is deleted; staging has no backup of its own until it has a vault outside.
+- [x] Numbers of our own documents ("spec 017", "ADR 0001") are out of what people read, saved texts included.
+- [ ] Signing in with an email as well as a username, asked 2026-12-30. ThunderID 1.0.4 matches one field only (its #2105, closed as not planned). To try: a second way in, by email, on the same page.
 - [x] The tab icon, on the console and on the sign-in page.
 - [x] Adding a person suggests a username from the name: `malith`, then `malithds`.
 - [x] An environment's page has its settings, access and delete at hand.

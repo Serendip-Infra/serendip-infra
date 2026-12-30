@@ -208,7 +208,7 @@ func NewPolicyEngine(db *sql.DB, bus event.Bus) (*policy.Engine, func()) {
 }
 
 // apiKeyMigration describes the Owner assignment an unscoped API key gets.
-const apiKeyMigration = "migrated from unscoped API key (spec 017)"
+const apiKeyMigration = "an API key from before keys had roles"
 
 // migrateAPIKeys makes each API key that has never had a role assignment
 // Owner at "/", so keys from before authorization keep working (plan.md

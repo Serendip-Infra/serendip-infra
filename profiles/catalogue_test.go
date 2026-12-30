@@ -1,6 +1,9 @@
 package profiles
 
-import "testing"
+import (
+	"regexp"
+	"testing"
+)
 
 func TestCatalogue_Valid(t *testing.T) {
 	c, err := Catalogue()
@@ -34,5 +37,13 @@ func TestProfiles_ForNodes(t *testing.T) {
 		if len(p.Lacks) == 0 {
 			t.Errorf("%s says nothing about what it lacks", p.Name)
 		}
+	}
+}
+
+// The setup wizard and the console show these texts: the numbers of
+// Serendip's own documents mean nothing there.
+func TestCatalogue_NamesNoInternalDocuments(t *testing.T) {
+	if m := regexp.MustCompile(`(?i)\b(spec \d{3}|ADR \d{4}|RP-\d{3})`).Find(catalogueJSON); m != nil {
+		t.Errorf("the catalogue names %q", m)
 	}
 }

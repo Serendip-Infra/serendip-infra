@@ -286,7 +286,7 @@ func TestInsights_WritesAreAudited(t *testing.T) {
 
 	type row struct{ actor, iface, kind, id, after string }
 	rows, err := w.db.QueryContext(context.Background(),
-		`SELECT actor, interface, kind, resource_id, COALESCE(after, '') FROM audit_log WHERE kind IN (?, ?, ?) ORDER BY at`,
+		`SELECT actor, interface, kind, resource_id, COALESCE(after, '') FROM audit_log WHERE kind IN (?, ?, ?) ORDER BY rowid`,
 		string(resource.KindInsightsSettings), string(resource.KindExpense), string(resource.KindBudget))
 	if err != nil {
 		t.Fatal(err)

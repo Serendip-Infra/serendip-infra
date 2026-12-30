@@ -5,7 +5,7 @@
       "title": "Kubernetes",
       "chosenAt": "bootstrap",
       "default": "k3s",
-      "recommendation": "Light and single-binary; runs on one laptop and grows to three or more machines without a reinstall (ADR 0001)",
+      "recommendation": "Light and single-binary; runs on one laptop and grows to three or more machines without a reinstall",
       "providers": [
         {"name": "k3s", "summary": "K3s, installed by serendip-agent bootstrap", "availability": "built"},
         {"name": "rke2", "summary": "RKE2, for hardened installs", "availability": "planned"}
@@ -16,7 +16,7 @@
       "title": "Pod network",
       "chosenAt": "bootstrap",
       "default": "cilium",
-      "recommendation": "Request metrics, flows and network policy need it (ADR 0023)",
+      "recommendation": "Request metrics, flows and network policy need it",
       "providers": [
         {"name": "cilium", "summary": "Cilium, chosen by serendip-agent bootstrap --cni cilium", "availability": "built"},
         {"name": "external", "summary": "Any other network (Flannel, kindnet): facts only, no flows or request metrics", "availability": "built"}
@@ -27,7 +27,7 @@
       "title": "Storage",
       "chosenAt": "setup",
       "default": "local-path",
-      "recommendation": "Uses the machine's own disk with no extra services; replicated storage is an optional package from three machines (ADR 0002)",
+      "recommendation": "Uses the machine's own disk with no extra services; replicated storage is an optional package from three machines",
       "providers": [
         {"name": "local-path", "summary": "Volumes on the machine's own disk", "availability": "built"},
         {"name": "external-csi", "summary": "Bring your own CSI driver", "availability": "planned"}
@@ -38,7 +38,7 @@
       "title": "Secrets",
       "chosenAt": "setup",
       "default": "openbao",
-      "recommendation": "A full secrets engine in about 20 MiB, run inside the cluster (ADR 0009)",
+      "recommendation": "A full secrets engine in about 20 MiB, run inside the cluster",
       "providers": [
         {"name": "openbao", "summary": "OpenBao, installed and unsealed by Serendip", "availability": "built"},
         {"name": "external-secrets", "summary": "External Secrets Operator with a vault you already run", "availability": "planned"}
@@ -49,7 +49,7 @@
       "title": "Gateway",
       "chosenAt": "setup",
       "default": "kgateway",
-      "recommendation": "The Kubernetes Gateway API in about 50 MiB (ADR 0011)",
+      "recommendation": "The Kubernetes Gateway API in about 50 MiB",
       "providers": [
         {"name": "kgateway", "summary": "kgateway, an Envoy-based Gateway API implementation", "availability": "built"},
         {"name": "wso2-apim", "summary": "WSO2 API Manager, for full API management", "availability": "planned"}
@@ -60,10 +60,10 @@
       "title": "Application platform",
       "chosenAt": "setup",
       "default": "openchoreo",
-      "recommendation": "Projects, Components, Environments and builds in about 60 MiB (ADR 0005)",
+      "recommendation": "Projects, Components, Environments and builds in about 60 MiB",
       "providers": [
         {"name": "openchoreo", "summary": "OpenChoreo, its control and data planes", "availability": "built"},
-        {"name": "kubevela", "summary": "KubeVela with Crossplane and Argo", "availability": "rejected", "reason": "evaluated and not selected (ADR 0005)"}
+        {"name": "kubevela", "summary": "KubeVela with Crossplane and Argo", "availability": "rejected", "reason": "evaluated and not selected"}
       ]
     },
     {
@@ -71,7 +71,7 @@
       "title": "Sign-in",
       "chosenAt": "setup",
       "default": "thunderid",
-      "recommendation": "Lightweight and written in Go; fits a single laptop (ADR 0006)",
+      "recommendation": "Lightweight and written in Go; fits a single laptop",
       "providers": [
         {"name": "thunderid", "summary": "ThunderID, installed by Serendip", "availability": "built"},
         {"name": "keycloak", "summary": "Keycloak: mature, heavier (JVM); a better fit from three machines up", "availability": "planned"},

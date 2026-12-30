@@ -202,7 +202,7 @@ func (ch *agentChannel) handler(v1 http.Handler) http.Handler {
 			return
 		case ch.plain.closed.Load():
 			WriteProblem(w, http.StatusForbidden, "TLS required", "the agent channel no longer serves plain HTTP: every joined agent "+
-				"moved to TLS. An agent still on http:// is older than spec 034 or lost its state: run the command a new invitation "+
+				"moved to TLS. An agent still on http:// is from before HTTPS or lost its state: run the command a new invitation "+
 				"prints on its machine, which moves it to TLS", audit.RequestIDFrom(r.Context()))
 			return
 		}

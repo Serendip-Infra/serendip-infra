@@ -495,7 +495,7 @@ func (r *TopologyReconciler) askApply(ctx context.Context, p resource.TopologyPl
 			RequestedBy:     resource.ApprovalActor{Actor: ActorName},
 			RequestedAt:     now,
 			ExpiresAt:       now.Add(resource.ApprovalTTL),
-			RequestDecision: "needsApproval: filed by the topology planner; a plan always waits for a person (spec 031 decision 2)",
+			RequestDecision: "needsApproval: filed by the topology planner; a plan always waits for a person",
 			TargetName:      p.Metadata.Name,
 			TargetVersion:   p.Metadata.ResourceVersion,
 			BlastRadius:     []resource.ApprovalRef{{Kind: resource.KindTopologyPlan, ID: p.Metadata.ID, Name: p.Metadata.Name}},

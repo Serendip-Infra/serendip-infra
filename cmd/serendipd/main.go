@@ -916,7 +916,7 @@ func agentChannelConfig(addr, binaries, consoleAddr string) (*agentListenConfig,
 	}
 	if ip, err := netip.ParseAddr(host); host == "" || (err == nil && (ip.IsUnspecified() || ip.Zone() != "")) {
 		return nil, fmt.Errorf("SERENDIP_AGENT_ADDR %q: name the address new machines reach, such as 192.168.1.22:8089: "+
-			"the agent channel's TLS certificate names it (spec 034), so it can't listen on every address", addr)
+			"the agent channel's TLS certificate names it, so it can't listen on every address", addr)
 	}
 	if addr == consoleAddr {
 		return nil, fmt.Errorf("SERENDIP_AGENT_ADDR %q is the console's own address (SERENDIP_ADDR); the agent channel needs its own", addr)
