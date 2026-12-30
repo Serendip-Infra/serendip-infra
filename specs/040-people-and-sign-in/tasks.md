@@ -318,9 +318,9 @@ browsers on `serendip-t040`, one the administrator's and one the added person's:
 - [x] The eye on every password field.
 - [ ] A new password may be the old one: ThunderID's to add (RP-383).
 - [x] Staging's own backup read as failed: the schedule pointed at T018's test vault, on a machine that is in the cluster. The schedule is deleted; staging has no backup of its own until it has a vault outside.
-- [x] Staging backs itself up to Cloudflare R2 (2026-12-30): vault `stage-r2`, daily at 10:00, keeps 7. The first took 56 s and stopped sign-in and Secrets for 14 s. Restoring from it isn't tried yet.
+- [x] Staging backs itself up to Cloudflare R2 (2026-12-30): vault `stage-r2`, daily at 10:00, keeps 7. The first took 56 s and stopped sign-in and Secrets for 14 s. Restored from a local copy of the bucket onto a throwaway kind cluster the same day, left paused: people, projects and every resource count as on staging, all 9 Secret values, and the administrator's password signs in. Not straight from R2, as a restore takes the vault over from the install that uses it.
 - [x] Numbers of our own documents ("spec 017", "ADR 0001") are out of what people read, saved texts included.
-- [ ] Signing in with an email as well as a username, asked 2026-12-30. ThunderID 1.0.4 matches one field only (its #2105, closed as not planned). To try: a second way in, by email, on the same page.
+- [ ] Signing in with an email as well as a username, asked 2026-12-30. ThunderID 1.0.4 matches one field only (its #2105, closed as not planned). To try: a second way in, by email, on the same page. Tried 2026-12-30 (`testdata/trials/by_email.py`): it works as a second form with its own password check, reached by a link, and gives the same person. To build: an email with capitals isn't found, so the page must say so or lower it; "User not found" tells a stranger who has an account, as it does for usernames today (for S1 in spec 039).
 - [x] The tab icon, on the console and on the sign-in page.
 - [x] Adding a person suggests a username from the name: `malith`, then `malithds`.
 - [x] An environment's page has its settings, access and delete at hand.
