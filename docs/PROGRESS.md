@@ -21,8 +21,11 @@ Last updated: 2026-12-30 (spec 040 verified, its PR open)
 **Spec 035, Hardening and console gaps, merged** (PR #700, `5d7e6d0c`, 2026-12-29, by `serendipinfra` with a merge commit; epic #76 and all 55 task
 issues closed). 39 of 39 criteria PASS, the ten journeys accepted by the user. Detail: `specs/035-hardening-and-console-gaps/tasks.md`
 and `verification.md`. ADR 0035, ADR 0036; RP-340 to RP-367; migrations 0021 to 0027. Cleaned up: its copies in `~/.serendip-t018` are deleted.
-- **NOW: spec 040, People and sign-in** (branch `spec-040`): 22 of 22 criteria PASS (`verification.md`), the pages accepted by the user, the PR open. **Merge only on the
-  user's yes**, as `serendipinfra` with a merge commit; before that, #722 closes once the 19:00 stop is seen. Then close it out, and spec 041's T001 on `spec-041`.
+- **NOW: spec 040, People and sign-in** (branch `spec-040`, PR #741): 22 of 22 criteria PASS, the pages accepted, the security review done with nothing to fix (`verification.md`).
+  **The user approved the merge on 2026-12-30,** once two things hold: GitHub's checks are green, and Google's 19:00 stop (Sri Lanka time) was seen to work on staging. To see it after 19:15:
+  `gcloud compute operations list --project=serendip-test-517008` (after `source /d/t032/env.sh`) shows a stop of the machines at about 19:00 that the schedule made, and all seven are off.
+  Then: record it under T018 in `tasks.md`, close #722 and tick it in epic #704, set the epic to DONE, merge #741 as `serendipinfra` with a merge commit whose body says `Closes #704`, and
+  start spec 041's T001 on a new branch `spec-041`, with spec 042's `plan.md` beside it for approval. If either fails, don't merge: tell the user.
 - **T018, the staging cluster** (2026-12-30): everything passes but the schedule, which is still to be seen working (stop daily at 19:00, Sri Lanka time). Then close #722. It's
   `https://stage.serendipinfra.com`, guide in `docs/guides/staging.md`; local files (SSH config, `admin`'s password) in `D:\t040\stage`. **Delete it by 2027-03-05** (`scripts/staging.sh delete --yes`), and revoke the
   Cloudflare token `serendip-stage-dns`. After it, T019 (acceptance).
