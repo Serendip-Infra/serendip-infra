@@ -117,6 +117,9 @@ func TestPeople_Live(t *testing.T) {
 		u, err := url.Parse(loc)
 		must("authorize", err)
 		s := step(map[string]any{"executionId": u.Query().Get("executionId")})
+		if next, two := s.byUsername(); two {
+			s = step(next)
+		}
 		s = step(map[string]any{"executionId": s.ExecutionID, "challengeToken": s.ChallengeToken, "action": credentialsAction, "inputs": map[string]string{"username": name, "password": password}})
 		if s.Assertion == "" {
 			return ""

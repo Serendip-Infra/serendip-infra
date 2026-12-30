@@ -213,7 +213,7 @@ function AddForm({ onAdded }: { onAdded: (a: AddedPerson, given: Given, group: s
             like.setText(nameWords(e.target.value)[0] ?? "");
           }}
         />
-        <TextField id="un" label="Username" hint="What they sign in with. It can't be changed later." value={username} onChange={(e) => setUsername(e.target.value.trim() || undefined)} autoCapitalize="none" {...(touched && errors.username ? { error: errors.username } : {})} required />
+        <TextField id="un" label="Username" hint="For signing in, as well as the email. It can't be changed later." value={username} onChange={(e) => setUsername(e.target.value.trim() || undefined)} autoCapitalize="none" {...(touched && errors.username ? { error: errors.username } : {})} required />
         <TextField id="em" label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value.trim())} {...(touched && errors.email ? { error: errors.email } : {})} required />
         <RoleFields given={given} onChange={setGiven} definitions={roles.definitions} places={places} none="None yet" errors={touched ? { at: errors.at } : {}} disabled={canGive === false ? "Your roles don't allow giving one here." : undefined} />
         <SelectField

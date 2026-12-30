@@ -23,10 +23,23 @@ const (
 	designMark = "serendip"
 )
 
-// signInTexts are ThunderID's texts that Serendip words itself.
-var signInTexts = map[string]string{
-	"forms.credentials.title":                "Sign in to Serendip",
-	"forms.credentials.actions.submit.label": "Sign in",
+// notSignedIn is said for an unknown person and for a wrong password alike,
+// so the page doesn't tell who has an account. ThunderID says it for a
+// password link that was replaced, too. No apostrophe: ThunderID 1.0.4
+// shows one as "&#39;".
+const notSignedIn = "No match. Check what you typed (capital letters count), or ask for a new link."
+
+// signInTexts are ThunderID's texts that Serendip words itself, by
+// namespace and key.
+var signInTexts = map[string]map[string]string{
+	"signin": {
+		"forms.credentials.title":                "Sign in to Serendip",
+		"forms.credentials.actions.submit.label": "Sign in",
+	},
+	"system": {
+		"flows.executor.errors.user_not_found":      notSignedIn,
+		"flows.executor.errors.invalid_credentials": notSignedIn,
+	},
 }
 
 func palette(mode, page, card, text, muted, border, accent, onAccent, danger string) map[string]any {
@@ -167,9 +180,11 @@ func putAllDesign(ctx context.Context, base string, hc *http.Client, token strin
 		return err
 	}
 	// The texts go before the layout: its mark says all of it is written.
-	for key, value := range signInTexts {
-		if err := callJSON(ctx, hc, http.MethodPost, base+"/i18n/languages/en-US/translations/ns/signin/keys/"+key, token, map[string]string{"value": value}, nil); err != nil {
-			return fmt.Errorf("thunderid: word the sign-in page: %w", err)
+	for namespace, texts := range signInTexts {
+		for key, value := range texts {
+			if err := callJSON(ctx, hc, http.MethodPost, base+"/i18n/languages/en-US/translations/ns/"+namespace+"/keys/"+key, token, map[string]string{"value": value}, nil); err != nil {
+				return fmt.Errorf("thunderid: word the sign-in page: %w", err)
+			}
 		}
 	}
 	layout, err := putDesign(ctx, base, hc, token, "layout", signInLayout())

@@ -184,15 +184,26 @@ func TestSignInFlow_Links(t *testing.T) {
 		{resource.SignInSettingsSpec{PrivacyURL: privacy, TermsURL: terms}, []string{">Privacy<", ` · `, `href="` + terms + `"`, ">Terms<"}},
 		{resource.SignInSettingsSpec{TermsURL: `x"><script>`}, []string{`href="x&#34;&gt;&lt;script&gt;"`}},
 	} {
-		shown := signInFlow(c.links)["nodes"].([]any)[1].(node)["meta"].(node)["components"].([]any)
-		last := shown[len(shown)-1].(node)
-		if (last["type"] == "RICH_TEXT") != (c.want != nil) {
-			t.Errorf("%+v: ends with %v", c.links, last)
-		}
-		for _, w := range c.want {
-			if !strings.Contains(last["label"].(string), w) {
-				t.Errorf("%+v: %v doesn't have %s", c.links, last["label"], w)
+		pages := 0
+		for _, n := range signInFlow(c.links)["nodes"].([]any) {
+			page := n.(node)
+			if page["type"] != "PROMPT" {
+				continue
 			}
+			pages++
+			shown := page["meta"].(node)["components"].([]any)
+			last := shown[len(shown)-1].(node)
+			if (last["type"] == "RICH_TEXT") != (c.want != nil) {
+				t.Errorf("%+v: %v ends with %v", c.links, page["id"], last)
+			}
+			for _, w := range c.want {
+				if !strings.Contains(last["label"].(string), w) {
+					t.Errorf("%+v: %v doesn't have %s", c.links, last["label"], w)
+				}
+			}
+		}
+		if pages != 2 {
+			t.Errorf("%d pages, want the email's and the username's", pages)
 		}
 	}
 }

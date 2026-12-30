@@ -629,7 +629,7 @@ written and again once it's done; without the first entry nothing is written (`p
 | The attribute `serendip_signin` on people, and in the tokens of the `serendip` and `serendip-mcp` clients | Telling a sign-in from before *Sign out everywhere* from a new one |
 | The flow `serendip-link`, as ThunderID's onboarding flow, for 24 hours | Links with which a person sets their password |
 | The flow `serendip-sign-out` | Ending a person's browser sign-ins |
-| The flow `serendip-sign-in`, used by the `serendip` and `serendip-mcp` clients | The sign-in page, with the privacy and terms links that are set |
+| The flow `serendip-sign-in`, used by the `serendip` and `serendip-mcp` clients | The sign-in page: an email, or a username instead, each with its own password check, as ThunderID matches one field only. With the privacy and terms links that are set. An unknown person and a wrong password get the same words |
 | The organisation unit's name | The name of Serendip's Organization, when there's exactly one |
 
 - **The link and sign-out flows start only for a caller with ThunderID's

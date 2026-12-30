@@ -27,8 +27,8 @@ the pages say where. Blocking and signing out still work from here.
 
 ## Add someone
 
-**People › Add person.** Give a username and an email, and if you like a role
-and a group. With neither, they can sign in but see nothing.
+**People › Add person.** Give a username and an email: they can sign in with
+either. If you like, give a role and a group. With neither, they can sign in but see nothing.
 
 ```
 serendip access roles list

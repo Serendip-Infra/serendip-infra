@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/serendip-infra/serendip-infra/core/resource"
 	"github.com/serendip-infra/serendip-infra/providers/kubernetes"
 )
 
@@ -152,23 +153,99 @@ func TestWriteConfirm(t *testing.T) {
 }
 
 // The proof is worth what the flow asks: a step that can use an earlier
-// sign-in, or another way in, mustn't get into it unseen.
-func TestConfirmFlow_OnlyAsksForThePassword(t *testing.T) {
-	var executors []string
-	for _, n := range confirmFlow()["nodes"].([]any) {
-		n := n.(map[string]any)
-		if e, ok := n["executor"].(map[string]any); ok {
-			executors = append(executors, e["name"].(string))
+// sign-in, or another way in, mustn't get into it unseen. Every way from the
+// start to the end goes through a password check, and through nothing else
+// that lets a person in. The page people sign in with is the same.
+func TestPasswordFlows_NoWayRoundThePassword(t *testing.T) {
+	for name, flow := range map[string]map[string]any{"confirm": confirmFlow(), "sign in": signInFlow(resource.SignInSettingsSpec{})} {
+		nodes := map[string]node{}
+		for _, n := range flow["nodes"].([]any) {
+			n := n.(node)
+			id := n["id"].(string)
+			if nodes[id] != nil {
+				t.Errorf("%s: two nodes are named %s", name, id)
+			}
+			nodes[id] = n
 		}
-		if n["type"] == "CALL" {
-			t.Errorf("node %v leads to another flow", n["id"])
+		ends := 0
+		// walk goes every way on. seen has, for a node, whether it was
+		// reached with the password checked: the two forms lead to each other.
+		type at struct {
+			id      string
+			checked bool
 		}
-		if n["type"] == "PROMPT" && len(n["prompts"].([]any)) != 1 {
-			t.Errorf("node %v has more than one way on", n["id"])
+		seen := map[at]bool{}
+		var walk func(from, id string, checked bool)
+		walk = func(from, id string, checked bool) {
+			if seen[at{id, checked}] {
+				return
+			}
+			seen[at{id, checked}] = true
+			n := nodes[id]
+			// Every key a node has is one that's gone through below.
+			keys := map[any][]string{"START": {"id", "type", "onSuccess"}, "PROMPT": {"id", "type", "meta", "prompts"},
+				"TASK_EXECUTION": {"id", "type", "executor", "onSuccess"}, "END": {"id", "type"}}[n["type"]]
+			if e, ok := n["executor"].(node); ok && e["name"] == "CredentialsAuthExecutor" {
+				keys = append(keys, "onIncomplete")
+			}
+			for key := range n {
+				if !slices.Contains(keys, key) {
+					t.Errorf("%s: %s has %s", name, id, key)
+				}
+			}
+			switch n["type"] {
+			case "START":
+				walk(id, n["onSuccess"].(string), false)
+			case "PROMPT":
+				for _, p := range n["prompts"].([]any) {
+					p := p.(node)
+					next := p["action"].(node)["nextNode"].(string)
+					checks := nodes[next]["executor"].(node)["name"] == "CredentialsAuthExecutor"
+					if asks := p["inputs"] != nil; asks != checks {
+						t.Errorf("%s: %s leads to %s, asking %v", name, id, next, p["inputs"])
+					}
+					walk(id, next, checked)
+				}
+			case "TASK_EXECUTION":
+				switch e := n["executor"].(node); e["name"] {
+				case "CredentialsAuthExecutor":
+					in := e["inputs"].([]any)
+					if len(in) != 2 || in[1].(node)["identifier"] != "password" || in[0].(node)["required"] != true || in[1].(node)["required"] != true {
+						t.Errorf("%s: %s checks %v", name, id, in)
+					}
+					walk(id, n["onSuccess"].(string), true)
+					walk(id, n["onIncomplete"].(string), false)
+				case "UserTypeResolver": // between the forms: nothing is checked by it
+					if way := n["onSuccess"].(string); nodes[way]["type"] != "PROMPT" {
+						t.Errorf("%s: %s leads to %s, not to a form", name, id, way)
+					}
+					walk(id, n["onSuccess"].(string), false)
+				case "AuthorizationExecutor", "AuthAssertExecutor":
+					if !checked {
+						t.Errorf("%s: %s is reached from %s without a password", name, id, from)
+					}
+					walk(id, n["onSuccess"].(string), checked)
+				default:
+					t.Errorf("%s: %s runs %v", name, id, e["name"])
+				}
+			case "END":
+				ends++
+				if !checked {
+					t.Errorf("%s: the end is reached from %s without a password", name, from)
+				}
+			default:
+				t.Errorf("%s: %s, reached from %s, is a %v", name, id, from, n["type"])
+			}
 		}
-	}
-	if want := []string{"CredentialsAuthExecutor", "AuthorizationExecutor", "AuthAssertExecutor"}; !slices.Equal(executors, want) {
-		t.Errorf("executors = %v, want %v", executors, want)
+		walk("", "start", false)
+		if ends != 1 {
+			t.Errorf("%s: the end is reached %d ways", name, ends)
+		}
+		for id := range nodes {
+			if !seen[at{id, false}] && !seen[at{id, true}] {
+				t.Errorf("%s: nothing leads to %s", name, id)
+			}
+		}
 	}
 }
 

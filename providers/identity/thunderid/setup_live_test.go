@@ -25,6 +25,20 @@ func (s flowStep) asks(name string) bool {
 	})
 }
 
+func (s flowStep) offers(action string) bool {
+	return slices.ContainsFunc(s.Data.Actions, func(a struct {
+		Ref string `json:"ref"`
+	}) bool {
+		return a.Ref == action
+	})
+}
+
+// byUsername is the step that leads from the email's form to the
+// username's; false for a page without two forms.
+func (s flowStep) byUsername() (map[string]any, bool) {
+	return map[string]any{"executionId": s.ExecutionID, "challengeToken": s.ChallengeToken, "action": useUsernameAction}, s.offers(useUsernameAction)
+}
+
 // TestSetup_Live sets up a throwaway ThunderID as serendipd does and goes
 // through its flows (spec 040 T004). It adds a person and takes them away
 // again, and edits the flows, so never run it on a cluster that's in use:
@@ -192,7 +206,7 @@ func TestSetup_Live(t *testing.T) {
 	}
 	// signIn answers whether the browser was asked for a password, and
 	// whether it was let in.
-	signIn := func(browser *http.Client, clientID, redirect, password string) (asked, in bool) {
+	openPage := func(browser *http.Client, clientID, redirect string) flowStep {
 		t.Helper()
 		_, challenge, err := pkcePair()
 		must("pkce", err)
@@ -203,13 +217,21 @@ func TestSetup_Live(t *testing.T) {
 		must("authorize", err)
 		var s flowStep
 		must("open the page", callJSON(ctx, browser, http.MethodPost, tunnelBase+"/flow/execute", "", map[string]any{"executionId": u.Query().Get("executionId")}, &s))
+		return s
+	}
+	signIn := func(browser *http.Client, clientID, redirect, password string) (asked, in bool) {
+		t.Helper()
+		s := openPage(browser, clientID, redirect)
 		if s.Assertion != "" {
 			return false, true
+		}
+		if next, two := s.byUsername(); two {
+			must("use the username instead", callJSON(ctx, browser, http.MethodPost, tunnelBase+"/flow/execute", "", next, &s))
 		}
 		if !s.asks("password") {
 			t.Fatalf("the page asks for no password: %+v", s)
 		}
-		err = callJSON(ctx, browser, http.MethodPost, tunnelBase+"/flow/execute", "", map[string]any{"executionId": s.ExecutionID, "challengeToken": s.ChallengeToken,
+		err := callJSON(ctx, browser, http.MethodPost, tunnelBase+"/flow/execute", "", map[string]any{"executionId": s.ExecutionID, "challengeToken": s.ChallengeToken,
 			"action": credentialsAction, "inputs": map[string]string{"username": name, "password": password}}, &s)
 		return true, err == nil && s.Assertion != ""
 	}
@@ -236,6 +258,40 @@ func TestSetup_Live(t *testing.T) {
 	check("a used link is refused", !s.asks("password") && s.Status != "COMPLETE", err)
 	asked, in := signIn(browser(), ClientID, LoopbackRedirectURI, first)
 	check("they sign in through Serendip's flow", asked && in, in)
+
+	// By email, which is the form the page opens with.
+	byEmail := func(s flowStep, email, password string) flowStep {
+		t.Helper()
+		var got flowStep
+		_ = callJSON(ctx, hc, http.MethodPost, tunnelBase+"/flow/execute", "", map[string]any{"executionId": s.ExecutionID, "challengeToken": s.ChallengeToken,
+			"action": emailAction, "inputs": map[string]string{"email": email, "password": password}}, &got)
+		return got
+	}
+	for _, clientID := range []string{ClientID, ConfirmClientID} {
+		if clientID == ConfirmClientID {
+			id, err := findApplication(ctx, tunnelBase, hc, token, clientID)
+			must("find the confirm client", err)
+			if id == "" {
+				continue // serendipd makes it
+			}
+			_, err = writeConfirm(ctx, tunnelBase, hc, token, LoopbackRedirectURI)
+			must("the confirm client's flow", err)
+		}
+		page := openPage(browser(), clientID, LoopbackRedirectURI)
+		check(clientID+": the page asks for an email first", page.asks("email") && !page.asks("username"), page)
+		got := byEmail(page, name+"@example.com", first)
+		check(clientID+": they sign in with their email", got.Assertion != "", got)
+		page = openPage(browser(), clientID, LoopbackRedirectURI)
+		unknown := byEmail(page, "nobody-"+name+"@example.com", first)
+		page = openPage(browser(), clientID, LoopbackRedirectURI)
+		wrong := byEmail(page, name+"@example.com", second)
+		check(clientID+": a wrong email or password isn't let in, and the page stays", unknown.Assertion == "" && wrong.Assertion == "" && unknown.asks("email") && wrong.asks("email"), wrong)
+		texts := signInTexts["system"]
+		check(clientID+": both get Serendip's words", texts[unknown.Error.Message.Key] == notSignedIn && texts[wrong.Error.Message.Key] == notSignedIn,
+			unknown.Error.Message.Key+", "+wrong.Error.Message.Key)
+		got = byEmail(wrong, name+"@example.com", first)
+		check(clientID+": the right password after a wrong one", got.Assertion != "", got)
+	}
 	// As the browser asks, with pages: it says that the password is set, and
 	// neither the link nor its form works after that.
 	shown := makeLink()

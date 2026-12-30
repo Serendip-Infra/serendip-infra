@@ -421,6 +421,7 @@ about ThunderID and OpenRiti that we reported or asked for is in `docs/upstream/
 | RP-382 | Serendip asks cert-manager for another try when Let's Encrypt hasn't caught up with itself | Reliability | Accepted | Spec 040 T018, 2026-12-30 |
 | RP-383 | A new password may be the old one | Security | Accepted | Spec 040 T019, 2026-12-30 |
 | RP-384 | Two apps' names can join up to the same address | Correctness, security (low) | Accepted | Spec 040 T019 review, 2026-12-30 |
+| RP-385 | The sign-in service still tells an unknown person from a wrong password, to a program | Security (low) | Accepted | Spec 040 T019, 2026-12-30 |
 
 ---
 
@@ -8931,3 +8932,11 @@ The text below is the T013 record.
 - **What:** an address joins names with hyphens. A production app `dev` in a project `web-shop` and an app `web` in `shop`'s `dev` both come to `dev-web-shop`. A project may also have two production environments. The first to ask gets the plain name, the other one with letters of its own, so a person who can rename things can take a name another app would have got next.
 - **Why accepted:** a name an app has, or had, is never taken from it, so no link given out leads elsewhere. Another separator would make every address longer to prevent a rare case.
 - **Revisit when:** apps can have domains of their own, or projects belong to people who don't trust each other (Serendip Cloud).
+
+## RP-385 — The sign-in service still tells an unknown person from a wrong password, to a program
+
+- **Kind:** security (low). **Status:** Accepted, 2026-12-30 (spec 040 T019, signing in by email).
+- **What:** the sign-in page says the same for both. Behind it ThunderID 1.0.4 answers with a different code for each (`FET-1001`, `FET-1005`), so a program can find out which emails and usernames have an account. This was so for usernames before; emails are easier to guess.
+  An operator's own copy of the page's design keeps ThunderID's words, which differ too. The words are for the whole ThunderID, so another app signed in through it gets them (RP-363).
+- **Why accepted:** ThunderID has no setting for it, and Serendip isn't open to the internet yet.
+- **Revisit when:** spec 039 limits failed sign-ins (S1), before anything is public, or ThunderID answers alike.
