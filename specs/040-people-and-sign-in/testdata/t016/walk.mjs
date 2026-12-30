@@ -82,9 +82,9 @@ try {
   check("6: her requests are refused", (await call(P, "GET", "/v1/projects")) === 401);
   const ap = (await api("GET", "/v1/approvals?limit=20")).b; check("6: an Approval has it", JSON.stringify(ap).includes(person));
   await go(A, "/activity"); check("6: Activity names her", await says(A, n)); await shot(A, "activity");
-  const all = JSON.stringify([ap, (await api("GET", "/v1/activity?limit=200")).b]) + (await import("node:fs")).readFileSync("serendipd.log", "utf8");
+  const all = JSON.stringify([ap, (await api("GET", "/v1/activity?limit=200")).b]) + L.log();
   check("17: no password or link in Activity, approvals or the log", !secrets.some((x) => all.includes(x)));
 } catch (e) { check("stopped", false, String(e)); await A.shot("shots/stop-a.png"); await P.shot("shots/stop-p.png"); }
 finally { await A.close(); await P.close(); }
 const g = (await api("GET", "/v1/groups?q=" + encodeURIComponent(grp))).b?.items?.[0]; if (g) await api("DELETE", "/v1/groups/" + g.id); if (person) await api("DELETE", "/v1/people/" + person); await api("DELETE", "/v1/projects/" + pid);
-console.log(L.failed() ? L.failed() + " FAILED" : "all passed"); process.exit(L.failed() ? 1 : 0);
+await L.done(); console.log(L.failed() ? L.failed() + " FAILED" : "all passed"); process.exit(L.failed() ? 1 : 0);

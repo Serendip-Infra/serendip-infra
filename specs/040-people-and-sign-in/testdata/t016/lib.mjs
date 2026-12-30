@@ -1,12 +1,19 @@
 // What walk.mjs needs: two headless browsers, the API and ThunderID's pages. Run from the WORKDIR of up.py.
+// On a real domain (T018): WALK_URL is the console's address, WALK_MAP Chrome's host rules, WALK_LOG a command that
+// prints serendipd's log. facts.json then has the administrator's password, and the API is asked from their own browser.
+import { execSync } from "node:child_process";
 import { homedir } from "node:os"; import { join } from "node:path"; import { pathToFileURL } from "node:url"; import { readFileSync, writeFileSync, mkdirSync } from "node:fs"; import { randomBytes } from "node:crypto";
 export const cdp = await import(pathToFileURL(join(homedir(), ".serendip-t018/cdp.mjs")).href);
 export const { sleep } = cdp;
-export const O = "http://localhost:8098";
+export const O = process.env.WALK_URL ?? "http://localhost:8098"; const real = !!process.env.WALK_URL;
+export const log = () => (process.env.WALK_LOG ? execSync(process.env.WALK_LOG, { maxBuffer: 1 << 28 }).toString() : readFileSync("serendipd.log", "utf8"));
 const F = "facts.json"; export const facts = JSON.parse(readFileSync(F)); export const save = (x) => { Object.assign(facts, x); writeFileSync(F, JSON.stringify(facts)); };
 mkdirSync("shots", { recursive: true });
-export const browser = (port, w = 1366, h = 860) => cdp.launch({ port, width: w, height: h, args: ["--host-resolver-rules=MAP identity.localhost 127.0.0.1:30180"] });
-export const api = async (m, p, body) => { const r = await fetch(O + p, { method: m, headers: { Authorization: "Bearer " + facts.key, "Content-Type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) }); const t = await r.text(); return { s: r.status, b: t ? JSON.parse(t) : null }; };
+export const browser = (port, w = 1366, h = 860) => cdp.launch({ port, width: w, height: h, args: ["--host-resolver-rules=" + (process.env.WALK_MAP ?? "MAP identity.localhost 127.0.0.1:30180")] });
+let K; const own = async (m, p, body) => { if (!K) { K = await browser(9343); if (!(await signIn(K, "admin", facts.admin, "/people"))) throw new Error("the administrator can't sign in"); }
+  const r = await K.eval(`fetch(${JSON.stringify(p)}, { method: ${JSON.stringify(m)}, headers: { "X-Serendip-Csrf": "1", "Content-Type": "application/json" }${body ? `, body: ${JSON.stringify(JSON.stringify(body))}` : ""} }).then(async (r) => ({ s: r.status, t: await r.text() }))`); return { s: r.s, b: r.t ? JSON.parse(r.t) : null }; };
+export const done = async () => { if (K) await K.close(); };
+export const api = async (m, p, body) => { if (real) return own(m, p, body); const r = await fetch(O + p, { method: m, headers: { Authorization: "Bearer " + facts.key, "Content-Type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) }); const t = await r.text(); return { s: r.status, b: t ? JSON.parse(t) : null }; };
 export const pw = () => "T016-" + randomBytes(15).toString("base64url");
 let bad = 0; export const failed = () => bad;
 export const check = (w, ok, d = "") => { if (!ok) bad++; console.log((ok ? "PASS " : "FAIL ") + w + (ok ? "" : " " + JSON.stringify(d).slice(0, 500))); };

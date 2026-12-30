@@ -71,7 +71,7 @@ and, since 2026-11-28, from real hardware: a ThinkPad L480
 | [`docs/architecture/`](docs/architecture/) | The design, one area per file. |
 | [`docs/decisions/`](docs/decisions/) | Architecture decision records. |
 | [`specs/`](specs/) | Each feature's spec, plan and tasks. |
-| [`docs/guides/`](docs/guides/) | How to do things: people and groups, alerts, AI diagnosis. |
+| [`docs/guides/`](docs/guides/) | How to do things: people and groups, alerts, AI diagnosis, the staging cluster. |
 | [`docs/risk-register.md`](docs/risk-register.md) | Known risks and accepted trade-offs. |
 | [`docs/build-vs-adopt.md`](docs/build-vs-adopt.md) | What Serendip builds, adopts or rejected. |
 

@@ -6,7 +6,7 @@
 #   scripts/staging.sh up [1-5]      starts the main machine and that many in all (default 1)
 #   scripts/staging.sh down [1]      stops everything, or everything but the main machine
 #   scripts/staging.sh status        what runs, and an estimate of what it has cost
-#   scripts/staging.sh tunnel        SSH to each running machine on localhost:2241 to 2245, until Ctrl+C
+#   scripts/staging.sh tunnel        SSH to each machine on localhost:2241 to 2245, until Ctrl+C
 #   scripts/staging.sh delete --yes  deletes the machines, their disks and the network
 #
 # By itself, Google starts the main machine on weekdays at 09:00 and stops all
@@ -109,15 +109,17 @@ spend() {
 }
 
 tunnel() {
-	local i=0 vm up
-	up=$(g compute instances list --filter='name~^stage- AND status=RUNNING' --format='value(name)')
-	[ -n "$up" ] || die "nothing runs; scripts/staging.sh up"
+	local i=0 vm
 	trap 'kill $(jobs -p) 2>/dev/null' EXIT
 	for vm in "${VMS[@]}"; do
 		i=$((i + 1))
-		grep -qx "$vm" <<<"$(tr -d '\r' <<<"$up")" || continue
-		g compute start-iap-tunnel "$vm" 22 --local-host-port="localhost:$((2240 + i))" --zone="$ZONE" &
+		# Tried again for as long as this runs, so a machine started later is reached too.
+		(while :; do
+			g compute start-iap-tunnel "$vm" 22 --local-host-port="localhost:$((2240 + i))" --zone="$ZONE" --verbosity=critical >/dev/null 2>&1 || true
+			sleep 10
+		done) &
 	done
+	say "SSH on localhost:2241 to 2245 (stage-1 to stage-5), until Ctrl+C"
 	wait
 }
 
@@ -131,6 +133,12 @@ delete() {
 	for vm in internal iap-ssh; do if have firewall-rules $NET-$vm; then g compute firewall-rules delete $NET-$vm; fi; done
 	if have "networks subnets" $NET; then g compute networks subnets delete $NET --region="$REGION"; fi
 	if have networks $NET; then g compute networks delete $NET; fi
+	if [ -n "$(g iam roles list --project="$PROJECT" --filter="name~/$ROLE$" --format='value(name)')" ]; then
+		local number
+		number=$(g projects describe "$PROJECT" --format='value(projectNumber)' | tr -d '\r')
+		g projects remove-iam-policy-binding "$PROJECT" --member="serviceAccount:service-$number@compute-system.iam.gserviceaccount.com" --role="projects/$PROJECT/roles/$ROLE" --condition=None --format=none || true
+		g iam roles delete $ROLE --project="$PROJECT" --format=none
+	fi
 	say "left in the project:"
 	for vm in instances disks addresses; do g compute $vm list --format='value(name)'; done
 }
