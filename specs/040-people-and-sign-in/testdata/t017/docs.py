@@ -121,7 +121,7 @@ def sh(command, box=SERVER, env=(), stdin=b"", want=0, show=True, secret=()):
 
 def who(user, password):
     for box in (SERVER, LAPTOP):
-        put(box, "/home/op/who.json", json.dumps({"username": user, "password": password}))
+        put(box, "/home/op/who.json", json.dumps({"username": user, "login_hint": user, "password": password}))
 
 
 def choose(link, password):

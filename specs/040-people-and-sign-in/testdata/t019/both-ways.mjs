@@ -1,4 +1,4 @@
-// Signs in to a real console by username, then by email, as the administrator in facts.json; nothing else is done.
+// Signs in to a real console with the username, then with the email, in the same field, as the administrator in facts.json; nothing else is done.
 // Run from up.py's WORKDIR, or for staging from its folder with WALK_URL and WALK_MAP (lib.mjs).
 import * as L from "../t016/lib.mjs";
 for (const [port, who] of [[9364, "admin"], [9365, "admin@example.com"]]) {
