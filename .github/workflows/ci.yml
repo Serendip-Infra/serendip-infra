@@ -33,7 +33,9 @@ jobs:
       - run: go build ./...
       - name: Import boundaries (constitution rule 2)
         run: bash .claude/scripts/check-imports.sh
-      - run: go test -race -count=1 ./...
+      # api and core/reconcile take 7 to 9 minutes each here. Go's own limit of
+      # 10 stopped them on a slow machine (2026-12-30).
+      - run: go test -race -count=1 -timeout 20m ./...
 
   ui:
     name: Console (typecheck, test, build)
