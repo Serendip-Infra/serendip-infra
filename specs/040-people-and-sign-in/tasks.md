@@ -299,6 +299,8 @@ browsers on `serendip-t040`, one the administrator's and one the added person's:
 - **Moving off a domain drops its DNS token,** as designed: going back asks for it again.
 - **Closed to the internet:** no machine has a public address, and ThunderID's management pages answer 404 inside too.
 - **Scaling by hand:** from five to one, the console and sign-in still answer; back to five, every machine is Ready in about 35 s and the app answers. A worker was also removed (36 s) and joined again.
+- **By itself,** 2026-12-30: the six workers stopped at 18:07 after an hour without use, and Google's schedule stopped stage-1 at 19:00:23, Sri Lanka time; all seven were off at 19:20. The button on GitHub had
+  started it from nothing in 4 minutes the same day. Not seen: stage-1's own stop after four hours without use.
 
 ### T019: Acceptance
 - **Do:** all criteria in `verification.md`; your walk through the pages; one PR.

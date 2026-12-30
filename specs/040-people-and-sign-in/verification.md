@@ -45,7 +45,8 @@ Run again on the final code, 2026-12-30: all Go and console tests, the live iden
 18. **PASS.** `TestCatalogueCoversEveryRoute`, `TestPeopleToolsAreReads`, `TestMCPReadsPeople`.
 19. **PASS** on throwaway kind clusters (`t014/restore-live.py`), and with staging's own backup from Cloudflare R2, from a local copy of it.
 20. **PASS** on kind: idle memory 34.8 and 37.8 MiB, against 35.7 and 34.6 before; idle CPU 0.06 to 0.07% of a core (`t017/idle.txt`). Constitution 4 allows 256 MB and 5%.
-21. **PASS.** Criteria 1, 4, 7 and 13 as above. Staging is kept, closed to the internet, until 2027-03-05.
+21. **PASS.** Criteria 1, 4, 7 and 13 as above. Staging is kept, closed to the internet, until 2027-03-05. It stops by itself without use, and
+    every day at 19:00.
 22. **PASS.** Accepted by the user, 2026-12-30.
 
 ## Known limits
