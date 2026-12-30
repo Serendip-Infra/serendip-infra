@@ -1,8 +1,8 @@
 # Spec 041: Node pools, and cluster access from your own PC
 
-Status: Draft, 2026-12-30. The user answered its three questions the same day (at the end); the machine sizes and which machines can be off are waiting for their yes.
+Status: Approved by the user, 2026-12-30, with the answers at the end.
 
-Epic: opened when this spec is approved. Order: after spec 040, before spec 039 (pre-GA tightening), so 039 also covers the new access.
+Order: after spec 040, before spec 039 (pre-GA tightening), so 039 also covers the new access.
 
 Azure analogue: **AKS**: system and user node pools, `az aks get-credentials`, and Entra ID sign-in for `kubectl`
 with Azure RBAC for Kubernetes.
@@ -31,7 +31,8 @@ with Azure RBAC for Kubernetes.
 
 - Losing one control-plane machine: Kubernetes keeps working.
 - Losing machine 4: sign-in, secrets and platform changes stop until it's back. Apps that run keep running.
-- Losing machine 5: every app stops, unless the pool may borrow another machine (item 5).
+- Losing machine 5: every app on it stops for about 5 minutes, then starts on a machine it may borrow (item 5). With a second apps machine,
+  production apps with two copies keep running.
 - Serendip itself stays one instance on the first machine, and the domain's names point there (RP-171, RP-309). So this layout
   separates work; **it doesn't make the platform highly available.** That takes two machines in each pool and
   platform services that can run twice, which is a later spec.
@@ -51,6 +52,11 @@ with Azure RBAC for Kubernetes.
 5. **When a pool has no machine that's on,** its work either waits or borrows another machine. Set per pool: by default apps
    may borrow platform machines. Work with a volume on its machine's own disk can't: it waits, and the console says so. That's most
    platform services today, sign-in and secrets included (measured on staging: 8 volumes), so the platform pool doesn't borrow.
+   When the machine is back, borrowed apps return by themselves without an interruption: a new copy starts there, and the old one stops
+   once the new one answers.
+   **People are told** what happens to an app when its machine fails, before it does and while it does.
+   **Two copies:** with two or more apps machines, a new production app gets one copy on each by default, and can be set back to one. With one
+   apps machine it's a choice. An app with a volume keeps one copy.
 6. **Small installs don't change.** One machine is all three pools, with nothing to set up and no added idle cost.
 7. **From workers to three control-plane members:** a plan that promotes machines which already joined, approved
    once, one at a time, each step checked before the next (closes RP-198).
@@ -116,12 +122,12 @@ one stops. A second platform machine doesn't do that for sign-in and secrets, wh
 | 3 | 1, 2 and 4 | Everything, apps borrowing machine 4. No control-plane machine can fail |
 | 0 | None | Nothing; only the disks cost |
 
-One or two can't work: three members need two on, and sign-in and secrets need machine 4. An app with a volume on machine 5 waits until it's on.
-The script and the schedule learn these three states. Going back to one member, by the plan that exists, makes one machine enough again.
+Seven is the normal size, and any of 5, 6 and 7 can be off with apps borrowing machine 4. One or two can't work: three members need two on, and sign-in and secrets need machine 4. An app with a volume on machine 5 waits until it's on.
+The script and the scaling by use (`scripts/staging-idle.py`) learn these three states, so the least that runs becomes three machines. Going back to one member, by the plan that exists, makes one machine enough again.
 
 ## Acceptance criteria
 
-1. On staging, the five machines end up as in the table, starting from one member and four workers, without reinstalling Serendip.
+1. On staging, the seven machines end up as in the table, starting from one member and six workers, without reinstalling Serendip.
 2. After that, platform services run on machine 4 and apps on machine 5. Machines 1 to 3 run only the control plane, Serendip itself, the
    gateway and what every machine needs.
 3. With one control-plane machine other than the first off, `kubectl`, the console and the apps keep working.
@@ -140,10 +146,19 @@ The script and the schedule learn these three states. Going back to one member, 
 16. Activity shows who changed what with `kubectl`.
 17. Pools and cluster access can be managed in the console, the CLI and the API alike (constitution 7).
 18. The console never calls this layout highly available, and names what a lost machine stops.
-19. The user has walked through the Nodes page and `kubectl` on their own PC, and accepts them.
+19. A borrowed app under steady requests goes back to its machine, and no request fails. If the new copy doesn't start, the old one goes on.
+20. With two apps machines, a production app with two copies answers every request while either machine is stopped in an orderly way, and
+    what a sudden loss costs is measured.
+21. An app's page says what happens if its machine fails, and while it's down says why and when it should be back.
+22. The user has walked through the Nodes page and `kubectl` on their own PC, and accepts them.
 
 ## Answered by the user, 2026-12-30
 
 1. **Borrowing (item 5):** on by default for apps.
 2. **Owners and `kubectl` (item 12):** they can change things, not only read; the platform's own objects stay protected.
 3. **Order:** before spec 039.
+4. **Going back after borrowing:** automatic, without an interruption. Long-lived connections may drop once.
+5. **When a machine fails:** about 5 minutes down is the default, and people are told. Two copies by default once there are two apps machines.
+6. **Deleting with `kubectl`:** an Owner can't delete volumes, namespaces or machines with it.
+   The plan's check found that the constitution asks more: no deleting at all but of pods that come back by themselves, and no scaling to zero.
+7. **Staging:** seven machines, scaled down when nobody uses them.
