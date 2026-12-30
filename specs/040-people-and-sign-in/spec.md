@@ -192,5 +192,5 @@ Serendip's own state and are reconciled as usual. **Approving this spec approves
 18. Each action in the console has an API route and a CLI command; MCP lists people and groups.
 19. A platform backup restored elsewhere brings back people, groups and blocks.
 20. Idle memory and CPU are measured before and after, and `serendipd` stays within constitution 4.
-21. Criteria 1, 4, 7 and 13 pass on the staging cluster with the real domain, which is deleted afterwards.
+21. Criteria 1, 4, 7 and 13 pass on the staging cluster with the real domain. It's kept afterwards, closed to the internet, and deleted by 2027-03-05, before the Google Cloud trial ends (changed by the user, 2026-12-30; it was to be deleted right after).
 22. The user has walked through the People, Groups and Account pages and accepts them.

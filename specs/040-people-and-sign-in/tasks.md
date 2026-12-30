@@ -289,8 +289,8 @@ browsers on `serendip-t040`, one the administrator's and one the added person's:
 - **For T019:** README, GETTING-STARTED and the PRD name this spec as done when it closes.
 
 ### T018: The staging trial
-- **Do:** a private cluster in Google Cloud under the real domain, with test people. Delete it afterwards.
-- **Verify:** criterion 21, with the deletion shown.
+- **Do:** a private cluster in Google Cloud under the real domain, with test people. Keep it until 2027-03-05: five machines, off when unused (the user, 2026-12-30). `scripts/staging.sh` makes, scales and deletes it.
+- **Verify:** criterion 21; scaling by hand and by the schedule.
 
 ### T019: Acceptance
 - **Do:** all criteria in `verification.md`; your walk through the pages; one PR.
