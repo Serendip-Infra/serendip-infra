@@ -292,6 +292,14 @@ browsers on `serendip-t040`, one the administrator's and one the added person's:
 - **Do:** a private cluster in Google Cloud under the real domain, with test people. Keep it until 2027-03-05: five machines, off when unused (the user, 2026-12-30). `scripts/staging.sh` makes, scales and deletes it.
 - **Verify:** criterion 21; scaling by hand and by the schedule.
 
+**Done as** (2026-12-30): `https://stage.serendipinfra.com`, installed with the release's own `install.sh` and setup wizard, a Let's Encrypt certificate through Cloudflare, four workers joined by invitation. The guide is `docs/guides/staging.md`; scripts are in `testdata/t018/`.
+- **Criteria 1, 4 and 7 PASS:** T016's walk of the console, 28 of 28, in real browsers at the real domain (`walk.txt`), on both builds. Criterion 4 also from the CLI, an AI assistant (`serendip mcp`) and a terminal: the next request of each is refused, and the open terminal closed in 0.2 s.
+- **Criterion 13 PASS:** after the first administrator's password changed, the live directory answers, a platform backup succeeds (56 s), and the domain moved to an sslip.io name with Serendip's own CA and back. An install from before this spec can't be tried on a new cluster: T003 did that on `serendip-t040`.
+- **Found and fixed:** the first certificates failed twice, because one of Let's Encrypt's servers hadn't seen the new account, then the validated challenge. cert-manager waits an hour after a failure, so a new install had no HTTPS. Serendip now asks again at its next pass, at most twice (RP-382). Checked here by writing the recorded failure into the certificate's status: issued again 9 s later. The two real failures were retried by hand, before the fix.
+- **Moving off a domain drops its DNS token,** as designed: going back asks for it again.
+- **Closed to the internet:** no machine has a public address, and ThunderID's management pages answer 404 inside too.
+- **Scaling by hand:** from five to one, the console and sign-in still answer; back to five, every machine is Ready in about 35 s and the app answers. A worker was also removed (36 s) and joined again.
+
 ### T019: Acceptance
 - **Do:** all criteria in `verification.md`; your walk through the pages; one PR.
 - **Verify:** 22 of 22 pass, and you accept the pages.

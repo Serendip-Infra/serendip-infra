@@ -47,8 +47,11 @@ moves to another machine after about five minutes.
 
 ## Putting a new build on it
 
-Build it with `scripts/release-preview.sh`, serve the folder on stage-1, and run its `install.sh`
-again there: it updates in place (`../architecture/operations.md`).
+1. Build it: `scripts/release-preview.sh --base-url http://127.0.0.1:8099`.
+2. Copy `dist/<tag>/` to stage-1 and serve it there:
+   `python3 -m http.server 8099 --bind 127.0.0.1`.
+3. Follow "Moving an install to another release" in `../architecture/operations.md`. Sign-in and the
+   console stop for under a minute.
 
 ## Certificates
 

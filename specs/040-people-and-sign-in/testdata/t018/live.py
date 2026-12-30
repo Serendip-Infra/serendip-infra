@@ -233,8 +233,10 @@ def curl(*a):
 
 def switch(setting, now, what):
     """Changes the domain, asked at the address served now, and waits for both names at the new one."""
-    c, out, err = cli("https", "set", "--spec", json.dumps(setting), server=now)
+    c, out, err = cli("https", "set", "--spec", "-", stdin=json.dumps(setting), server=now)
     check(what + ": accepted", c == 0, err)
+    if c:
+        sys.exit(1)
     for name, path in (("console", "/v1/setup"), ("sign-in", "/.well-known/openid-configuration")):
         u = "https://" + ("identity." if name == "sign-in" else "") + setting["domain"] + path
         # -k until the certificate check below: which CA it is, is checked by the sign-in.
@@ -250,10 +252,11 @@ def signed_in(server, *extra):
 
 def there():
     """To an address name with Serendip's own CA."""
-    back = j("https", "show")["spec"]
-    facts(back=back)
-    switch(THERE, SERVER, "to an address name")
-    pem = curl("http://127.0.0.1:8088/v1/platform/https/ca")
+    if curl("-k", "-o", "/dev/null", "-w", "%{http_code}", "https://" + THERE["domain"] + "/v1/setup") != "200":
+        facts(back=j("https", "show")["spec"])
+        switch(THERE, SERVER, "to an address name")
+    # The CA is read on the machine itself, from the cluster, not over the connection it's meant to check.
+    pem = subprocess.run("sudo k3s kubectl -n serendip-system get secret serendip-internal-ca -o jsonpath='{.data.tls\\.crt}' | base64 -d", shell=True, capture_output=True, text=True).stdout
     open(HOME + "/ca.pem", "w").write(pem)
     fp = subprocess.run("openssl x509 -outform der | sha256sum", shell=True, input=pem, capture_output=True, text=True).stdout.split()[0]
     os.environ["SSL_CERT_FILE"] = HOME + "/ca.pem"  # for the stand-in browser
@@ -261,8 +264,13 @@ def there():
 
 
 def back():
-    """And back to the real domain and its public certificate."""
-    switch(facts()["back"], "https://" + THERE["domain"], "back to the real domain")
+    """And back to the real domain and its public certificate. The DNS token, which Serendip
+    didn't keep while it wasn't used, comes on standard input."""
+    setting = facts()["back"]
+    setting["acme"]["dns"]["credentials"] = {"apiToken": sys.stdin.readline().strip()}
+    os.environ["SSL_CERT_FILE"] = HOME + "/ca.pem"
+    switch(setting, "https://" + THERE["domain"], "back to the real domain")
+    del os.environ["SSL_CERT_FILE"]
     until("a certificate that verifies", lambda: curl("-o", "/dev/null", "-w", "%{http_code}", SERVER + "/v1/setup") == "200", 300)
     signed_in(SERVER)
 
