@@ -8901,3 +8901,11 @@ The text below is the T013 record.
 - **What:** ThunderID replaces a person, or a client, as a whole. `serendipd` makes its own changes one at a time, but `break-glass reset-password` and `identity console` are processes of their own. If one writes between the other's read and write, a few milliseconds, the first change is lost: a new sign-in stamp, a password link's, or a redirect address.
 - **Why accepted:** it fails closed. Earlier sign-ins stay refused, and the person can't sign in until `serendipd` writes the stamp again, within the hour. A lost link is made again with the same command.
 - **Revisit when:** ThunderID can change one attribute, or refuses a write based on an old version.
+
+## RP-382 — Serendip asks cert-manager for another try when Let's Encrypt hasn't caught up with itself
+
+- **Kind:** reliability. **Status:** Accepted, 2026-12-30 (spec 040 T018).
+- **What:** Let's Encrypt may answer from a server that hasn't seen the account just registered, or the challenge just validated. cert-manager takes that as a failure and waits an hour. The first issue on the staging cluster met both, one after the other. Serendip now asks for another try at its next pass, at most twice, by setting the Certificate's `Issuing` condition as `cmctl renew` does.
+- **Why accepted:** without it, a new install could have no HTTPS for an hour or more. The costs: Serendip writes a status that is cert-manager's, guarded by the version it read. It knows the two failures by their text, so a new wording turns the retry off and the hour's wait comes back. If both retries fail too, cert-manager's own wait has grown from one hour to about four. A retry is only in serendipd's log, not in Activity.
+- **What to do:** for a certificate that waits, `cmctl renew -n serendip-system <certificate>` tries at once.
+- **Revisit when:** cert-manager is upgraded (check the two messages), or it retries these by itself.

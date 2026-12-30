@@ -79,6 +79,20 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		json.NewEncoder(w).Encode(obj)
 	case http.MethodPatch:
+		if path, ok := strings.CutSuffix(r.URL.Path, "/status"); ok && r.Header.Get("Content-Type") == "application/merge-patch+json" {
+			var in map[string]any
+			json.NewDecoder(r.Body).Decode(&in)
+			obj := f.objects[path]
+			if meta(in)["resourceVersion"] != meta(obj)["resourceVersion"] {
+				w.WriteHeader(http.StatusConflict)
+				return
+			}
+			for k, v := range in["status"].(map[string]any) {
+				obj["status"].(map[string]any)[k] = v
+			}
+			json.NewEncoder(w).Encode(obj)
+			return
+		}
 		if r.Header.Get("Content-Type") != "application/apply-patch+yaml" {
 			w.WriteHeader(http.StatusUnsupportedMediaType)
 			return
