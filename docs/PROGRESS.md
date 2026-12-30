@@ -28,9 +28,12 @@ and `verification.md`. ADR 0035, ADR 0036; RP-340 to RP-367; migrations 0021 to 
 - **T019, open** (#723): the user walks through staging and we fix what they find; the list is under T019 in `tasks.md`. Done so far: signing in by email
   or username, daily backups to Cloudflare R2 with a restore tried, wording. Left: `verification.md` (22 criteria), the user's yes on People, Groups and
   Your account, the PR (ask before merging).
-- **Spec 041, node pools and cluster access:** `spec.md`, `plan.md` and `tasks.md` (16 tasks) approved by the user 2026-12-30. First is T001, the trials,
+- **Spec 041, node pools and cluster access:** `spec.md`, `plan.md` and `tasks.md` (16 tasks, epic #724, #725 to #740) approved by the user 2026-12-30. First is T001, the trials,
   on branch `spec-041`. Its mockup (T012) needs the user's yes before the pages.
-- **Staging has seven machines** and scales by use: `scripts/staging.sh scale 7`, and `docs/guides/staging.md`.
+- **Staging has seven machines** and scales by use: `scripts/staging.sh scale 7`, and `docs/guides/staging.md`. Not seen yet: the stop after four hours
+  without use, and the 19:00 stop (#722). $293.09 of the trial's $300 was left on 2026-12-30; it ends about 2027-03-07.
+- **Waiting for the user:** a private GitHub repository with a button that starts stage-1 (keyless, start only) in place of the 09:00 start; `spec.md`
+  of spec 042, what cloud machines cost (Draft); People, Groups and Your account; whether they mind the stricter `kubectl` rule (no deletes).
 - **After 035, before 039** (the user, 2026-12-28): a new spec "People and sign-in": Google and GitHub for people already added, People and
   Groups pages, passkeys (RP-362, RP-367), private access to ThunderID's console, privacy and terms links, S12; tried on a private staging cluster in
   Google Cloud with a real domain. Then 039 (pre-GA tightening, epic #643, `docs/hardening-backlog.md`).

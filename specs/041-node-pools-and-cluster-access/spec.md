@@ -2,6 +2,8 @@
 
 Status: Approved by the user, 2026-12-30, with the answers at the end.
 
+Epic: #724, tasks #725 to #740.
+
 Order: after spec 040, before spec 039 (pre-GA tightening), so 039 also covers the new access.
 
 Azure analogue: **AKS**: system and user node pools, `az aks get-credentials`, and Entra ID sign-in for `kubectl`
