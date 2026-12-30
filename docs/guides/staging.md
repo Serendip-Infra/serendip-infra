@@ -7,7 +7,8 @@ machines get it. Use test people only.
 - **stage-1** is the main machine: the control plane, `serendipd` and the gateway (10.77.0.10).
 - **stage-2 to stage-5** are workers. They can be off.
 - **No machine has a public address.** The names resolve to 10.77.0.10, which only answers inside the
-  network, so a browser needs a tunnel (below). The one way in is SSH through Google's IAP.
+  network, so a browser needs Tailscale or a tunnel (below). The ways in are Tailscale, for its owner's own
+  devices, and SSH through Google's IAP.
 
 It's deleted by **2027-03-05**, before the Google trial ends.
 
@@ -33,7 +34,18 @@ moves to another machine after about five minutes.
 
 ## Opening it
 
-1. `scripts/staging.sh tunnel` keeps SSH to the machines open: stage-1 is `localhost:2241`, up to
+**With Tailscale** (since 2026-12-30): on a device signed in to the same Tailscale network, open
+https://stage.serendipinfra.com while stage-1 is on. On Linux, `tailscale set --accept-routes` first.
+stage-1 is `serendip-stage` there, and announces one route, `10.77.0.10/32`: its own address. To set
+it up again: install Tailscale from its package repository, run `sudo tailscale up
+--hostname=serendip-stage --advertise-routes=10.77.0.10/32 --accept-dns=false`, open the link it
+prints, and allow the route in Tailscale's admin console. Those devices also reach stage-1's other
+ports (SSH, the Kubernetes API, the kubelet, the agent channel), each with its own sign-in or key,
+unless a Tailscale access rule says otherwise. When staging is deleted, remove `serendip-stage` there.
+
+**Without it, through a tunnel:**
+
+1. ` !` keeps SSH to the machines open: stage-1 is `localhost:2241`, up to
    stage-5 on `localhost:2245`.
 2. Forward the gateway through stage-1, and start a browser that finds the names there:
 
