@@ -105,7 +105,7 @@ unless a Tailscale access rule says otherwise. When staging is deleted, remove `
 
 ## Backups
 
-Serendip backs itself up every day at 10:00 (Sri Lanka time) to the Cloudflare R2 bucket `serendip-stage-backup`, vault `stage-r2`, and
+Serendip backs itself up every day at 10:00 (Sri Lanka time) to the Cloudflare R2 bucket `serendip-stage-backup`, vault `stage-r2-2`, and
 keeps 7. Sign-in and Secrets stop for about 15 seconds. If the machines are off at 10:00, there's no backup until they're on.
 Apps' volumes aren't in it.
 
