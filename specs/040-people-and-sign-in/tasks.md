@@ -305,7 +305,7 @@ browsers on `serendip-t040`, one the administrator's and one the added person's:
 - **Verify:** 22 of 22 pass, and you accept the pages.
 
 **From the user's walk on staging** (2026-12-30):
-- [x] A running app read as failing for 17 minutes after the machine started (bug #573): RP-269.
+- [x] A running app read as failing for 17 minutes after the machine started (bug #573): RP-269. Recreated on staging with the fix: the gateway away and the controller restarted, 14 failed tries; the app read as in progress, never failed, and was Ready 34 s after the gateway came back.
 - [x] Logs: *Copy logs* and *Copy line*; *Copy link to this view* is gone, as the address bar has it.
 - [x] *Why it failed*: *Copy the reason*.
 - [x] The app's page: *Why did it fail?* beside the problem.
