@@ -1,0 +1,130 @@
+# Spec 041: Node pools, and cluster access from your own PC
+
+Status: Draft, 2026-12-30. Waiting for the user's review.
+
+Epic: opened when this spec is approved. Order: after spec 040. Before or after spec 039 (pre-GA tightening) is asked below.
+
+Azure analogue: **AKS**: system and user node pools, `az aks get-credentials`, and Entra ID sign-in for `kubectl`
+with Azure RBAC for Kubernetes.
+
+## Problem
+
+1. **Everything of the platform's shares one machine.** Sign-in, secrets, the application platform and Serendip itself run on
+   the first machine, beside the control plane. A busy app can take memory from them, and they from it. Measured on
+   staging, 2026-12-30: 40% of the first machine's memory is used, and about 15% of each other one's.
+2. **Nobody can say what a machine is for.** A machine is a control-plane member or a worker. There's no "this one is for
+   the platform" or "this one is for apps". `standard-5` describes it, and it was never built.
+3. **Workers that already joined can't become control-plane members** (RP-198). Staging has one member and four
+   workers, so it can't reach the layout below without removing machines and joining them again by hand.
+4. **`kubectl` means logging in to a server.** It works on the first machine only, as root, with rights to everything. Nobody can
+   see who ran what, and a person's Serendip roles don't count.
+
+## The layout asked for (the user, 2026-12-30)
+
+| Machine | Pool | Runs |
+|---|---|---|
+| 1, 2, 3 | Control plane | The Kubernetes API server, etcd, controllers |
+| 4 | Platform | Serendip's infrastructure and services |
+| 5 | Apps | Customers' applications |
+
+**What it protects, honestly** (constitution 6):
+
+- Losing one control-plane machine: Kubernetes keeps working.
+- Losing machine 4: sign-in, secrets and platform changes stop until it's back. Apps that run keep running.
+- Losing machine 5: every app stops, unless the pool may borrow another machine (item 5).
+- Serendip itself stays one instance on the first machine, and the domain's names point there (RP-171, RP-309). So this layout
+  separates work; **it doesn't make the platform highly available.** That takes two machines in each pool and
+  platform services that can run twice, which is a later spec.
+
+## Scope
+
+### In
+
+**A. Node pools**
+
+1. **Three built-in pools:** control plane, platform and apps. Every machine is in exactly one. *Azure:* a pool's mode, System or User.
+2. **More pools for apps,** with a name, such as one for machines with a graphics card. A Component or an Environment
+   can ask for one by name.
+3. **Choosing the pool** when a machine joins (Serendip recommends one, the approver decides), and changing it later. A change that moves
+   running work says what moves and what is interrupted, and waits for an Approval.
+4. **Work goes to its pool:** platform services to platform, apps and builds to apps. Agents that every machine needs run on all.
+5. **When a pool has no machine that's on,** its work either waits or borrows another machine. Set per pool: by default apps
+   may borrow platform machines, and platform services may borrow control-plane ones. The control plane borrows nothing.
+6. **Small installs don't change.** One machine is all three pools, with nothing to set up and no added idle cost.
+7. **From workers to three control-plane members:** a plan that promotes machines which already joined, approved
+   once, one at a time, each step checked before the next (closes RP-198).
+8. **Moving platform services** from the first machine to the platform pool, with their data. A platform backup comes first; the
+   interruption is told beforehand and measured.
+9. **The Nodes page** shows machines by pool: what's on, how full each is, and what losing a machine would stop.
+
+**B. Cluster access from your own PC**
+
+10. **One command,** such as `serendip kubeconfig`, sets up `kubectl` on a person's own PC. Nobody logs in to a machine for it, and one
+    sign-in shows the whole cluster. *Azure:* `az aks get-credentials`.
+11. **As themselves.** `kubectl` signs in through the same sign-in page. No shared administrator file leaves the server.
+12. **Rights follow Serendip's roles** at the whole platform: a Reader reads, without Secrets' values; an Owner may do what
+    a cluster administrator may, still held by the rules that keep the platform's objects Serendip's (ADR 0035). Nobody else gets in.
+13. **Blocking, signing out everywhere or taking the role away** ends it, within minutes that the spec's tests measure.
+14. **On a private network only.** The address used is one the PC already reaches, by LAN, VPN or Tailscale. Serendip opens nothing to
+    the internet, and says when the address can't be reached. Tailscale is one way to do it, never a requirement.
+15. **Who ran what:** each change made this way is recorded with the person's name.
+16. **An AI assistant gets none of this,** whoever it acts for (constitution 5).
+
+### Out
+
+- Two or more copies of sign-in, secrets or Serendip itself.
+- Machines that are added and removed by themselves (autoscaling).
+- A managed bastion, or SSH to machines through Serendip.
+- `kubectl` limited to one project or environment.
+- Graphics cards themselves. A named pool makes room for them; the Google trial allows none.
+- Machines on different networks in one cluster.
+- A role for one stage across every project, or for one app in one environment. That's a spec of its own.
+
+## Affected resources and capabilities
+
+- **Node:** its pool, and changing it. A new resource for pools.
+- **Component, Environment:** which pool their apps ask for.
+- **Compute capability:** placing work, and access to the cluster as a person.
+- **Every platform service's provider:** where it runs, and moving it.
+- **Identity:** signing `kubectl` in.
+- **Authorization:** who may get cluster access, manage pools and move machines between them.
+- **Topology planner, approvals and audit:** the promotion plan, pool changes, what was run with `kubectl`.
+- **Docs:** `deployment-profiles.md`, `authorization.md`, `operations.md`, the staging guide.
+
+## Staging
+
+- **The layout uses the five machines there are.** No larger ones are needed; the trial allows 12 processors and 10 are used.
+- **It can't shrink to one machine afterwards.** With three control-plane members, two must be on for anything to work, so the
+  schedule must start at least machines 1 to 5 together, or the apps and the platform have nowhere to run.
+- **Cost:** all five are about $0.46 an hour, so about $4.60 for a 10-hour day. Every weekday until 2027-03-05 would use about
+  all of the $215 allowed. So they start on the days they're needed, by the script, not every morning.
+- Going back to one machine must work too, by the plan that exists for it.
+
+## Acceptance criteria
+
+1. On staging, the five machines end up as in the table, starting from one member and four workers, without reinstalling Serendip.
+2. After that, platform services run on machine 4 and apps on machine 5. Machines 1 to 3 run only the control plane, Serendip itself, the
+   gateway and what every machine needs.
+3. With one control-plane machine other than the first off, `kubectl`, the console and the apps keep working.
+4. With machine 5 off, its apps start on machine 4 if borrowing is on, and are shown as waiting, with the reason, if it's off.
+5. With machine 4 off, running apps still answer, and the console says what doesn't work.
+6. An app sent to a named pool runs only there.
+7. Moving a machine to another pool shows what moves, waits for an Approval, and loses no volume.
+8. Moving the platform services keeps people, secrets, apps and their data. The interruption is measured and close to what was announced.
+9. A failed step of the promotion or the move stops, says what state the cluster is in, and how to go on.
+10. A one-machine install, new or updated, behaves as before, with no measurable change of idle memory or CPU (constitution 4).
+11. From a PC that never held a server's file, one command and one sign-in make `kubectl get nodes` show every machine.
+12. A Reader can list pods, and is refused a Secret's value and every change. A person with no role on the whole platform is refused.
+13. A blocked person's `kubectl` stops working within the time measured and documented.
+14. An Owner's `kubectl` change to a platform object is refused, as today.
+15. An assistant is refused cluster access through the API, the CLI and MCP.
+16. Activity shows who changed what with `kubectl`.
+17. Pools and cluster access can be managed in the console, the CLI and the API alike (constitution 7).
+18. The console never calls this layout highly available, and names what a lost machine stops.
+19. The user has walked through the Nodes page and `kubectl` on their own PC, and accepts them.
+
+## Asked with this draft
+
+1. **Borrowing (item 5):** on by default, as written? It keeps apps up when their only machine is off, at the price of sharing the platform's.
+2. **Owners and `kubectl` (item 12):** may an Owner change things with it, as written, or should everyone only read?
+3. **Order:** before spec 039, or after it?

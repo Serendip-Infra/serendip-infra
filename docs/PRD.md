@@ -148,7 +148,8 @@ section above):
 
 ### Proposed specs, not yet placed
 
-- **Node pools** (the user, 2026-12-12, during spec 031's T028): name
+- **Node pools** (now drafted as `specs/041-node-pools-and-cluster-access/`;
+  the user, 2026-12-12, during spec 031's T028): name
   groups of machines and their purpose, such as control-plane members,
   **platform workers** (the platform's own services) and **application
   workers** (Components), and place each kind of workload on its pool
