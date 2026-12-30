@@ -29,8 +29,7 @@ about it. Add to it whenever a spec hits something; check their issues first.
 | The chart's console asks for `<publicUrl>/mcp`, but the resource server is registered as `https://localhost:8090/mcp`: signing in to the console ends in `invalid_target` | Not reported | The private console (spec 040). Our proxy corrects it | Seen on chart 1.0.4 with Serendip's values, 2026-12-29. Try it with the chart's own values, and their main branch, first |
 | Refuse a new password that was used before | [#5749](https://github.com/thunder-id/thunderid/issues/5749) | A reset can choose the same password again (RP-383) | Open, planned for their February 2027 milestone. Nothing in 1.0.4 or 1.1.2 |
 | Texts of the sign-in page are for the whole install, not one application | Not reported | RP-363 | Check 2.0 first |
-| One field for a username or an email | [#2105](https://github.com/thunder-id/thunderid/issues/2105), closed as not planned | Two forms with a link between them (spec 040 T019) | A second identifier in the credentials step |
-| A password typed before a switch to another prompt is kept, and the next page has no field for one | Not reported | A step between the two that names the password, so it's dropped | Check 2.0 first |
+| One field for a username or an email | [#2105](https://github.com/thunder-id/thunderid/issues/2105), closed as not planned | A lookup step for each, by `loginHintAttribute`, before the password (spec 040 T019) | A second identifier in the credentials step |
 | An apostrophe in our own text for an error shows as `&#39;` | Not reported | Our texts have none | Check 2.0 first |
 | Sign-in answers with other codes for an unknown person and a wrong password | Not reported | RP-385 | Ask for one answer |
 

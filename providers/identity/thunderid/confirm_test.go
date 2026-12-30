@@ -169,24 +169,30 @@ func TestPasswordFlows_NoWayRoundThePassword(t *testing.T) {
 		}
 		ends := 0
 		// walk goes every way on. seen has, for a node, whether it was
-		// reached with the password checked: the two forms lead to each other.
+		// reached with the password checked. A step is gone through once for each
+		// step that leads to it.
 		type at struct {
-			id      string
-			checked bool
+			from, id string
+			checked  bool
 		}
-		seen := map[at]bool{}
+		seen, reached := map[at]bool{}, map[string]bool{}
 		var walk func(from, id string, checked bool)
 		walk = func(from, id string, checked bool) {
-			if seen[at{id, checked}] {
+			if seen[at{from, id, checked}] {
 				return
 			}
-			seen[at{id, checked}] = true
+			seen[at{from, id, checked}], reached[id] = true, true
 			n := nodes[id]
 			// Every key a node has is one that's gone through below.
 			keys := map[any][]string{"START": {"id", "type", "onSuccess"}, "PROMPT": {"id", "type", "meta", "prompts"},
 				"TASK_EXECUTION": {"id", "type", "executor", "onSuccess"}, "END": {"id", "type"}}[n["type"]]
-			if e, ok := n["executor"].(node); ok && e["name"] == "CredentialsAuthExecutor" {
-				keys = append(keys, "onIncomplete")
+			if e, ok := n["executor"].(node); ok {
+				switch e["name"] {
+				case "CredentialsAuthExecutor":
+					keys = append(keys, "onIncomplete")
+				case "IdentifyingExecutor":
+					keys = append(keys, "onFailure", "properties", "condition")
+				}
 			}
 			for key := range n {
 				if !slices.Contains(keys, key) {
@@ -200,26 +206,40 @@ func TestPasswordFlows_NoWayRoundThePassword(t *testing.T) {
 				for _, p := range n["prompts"].([]any) {
 					p := p.(node)
 					next := p["action"].(node)["nextNode"].(string)
-					checks := nodes[next]["executor"].(node)["name"] == "CredentialsAuthExecutor"
-					if asks := p["inputs"] != nil; asks != checks {
-						t.Errorf("%s: %s leads to %s, asking %v", name, id, next, p["inputs"])
+					in := p["inputs"].([]any)
+					if nodes[next]["executor"].(node)["name"] != "IdentifyingExecutor" || len(in) != 2 || in[0].(node)["required"] != true || in[1].(node)["required"] != true {
+						t.Errorf("%s: %s leads to %s, asking %v", name, id, next, in)
 					}
 					walk(id, next, checked)
 				}
 			case "TASK_EXECUTION":
 				switch e := n["executor"].(node); e["name"] {
 				case "CredentialsAuthExecutor":
+					// By its own inputs it checks only the password, so somebody
+					// must have been found just before.
 					in := e["inputs"].([]any)
-					if len(in) != 2 || in[1].(node)["identifier"] != "password" || in[0].(node)["required"] != true || in[1].(node)["required"] != true {
+					if len(in) != 1 || in[0].(node)["identifier"] != "password" || in[0].(node)["required"] != true {
 						t.Errorf("%s: %s checks %v", name, id, in)
+					}
+					if by := nodes[from]["executor"]; by == nil || by.(node)["name"] != "IdentifyingExecutor" || by.(node)["mode"] != "identify" ||
+						nodes[from]["onSuccess"] != id || nodes[from]["onFailure"] == id || nodes[from]["condition"] != nil && nodes[from]["condition"].(node)["onSkip"] == id {
+						t.Errorf("%s: %s is reached from %s, with nobody found", name, id, from)
 					}
 					walk(id, n["onSuccess"].(string), true)
 					walk(id, n["onIncomplete"].(string), false)
-				case "UserTypeResolver": // between the forms: nothing is checked by it
-					if way := n["onSuccess"].(string); nodes[way]["type"] != "PROMPT" {
-						t.Errorf("%s: %s leads to %s, not to a form", name, id, way)
+				case "IdentifyingExecutor": // it finds somebody, and checks nothing
+					if !slices.Contains([]any{"check_state", "identify"}, e["mode"]) || !slices.Contains([]any{"email", "username"}, n["properties"].(node)["loginHintAttribute"]) {
+						t.Errorf("%s: %s looks up %v", name, id, n)
 					}
 					walk(id, n["onSuccess"].(string), false)
+					if back, ok := n["onFailure"].(string); ok {
+						walk(id, back, false)
+					} else if e["mode"] == "identify" {
+						t.Errorf("%s: %s ends the sign-in when nobody is found", name, id)
+					}
+					if c, ok := n["condition"].(node); ok {
+						walk(id, c["onSkip"].(string), false)
+					}
 				case "AuthorizationExecutor", "AuthAssertExecutor":
 					if !checked {
 						t.Errorf("%s: %s is reached from %s without a password", name, id, from)
@@ -242,7 +262,7 @@ func TestPasswordFlows_NoWayRoundThePassword(t *testing.T) {
 			t.Errorf("%s: the end is reached %d ways", name, ends)
 		}
 		for id := range nodes {
-			if !seen[at{id, false}] && !seen[at{id, true}] {
+			if !reached[id] {
 				t.Errorf("%s: nothing leads to %s", name, id)
 			}
 		}

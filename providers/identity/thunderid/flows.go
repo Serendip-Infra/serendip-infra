@@ -108,79 +108,65 @@ func pageText(id, variant, label string) node {
 	return node{"id": id, "type": "TEXT", "variant": variant, "align": "center", "label": label}
 }
 
-// The page's two forms. ThunderID 1.0.4 looks a person up by one attribute
-// (its #2105), so an email and a username each have a form and a password
-// check of their own, with a link between them. A username can't hold "@"
-// (core/identity), so neither can be mistaken for somebody's other name.
-const (
-	emailPrompt       = "prompt_email"
-	usernamePrompt    = "prompt_credentials"
-	emailAction       = "by_email"
-	useUsernameAction = "use_username"
-	useEmailAction    = "use_email"
-)
+// signInName is what the page's one field is sent as. ThunderID 1.0.4 looks a
+// person up by one attribute (its #2105), but a lookup step can be told which
+// attribute a value of this name stands for. A username can't hold "@"
+// (core/identity), so nobody's username is somebody else's email.
+const signInName = "login_hint"
 
-// passwordFlow asks for the email, or for the username instead, and the
-// password, checks them and is done: no way to use an earlier sign-in, to
-// register or to reset a password.
+// passwordFlow asks for an email or a username and the password, checks them
+// and is done: no way to use an earlier sign-in, to register or to reset a
+// password. What's typed is looked up as an email, then as a username; the
+// password is checked for the person found. Each try looks them up anew.
 func passwordFlow(handle, name, title, button string) map[string]any {
-	form := func(prompt, check, action string, by node, input, kind, other, otherLabel, otherPrompt string) []any {
-		attribute := by["ref"].(string)
-		inputs := func() []any {
-			return []any{flowInput(by["id"].(string), attribute, kind), flowInput(input, "password", "PASSWORD_INPUT")}
-		}
-		page := node{
+	const prompt = "prompt_credentials"
+	lookup := func(id, mode, attribute, next string) node {
+		n := taskNodeWith(id, "IdentifyingExecutor", mode, next)
+		n["properties"] = node{"loginHintAttribute": attribute}
+		return n
+	}
+	// A lookup that finds nobody can only go back to the page, so the email is
+	// first asked about, which always goes on and says what it found.
+	isEmail := lookup("is_email", "check_state", "email", "by_email")
+	byEmail := lookup("by_email", "identify", "email", "credentials_auth")
+	byEmail["onFailure"] = prompt
+	byEmail["condition"] = node{"key": "{{ctx(entityState)}}", "value": "exists", "onSkip": "by_username"}
+	byUsername := lookup("by_username", "identify", "username", "credentials_auth")
+	byUsername["onFailure"] = prompt
+	verify := taskNodeWith("credentials_auth", "CredentialsAuthExecutor", "", "authorization_check", flowInput("input_002", "password", "PASSWORD_INPUT"))
+	verify["onIncomplete"] = prompt
+	return map[string]any{"handle": handle, "name": name, "flowType": "AUTHENTICATION", "nodes": []any{
+		startNode(prompt),
+		node{
 			"id": prompt, "type": "PROMPT",
 			"meta": node{"components": []any{
-				node{"id": prompt + "_image", "type": "IMAGE", "category": "DISPLAY", "resourceType": "ELEMENT", "height": "60", "width": "",
+				node{"id": "image_001", "type": "IMAGE", "category": "DISPLAY", "resourceType": "ELEMENT", "height": "60", "width": "",
 					"src": "{{ meta(application.logoUrl) }}", "alt": "{{ t(signin:images.app_logo.alt) }}"},
-				pageText(prompt+"_title", "HEADING_1", title),
-				node{"id": prompt + "_form", "type": "BLOCK", "components": []any{
-					by,
-					node{"id": input, "ref": "password", "type": "PASSWORD_INPUT", "required": true,
+				pageText("text_001", "HEADING_1", title),
+				node{"id": "block_001", "type": "BLOCK", "components": []any{
+					node{"id": "input_001", "ref": signInName, "type": "TEXT_INPUT", "required": true,
+						"label": "Email or username", "placeholder": "Enter your email or username"},
+					node{"id": "input_002", "ref": "password", "type": "PASSWORD_INPUT", "required": true,
 						"label":       "{{ t(signin:forms.credentials.fields.password.label) }}",
 						"placeholder": "{{ t(signin:forms.credentials.fields.password.placeholder) }}"},
-					node{"id": action, "type": "ACTION", "variant": "PRIMARY", "eventType": "SUBMIT", "label": button},
-				}},
-				node{"id": prompt + "_other", "type": "BLOCK", "components": []any{
-					node{"id": other, "type": "ACTION", "variant": "TEXT", "eventType": "TRIGGER", "label": otherLabel},
+					node{"id": credentialsAction, "type": "ACTION", "variant": "PRIMARY", "eventType": "SUBMIT", "label": button},
 				}},
 			}},
-			"prompts": []any{
-				node{"action": node{"ref": action, "nextNode": check}, "inputs": inputs()},
-				node{"action": node{"ref": other, "nextNode": other + "_clear"}},
-			},
-		}
-		verify := taskNodeWith(check, "CredentialsAuthExecutor", "", "authorization_check", inputs()...)
-		verify["onIncomplete"] = prompt
-		// The page sends what's typed with the switch too, and ThunderID would
-		// keep that password and show the other form without a field for one.
-		// It forgets a password once a step that names it has run. In a sign-in
-		// this step only looks that the client takes people; it lets nobody in.
-		drop := flowInput(input+"_drop", "password", "PASSWORD_INPUT")
-		drop["required"] = false
-		clear := taskNodeWith(other+"_clear", "UserTypeResolver", "", otherPrompt, drop)
-		return []any{page, verify, clear}
-	}
-	nodes := []any{startNode(emailPrompt)}
-	nodes = append(nodes, form(emailPrompt, "email_auth", emailAction,
-		node{"id": "input_email", "ref": "email", "type": "EMAIL_INPUT", "required": true, "label": "Email", "placeholder": "Enter your email"},
-		"input_email_password", "EMAIL_INPUT", useUsernameAction, "Use username instead", usernamePrompt)...)
-	nodes = append(nodes, form(usernamePrompt, "credentials_auth", credentialsAction,
-		node{"id": "input_001", "ref": "username", "type": "TEXT_INPUT", "required": true,
-			"label":       "{{ t(signin:forms.credentials.fields.username.label) }}",
-			"placeholder": "{{ t(signin:forms.credentials.fields.username.placeholder) }}"},
-		"input_002", "TEXT_INPUT", useEmailAction, "Use email instead", emailPrompt)...)
-	nodes = append(nodes,
+			"prompts": []any{node{
+				"action": node{"ref": credentialsAction, "nextNode": "is_email"},
+				"inputs": []any{flowInput("input_001", signInName, "TEXT_INPUT"), flowInput("input_002", "password", "PASSWORD_INPUT")},
+			}},
+		},
+		isEmail, byEmail, byUsername, verify,
 		taskNode("authorization_check", "AuthorizationExecutor", "auth_assert"),
 		taskNode("auth_assert", "AuthAssertExecutor", "end"),
-		endNode())
-	return map[string]any{"handle": handle, "name": name, "flowType": "AUTHENTICATION", "nodes": nodes}
+		endNode(),
+	}}
 }
 
 // signInFlow is the sign-in of the console and the CLI: like ThunderID's
 // default one, by email too, without the links to register and to reset a password
-// that Serendip's clients never had on. Under each form are the privacy and
+// that Serendip's clients never had on. Under the form are the privacy and
 // terms links that are set (spec 040 plan decision 10).
 func signInFlow(links resource.SignInSettingsSpec) map[string]any {
 	f := passwordFlow(signInHandle, "Serendip: sign in",

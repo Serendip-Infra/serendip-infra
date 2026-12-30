@@ -202,8 +202,8 @@ func TestSignInFlow_Links(t *testing.T) {
 				}
 			}
 		}
-		if pages != 2 {
-			t.Errorf("%d pages, want the email's and the username's", pages)
+		if pages != 1 {
+			t.Errorf("%d pages, want one", pages)
 		}
 	}
 }

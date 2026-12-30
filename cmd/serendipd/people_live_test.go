@@ -214,7 +214,7 @@ func TestPeopleAPI_Live(t *testing.T) {
 		must("authorize", err)
 		s := post("/flow/execute", map[string]any{"executionId": u.Query().Get("executionId")})
 		s = post("/flow/execute", map[string]any{"executionId": s["executionId"], "challengeToken": s["challengeToken"], "action": "action_001",
-			"inputs": map[string]string{"username": name, "password": password}})
+			"inputs": map[string]string{"login_hint": name, "password": password}})
 		if str(s, "assertion") == "" {
 			return nil, false
 		}

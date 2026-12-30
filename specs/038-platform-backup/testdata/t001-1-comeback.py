@@ -142,9 +142,7 @@ def sign_in(base, user, password, client="serendip", redirect="http://127.0.0.1:
     _, step, _ = http("POST", base + "/flow/execute", {"executionId": ex})
     src = open(os.path.join(REPO, "providers", "identity", "thunderid", "clients.go"), encoding="utf-8").read()
     action = re.search(r'credentialsAction\s*=\s*"([^"]+)"', src).group(1)
-    if any(a.get("ref") == "use_username" for a in (step.get("data") or {}).get("actions") or []):  # spec 040: the email's form comes first
-        _, step, _ = http("POST", base + "/flow/execute", {"executionId": ex, "challengeToken": step.get("challengeToken"), "action": "use_username"})
-    st, done, _ = http("POST", base + "/flow/execute", {"executionId": ex, "challengeToken": step.get("challengeToken"), "action": action, "inputs": {"username": user, "password": password}})
+    st, done, _ = http("POST", base + "/flow/execute", {"executionId": ex, "challengeToken": step.get("challengeToken"), "action": action, "inputs": {"username": user, "login_hint": user, "password": password}})  # login_hint: spec 040's field for either
     if not isinstance(done, dict) or not done.get("assertion"):
         return None, "credentials not accepted (%d)" % st
     _, cb, _ = http("POST", base + "/oauth2/auth/callback", {"assertion": done["assertion"], "authId": auth})
