@@ -24,6 +24,9 @@ the pages say where. Blocking and signing out still work from here.
 - **User Administrator is a powerful role.** They can make a new password link for
   most people, open it themselves and sign in as that person (RP-378).
 - **AI assistants and agents** can read people and groups, and change nothing.
+- **After an update from before this feature,** look at your custom roles: one that allows `*` or
+  `*/read` now covers people and groups too. If it shouldn't, add `serendip/people/*` and
+  `serendip/groups/*` to what it leaves out (RP-386).
 
 ## Add someone
 

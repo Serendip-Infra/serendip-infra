@@ -62,3 +62,11 @@ Left for later, by the user's choice: a role for one environment name across pro
 ## Checks
 
 `gofmt`, `go vet`, the import check, all Go tests, 1,083 console tests, the type check and `check-copy`. `contract-guardian` reviewed each change under `core/` and `providers/`.
+
+## Security review
+
+2026-12-30, the whole of #741, in three parts: the API and access rules, sign-in and the server's commands, the console with app addresses and staging. **No finding of high or medium severity,** and
+no real secret in the repository.
+- **Two questions the code couldn't settle** became a live test, `TestSomeoneElse_Live`: someone with a password link and a password of their own names another person in the fields they send. 54 tries by the link
+  (nine disguises, at each step, against a victim who had a link and one who never did) changed only their own password. 54 sign-ins, on the sign-in page and where the password is asked again, never became someone else.
+- **Written down:** RP-386, custom roles with a wildcard.

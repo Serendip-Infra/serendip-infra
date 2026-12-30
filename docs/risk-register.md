@@ -422,6 +422,7 @@ about ThunderID and OpenRiti that we reported or asked for is in `docs/upstream/
 | RP-383 | A new password may be the old one | Security | Accepted | Spec 040 T019, 2026-12-30 |
 | RP-384 | Two apps' names can join up to the same address | Correctness, security (low) | Accepted | Spec 040 T019 review, 2026-12-30 |
 | RP-385 | The sign-in service still tells an unknown person from a wrong password, to a program | Security (low) | Accepted | Spec 040 T019, 2026-12-30 |
+| RP-386 | A custom role with a wildcard gains the rights over people and groups when Serendip is updated | Security (low) | Accepted | Spec 040 security review, 2026-12-30 |
 
 ---
 
@@ -8940,3 +8941,11 @@ The text below is the T013 record.
   An operator's own copy of the page's design keeps ThunderID's words, which differ too. The words are for the whole ThunderID, so another app signed in through it gets them (RP-363).
 - **Why accepted:** ThunderID has no setting for it, and Serendip isn't open to the internet yet.
 - **Revisit when:** spec 039 limits failed sign-ins (S1), before anything is public, or ThunderID answers alike.
+
+## RP-386 — A custom role with a wildcard gains the rights over people and groups when Serendip is updated
+
+- **Kind:** security (low). **Status:** Accepted, 2026-12-30 (the security review of spec 040).
+- **What:** a custom role with `*` or `*/read`, made before spec 040, covers the new `serendip/people/*` and `serendip/groups/*` too, everyone's email included. The built-in roles leave them out; a hand-made copy of Contributor doesn't, and at `/` its holders can manage people and groups.
+- **Why accepted:** an Owner wrote the wildcard, and Azure's custom roles work the same way. Owners, and whoever manages access or people, stay out of reach of such a role, and nobody gives more than they may (RP-378 has what remains).
+- **How to see it:** the guide `docs/guides/people-and-groups.md` says what to add to such a role.
+- **Revisit when:** new actions of this weight come: an update could list the custom roles that gain them.
