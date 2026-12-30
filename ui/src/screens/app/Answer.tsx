@@ -4,6 +4,7 @@ import type { AIStatus, Component, Incident, Investigation, OverviewDeployment, 
 import { ActionConfirm } from "../../components/ActionConfirm";
 import { ApiEquivalent } from "../../components/ApiEquivalent";
 import { SidePanel } from "../../components/SidePanel";
+import { copyText } from "../../components/Small";
 import { StatusText } from "../../components/Status";
 import { usePermissions } from "../../hooks/usePermissions";
 import { useNow, usePoll } from "../../hooks/usePoll";
@@ -46,6 +47,14 @@ export function Answer({ project, appId, comp, at, cell, overview, refresh, fail
   const build = failing.build !== undefined;
   const back = cell && !build ? goBackTo(cell)[0] : undefined;
   const tried = cell?.rollingOut ?? runningRef(cell);
+  // What's on the panel, for a chat or a ticket.
+  const said = [
+    `${comp.metadata.name} in ${at.env.name}: ${failing.what}`,
+    failing.meanwhile,
+    !build && tried?.version && `Failing: version ${tried.version}`,
+    !build && back?.version && `Before it: version ${back.version}`,
+    ...lines.map((e) => `${e.time} ${e.instance} ${[e.text, ...e.more].join("\n")}`),
+  ];
   return (
     <SidePanel label="Why it failed" at={-1} total={0} onMove={() => undefined} onClose={onClose}>
       {act.dialog}
@@ -89,6 +98,9 @@ export function Answer({ project, appId, comp, at, cell, overview, refresh, fail
             Roll back to {versionWords(back)}
           </button>
         )}
+        <button type="button" className="button" onClick={() => copyText(said.filter(Boolean).join("\n"), "Reason copied")}>
+          Copy the reason
+        </button>
         <Link className="button" to={build ? page("builds") : page("configuration")}>
           {build ? "Open the build" : "Open configuration"}
         </Link>

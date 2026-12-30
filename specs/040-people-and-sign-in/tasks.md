@@ -304,6 +304,13 @@ browsers on `serendip-t040`, one the administrator's and one the added person's:
 - **Do:** all criteria in `verification.md`; your walk through the pages; one PR.
 - **Verify:** 22 of 22 pass, and you accept the pages.
 
+**From the user's walk on staging** (2026-12-30):
+- [x] A running app read as failing for 17 minutes after the machine started (bug #573): RP-269.
+- [x] Logs: *Copy logs* and *Copy line*; *Copy link to this view* is gone, as the address bar has it.
+- [x] *Why it failed*: *Copy the reason*.
+- [x] The app's page: *Why did it fail?* beside the problem.
+- [ ] A package whose install keeps failing or waits for a machine that's off still says "installing; this can take several minutes". It should say what it waits for.
+
 ## You need to
 
 - Accept the mockup (T015) and walk through the pages (T019).

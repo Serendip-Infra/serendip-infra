@@ -6,7 +6,7 @@ import { LineBars, shortTime } from "../../components/charts/LineBars";
 import { Icon } from "../../components/Icon";
 import { Lines, shortNames } from "../../components/LogView";
 import { RequestError } from "../../components/RequestError";
-import { say } from "../../components/Small";
+import { copyText, say } from "../../components/Small";
 import { WithPanel } from "../../components/SidePanel";
 import { LoadingState } from "../../components/States";
 import { useOptional } from "../../hooks/useOptional";
@@ -47,15 +47,16 @@ function show(change: Record<string, string>) {
   navigate(withQuery(path, q), { replace: true });
 }
 
-function copy(change: Record<string, string>, done: string) {
+/** Copies this page's address, changed. */
+function copyLink(change: Record<string, string>) {
   const { path, query: q } = currentLocation();
   for (const [k, v] of Object.entries(change)) if (v) q.set(k, v);
     else q.delete(k);
-  void navigator.clipboard.writeText(window.location.origin + href(withQuery(path, q))).then(
-    () => say(done),
-    () => say("The browser didn't allow copying"),
-  );
+  copyText(window.location.origin + href(withQuery(path, q)), "Link copied");
 }
+
+/** A line as it's pasted elsewhere: its time, who wrote it, and all of it. */
+const asText = (e: Entry) => `${e.time} ${e.instance} ${[e.text, ...e.more].join("\n")}`;
 const iso = (at: number) => new Date(at).toISOString();
 
 /**
@@ -63,23 +64,8 @@ const iso = (at: number) => new Date(at).toISOString();
  * and stops in between (spec 035 item 54). What's shown is in the address.
  */
 export function LogsPage(p: ObservedProps) {
-  function copyView() {
-    const q = currentLocation().query;
-    const to = Date.now();
-    // The same time for whoever opens it later, not the last hour from then.
-    copy(q.get("from") ? { line: "" } : { from: iso(to - rangeMs(q.get("range") ?? "1h")), to: iso(to) }, "Link copied");
-  }
   return (
-    <Observed
-      {...p}
-      title="Logs"
-      section="logs"
-      actions={
-        <button type="button" className="button" onClick={copyView}>
-          Copy link to this view
-        </button>
-      }
-    >
+    <Observed {...p} title="Logs" section="logs">
       {(at) => <LogsAt key={at.id} at={at} project={p.project} appId={p.app.metadata.id} comp={p.comp} />}
     </Observed>
   );
@@ -165,6 +151,8 @@ function Page({ at, project, appId, comp, stored: canStored }: { at: Place; proj
     return span ? all.filter((r) => r.at >= span.from && r.at <= span.to) : all;
   }, [matching, happened.rows, words, source, level, from, end, span?.from, span?.to]);
 
+  const listed = useMemo(() => rows.filter((r) => r.kind === "line"), [rows]);
+
   // The line that's open, and one to go to.
   const [open, setOpen] = useState<Entry>();
   const [go, setGo] = useState<{ item: Row }>();
@@ -203,7 +191,16 @@ function Page({ at, project, appId, comp, stored: canStored }: { at: Place; proj
   }
 
   const failing = useFailing(at, comp, cell, builds[0]);
-  const [asked, setAsked] = useState(false);
+  // ?why=1 opens the answer at once: the app's own page links here with it.
+  const [asked, setAsked] = useState(query.get("why") === "1");
+  const askedBuild = asked ? failing?.build : undefined;
+  useEffect(() => {
+    if (askedBuild) builtLines.read(askedBuild);
+  }, [askedBuild, builtLines.read]);
+  function closeAnswer() {
+    setAsked(false);
+    if (query.has("why")) show({ why: "" });
+  }
   const search = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const keys = (e: globalThis.KeyboardEvent) => {
@@ -227,7 +224,7 @@ function Page({ at, project, appId, comp, stored: canStored }: { at: Place; proj
   const note = running.note ?? missing;
 
   return (
-    <WithPanel fill panel={asked && failing && <Answer project={project} appId={appId} comp={comp} at={at} cell={cell} overview={overview.data} refresh={overview.refresh} failing={failing} lines={failing.build !== undefined ? telling(builtLines.of(failing.build)) : telling(appEntries, failing.instances)} onLine={around} onClose={() => setAsked(false)} />}>
+    <WithPanel fill panel={asked && failing && <Answer project={project} appId={appId} comp={comp} at={at} cell={cell} overview={overview.data} refresh={overview.refresh} failing={failing} lines={failing.build !== undefined ? telling(builtLines.of(failing.build)) : telling(appEntries, failing.instances)} onLine={around} onClose={closeAnswer} />}>
       {failing && (
         <section className="problem problem--row" aria-label="What's wrong">
           <div>
@@ -235,7 +232,7 @@ function Page({ at, project, appId, comp, stored: canStored }: { at: Place; proj
             {failing.meanwhile && <p>{failing.meanwhile}</p>}
           </div>
           {!asked && (
-            <button type="button" className="button" onClick={() => (failing.build && builtLines.read(failing.build), setAsked(true))}>
+            <button type="button" className="button" onClick={() => setAsked(true)}>
               Why did it fail?
             </button>
           )}
@@ -280,6 +277,9 @@ function Page({ at, project, appId, comp, stored: canStored }: { at: Place; proj
         <button type="button" className={live ? "button log-live log-live--on" : "button log-live"} aria-pressed={live} title={live ? "New lines appear as they're written" : "Show new lines as they're written"} onClick={() => (live ? pause() : resume())}>
           <span className="log-dot" aria-hidden="true" />
           {live ? "Live" : "Paused"}
+        </button>
+        <button type="button" className="button" disabled={listed.length === 0} title="Copy the lines listed below" onClick={() => copyText(listed.map(asText).join("\n"), listed.length === 1 ? "1 line copied" : `${listed.length.toLocaleString("en")} lines copied`)}>
+          Copy logs
         </button>
       </div>
       <LineBars bars={parts} readFrom={readFrom} chosen={apart ? undefined : span} now={!apart && pausedAt === undefined} onChoose={(b) => (b ? (pause(), show({ from: iso(b.from), to: iso(b.to) })) : show({ from: "", to: "" }))} />
@@ -382,7 +382,7 @@ function LineRow({ e, from, words, open, filtered, onOpen, onAround }: { e: Entr
     all[all.indexOf(ev.currentTarget) + by]?.focus();
   }
   // A link to a line holds the time around it, so it's found again when it's no longer in the last hour.
-  const link = () => copy({ line: lineKey(e), from: iso(e.at - 5 * 60_000), to: iso(e.at + 5 * 60_000), q: "", level: "", source: e.source === "build" ? "build" : "" }, "Link copied");
+  const link = () => copyLink({ why: "", line: lineKey(e), from: iso(e.at - 5 * 60_000), to: iso(e.at + 5 * 60_000), q: "", level: "", source: e.source === "build" ? "build" : "" });
   return (
     <div>
       <button type="button" className={`log-row${e.level ? ` log-row--${e.level}` : ""}`} aria-expanded={open} onClick={onOpen} onKeyDown={keys}>
@@ -400,6 +400,9 @@ function LineRow({ e, from, words, open, filtered, onOpen, onAround }: { e: Entr
         <div className="log-more">
           <span>{new Date(e.at).toLocaleString()}</span>
           <span translate="no">{e.instance}</span>
+          <button type="button" className="button" onClick={() => copyText(asText(e), "Line copied")}>
+            Copy line
+          </button>
           <button type="button" className="button" onClick={link}>
             Copy link to this line
           </button>

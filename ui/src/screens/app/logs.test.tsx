@@ -161,6 +161,43 @@ describe("an app's logs", () => {
     expect(await screen.findByText(/That line isn't kept any more/)).toBeTruthy();
   });
 
+  it("copies the lines listed, or one of them, as text", async () => {
+    const lines = [line(10, "GET / 200"), line(9, "Error: cart is empty"), line(9, "    at pay (cart.js:3)")];
+    mock({ live: lines });
+    open();
+    await screen.findByText("Error: cart is empty");
+    fireEvent.click(screen.getByRole("button", { name: "Copy logs" }));
+    expect(copied).toBe([`${lines[0]!.time} web-1 GET / 200`, `${lines[1]!.time} web-1 Error: cart is empty`, "    at pay (cart.js:3)"].join("\n"));
+    expect(await screen.findByText("2 lines copied")).toBeTruthy();
+    // Only what the filters leave.
+    fireEvent.change(screen.getByLabelText("Find in logs"), { target: { value: "GET" } });
+    await waitFor(() => expect(document.querySelectorAll(".log-row").length).toBe(1));
+    fireEvent.click(screen.getByRole("button", { name: "Copy logs" }));
+    expect(copied).toBe(`${lines[0]!.time} web-1 GET / 200`);
+    fireEvent.change(screen.getByLabelText("Find in logs"), { target: { value: "nothing like it" } });
+    await screen.findByText("No lines match.");
+    expect((screen.getByRole("button", { name: "Copy logs" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Find in logs"), { target: { value: "" } });
+    fireEvent.click(await screen.findByRole("button", { name: /cart is empty/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Copy line" }));
+    expect(copied).toBe(`${lines[1]!.time} web-1 Error: cart is empty\n    at pay (cart.js:3)`);
+    // The page's own address needs no button.
+    expect(screen.queryByRole("button", { name: /this view/ })).toBeNull();
+  });
+
+  it("opens the answer from the app's own page, and copies the reason", async () => {
+    const built = line(61, "npm ERR! missing script: build", "builder");
+    mock({ live: [line(10, "GET / 200")], routes: { "/v1/components/c1/builds": [build], "/v1/builds/b1/logs?tailLines=1000": { lines: [built] } } });
+    open("&why=1");
+    const panel = await screen.findByRole("complementary", { name: "Why it failed" });
+    await within(panel).findByText("npm ERR! missing script: build");
+    fireEvent.click(within(panel).getByRole("button", { name: "Copy the reason" }));
+    expect(copied).toBe(`web in development: The last build failed.\nNothing was deployed.\n${built.time} builder npm ERR! missing script: build`);
+    fireEvent.click(within(panel).getByRole("button", { name: /Close/ }));
+    await waitFor(() => expect(query().has("why")).toBe(false));
+    expect(screen.queryByRole("complementary", { name: "Why it failed" })).toBeNull();
+  });
+
   it("finds a linked line that has more after it than is read at once", async () => {
     const wanted = line(200, "Error: cart is empty");
     mock({ live: [line(1, "GET / 200")] });
