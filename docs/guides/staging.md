@@ -103,6 +103,15 @@ unless a Tailscale access rule says otherwise. When staging is deleted, remove `
 3. Follow "Moving an install to another release" in `../architecture/operations.md`. Sign-in and the
    console stop for under a minute.
 
+## Backups
+
+Serendip backs itself up every day at 10:00 (Sri Lanka time) to the Cloudflare R2 bucket `serendip-stage-backup`, vault `stage-r2`, and
+keeps 7. Sign-in and Secrets stop for about 15 seconds. If the machines are off at 10:00, there's no backup until they're on.
+Apps' volumes aren't in it.
+
+- **The recovery kit** opens every backup, and every Secret in it. Keep it in a password manager, not only on the PC, and never in this repository.
+- **When staging is deleted,** empty and delete the bucket, and revoke the R2 token `serendip-stage-backup`.
+
 ## Certificates
 
 Let's Encrypt checks the domain through Cloudflare's DNS, so nothing has to reach the cluster from
