@@ -44,7 +44,8 @@ address; Serendip checks the person on each request and passes it on under their
 11. **Rights.** Reader at `/`: read, without Secrets. Owner at `/`: create and change, still under ADR 0035's protection, which must be on
     `enforce`: an updated install still on `report` gets reading only, and is told why. Refused for everyone, because the constitution asks for an
     Approval even from people: deleting anything but a pod that its controller replaces, scaling to zero by any verb, evicting, draining, and
-    impersonation. The refusal names where to do it in Serendip. A shell or a port-forward needs a password from the last 5 minutes. Assistants
+    impersonation. The refusal names where to do it in Serendip. Restarting a
+    Deployment, scaling to one or more, editing, applying, logs and rolling back all work (the user asked, 2026-12-30). A shell or a port-forward needs a password from the last 5 minutes. Assistants
     and Workload Identities: nothing.
 
 ## Interfaces and types
@@ -62,6 +63,7 @@ address; Serendip checks the person on each request and passes it on under their
 
 - **The preference is only that:** the scheduler may still place a pod elsewhere on a full machine. The Nodes page shows it.
 - **OpenChoreo owns the Deployments.** Readiness, spreading and restarts must go through what it renders, or it puts them back. T001 tries this first.
+  Seen on staging, 2026-12-30: a restart by `kubectl` isn't refused or undone, and one request in 40 failed (503) while it ran, with no readiness check.
 - **Two members for some minutes** during promotion: losing either then stops Kubernetes. Said before the Approval.
 - **An Owner can make a Kubernetes credential** that outlives their role. In the risk register, and seen in Activity.
 - **Long watches** through Serendip cost memory for each open `kubectl`. Measured in T001 and limited.

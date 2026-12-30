@@ -1,8 +1,8 @@
 # Spec 042: What cloud machines cost
 
-Status: Draft, 2026-12-30. Waiting for the user's review.
+Status: Approved by the user, 2026-12-30, with the answers at the end.
 
-Order: to be chosen by the user. Suggested: after spec 041's trials, beside its console work. It adds to spec 030, which left "cloud billing
+Order: beside spec 041. It adds to spec 030, which left "cloud billing
 imports" out.
 
 Azure analogue: **Cost Management**: cost analysis from the meters' prices, and the invoice it's checked against.
@@ -54,14 +54,16 @@ What it teaches:
 7. **Credits.** A free trial's credit: the amount and its end date, how much is left by Serendip's figure, and when it runs out at the present
    pace. An alert before that, through the budgets that exist.
 8. **What a size costs:** the cost an hour now, and what a stopped machine still costs, on the Costs page.
-9. The console, the CLI, the API and assistants alike (constitution 7). Only an Owner at `/` sees or changes any of it, as today.
+9. **Another currency for reading.** Costs are kept in one currency. The Costs page can also show them in another, such as LKR or EUR, at a rate the
+   person types with its date, and says so beside the figures. Budgets and bills stay in the one they were entered in.
+10. The console, the CLI, the API and assistants alike (constitution 7). Only an Owner at `/` sees or changes any of it, as today.
 
 ### Out
 
 - **Reading the bill from Google by itself.** That needs its billing export to BigQuery and a key kept in Serendip. A later step, if entering one
   number a month proves too much.
 - AWS and Azure price lists. Their machines can be entered by hand.
-- Discounts for long use, network traffic by app, uploads to the internet, currency conversion, invoices.
+- Discounts for long use, network traffic by app, uploads to the internet, exchange rates fetched by Serendip, invoices.
 - Turning machines on or off to save money.
 
 ## Affected resources and capabilities
@@ -83,10 +85,11 @@ What it teaches:
 7. The credit's end is forecast from the last 7 days, and an alert comes before it runs out.
 8. A one-machine install that enters nothing sees no change, and idle memory doesn't grow measurably (constitution 4).
 9. Someone who isn't an Owner at `/` sees none of it.
-10. The user has compared the Costs page with Google's billing page, and accepts it.
+10. Shown in another currency, every figure is the kept one times the rate, with the rate and its date beside it.
+11. The user has compared the Costs page with Google's billing page, and accepts it.
 
-## Questions for the user
+## Answered by the user, 2026-12-30
 
-1. **The order:** beside spec 041 (suggested), or before it?
-2. **The bill:** is typing Google's total in once a month fine to begin with?
-3. **Currency:** US dollars for staging? It can't be changed once the first cost is entered.
+1. **The order:** beside spec 041.
+2. **The bill:** Google's total is typed in once a month, to begin with.
+3. **Currency:** US dollars for staging. LKR, EUR and others are a conversion for reading (item 9).

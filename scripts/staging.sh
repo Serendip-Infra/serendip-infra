@@ -7,13 +7,14 @@
 #   scripts/staging.sh up [1-7]      starts machines until that many run (default 7)
 #   scripts/staging.sh down [0-6]    stops machines until that many run (default 0: everything)
 #   scripts/staging.sh idle          sets up the scaling by use on stage-1 (restarts it the first time)
+#   scripts/staging.sh button OWNER/REPO  lets that GitHub repository's main branch start stage-1
 #   scripts/staging.sh status        what runs, and an estimate of what it has cost
 #   scripts/staging.sh tunnel        SSH to each machine on localhost:2241 to 2247, until Ctrl+C
 #   scripts/staging.sh delete --yes  deletes the machines, their disks and the network
 #
-# By itself, Google starts the main machine on weekdays at 09:00 and stops all
-# of them every day at 19:00 (Asia/Colombo). staging-idle.py, on stage-1, starts
-# and stops the workers by use.
+# Nothing starts by itself. Google stops all of them every day at 19:00
+# (Asia/Colombo). staging-idle.py, on stage-1, starts and stops the workers by
+# use, and stops stage-1 last.
 # Stopped machines still cost their disks. The main machine is the only control
 # plane, so scaling to one works. stage-1 always stays on longest, stage-7 shortest.
 set -euo pipefail
@@ -28,6 +29,8 @@ NET=serendip-stage
 ROLE=serendipStageSchedule
 SCALER=serendip-stage-scaler
 SCALER_ROLE=serendipStageScaler
+BUTTON=serendip-stage-button
+BUTTON_ROLE=serendipStageButton
 VMS=(stage-1 stage-2 stage-3 stage-4 stage-5 stage-6 stage-7)
 
 g() { "$GCLOUD" --project="$PROJECT" --quiet "$@"; }
@@ -61,16 +64,13 @@ create() {
 	[ -n "$(g iam roles list --project="$PROJECT" --filter="name~/$ROLE$" --format='value(name)')" ] ||
 		g iam roles create $ROLE --project="$PROJECT" --title='Serendip staging schedule' --permissions=compute.instances.start,compute.instances.stop --stage=GA --format='value(name)'
 	g projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:service-$number@compute-system.iam.gserviceaccount.com" --role="projects/$PROJECT/roles/$ROLE" --condition=None --format=none
-	have resource-policies $NET-main || g compute resource-policies create instance-schedule $NET-main --region="$REGION" --timezone="$TZ_NAME" --vm-start-schedule='0 9 * * 1-5' --vm-stop-schedule='0 19 * * *'
 	have resource-policies $NET-workers || g compute resource-policies create instance-schedule $NET-workers --region="$REGION" --timezone="$TZ_NAME" --vm-stop-schedule='0 19 * * *'
-	local i=0 vm policy
+	local i=0 vm
 	for vm in "${VMS[@]}"; do
-		policy=$NET-workers
-		[ "$vm" = stage-1 ] && policy=$NET-main
 		if ! have instances "$vm"; then
 			g compute instances create "$vm" --zone="$ZONE" --machine-type="$(type_of "$vm")" --subnet=$NET --private-network-ip="10.77.0.$((10 + i))" --no-address \
 				--image-family=ubuntu-2404-lts-amd64 --image-project=ubuntu-os-cloud --boot-disk-size="$(disk_of "$vm")GB" --boot-disk-type=pd-balanced \
-				--no-service-account --no-scopes --resource-policies="$policy" --metadata=block-project-ssh-keys=TRUE,ssh-keys="ubuntu:$(cut -d' ' -f1,2 "$KEY")" --format='value(name,status)'
+				--no-service-account --no-scopes --resource-policies=$NET-workers --metadata=block-project-ssh-keys=TRUE,ssh-keys="ubuntu:$(cut -d' ' -f1,2 "$KEY")" --format='value(name,status)'
 		fi
 		i=$((i + 1))
 	done
@@ -140,6 +140,27 @@ idle() {
 	say "stage-1 scales the workers by use"
 }
 
+# button lets GitHub Actions, on the main branch of one repository, start and
+# look at stage-1. No key: Google checks GitHub's own signed token for each run.
+button() {
+	local repo=${1:-} id number pool
+	[[ "$repo" == */* ]] || die "button takes OWNER/REPO"
+	id=$(gh api "repos/$repo" --jq .id) || die "can't read $repo"
+	number=$(g projects describe "$PROJECT" --format='value(projectNumber)' | tr -d '\r')
+	g services enable iam.googleapis.com sts.googleapis.com
+	[ -n "$(g iam roles list --project="$PROJECT" --filter="name~/$BUTTON_ROLE$" --format='value(name)')" ] ||
+		g iam roles create $BUTTON_ROLE --project="$PROJECT" --title='Serendip staging button' --permissions=compute.instances.start,compute.instances.get --stage=GA --format='value(name)'
+	[ -n "$(g iam workload-identity-pools list --location=global --filter="name~/$BUTTON$" --format='value(name)')" ] ||
+		g iam workload-identity-pools create $BUTTON --location=global --display-name='Staging button'
+	[ -n "$(g iam workload-identity-pools providers list --workload-identity-pool=$BUTTON --location=global --format='value(name)')" ] ||
+		g iam workload-identity-pools providers create-oidc github --workload-identity-pool=$BUTTON --location=global --issuer-uri=https://token.actions.githubusercontent.com \
+			--attribute-mapping='google.subject=assertion.sub,attribute.repository_id=assertion.repository_id' \
+			--attribute-condition="assertion.repository_id == '$id' && assertion.ref == 'refs/heads/main' && assertion.event_name == 'workflow_dispatch'"
+	pool=projects/$number/locations/global/workloadIdentityPools/$BUTTON
+	g compute instances add-iam-policy-binding stage-1 --zone="$ZONE" --member="principalSet://iam.googleapis.com/$pool/attribute.repository_id/$id" --role="projects/$PROJECT/roles/$BUTTON_ROLE" --format=none
+	say "provider: $pool/providers/github"
+}
+
 status() {
 	g compute instances list --filter='name~^stage-' --sort-by=name --format='table(name,status,machineType.basename(),networkInterfaces[0].networkIP:label=ADDRESS)'
 	# The audit log keeps every start and stop for 400 days, the schedule's too.
@@ -199,11 +220,13 @@ delete() {
 	fi
 	if [ -n "$(g iam service-accounts list --filter="email~^$SCALER@" --format='value(email)')" ]; then g iam service-accounts delete "$SCALER@$PROJECT.iam.gserviceaccount.com"; fi
 	if [ -n "$(g iam roles list --project="$PROJECT" --filter="name~/$SCALER_ROLE$" --format='value(name)')" ]; then g iam roles delete $SCALER_ROLE --project="$PROJECT" --format=none; fi
+	if [ -n "$(g iam workload-identity-pools list --location=global --filter="name~/$BUTTON$" --format='value(name)')" ]; then g iam workload-identity-pools delete $BUTTON --location=global; fi
+	if [ -n "$(g iam roles list --project="$PROJECT" --filter="name~/$BUTTON_ROLE$" --format='value(name)')" ]; then g iam roles delete $BUTTON_ROLE --project="$PROJECT" --format=none; fi
 	say "left in the project:"
 	for vm in instances disks addresses; do g compute $vm list --format='value(name)'; done
 }
 
 case "${1:-}" in
-create | scale | up | down | idle | status | tunnel | delete) "$@" ;;
+create | scale | up | down | idle | button | status | tunnel | delete) "$@" ;;
 *) sed -n '2,/^set -euo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

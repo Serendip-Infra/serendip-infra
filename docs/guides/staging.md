@@ -15,8 +15,9 @@ It's deleted by **2027-03-05**, before the Google trial ends (about 2027-03-07; 
 ## After restarting your PC
 
 1. **Tailscale:** its icon near the clock must say Connected. If it doesn't, open Tailscale and connect.
-2. **Is it on?** On weekdays from 09:00 to 19:00 (Sri Lanka time) stage-1 is on by itself: go to step 4.
-3. **Otherwise start it,** in Git Bash:
+2. **Start it with the button:** in the private GitHub repository `Yasindu007/serendip-stage-button`, Actions → *Start staging* → **Run
+   workflow**. It works from a phone too. The site answers about 4 minutes later: go to step 4.
+3. **Or from this PC,** in Git Bash:
 
    ```
    cd /d/serendip-infra
@@ -70,13 +71,12 @@ sums came within 5%. Google's own page is a day or two late.
 
 | When | What happens |
 |---|---|
-| Weekdays at 09:00, Sri Lanka time | stage-1 starts |
 | Somebody uses the site | The workers start, up to the size you last chose with `scale` |
 | Nobody has used it for an hour | Apps move to stage-1, and the workers stop |
 | Nobody has used it for four hours | stage-1 stops too |
-| Every day at 19:00 | Everything stops |
+| Every day at 19:00, Sri Lanka time | Everything stops |
 
-**When everything is off, opening the site doesn't start it:** nothing is on to notice. Use `scale 7`, or wait for 09:00 on a weekday.
+**When everything is off, opening the site doesn't start it:** nothing is on to notice. Use the button or `scale 7`.
 A console tab in front counts as use; one in the background doesn't.
 
 A stopped worker shows as not Ready, and Home says it's unhealthy: that's expected. Its apps start on a machine that's on within a few
@@ -86,6 +86,10 @@ minutes, and it takes apps again when it's back. An app with a volume on it wait
 version there, with Tailscale on: `scripts/staging.sh idle`. The times are in `/etc/default/staging-idle` (`WORKERS_AFTER` and
 `ALL_AFTER`, in minutes); to turn it off, `sudo systemctl disable --now staging-idle`. For this stage-1 has a Google account that can
 start, stop and look at the six workers, and nothing else.
+
+**The button** may start stage-1 and see its status, nothing else. No key is stored: Google checks the token GitHub signs for each run, and accepts
+only that repository's main branch, started by hand. Whoever may write to the repository can press it. It was set up by
+`scripts/staging.sh button Yasindu007/serendip-stage-button`; `delete` takes the permission away, and the repository is then deleted by hand.
 
 ## Opening it
 
@@ -123,7 +127,7 @@ unless a Tailscale access rule says otherwise. When staging is deleted, remove `
 ## Backups
 
 Serendip backs itself up every day at 10:00 (Sri Lanka time) to the Cloudflare R2 bucket `serendip-stage-backup`, vault `stage-r2-2`, and
-keeps 7. Sign-in and Secrets stop for about 15 seconds. If the machines are off at 10:00, there's no backup until they're on.
+keeps 7. Sign-in and Secrets stop for about 15 seconds. If staging is off at 10:00, there's no backup that day.
 Apps' volumes aren't in it.
 
 - **The recovery kit** opens every backup, and every Secret in it. Keep it in a password manager, not only on the PC, and never in this repository.

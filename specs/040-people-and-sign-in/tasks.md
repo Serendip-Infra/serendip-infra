@@ -328,5 +328,5 @@ browsers on `serendip-t040`, one the administrator's and one the added person's:
 
 ## You need to
 
-- Accept the mockup (T015) and walk through the pages (T019).
+- Accept the mockup (T015) and walk through the pages (T019). Done: People, Groups and Your account accepted, 2026-12-30.
 - Before T018: allow the Google Cloud cost, and add the DNS records I give you for the domain.
