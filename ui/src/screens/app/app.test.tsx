@@ -214,6 +214,7 @@ describe("an app in one environment", () => {
     open(`${base}?env=stg`);
     const box = await screen.findByRole("region", { name: "What's wrong" });
     await within(box).findByText("Version 30 didn't start. It stops right after starting, with code 1. It has restarted 6 times.");
+    expect((await within(box).findByRole("link", { name: "Why did it fail?" })).getAttribute("href")).toMatch(/\/logs\?(.*&)?why=1/);
     expect(await within(box).findByText("Error: connection refused (db:5432)")).toBeTruthy();
     expect(box.textContent).toContain("Version 29 is still running. Started 14 min");
     // The platform's own words wait in the details.
@@ -458,6 +459,7 @@ describe("what's wrong, in words", () => {
     docs["/v1/deployments/d-stg/runtime"] = { objects: [pod("web-old-1", "Healthy"), pod("web-new-1", "Progressing", "Unschedulable: 0/1 nodes are available: 1 Insufficient memory.")] };
     open(`${base}?env=stg`);
     const box = await screen.findByRole("region", { name: "What's wrong" });
+    expect(within(box).queryByRole("link", { name: "Why did it fail?" })).toBeNull(); // it waits, it didn't fail
     expect(box.textContent).toMatch(/^Version 31 hasn't started yet. There's no room for it: no machine has enough memory free. It starts once there is.Version 30 is still running. The wait started/);
   });
 

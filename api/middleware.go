@@ -75,7 +75,7 @@ func RequestIDFromContext(ctx context.Context) string {
 // It looks up no agent sponsors: use it for people and API keys. NewServer
 // wires the full middleware, which records an agent's sponsor (spec 018).
 func AuthMiddleware(apiKeys map[string]string, authn identity.Authenticator) func(http.Handler) http.Handler {
-	return authMiddleware(apiKeys, authn, nil, nil, nil, nil, nil, nil, nil)
+	return authMiddleware(apiKeys, authn, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 }
 
 // authMiddleware is AuthMiddleware plus, when console is non-nil, the
@@ -108,7 +108,14 @@ func AuthMiddleware(apiKeys map[string]string, authn identity.Authenticator) fun
 // node:<name>. It's read on every request, so a revoked one is 401 at
 // once; a node token never goes on to the identity provider. nodeGate
 // then keeps it to its own Node's agent routes.
-func authMiddleware(apiKeys map[string]string, authn identity.Authenticator, console *Console, principals *sqlite.PrincipalRegistry, sponsorOf func(ctx context.Context, agentID string) (string, error), runs *runSessions, nodes nodeResolver, setup *setupCodes, recordRefused dbForAudit) func(http.Handler) http.Handler {
+//
+// authn refuses a person who is blocked or was signed out everywhere (spec
+// 040, identity.Access.Guard), and console does for its sessions: such a
+// request is 401 and leaves no trace of the caller.
+//
+// A person's groups are members' answer (spec 040), read at every request,
+// for a run token's claimant too; nil takes the names in their token.
+func authMiddleware(apiKeys map[string]string, authn identity.Authenticator, console *Console, principals *sqlite.PrincipalRegistry, sponsorOf func(ctx context.Context, agentID string) (string, error), runs *runSessions, nodes nodeResolver, setup *setupCodes, recordRefused dbForAudit, members *identity.Memberships, access *identity.Access) func(http.Handler) http.Handler {
 	person := func(ctx context.Context, p identity.Principal) (context.Context, error) {
 		if p.Kind == identity.KindAgent {
 			id := identity.AgentID(p)
@@ -126,8 +133,15 @@ func authMiddleware(apiKeys map[string]string, authn identity.Authenticator, con
 			}
 			return ctx, nil
 		}
-		recordSeen(ctx, principals, sqlite.KnownPrincipal{Type: resource.PrincipalPerson, ID: p.Subject, DisplayName: p.Name, Groups: p.Groups})
-		ctx = withCaller(ctx, personPrincipal(p))
+		caller, groups := personPrincipal(ctx, members, p)
+		if !caller.GroupsUnknown { // or what was last seen would be lost
+			names := make(map[string]string, len(groups))
+			for _, g := range groups {
+				names[g.ID] = g.Name
+			}
+			recordSeen(ctx, principals, sqlite.KnownPrincipal{Type: resource.PrincipalPerson, ID: p.Subject, DisplayName: p.Name, Groups: caller.Groups, GroupNames: names})
+		}
+		ctx = withCaller(ctx, caller)
 		ctx = audit.WithSubject(audit.WithActor(ctx, identity.Actor(p)), p.Subject)
 		if p.Via != "" {
 			// A person acting through an AI assistant (spec 021): audited as
@@ -138,6 +152,9 @@ func authMiddleware(apiKeys map[string]string, authn identity.Authenticator, con
 	}
 	// serve resolves p and runs next, or answers 503 when it can't.
 	serve := func(w http.ResponseWriter, r *http.Request, next http.Handler, ctx context.Context, p identity.Principal) {
+		if s := signInFrom(ctx); s != nil {
+			s.person, s.access = p.Subject, access
+		}
 		ctx, err := person(ctx, p)
 		if err != nil {
 			reqID := audit.RequestIDFrom(r.Context())
@@ -207,7 +224,7 @@ func authMiddleware(apiKeys map[string]string, authn identity.Authenticator, con
 					WriteProblem(w, http.StatusUnauthorized, "unauthorized", "missing or invalid bearer token", reqID)
 					return
 				}
-				next.ServeHTTP(w, r.WithContext(s.identity(r.Context())))
+				next.ServeHTTP(w, r.WithContext(s.identity(r.Context(), members)))
 				return
 			}
 			if actor, ok := apiKeys[token]; ok {
@@ -239,6 +256,12 @@ func authMiddleware(apiKeys map[string]string, authn identity.Authenticator, con
 				case errors.Is(err, reconcile.ErrProviderNotReady):
 					WriteProblem(w, http.StatusServiceUnavailable, "identity provider not ready",
 						"the bearer token can't be verified yet; retry later", reqID)
+					return
+				case errors.Is(err, identity.ErrBlocked):
+					WriteProblem(w, http.StatusUnauthorized, "unauthorized", "you're blocked from Serendip; ask an administrator", reqID)
+					return
+				case errors.Is(err, identity.ErrSignedOut):
+					WriteProblem(w, http.StatusUnauthorized, "unauthorized", "you were signed out everywhere; sign in again", reqID)
 					return
 				default:
 					log.Printf("api: bearer token rejected (request %s): %v", reqID, err)

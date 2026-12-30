@@ -100,5 +100,9 @@
   {
     "reason": "A delete's dialog works out what goes with it from the graph's children and dependents, which also gives the names.",
     "operations": ["GET /v1/graph/{kind}/{id}/blast-radius"]
+  },
+  {
+    "reason": "The privacy and terms links are set once, with the CLI (serendip signin settings set): two links aren't worth a settings page. Everyone sees them, from GET /v1/session.",
+    "operations": ["GET /v1/signin/settings", "PUT /v1/signin/settings"]
   }
 ]

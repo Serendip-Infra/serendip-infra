@@ -33,8 +33,18 @@ type AuthorizationHandler struct {
 	// directory, when set, answers who can be granted a role and a
 	// person's current groups live; nil means sign-ins are the only source.
 	directory    identity.Directory
+	members      *identity.Memberships
 	exists       func(ctx context.Context, kind resource.Kind, id string) (bool, error)
 	recordDenied dbForAudit
+	// cancelLinks ends the unused password links of whoever is about to get a
+	// role, and ownersRemain refuses a loss that leaves no person as Owner
+	// (directoryAdmin; spec 040). Both may be nil.
+	cancelLinks  func(ctx context.Context, to ...resource.PrincipalRef) (int, error)
+	ownersRemain func(ctx context.Context, loss policy.Loss) error
+	// blocked says whether a person is blocked; may be nil.
+	blocked func(person string) bool
+	// removing says whether any of these is being removed; may be nil.
+	removing func(ctx context.Context, any ...resource.Scope) (bool, error)
 	// workload finds the Deployment holding a workload principal ID
 	// (store.ErrNotFound when none), workloads lists those whose identity
 	// is on, and ancestors walks the ownership graph up: a workload's
@@ -67,12 +77,15 @@ func (h *AuthorizationHandler) Register(mux Mux) {
 // server will accept, without restating the rule (spec 018).
 // AssignableToWorkloads is the same for workload principals: whether the
 // role is in policy.WorkloadAssignableRoles (spec 036). A custom role never
-// is.
+// is. AssignableToPeople and WholePlatformOnly (given only at "/") are the
+// same for a person's or a group's role (spec 040).
 type roleDefinitionView struct {
 	resource.RoleDefinition
 	BuiltIn               bool `json:"builtIn"`
 	AssignableToAgents    bool `json:"assignableToAgents"`
 	AssignableToWorkloads bool `json:"assignableToWorkloads"`
+	AssignableToPeople    bool `json:"assignableToPeople"`
+	WholePlatformOnly     bool `json:"wholePlatformOnly,omitempty"`
 }
 
 func builtInView(id string, spec resource.RoleDefinitionSpec) roleDefinitionView {
@@ -81,11 +94,13 @@ func builtInView(id string, spec resource.RoleDefinitionSpec) roleDefinitionView
 		BuiltIn:               true,
 		AssignableToAgents:    policy.AgentMayHold(spec),
 		AssignableToWorkloads: slices.Contains(policy.WorkloadAssignableRoles, id),
+		AssignableToPeople:    policy.PersonMayHold(id),
+		WholePlatformOnly:     policy.RootOnly(id),
 	}
 }
 
 func customView(d resource.RoleDefinition) roleDefinitionView {
-	return roleDefinitionView{RoleDefinition: d, AssignableToAgents: policy.AgentMayHold(d.Spec)}
+	return roleDefinitionView{RoleDefinition: d, AssignableToAgents: policy.AgentMayHold(d.Spec), AssignableToPeople: true}
 }
 
 func (h *AuthorizationHandler) listDefinitions(w http.ResponseWriter, r *http.Request) {
@@ -221,6 +236,25 @@ func (h *AuthorizationHandler) updateDefinition(w http.ResponseWriter, r *http.R
 	if d.Spec.RoleName != current.Spec.RoleName || !reflect.DeepEqual(d.Spec.Permissions, current.Spec.Permissions) || !slices.Equal(d.Spec.AssignableScopes, current.Spec.AssignableScopes) {
 		if err := h.engine.CheckRedefine(ctx, caller, id, d.Spec); err != nil {
 			h.refuse(w, r, resource.KindRoleDefinition, id, err)
+			return
+		}
+	}
+	if h.cancelLinks != nil && d.Metadata.ResourceVersion == current.Metadata.ResourceVersion && !reflect.DeepEqual(d.Spec.Permissions, current.Spec.Permissions) {
+		// Whoever has the role may be about to get more access, as when
+		// they're given one.
+		all, err := h.engine.Assignments(ctx)
+		if err != nil {
+			writeStoreErr(w, r, err)
+			return
+		}
+		var holders []resource.PrincipalRef
+		for _, a := range all {
+			if a.Spec.RoleDefinitionID == id {
+				holders = append(holders, a.Spec.Principal)
+			}
+		}
+		if _, err := h.cancelLinks(ctx, holders...); err != nil {
+			writeStoreErr(w, r, fmt.Errorf("cancel password links: %w", err))
 			return
 		}
 	}
@@ -386,6 +420,13 @@ func (h *AuthorizationHandler) createAssignment(w http.ResponseWriter, r *http.R
 		writeStoreErr(w, r, err)
 		return
 	}
+	// Read before the lock, which a slow directory mustn't hold; answered
+	// after the decision, as for a workload below.
+	var groupName string
+	var groupErr error
+	if a.Spec.Principal.Type == resource.PrincipalGroup {
+		groupName, groupErr = h.assignedGroup(ctx, a.Spec.Principal.ID)
+	}
 	unlock := h.engine.LockAssignments()
 	defer unlock()
 	if !h.scopeExists(w, r, a.Spec.Scope) {
@@ -407,6 +448,16 @@ func (h *AuthorizationHandler) createAssignment(w http.ResponseWriter, r *http.R
 		h.refuse(w, r, resource.KindRoleAssignment, "", err)
 		return
 	}
+	// Until groups go by ID (the one-time move hasn't succeeded yet), neither
+	// a name nor an ID would be right to keep.
+	if a.Spec.Principal.Type == resource.PrincipalGroup && h.members != nil && !h.members.IsByID() {
+		WriteProblem(w, http.StatusServiceUnavailable, "not ready", "roles can't be given to groups until the identity provider's groups have been read; retry later", audit.RequestIDFrom(ctx))
+		return
+	}
+	if groupErr != nil {
+		writeStoreErr(w, r, groupErr)
+		return
+	}
 	// Decided first (CheckAssign), so only a caller who may assign here
 	// learns whether the workload exists.
 	if a.Spec.Principal.Type == resource.PrincipalWorkload {
@@ -420,6 +471,25 @@ func (h *AuthorizationHandler) createAssignment(w http.ResponseWriter, r *http.R
 			return
 		}
 	}
+	if h.removing != nil {
+		gone, err := h.removing(ctx, directoryScopes(a.Spec.Principal)...)
+		if err != nil {
+			writeStoreErr(w, r, err)
+			return
+		}
+		if gone {
+			conflict(w, r, "the person or group is being removed, so it can't be given a role")
+			return
+		}
+	}
+	// Before the role is given, or whoever has the link could use it.
+	cancelled := 0
+	if h.cancelLinks != nil {
+		if cancelled, err = h.cancelLinks(ctx, a.Spec.Principal); err != nil {
+			writeStoreErr(w, r, fmt.Errorf("cancel password links: %w", err))
+			return
+		}
+	}
 	if a.Metadata.Name == "" {
 		a.Metadata.Name = string(a.Spec.Principal.Type) + "-" + a.Spec.Principal.ID
 	}
@@ -429,7 +499,33 @@ func (h *AuthorizationHandler) createAssignment(w http.ResponseWriter, r *http.R
 		writeStoreErr(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, created)
+	if groupName != "" { // its name, for lists, before any member signs in
+		recordSeen(ctx, h.principals, sqlite.KnownPrincipal{Type: resource.PrincipalGroup, ID: a.Spec.Principal.ID, DisplayName: groupName})
+	}
+	writeJSON(w, http.StatusCreated, createdAssignment{RoleAssignment: created, PasswordLinksCancelled: cancelled})
+}
+
+// directoryScopes are the person or group that p is, and its sponsor.
+func directoryScopes(p resource.PrincipalRef) (out []resource.Scope) {
+	switch p.Type {
+	case resource.PrincipalPerson:
+		out = append(out, resource.Scope{Kind: resource.KindPerson, ID: p.ID})
+	case resource.PrincipalGroup:
+		out = append(out, resource.Scope{Kind: resource.KindGroup, ID: p.ID})
+	}
+	if p.Sponsor != nil {
+		out = append(out, directoryScopes(*p.Sponsor)...)
+	}
+	return out
+}
+
+// createdAssignment is a new assignment. PasswordLinksCancelled counts the
+// links to set a password that stopped working because of it, of people who
+// weren't active since theirs was made: whoever made one could have got the
+// role with it. Make a new one.
+type createdAssignment struct {
+	resource.RoleAssignment
+	PasswordLinksCancelled int `json:"passwordLinksCancelled,omitempty"`
 }
 
 // workloadReach checks an assignment to a workload principal (specs/036
@@ -492,6 +588,12 @@ func (h *AuthorizationHandler) deleteAssignment(w http.ResponseWriter, r *http.R
 		h.refuse(w, r, resource.KindRoleAssignment, id, err)
 		return
 	}
+	if h.ownersRemain != nil {
+		if err := h.ownersRemain(ctx, policy.Loss{Assignment: id}); err != nil {
+			h.refuse(w, r, resource.KindRoleAssignment, id, err)
+			return
+		}
+	}
 	if err := h.assignments.Delete(ctx, id, false); err != nil {
 		writeStoreErr(w, r, err)
 		return
@@ -551,8 +653,14 @@ func (h *AuthorizationHandler) listPrincipals(w http.ResponseWriter, r *http.Req
 			writeStoreErr(w, r, err)
 			return
 		}
+		// Whoever may only give roles somewhere isn't told who is blocked.
+		seesPeople, err := allowedAt(r.Context(), policy.Action{Name: policy.ActionPeopleRead}, resource.RootScope)
+		if err != nil {
+			writeStoreErr(w, r, err)
+			return
+		}
 		for _, p := range list {
-			out = append(out, principalView{KnownPrincipal: p})
+			out = append(out, principalView{KnownPrincipal: p, Blocked: seesPeople && h.blocked != nil && p.Type == resource.PrincipalPerson && h.blocked(p.ID)})
 		}
 	}
 	if t == "" || t == resource.PrincipalWorkload {
@@ -573,6 +681,10 @@ func (h *AuthorizationHandler) listPrincipals(w http.ResponseWriter, r *http.Req
 type principalView struct {
 	sqlite.KnownPrincipal
 	Deployment string `json:"deployment,omitempty"`
+	// Blocked: a person Serendip refuses (spec 040). Said here too, since
+	// GET /v1/people has nobody while another provider manages them; only to
+	// those who may read people.
+	Blocked bool `json:"blocked,omitempty"`
 }
 
 // readableWorkloads lists the workload principals whose Deployment the

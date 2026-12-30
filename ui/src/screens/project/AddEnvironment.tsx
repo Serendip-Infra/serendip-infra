@@ -41,12 +41,12 @@ export function environmentNameError(name: string, others: Environment[]): strin
   return dnsLabelError(name, "name") ?? (others.some((e) => e.metadata.name === name) ? `This project already has ${name}.` : undefined);
 }
 
-/** Whether an environment is production. It only makes it stand out. */
+/** Whether an environment is production. It stands out, and its apps' addresses don't name it. */
 export function ProductionBox({ checked, onChange, disabled }: { checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
   return (
     <label className="checkbox">
       <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} disabled={disabled} />
-      This is production, so it stands out
+      This is production: it stands out, and its apps' addresses leave its name out
     </label>
   );
 }

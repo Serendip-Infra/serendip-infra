@@ -248,8 +248,106 @@ The bootstrap administrator:
 - The Secret is created once, on a fresh install. If it's deleted later,
   it is **not** recreated: a new random password wouldn't be the stored
   admin's. `serendipd` logs that instead.
-- Add more people in ThunderID's own console for now. There's no
-  Serendip-level user management yet.
+- `serendipd` uses it once, to make its own credential (below). After that
+  the password can change freely, and after a restore the Secret's is nobody's
+  ("In a platform backup").
+- They're a person like the others since spec 040: they change their password
+  on their account page, or with `serendip account password`. More people are
+  added in Serendip (`serendip people add`).
+
+### Serendip's own credential (spec 040, ADR 0037)
+
+`serendipd` manages ThunderID as an application of its own, `serendipd`, not
+as the administrator (`providers/identity/thunderid/credential.go`). Azure's
+analogue is a service principal.
+
+- **What it is:** a `client_credentials` application, a role `serendipd` with
+  ThunderID's `system` permission (RP-368), and a random secret in
+  `serendip-identity/serendip-identity-client`, key `clientSecret`.
+- **Made by itself,** on a fresh install and on one from before it existed: at
+  the first management call, `serendipd` signs in once with the
+  administrator's password. The Secret is written before ThunderID is told,
+  so an interrupted try is finished by the next one. Activity has an entry
+  before it's made and one after; if the first can't be written, it isn't
+  made.
+- **Made again by itself** when ThunderID refuses it, or its Secret is gone,
+  for as long as the install's password still works (a refused one is tried
+  again after a minute). ThunderID or the cluster not answering isn't a
+  refusal.
+- **If that password was changed,** also after a restore of an older backup,
+  `serendipd` says so in its log. On a machine that `install.sh` set up:
+
+  ```
+  read -rs SERENDIP_IDENTITY_ADMIN_PASSWORD; export SERENDIP_IDENTITY_ADMIN_PASSWORD
+  sudo --preserve-env=SERENDIP_IDENTITY_ADMIN_PASSWORD -u serendip \
+    env PATH=/usr/local/lib/serendip/bin:$PATH serendipd break-glass identity-credential \
+    --kubeconfig /var/lib/serendip/kubeconfig --db /var/lib/serendip/serendip.db
+  ```
+
+  Elsewhere, give `serendipd`'s own kubeconfig and store. The command takes the current password from the environment, never a flag, and keeps
+  it nowhere. Until then people sign in as before, but the live directory and
+  changes to sign-in wait.
+
+### A forgotten administrator password (spec 040)
+
+Anyone else gets a new link from an Owner. For the last Owner, or when nobody can
+sign in, there's a command on the server itself. On a machine that `install.sh`
+set up:
+
+```
+sudo -u serendip env PATH=/usr/local/lib/serendip/bin:$PATH \
+  serendipd break-glass reset-password --username admin \
+  --kubeconfig /var/lib/serendip/kubeconfig --db /var/lib/serendip/serendip.db
+```
+
+It prints a link, which works once, for 24 hours, and ends any earlier one.
+Whoever opens it chooses the password; the old one works until then. The link
+is at the sign-in address, so open it where you'd sign in. `serendipd` may be
+running.
+
+- Activity has it with the interface `break-glass`, never the link.
+- Access to the machine is the permission: none of the rules about who may
+  manage whom are asked.
+- It doesn't unblock anyone, and it gives no role: that's `grant-owner`
+  (`authorization.md`).
+
+### ThunderID's own console (spec 040)
+
+For what Serendip has no page for. It's closed on the public address, together
+with its API (`gateway.md`), and stays closed: `serendipd identity console`
+serves it on `localhost` of the machine it runs on, through a tunnel into the
+cluster (`providers/identity/thunderid/console.go`). It needs the cluster's
+kubeconfig and Serendip's store, where it records that it was opened and closed, by whom. What you do in
+there has no entry in Activity.
+
+From your own machine, on a server that `install.sh` set up:
+
+```
+ssh -t -L 8095:127.0.0.1:8095 USER@SERVER \
+  'sudo -u serendip env PATH=/usr/local/lib/serendip/bin:$PATH serendipd identity console --kubeconfig /var/lib/serendip/kubeconfig --db /var/lib/serendip/serendip.db'
+```
+
+Then open http://localhost:8095/console and sign in as ThunderID's
+administrator. Ctrl+C closes it. With another `--port`, use that port on both
+sides of `-L`: the browser's address must match.
+
+- **While it's open,** ThunderID accepts sign-ins at that address (a redirect on
+  its `CONSOLE` client). It's taken away at the end; if the command was killed,
+  `serendipd` does it within the hour.
+- **It answers this address only:** a request under another host name or from
+  another site's page is refused. Other users of the same machine can reach it,
+  and need the administrator's password as you do.
+- **Serendip puts these back within the hour** if you change them there (Activity
+  says so): the flows `serendip-link` and `serendip-sign-out`, `serendip-sign-in`
+  and `serendip-confirm`; which flow makes links and how long they last; the
+  attributes `serendip_link` and `serendip_signin` of a person, and the second one
+  in tokens; the organisation's name. Also the `serendipd` application and its role, when
+  they stop working, and the `serendip-confirm` client. The addresses that
+  Serendip's sign-in needs, and the sign-in page's look and words, come back when
+  `serendipd` next starts; a design of your own is kept. A sign-in flow of your own, chosen for the
+  `serendip` client, is kept.
+- **People and groups changed there** count in Serendip within 5 minutes, and
+  have no entry in Activity. Block and remove people in Serendip instead.
 
 ### The first administrator (spec 033)
 
@@ -270,9 +368,8 @@ keeps `admin`.
 - **ThunderID's `Deployer`** implements it: it writes the Secret above
   before ThunderID's first install, and keeps the name. The name goes to
   the chart's `setup.admin.username`, which ThunderID imports on its first
-  install only, so setup is the only place that sets it (RP-300). `serendipd`'s own
-  sign-in to ThunderID's management channel, the live directory and the
-  console's redirect URIs use the same name (`choices.adminUsername` in
+  install only, so setup is the only place that sets it (RP-300). `serendipd`
+  makes its own credential under the same name (`choices.adminUsername` in
   the setup record, read at every start).
 - **The subject stays fixed** (`AdminSubject`), so the bootstrap Owner and
   Secrets Officer assignments (`authorization.md`, "Bootstrap, lockout and
@@ -288,13 +385,17 @@ keeps `admin`.
 
 `providers/identity/thunderid/state.go` (`StateKeeper`). A platform backup
 (`operations.md`, "Serendip's own backup") holds ThunderID's three volumes
-(database, certs, secrets) and, in its `host` part, the bootstrap
-administrator's password.
+(database, certs, secrets) and, in its `host` part, the secret of Serendip's
+own credential (`identity-credential`, format 4, spec 040). The backup signs in
+with it first, and has it made again if ThunderID refuses it. Older backups,
+and one made while `serendipd` has no credential that works, hold the password
+the administrator was installed with instead. If ThunderID doesn't answer, the
+backup fails.
 
 - **Stopped for the copy:** nobody can sign in for about 12 seconds. Tokens
   already issued keep verifying; a console session that refreshes then waits.
 - **Restored** by a platform restore (`serendipd restore` or the setup
-  wizard): the administrator's password Secret is
+  wizard): the credential's Secret is
   written, ThunderID is installed with no replicas, and its volumes are
   filled before it first starts. People keep their IDs (`sub`), passwords and
   groups, so their role assignments still match, and tokens are signed with
@@ -303,8 +404,15 @@ administrator's password.
   new machine, set them (`SERENDIP_IDENTITY_ISSUER`, `SERENDIP_PUBLIC_URL`)
   and add the console's URIs as in "The console's address at the identity
   provider": the restored client lists the old ones only.
-- **What came after:** a person removed or a password changed after the
-  backup is back as it was (RP-285).
+- **The Secret `serendip-identity-admin`** then holds a random password that is
+  nobody's: only the chart's setup job reads it, and what that job makes is
+  replaced. The administrator keeps the password they had at the backup.
+- **From an older backup,** `serendipd` makes its credential at its first start,
+  while still paused, with the password in the backup. If that had been
+  changed, its log names the command ("Serendip's own credential" above).
+- **What came after:** a person removed or blocked, a sign-out everywhere or a
+  password changed after the backup is back as it was (RP-285). The review
+  says so.
 
 ### Limits
 
@@ -314,9 +422,10 @@ administrator's password.
   `localhost`; other machines sign in at `https://identity.<D>` once HTTPS
   is on (spec 034, below). Browsers won't do OIDC over plain HTTP on other
   hosts anyway.
-- **No revocation before expiry for bearer tokens.** They're verified
-  offline, so a token stays valid until it expires (1 h by default). The
-  console is different: logging out ends its session at once (below).
+- **Signing out ends one sign-in only.** Bearer tokens are verified
+  offline, so another copy of a token stays valid until it expires (1 h by
+  default). Blocking a person, or signing them out everywhere, ends them all
+  at once (spec 040, "Blocking and signing out everywhere" below).
 - **The audit actor is the username.** Since spec 017 each audit row
   also records the stable `sub` (`actor_subject`); rows from before that
   have only the username, so a renamed or reused one is ambiguous there.
@@ -375,7 +484,8 @@ Login routes are rate limited per client address. Errors go to
   checks, not `SameSite`, are what keep an app's page from acting as a
   signed-in person (RP-307).
 - **`GET /v1/session`** says who the caller is and when the session ends.
-  It never returns a credential.
+  It never returns a credential. It also has the privacy and terms links that
+  are set, since someone with no role can't read `/v1/signin/settings`.
 
 ### Expiry, refresh and removing someone
 
@@ -388,9 +498,9 @@ Login routes are rate limited per client address. Errors go to
   before anything else can fail.
   - A refused refresh ends the session.
   - An unreachable provider keeps it and answers 503.
-- **Removing someone:** ThunderID has no "disabled" state. Delete the
-  person in ThunderID; their next refresh fails, so console access ends
-  within one access-token lifetime (≤ 1 hour).
+- **Someone deleted in ThunderID itself:** their next refresh fails, so
+  console access ends within one access-token lifetime (≤ 1 hour). To end
+  it at once, block them first.
 
 ### Logout
 
@@ -428,8 +538,8 @@ cookie would then cross a network in clear.
   issuer to `https://identity.<D>`, and the console gets a second login
   client, under `https://<D>`. The identity step registers, before the
   chart changes, `<new issuer>/console` on ThunderID's `CONSOLE` client
-  (it keeps the redirect it was installed with, and `serendipd` signs in
-  to the management API through it) and `https://<D>/auth/callback` and
+  (it keeps the redirect it was installed with, and the administrator signs
+  in through it) and `https://<D>/auth/callback` and
   `https://<D>/` on the `serendip` client. Then the chart takes the new
   `publicUrl`, and the route, the verifier, both logins and the directory
   follow. Once that's done, what the previous HTTPS domain registered is
@@ -476,6 +586,18 @@ password again. `GET /v1/secrets/{id}/value` with the session cookie answers
 last 5 minutes. API keys and bearer tokens are as before. The recovery kit
 (`POST /v1/platformbackup/policy/kit`), which holds three values, needs the same.
 
+**Two things need it with a bearer token too** (spec 040 plan decision 9): opening a terminal, and changing one's own password
+(`refuseUnproved`, `api/confirm.go`).
+
+- The request carries the proof in **`Serendip-Sign-In-Proof`**: an ID token of `serendip-confirm`. `serendipd` checks its signature, that it's
+  for that client, that it's the caller's own, and that they entered the password within the last 5 minutes. ThunderID makes it last a minute, so in
+  practice it's good for one command. It signs nobody in, and is never logged or kept.
+- Without it the answer is the same 403 as the console's. While `serendipd` can't check one it's a 503.
+- A proof that isn't accepted is in Activity as a refusal. **Nobody makes a password link for themselves,** an Owner included: with one, a stolen
+  sign-in could choose a new password and prove itself with that (`CheckManagePerson`).
+- The CLI finds the client in `/.well-known/oauth-protected-resource` (`serendip_confirm_client_id`), and comes back to its own loopback address,
+  which the client has beside the console's. It asks only a provider that its person signed in with before, and keeps the proof in memory.
+
 - `GET /auth/confirm?return=<path>` sends the signed-in browser to the
   provider, and `/auth/callback` finishes it. The browser then goes back to
   the path whatever happened; the next read says whether it worked, and why
@@ -495,6 +617,41 @@ last 5 minutes. API keys and bearer tokens are as before. The recovery kit
   access token everywhere.
 - Until the client is there the console shows no value; nothing else waits for it.
 
+### What Serendip sets up in ThunderID (spec 040 plan decision 2)
+
+At startup and each hour `serendipd` looks at the following, and puts back
+what isn't as it should be. Activity (`IdentitySetup`) names each before it's
+written and again once it's done; without the first entry nothing is written (`providers/identity/thunderid/setup.go`, `flows.go`):
+
+| What | For |
+|---|---|
+| The attribute `serendip_link` on people | Refusing an earlier link once a newer one is made |
+| The attribute `serendip_signin` on people, and in the tokens of the `serendip` and `serendip-mcp` clients | Telling a sign-in from before *Sign out everywhere* from a new one |
+| The flow `serendip-link`, as ThunderID's onboarding flow, for 24 hours | Links with which a person sets their password |
+| The flow `serendip-sign-out` | Ending a person's browser sign-ins |
+| The flow `serendip-sign-in`, used by the `serendip` and `serendip-mcp` clients | The sign-in page: one field for an email or a username, looked up as the one and then the other, and the password of the person found. With the privacy and terms links that are set. An unknown person and a wrong password get the same words |
+| The organisation unit's name | The name of Serendip's Organization, when there's exactly one |
+
+- **The link and sign-out flows start only for a caller with ThunderID's
+  permission to manage people.**
+- **The link flow ends on a page** that says the password is set. ThunderID's
+  page would otherwise leave the form as it was. Only a caller that asks for
+  pages (`verbose`) is shown it; for others the flow is complete at once.
+- **ThunderID's own *invite a user* stops working**, since 1.0.4 has one
+  onboarding flow at a time and starts it in no other way.
+- **An operator's own sign-in flow stays.** The clients move only from
+  ThunderID's default flow, and only if that was never edited: an edited one
+  may ask for more than Serendip's does.
+- **Privacy and terms links** (`SignInSettings`, one at `/`): a reconciler writes them
+  into `serendip-sign-in` as soon as they change, and the hourly look keeps
+  them. They're under the form and open in a new tab. With none set, nothing
+  shows. Only `https://` addresses are taken. The condition `LinksShown` says
+  whether they're there: with a sign-in flow of your own they aren't
+  (`OwnSignInPage`), so add them to it. The page that asks for the password
+  again has none.
+- The credential's role isn't in the list: `serendipd` can only look with a
+  credential that works, and makes it again when it doesn't.
+
 ## Subjects and groups (spec 017)
 
 Authorization identifies a person by their **subject** (`sub`), which
@@ -502,14 +659,17 @@ survives a renamed or reused username. The audit actor stays
 `person:<username>` for readability, and each audit row also records the
 subject (`actor_subject`).
 
-- **Groups** come from the access token's `groups` claim: names, flat as
-  sent, at most 100 of up to 128 characters each.
+- **Groups** come from the live directory, by ID (spec 040; "Groups by ID"
+  below). The access token's `groups` claim counts only for a provider
+  without a directory, and until an older install's role assignments have
+  been moved to IDs: names, flat as sent, at most 100 of up to 128
+  characters each.
   - A malformed or oversized claim rejects the token rather than being
     trimmed, so which groups apply never depends on an arbitrary cut.
   - ID tokens never carry groups (T001 spike), so only the access token
     is read.
-  - Group changes apply when the person's next token is issued: their
-    next sign-in, or the console's session refresh.
+  - Where the claim counts, a group change applies when the person's next
+    token is issued: their next sign-in, or the console's session refresh.
 - **ThunderID** puts `groups` in access tokens through the `serendip`
   client's token attributes. Fresh installs get it from the bootstrap
   file. Existing installs run `serendip-identity-redirects` once, which
@@ -543,7 +703,7 @@ subject (`actor_subject`).
 as they are now. Its three methods:
 - `People(query)`;
 - `Groups(query)`;
-- `GroupsOf(subject)`, a person's direct groups.
+- `GroupsOf(subject)`, the groups whose roles reach a person, with IDs and names: those they're in, and those around them.
 
 It answers `reconcile.ErrProviderNotReady` when it can't, and
 `ErrUnknownSubject` for someone the provider doesn't hold.
@@ -553,9 +713,9 @@ It answers `reconcile.ErrProviderNotReady` when it can't, and
     (`providers/kubernetes` `ServiceDialer`, the kubelet's
     `v4.channel.k8s.io` WebSocket protocol), which keeps the
     `Authorization` header the Service proxy strips;
-  - logged in as the bootstrap administrator. The password is read from
-    its Secret per login and the token is kept in memory only.
-  - Only reads are made.
+  - with `serendipd`'s own credential (above). Its secret is read per
+    sign-in and the token is kept in memory only.
+  - `Directory` itself only reads. Writes are below.
 - **Search:** ThunderID 1.0.1 filters by exact match only. So a search
   pages through at most 1,000 entries and returns at most 50 substring
   matches, with `truncated` set when it stopped early.
@@ -580,6 +740,63 @@ It answers `reconcile.ErrProviderNotReady` when it can't, and
   - about 7 ms per read on a warm tunnel;
   - about 39 ms when a new tunnel opens (idle ones close at 30 s);
   - about 300 ms for the admin login, which is cached.
+
+### Managing people and groups (spec 040, ADR 0037)
+
+How to do it is in `../guides/people-and-groups.md`.
+
+A directory may also be a `PeopleManager` and a `GroupManager` (`core/identity/people.go`): optional interfaces, which ThunderID's has
+(`people.go`, `groups.go`). They write at once and read back. They don't check who may do it or record it: their callers do, `/v1/people`,
+`/v1/groups` and `/v1/account` (`api/directory_admin.go`).
+
+- **No record, no write.** Each change is in Activity as started before it's made, and as done or failed after. If the first can't be written,
+  nothing is changed. A password, a link or a token is never in Activity, a log or an error; a new link is in one answer, once.
+- **A removal** is an Approval: Serendip refuses the person and ends their roles at once, and the approval reconciler removes them at the provider
+  (approvals.md).
+- **Changing one's own password** takes the old one, entered at the identity provider within 5 minutes ("The password again"), and signs the person out
+  everywhere. The console and the CLI can do it.
+- **`GET /v1/account`** has the person's own roles, their groups' too, so they need no right to read role assignments. `managedAt` is where their account
+  is kept when that's another identity provider.
+- **Another identity provider** may not be managed from here. Then these routes answer 501 and say where people are managed; blocking and signing out still work.
+
+- **People and groups go by ID.** A name can be used again; an ID can't.
+- **`PasswordLink`** puts a new stamp on the person, which ends an earlier link, then has ThunderID's flow make one. It works once, for 24 hours.
+- **`ProviderManaged`** marks whoever controls ThunderID: anyone, or any group, given a role there, and a group inside such a group. Those groups can't be
+  changed through Serendip, whoever asks. If ThunderID can't say who controls it, no group is changed.
+- **ThunderID keeps group names escaped for HTML** (`R &amp; D`), in tokens too. The directory answers them as written.
+
+### Blocking and signing out everywhere (spec 040 T008)
+
+ThunderID 1.0.4 can't disable a person, and its tokens can't be called back. So Serendip keeps a `PersonAccess` for each person it matters for
+(`blocked`, `signInStamp`), and `core/identity.Access` checks it on every request, from memory. It wraps the `Authenticator`, so the console, the CLI, the API,
+MCP and an assistant's tokens all go through it. `POST /v1/people/{id}/block`, `unblock` and `signOut` set it, also while the identity provider doesn't answer: then only an Owner may.
+
+- **Signing out everywhere** gives the person a new stamp. A token carries the stamp from its sign-in, and one renewed or exchanged from it carries the same,
+  so all of them are refused (401) from the next request. Someone who was never signed out has no stamp, and any valid token of theirs counts.
+- **Blocking** refuses the person whatever their token says, and gives them a new stamp too. Unblocked, they sign in again and have the roles and groups they had.
+- **What's open ends at once:** console sessions, terminals, followed logs, chat answers and the person's AI runs.
+- **The identity provider follows.** A reconciler ends the person's browser sign-ins there, and only then writes the new stamp to them; the other way round, a
+  browser still signed in would get a token with the new stamp. `SignInsEnded` in the status says how it went. Until it's written, old tokens are refused and
+  new sign-ins wait. It's looked at again each hour, and put back if someone changed it.
+- **`serendipd` doesn't start** if it can't read who is blocked: it would let them in.
+- **Another identity provider** has no stamp in its tokens. Blocking works the same; signing out everywhere ends the console's sessions, and other tokens last
+  until they expire.
+
+### Groups by ID (spec 040 T006)
+
+`core/identity.Memberships` says which groups a person is in, for every request, an assistant's and an investigation's too, and for an open terminal's re-check.
+
+- **Groups inside groups count,** as they do in ThunderID's tokens. 1.0.4 can't list the groups around a group, so the directory reads every group's
+  members and keeps that for a minute (RP-377).
+- **A reading is kept for 4 minutes,** so a change made in ThunderID counts within 5. A change made through Serendip (`Memberships.Managing`) drops the person's reading, so it counts from their next request.
+- **ThunderID not answering:** the last reading counts for up to an hour, with a new attempt every 30 seconds. After that no group counts, only roles given
+  to the person directly. Someone whose groups aren't known also can't give a role to a group through a limited delegation, since it might be their own.
+- **The one-time move.** Before anyone is let in, `serendipd` turns the group names in role assignments into IDs, each with an entry in Activity by
+  `system:group-ids` (`sqlite.MoveGroupAssignments`, marked in `group_ids`). If it can't, names in tokens go on counting and it tries again, so nobody loses access.
+- **An assignment whose group doesn't exist,** or whose name two groups have, keeps the name and grants nothing. Its `PrincipalFound` condition is False, Access
+  control says so, and the log lists them. A new group of that name brings it nothing.
+- **Giving a role** to a group takes its ID; a name is a 400. Before the move has succeeded it's a 503.
+- An Owner assignment to a missing group doesn't count as an Owner, so the last real one stays protected.
 
 ## Agent identities (spec 018)
 

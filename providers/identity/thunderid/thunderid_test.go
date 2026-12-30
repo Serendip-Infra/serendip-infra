@@ -132,6 +132,8 @@ func TestValues(t *testing.T) {
 		{[]string{"ingress", "enabled"}, false},
 		{[]string{"configuration", "server", "httpOnly"}, true},
 		{[]string{"configuration", "server", "publicUrl"}, issuer},
+		{[]string{"configuration", "brand", "favicon", "light"}, LogoURL},
+		{[]string{"configuration", "brand", "favicon", "dark"}, LogoURL},
 		{[]string{"setup", "admin", "username"}, "owner1"},
 		{[]string{"setup", "admin", "passwordRef", "name"}, AdminSecretName},
 		{[]string{"setup", "admin", "passwordRef", "key"}, AdminSecretKey},
@@ -617,5 +619,16 @@ func TestSetFirstAdmin(t *testing.T) {
 	}
 	if secret() != "second password" || d.AdminUsername() != "owner2" {
 		t.Error("a refused call after install changed the Secret or the name")
+	}
+}
+
+// The console's tab icon is the same drawing as the sign-in page's.
+func TestLogo_IsTheConsolesTabIcon(t *testing.T) {
+	b, err := os.ReadFile("../../../ui/public/favicon.svg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.TrimSpace(string(b)) != logoSVG {
+		t.Error("ui/public/favicon.svg isn't logoSVG")
 	}
 }

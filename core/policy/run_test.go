@@ -239,6 +239,11 @@ func TestAIDiagnosisActionsByRole(t *testing.T) {
 		{policy.ContributorRoleID, policy.ActionSecretsSettingsWrite, false},
 		{policy.SecretsOfficerRoleID, policy.ActionSecretsSettingsWrite, false},
 		{policy.OwnerRoleID, policy.ActionSecretsSettingsWrite, true},
+		// Spec 040: what the sign-in page links to is an Owner's.
+		{policy.ReaderRoleID, policy.ActionSignInSettingsRead, true},
+		{policy.ContributorRoleID, policy.ActionSignInSettingsWrite, false},
+		{policy.UserAdministratorRoleID, policy.ActionSignInSettingsWrite, false},
+		{policy.OwnerRoleID, policy.ActionSignInSettingsWrite, true},
 	} {
 		if got := policy.Allows(roles[tt.role].Permissions, policy.Action{Name: tt.action}); got != tt.want {
 			t.Errorf("%s: %s = %v, want %v", roles[tt.role].RoleName, tt.action, got, tt.want)

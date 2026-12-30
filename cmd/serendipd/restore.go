@@ -409,7 +409,7 @@ func stepTitle(step string) string {
 	case stepSecrets:
 		return "Fill the Secrets service's volume and write its keys"
 	case stepIdentity:
-		return "Write the administrator's password, install sign-in with nothing running, and fill its volumes"
+		return "Write Serendip's own sign-in credential, install sign-in with nothing running, and fill its volumes"
 	case stepStore:
 		return "Prepare the store: migrations, a new install ID, paused, the old cluster's claims dropped"
 	case stepMark:
@@ -706,12 +706,18 @@ func (r *restorer) fetch(ctx context.Context, b reconcile.FoundPlatformBackup, _
 			return fmt.Errorf("the host file %s is missing", name)
 		}
 	}
-	need := []string{reconcile.StoreFile, secretsKeysFile, adminPasswordFile, settingsFile}
+	need := []string{reconcile.StoreFile, secretsKeysFile, settingsFile}
 	if m.Versions.Format >= 2 {
 		need = append(need, reconcile.ReleasesFile)
 	}
 	if m.Versions.Format >= 3 {
 		need = append(need, httpsSecretsFile)
+	}
+	// From format 4 on it's one or the other.
+	if m.Versions.Format < 4 {
+		need = append(need, adminPasswordFile)
+	} else if !got[adminPasswordFile] {
+		need = append(need, identityCredentialFile)
 	}
 	for _, need := range need {
 		if !got[need] {

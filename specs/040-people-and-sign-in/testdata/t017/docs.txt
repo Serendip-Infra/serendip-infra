@@ -1,0 +1,223 @@
+PASS $ sudo -u serendip env PATH=/usr/local/lib/serendip/bin:$PATH serendipd break-glass reset-password --username admin --kubeconfig /var/lib/serendip/kubeconfig --db /var/lib/serendip/serendip.db
+    http://identity.localhost:30080/gate/invite?executionId=…&inviteToken=…
+    WARNING: break-glass: whoever opens this link chooses the password of admin. It works once, until 2026-12-30T17:43:35Z, and ends any earlier link. This is recorded in the audit log.
+    Until it's used, the old password still works.
+
+PASS $ read -rs SERENDIP_IDENTITY_ADMIN_PASSWORD; export SERENDIP_IDENTITY_ADMIN_PASSWORD
+sudo --preserve-env=SERENDIP_IDENTITY_ADMIN_PASSWORD -u serendip env PATH=/usr/local/lib/serendip/bin:$PATH serendipd break-glass identity-credential --kubeconfig /var/lib/serendip/kubeconfig --db /var/lib/serendip/serendip.db
+    Serendip has its own credential now, and doesn't need the administrator's password again
+    2026/12/29 17:43:36 thunderid: serendipd signs in with its own credential from now on (Secret serendip-identity/serendip-identity-client), not the administrator's password
+
+PASS $ serendip login --yes
+    Signed in to http://localhost:8080.
+    Opening your browser to sign in. If it doesn't open, visit:
+    
+      http://identity.localhost:30080/oauth2/authorize?client_id=serendip&code_challenge=…&code_challenge_method=S256&redirect_uri=http%3A%2F%2F127.0.0.1%3A8250%2Fcallback&response_type=code&scope=openid&state=…
+
+PASS $ serendip access assignments list
+    ID                                    NAME             STATUS
+    01a2c2b1-5b88-7cf3-9af7-772e0329e3f5  bootstrap-admin  
+    01a2c2b1-5b90-719c-b24a-09a3d23e37de  bootstrap-admin
+
+PASS $ serendip projects create --resource '{"metadata":{"name":"shop"},"spec":{}}' --json
+    …
+
+PASS $ serendip access roles list --json
+    …
+
+PASS $ serendip access roles list
+    ID                                    NAME                                     STATUS
+    0190d1c0-0000-7000-8000-00000000000c  Backup Contributor                       
+    0190d1c0-0000-7000-8000-000000000002  Contributor                              
+    0190d1c0-0000-7000-8000-00000000000f  Groups Administrator                     
+    0190d1c0-0000-7000-8000-000000000009  Incident Responder                       
+    0190d1c0-0000-7000-8000-000000000008  Log Reader                               
+
+PASS $ serendip people add --username ann --email ann@example.com --name "Ann Lee" --role 0190d1c0-0000-7000-8000-000000000003@Project/01a2c2e6-9072-796b-a881-159aca79183e
+    http://identity.localhost:30080/gate/invite?executionId=…&inviteToken=…
+    Added ann (01a2c2e6-9318-7a3c-9802-64f7e07b83f1).
+    Their password link, shown only now. It works once, until 2026-12-30T17:43:40Z. Whoever has it can sign in as them, so send it privately:
+
+PASS $ serendip people list --json
+    …
+
+PASS $ serendip people password-link 01a2c2e6-9318-7a3c-9802-64f7e07b83f1
+    http://identity.localhost:30080/gate/invite?executionId=…&inviteToken=…
+    Their password link, shown only now. It works once, until 2026-12-30T17:43:41Z. Whoever has it can sign in as them, so send it privately:
+
+PASS $ serendip groups create --name builders --description "Who builds the shop"
+    {
+      "id": "01a2c2e6-98bf-7908-a56c-c48b3214d4fb",
+      "name": "builders",
+      "description": "Who builds the shop"
+    }
+
+PASS $ serendip groups list --json
+    …
+
+PASS $ serendip access assignments create --assignment '{"spec": {"principal": {"type": "group", "id": "01a2c2e6-98bf-7908-a56c-c48b3214d4fb"}, "roleDefinitionId": "0190d1c0-0000-7000-8000-000000000003", "scope": {"kind": "Project", "id": "01a2c2e6-9072-796b-a881-159aca79183e"}}}'
+    {
+      "metadata": {
+        "id": "01a2c2e6-a0fe-7d75-b780-4c1d9948efa5",
+        "name": "group-01a2c2e6-98bf-7908-a56c-c48b3214d4fb",
+        "kind": "RoleAssignment",
+        "createdAt": "2026-12-29T17:43:44.126894082Z",
+
+PASS $ serendip groups members add 01a2c2e6-98bf-7908-a56c-c48b3214d4fb 01a2c2e6-9318-7a3c-9802-64f7e07b83f1
+    {
+      "group": "01a2c2e6-98bf-7908-a56c-c48b3214d4fb",
+      "person": "01a2c2e6-9318-7a3c-9802-64f7e07b83f1",
+      "passwordLinksCancelled": 1
+    }
+
+PASS $ serendip groups get 01a2c2e6-98bf-7908-a56c-c48b3214d4fb
+    {
+      "id": "01a2c2e6-98bf-7908-a56c-c48b3214d4fb",
+      "name": "builders",
+      "description": "Who builds the shop",
+      "members": {
+        "items": [
+
+PASS $ serendip groups members remove 01a2c2e6-98bf-7908-a56c-c48b3214d4fb 01a2c2e6-9318-7a3c-9802-64f7e07b83f1
+    Done.
+    Recorded as approval 01a2c2e6-a4a2-74eb-ae82-59f339c8b221.
+
+PASS $ serendip people get 01a2c2e6-9318-7a3c-9802-64f7e07b83f1
+    {
+      "id": "01a2c2e6-9318-7a3c-9802-64f7e07b83f1",
+      "username": "ann",
+      "name": "Ann Lee",
+      "email": "ann@example.com",
+      "blocked": false,
+
+PASS $ serendip people block 01a2c2e6-9318-7a3c-9802-64f7e07b83f1
+    {
+      "id": "01a2c2e6-9318-7a3c-9802-64f7e07b83f1",
+      "blocked": true,
+      "signIns": {
+        "ended": false,
+        "reason": "Pending",
+
+PASS $ serendip people sign-out 01a2c2e6-9318-7a3c-9802-64f7e07b83f1
+    {
+      "id": "01a2c2e6-9318-7a3c-9802-64f7e07b83f1",
+      "blocked": true,
+      "signIns": {
+        "ended": false,
+        "reason": "Pending",
+
+PASS $ serendip people remove 01a2c2e6-9318-7a3c-9802-64f7e07b83f1
+    Done.
+    Recorded as approval 01a2c2e6-a9a6-7469-92ce-1f5059a8df9c.
+
+PASS $ serendip access roles list
+    ID                                    NAME                                     STATUS
+    0190d1c0-0000-7000-8000-00000000000c  Backup Contributor                       
+    0190d1c0-0000-7000-8000-000000000002  Contributor                              
+    0190d1c0-0000-7000-8000-00000000000f  Groups Administrator                     
+    0190d1c0-0000-7000-8000-000000000009  Incident Responder                       
+    0190d1c0-0000-7000-8000-000000000008  Log Reader                               
+
+PASS $ serendip people add --username ann --email ann@example.com --name "Ann Lee" --role 0190d1c0-0000-7000-8000-000000000003@Project/01a2c2e6-9072-796b-a881-159aca79183e --group 01a2c2e6-98bf-7908-a56c-c48b3214d4fb
+    http://identity.localhost:30080/gate/invite?executionId=…&inviteToken=…
+    Added ann (01a2c2e6-bd27-7e75-8ce2-7a760879711c).
+    Their password link, shown only now. It works once, until 2026-12-30T17:43:51Z. Whoever has it can sign in as them, so send it privately:
+
+PASS $ serendip people list --json
+    …
+
+PASS $ serendip people block 01a2c2e6-bd27-7e75-8ce2-7a760879711c
+    {
+      "id": "01a2c2e6-bd27-7e75-8ce2-7a760879711c",
+      "blocked": true,
+      "signIns": {
+        "ended": false,
+        "reason": "Pending",
+
+PASS $ serendip people unblock 01a2c2e6-bd27-7e75-8ce2-7a760879711c
+    {
+      "id": "01a2c2e6-bd27-7e75-8ce2-7a760879711c",
+      "blocked": false,
+      "signIns": {
+        "ended": true,
+        "reason": "Ended",
+
+PASS $ serendip people remove 01a2c2e6-bd27-7e75-8ce2-7a760879711c
+    Done.
+    Recorded as approval 01a2c2e6-c1f7-7566-9e18-74b5f72d0141.
+
+PASS $ serendip groups delete 01a2c2e6-98bf-7908-a56c-c48b3214d4fb
+    Done.
+    Recorded as approval 01a2c2e6-c321-7dc0-8e2a-5318e6188ac8.
+
+PASS $ serendip signin settings set --privacy-url https://example.com/privacy --terms-url https://example.com/terms
+    {
+      "metadata": {
+        "id": "01a2c2e6-3014-7867-96e0-a77ad2b2f619",
+        "name": "signin",
+        "kind": "SignInSettings",
+        "createdAt": "2026-12-29T17:43:15.220559343Z",
+
+PASS $ serendip signin settings get
+    {
+      "metadata": {
+        "id": "01a2c2e6-3014-7867-96e0-a77ad2b2f619",
+        "name": "signin",
+        "kind": "SignInSettings",
+        "createdAt": "2026-12-29T17:43:15.220559343Z",
+
+PASS $ serendip signin settings set --terms-url ""
+    {
+      "metadata": {
+        "id": "01a2c2e6-3014-7867-96e0-a77ad2b2f619",
+        "name": "signin",
+        "kind": "SignInSettings",
+        "createdAt": "2026-12-29T17:43:15.220559343Z",
+
+PASS $ serendip account get
+    {
+      "id": "01900000-0000-7000-8000-000000000030",
+      "username": "admin",
+      "name": "Administrator",
+      "email": "admin@example.com",
+      "blocked": false,
+
+PASS $ serendip account password --password-stdin
+    {
+      "signedOut": true
+    }
+    Opening your browser to enter your password again. If it doesn't open, visit:
+    
+      http://identity.localhost:30080/oauth2/authorize?client_id=serendip-confirm&code_challenge=…&code_challenge_method=S256&max_age=0&prompt=login&redirect_uri=http%3A%2F%2F127.0.0.1%3A8250%2Fcallback&response_type=code&sc
+
+PASS $ serendip account get
+    serendip: unauthorized: you were signed out everywhere; sign in again
+    Sign in with serendip login, or set SERENDIP_API_KEY or SERENDIP_TOKEN.
+
+PASS $ serendip login --yes
+    Signed in to http://localhost:8080.
+    Opening your browser to sign in. If it doesn't open, visit:
+    
+      http://identity.localhost:30080/oauth2/authorize?client_id=serendip&code_challenge=…&code_challenge_method=S256&redirect_uri=http%3A%2F%2F127.0.0.1%3A8250%2Fcallback&response_type=code&scope=openid&state=…
+
+PASS $ serendip account sign-out
+    {
+      "id": "01900000-0000-7000-8000-000000000030",
+      "blocked": false,
+      "signIns": {
+        "ended": false,
+        "reason": "Pending",
+
+PASS $ serendip account get
+    serendip: unauthorized: you were signed out everywhere; sign in again
+    Sign in with serendip login, or set SERENDIP_API_KEY or SERENDIP_TOKEN.
+
+PASS $ ssh -t -L 8095:127.0.0.1:8095 op@t017-server 'sudo -u serendip env PATH=/usr/local/lib/serendip/bin:$PATH serendipd identity console --kubeconfig /var/lib/serendip/kubeconfig --db /var/lib/serendip/serendip.db'
+    the console's page answers 200, and nothing (000) after Ctrl+C
+    2026/12/29 17:44:01 thunderid: set up the private console's address http://localhost:8095/console, added
+    The identity provider's console is at http://localhost:8095/console, on this machine only. Sign in as its administrator. Ctrl+C closes it.
+    What Serendip set up there is put back within the hour if you change it: docs/architecture/identity.md lists it.
+    ^C2026/12/29 17:44:01 thunderid: set up the private console's address http://localhost:8095/console, removed
+
+no password in serendipd's log
+all as written

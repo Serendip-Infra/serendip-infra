@@ -185,7 +185,7 @@ func TestMove_StaysOnPlainHTTPUnlessTLSWorks(t *testing.T) {
 		answer func() (int, any)
 		want   string
 	}{
-		"a control plane older than spec 034": {func() (int, any) { return http.StatusNotFound, map[string]string{"title": "not found"} }, "older than spec 034"},
+		"a control plane older than spec 034": {func() (int, any) { return http.StatusNotFound, map[string]string{"title": "not found"} }, "from before HTTPS"},
 		"no certificate yet": {func() (int, any) {
 			return http.StatusServiceUnavailable, map[string]string{"detail": "the agent channel has no certificate to serve yet"}
 		}, "no certificate to serve yet"},

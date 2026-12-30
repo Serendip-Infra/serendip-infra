@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html"
 	"net/http"
-	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -19,8 +19,8 @@ import (
 // (kubernetes.Client.ServiceDialer), the one channel that keeps the
 // Authorization header (ADR 0015; specs/018-agent-manager-poc plan.md
 // decisions 2-4),
-// as the bootstrap administrator: serendipd already deploys ThunderID and
-// holds that password, so this adds no privilege. Only reads are made.
+// with serendipd's own credential (credential.go). people.go and groups.go
+// write through the same channel.
 
 const (
 	// pageSize is the largest page ThunderID 1.0.1 serves.
@@ -31,7 +31,7 @@ const (
 	maxScanned = 1000
 	// maxResults bounds what one search returns.
 	maxResults = 50
-	// tokenSlack renews the admin token this long before it expires.
+	// tokenSlack renews the token this long before it expires.
 	tokenSlack = time.Minute
 	// fallbackTokenLife is assumed when the token response has no
 	// expires_in.
@@ -47,30 +47,43 @@ const tunnelBase = "http://thunderid"
 type Directory struct {
 	client *kubernetes.Client
 	issuer string
-	// username is the administrator it signs in as.
-	username string
-	hc       *http.Client
-	now      func() time.Time
+	cred   *Credential
+	hc     *http.Client
+	now    func() time.Time
 
-	loginMu sync.Mutex // one admin login at a time
+	loginMu sync.Mutex // one login at a time
 	mu      sync.Mutex
 	token   string
 	expiry  time.Time
+	// controls is who controls ThunderID, read at controlsAt (groups.go).
+	controls   map[string]bool
+	controlsAt time.Time
+
+	// around has the groups each group is directly inside of, read at
+	// aroundAt under nesting (groups.go).
+	nesting  sync.Mutex
+	around   map[string][]groupDoc
+	aroundAt time.Time
+
+	// editing (a one-slot semaphore, so a wait honours its context) keeps
+	// two callers from changing a person at once: ThunderID replaces all
+	// that's kept of them.
+	editing chan struct{}
 }
 
 var _ identity.Directory = (*Directory)(nil)
 
 // NewDirectory returns a Directory reaching ThunderID through client. issuer
-// is the public issuer URL, which the admin login's redirect URI is built
-// from; adminUsername is the first administrator's username, whose password
-// is in the admin Secret. It does no I/O.
-func NewDirectory(client *kubernetes.Client, issuer, adminUsername string) *Directory {
+// is the public issuer URL, where the administrator can sign in should cred
+// have to be made. It does no I/O.
+func NewDirectory(client *kubernetes.Client, cred *Credential, issuer string) *Directory {
 	return &Directory{
-		client:   client,
-		issuer:   issuer,
-		username: adminUsername,
-		hc:       managementClient(client),
-		now:      time.Now,
+		client:  client,
+		issuer:  issuer,
+		cred:    cred,
+		hc:      managementClient(client),
+		now:     time.Now,
+		editing: make(chan struct{}, 1),
 	}
 }
 
@@ -125,8 +138,9 @@ func (d *Directory) Groups(ctx context.Context, query string) (identity.Director
 			return identity.DirectoryResult{}, err
 		}
 		for _, g := range page.Groups {
-			if q == "" || containsFold(q, g.Name) {
-				if !add(&res, identity.DirectoryEntry{ID: g.Name, Name: g.Name}) {
+			name := html.UnescapeString(g.Name)
+			if q == "" || containsFold(q, name) {
+				if !add(&res, identity.DirectoryEntry{ID: g.ID, Name: name}) {
 					return res, nil
 				}
 			}
@@ -137,50 +151,51 @@ func (d *Directory) Groups(ctx context.Context, query string) (identity.Director
 	}
 }
 
-// GroupsOf returns the names of subject's direct groups. More than
-// maxScanned is an error rather than a partial list, which would understate
-// the person's access.
-func (d *Directory) GroupsOf(ctx context.Context, subject string) ([]string, error) {
-	// A subject is one path segment: "." and ".." would be resolved as path
-	// steps by anything that normalises paths, and PathEscape keeps them.
-	if subject == "" || subject == "." || subject == ".." || strings.Contains(subject, "/") {
-		return nil, identity.ErrUnknownSubject
+// GroupsOf returns subject's groups and the groups around those, as ThunderID
+// puts them in tokens. Unlike GroupsOfPerson it doesn't ask who controls
+// ThunderID.
+func (d *Directory) GroupsOf(ctx context.Context, subject string) ([]identity.DirectoryEntry, error) {
+	groups, err := d.groupsOf(ctx, subject)
+	if err != nil {
+		return nil, err
 	}
-	var names []string
-	for offset := 0; ; offset += pageSize {
-		if offset >= maxScanned {
-			return nil, fmt.Errorf("%w: thunderid directory: %s is in more than %d groups", reconcile.ErrProviderNotReady, subject, maxScanned)
-		}
-		var page groupPage
-		err := d.get(ctx, fmt.Sprintf("/users/%s/groups?limit=%d&offset=%d", url.PathEscape(subject), pageSize, offset), &page, true)
-		var se *statusError
-		if errors.As(err, &se) && se.code == http.StatusNotFound {
-			return nil, identity.ErrUnknownSubject
-		}
-		if err != nil {
-			return nil, err
-		}
-		for _, g := range page.Groups {
-			names = append(names, g.Name)
-		}
-		if lastPage(offset, len(page.Groups), page.TotalResults) {
-			return names, nil
-		}
+	if len(groups) == 0 {
+		return nil, nil
 	}
+	around, err := d.groupsAround(ctx, false)
+	if err != nil {
+		return nil, err
+	}
+	var in []identity.DirectoryEntry
+	for _, g := range outwards(groups, around) {
+		in = append(in, identity.DirectoryEntry{ID: g.ID, Name: html.UnescapeString(g.Name)})
+	}
+	return in, nil
 }
 
-// get GETs path from the management API into out, logging in first if
-// needed and once more if the cached token is refused. Every failure wraps
+// get GETs path from the management API into out. Every failure wraps
 // reconcile.ErrProviderNotReady, keeping its cause, except a 404 when
 // want404 is set, which is returned as a *statusError for the caller to
 // inspect.
 func (d *Directory) get(ctx context.Context, path string, out any, want404 bool) error {
+	err := d.call(ctx, http.MethodGet, path, nil, out)
+	if code := refusal(err); code != 0 && !(want404 && code == http.StatusNotFound) {
+		return fmt.Errorf("%w: thunderid directory: %w", reconcile.ErrProviderNotReady, err)
+	}
+	return err
+}
+
+// call makes one management call, logging in first if needed and once more
+// if the cached token is refused. ThunderID refusing what was asked (400,
+// 404 or 409) is answered as a plain *statusError; every other failure wraps
+// reconcile.ErrProviderNotReady, keeping its cause.
+func (d *Directory) call(ctx context.Context, method, path string, body, out any) error {
 	for attempt := 0; ; attempt++ {
-		token, err := d.adminToken(ctx)
+		token, err := d.managementToken(ctx)
 		if err != nil {
 			return err
 		}
-		err = callJSON(ctx, d.hc, http.MethodGet, tunnelBase+path, token, nil, out)
+		err = callJSON(ctx, d.hc, method, tunnelBase+path, token, body, out)
 		var se *statusError
 		switch {
 		case err == nil:
@@ -188,17 +203,27 @@ func (d *Directory) get(ctx context.Context, path string, out any, want404 bool)
 		case errors.As(err, &se) && se.code == http.StatusUnauthorized && attempt == 0:
 			d.forget(token)
 			continue
-		case want404 && errors.As(err, &se) && se.code == http.StatusNotFound:
-			return err
+		case errors.As(err, &se) && (se.code == http.StatusBadRequest || se.code == http.StatusNotFound || se.code == http.StatusConflict):
+			return se
 		default:
 			return fmt.Errorf("%w: thunderid directory: %w", reconcile.ErrProviderNotReady, err)
 		}
 	}
 }
 
-// adminToken returns a cached administrator token, logging in when there
+// refusal is the status of a call that ThunderID refused, 0 for any other
+// error or none.
+func refusal(err error) int {
+	var se *statusError
+	if errors.As(err, &se) && !errors.Is(err, reconcile.ErrProviderNotReady) {
+		return se.code
+	}
+	return 0
+}
+
+// managementToken returns a cached management token, logging in when there
 // is none or it is about to expire.
-func (d *Directory) adminToken(ctx context.Context) (string, error) {
+func (d *Directory) managementToken(ctx context.Context) (string, error) {
 	if tok, ok := d.cached(); ok {
 		return tok, nil
 	}
@@ -207,11 +232,7 @@ func (d *Directory) adminToken(ctx context.Context) (string, error) {
 	if tok, ok := d.cached(); ok { // another caller logged in meanwhile
 		return tok, nil
 	}
-	password, err := d.adminPassword(ctx)
-	if err != nil {
-		return "", fmt.Errorf("%w: thunderid directory: %w", reconcile.ErrProviderNotReady, err)
-	}
-	tok, life, err := managementToken(ctx, tunnelBase, noRedirects(d.hc), d.issuer, d.username, password)
+	tok, life, err := d.cred.token(ctx, tunnelBase, noRedirects(d.hc), []string{d.issuer})
 	if err != nil {
 		return "", fmt.Errorf("%w: thunderid directory: %w", reconcile.ErrProviderNotReady, err)
 	}
@@ -243,13 +264,6 @@ func (d *Directory) forget(token string) {
 	if d.token == token {
 		d.token = ""
 	}
-}
-
-// adminPassword reads the administrator's password from its Secret. It is
-// read for each login and never kept.
-func (d *Directory) adminPassword(ctx context.Context) (string, error) {
-	pw, err := AdminPassword(ctx, d.client)
-	return string(pw), err
 }
 
 // add appends e to res unless res is full, in which case it marks res

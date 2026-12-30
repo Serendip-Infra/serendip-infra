@@ -183,8 +183,8 @@ func TestSignInDesign_UsesTheConsolesColours(t *testing.T) {
 		}
 		edge := map[string]string{"light": "#848f9e", "dark": "#6b7786"}[name]
 		if !strings.Contains(block, "--border-strong: "+edge+";") || !strings.Contains(signInCSS, "--edge: "+edge+";") ||
-			!strings.Contains(signInCSS, "--page: "+get("background", "default")+";") {
-			t.Errorf("%s: signInCSS's page or edge isn't tokens.css's", name)
+			!strings.Contains(signInCSS, "--page: "+get("background", "default")+";") || !strings.Contains(signInCSS, "--link: "+get("primary", "main")+";") {
+			t.Errorf("%s: signInCSS's page, link or edge isn't tokens.css's", name)
 		}
 	}
 }

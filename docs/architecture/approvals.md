@@ -134,6 +134,12 @@ generic kinds, Secrets, role assignments and custom role definitions.
   without its reviewed version and blast radius, is refused the same way.
   Reaching the API, that is a wiring bug and answers 500 with no internal
   text.
+- **People, groups and memberships** (spec 040, ADR 0037) aren't in the store.
+  `DirectoryRecords.RemoveIn` records their Approval, with the role
+  assignments that end, in one transaction. Removing them at the identity
+  provider is the Approval's clean-up (`reconcile.DirectoryCleanups`), retried
+  until it's done; it's `Verified` after that. A membership is also taken
+  away in the request itself. `cascade` means nothing for them.
 - **Start-up** revokes assignments held by API keys no longer in
   configuration through the same store delete, with an intent decided by
   the server ("API key … removed from configuration").

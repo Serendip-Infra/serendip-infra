@@ -387,3 +387,8 @@ func mustJSON(v any) json.RawMessage {
 	}
 	return b
 }
+
+// Waiting says what holds the install up (reconcile.PackageWaiter).
+func (i *Installer) Waiting(ctx context.Context) (string, error) {
+	return kubernetes.WaitingFor(ctx, i.client, Namespace)
+}

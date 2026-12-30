@@ -33,13 +33,17 @@ type Principal struct {
 	Name string
 	// Groups are the names of the groups the person belongs to, as the
 	// provider reports them in the access token. Empty when the provider
-	// doesn't send them.
+	// doesn't send them. What applies to the person is Memberships' answer.
 	Groups []string
 	// Via is set when a person acts through an AI assistant: the client
 	// their token was exchanged for (spec 021 plan decision 1). The person's
 	// roles decide, with an agent's guardrails, so the AI is never the
 	// person and never more than them. Only for a person.
 	Via string
+	// SignInStamp is what the person's token says about its sign-in, for
+	// Access. A renewed token keeps it, and so does an assistant's made from
+	// it. Empty when the provider doesn't send one.
+	SignInStamp string
 }
 
 // Authenticator verifies a bearer credential.
@@ -112,6 +116,11 @@ type Confirmer interface {
 	// Confirmed trades the code the browser came back with for who proved
 	// it's them, and when the provider says they did.
 	Confirmed(ctx context.Context, code, codeVerifier, nonce string) (subject string, at time.Time, err error)
+	// Proved is Confirmed for someone away from the browser's session: proof
+	// is what their own client got there for the same thing (spec 040 plan
+	// decision 9). Whoever asks compares the subject with the caller's, and
+	// decides how old it may be.
+	Proved(ctx context.Context, proof string) (subject string, at time.Time, err error)
 }
 
 // ActorPrefix starts every audit actor that names an authenticated person,
@@ -145,9 +154,8 @@ func Actor(p Principal) string {
 
 // DirectoryEntry is one person or group in the identity provider's
 // directory. For a person, ID is the subject their tokens carry and Name
-// is the name they sign in with. For a group, ID and Name are both the
-// group's name, since that is what tokens list and what role assignments
-// name.
+// is the name they sign in with. For a group, ID is what role assignments
+// name: it's never used again, unlike Name.
 type DirectoryEntry struct {
 	ID   string
 	Name string
@@ -173,9 +181,10 @@ type Directory interface {
 	People(ctx context.Context, query string) (DirectoryResult, error)
 	// Groups returns the groups whose name contains query, ignoring case.
 	Groups(ctx context.Context, query string) (DirectoryResult, error)
-	// GroupsOf returns the names of the groups subject belongs to
-	// directly, or ErrUnknownSubject.
-	GroupsOf(ctx context.Context, subject string) ([]string, error)
+	// GroupsOf returns the groups whose roles reach subject: those they're
+	// in, and those that such a group is inside of. It's all of them or an
+	// error, or ErrUnknownSubject.
+	GroupsOf(ctx context.Context, subject string) ([]DirectoryEntry, error)
 }
 
 // ErrUnknownSubject is returned by Directory.GroupsOf for a subject the

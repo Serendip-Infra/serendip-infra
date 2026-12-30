@@ -75,8 +75,8 @@ const (
 	// PrincipalPerson is a person, by the identity provider's stable
 	// subject (never the display name).
 	PrincipalPerson PrincipalType = "person"
-	// PrincipalGroup is a group, by the name the identity provider puts
-	// in its group claim.
+	// PrincipalGroup is a group, by its ID in the identity provider's
+	// directory, or by the name in its group claim when it has none.
 	PrincipalGroup PrincipalType = "group"
 	// PrincipalAPIKey is a static API key, by its configured actor name.
 	PrincipalAPIKey PrincipalType = "apiKey"
@@ -126,6 +126,10 @@ type RoleAssignmentSpec struct {
 	Description string      `json:"description,omitempty"`
 	Delegation  *Delegation `json:"delegation,omitempty"`
 }
+
+// ConditionPrincipalFound is False on a role assignment whose group didn't
+// exist when group names became IDs (spec 040). It grants nothing.
+const ConditionPrincipalFound = "PrincipalFound"
 
 type RoleAssignmentStatus struct {
 	Status

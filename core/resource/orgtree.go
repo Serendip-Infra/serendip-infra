@@ -53,7 +53,8 @@ type Project = Resource[ProjectSpec, ProjectStatus]
 type EnvironmentSpec struct {
 	CapabilityOverrides map[string]string `json:"capabilityOverrides,omitempty"`
 	// Production says real users depend on it. A person says so: the
-	// server never guesses it from the name. It changes what's shown, not what's allowed.
+	// server never guesses it from the name. It changes what's shown and that
+	// its apps' addresses don't name it, not what's allowed.
 	Production bool `json:"production,omitempty"`
 	// Terminals says that people may open a terminal in what runs here
 	// (spec 035). Turning it on takes an Owner, turning it off an ordinary

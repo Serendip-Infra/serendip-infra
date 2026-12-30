@@ -277,6 +277,9 @@ type apiClient struct {
 	// scheme is the Authorization scheme: Bearer when empty, or Setup
 	// for the setup code (spec 033).
 	scheme string
+	// prove has the person enter their password again, and returns the proof
+	// (doProved). nil where no command needs it.
+	prove func(ctx context.Context) (string, error)
 }
 
 type response struct {
@@ -302,6 +305,11 @@ func readBounded(r io.Reader) ([]byte, error) {
 }
 
 func (c *apiClient) do(ctx context.Context, r catalog.Request) (response, error) {
+	return c.send(ctx, r, nil)
+}
+
+// send is do with more headers.
+func (c *apiClient) send(ctx context.Context, r catalog.Request, more http.Header) (response, error) {
 	var body io.Reader
 	if r.Body != nil {
 		body = bytes.NewReader(r.Body)
@@ -312,6 +320,9 @@ func (c *apiClient) do(ctx context.Context, r catalog.Request) (response, error)
 	}
 	if r.Body != nil {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	for k, v := range more {
+		req.Header[k] = v
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("X-Serendip-Client", c.clientName)

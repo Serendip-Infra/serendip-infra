@@ -423,6 +423,15 @@ func (p *Provider) Deploy(ctx context.Context, app resource.Application, comp re
 		return reconcile.DeploymentObservation{}, err
 	}
 	ready, reason, message := mapReady(binding)
+	unreachable := reason == reconcile.ReasonDeployFailed && clusterUnreachable(message)
+	if unreachable {
+		if err := p.applyAgain(ctx, binding.Metadata.Name); err != nil {
+			log.Printf("openchoreo: Deployment %s: ask for another try at applying it: %v", d.Metadata.ID, err)
+		}
+	}
+	if p.settling(d.Metadata.ID, unreachable) {
+		reason, message = reconcile.ReasonProgressing, "the platform couldn't reach the cluster to apply it, and is trying again ("+message+")"
+	}
 	// The binding's UID too: one deleted and created again starts its
 	// generations over.
 	stamp := fmt.Sprintf("%s/%s/%d", release, binding.Metadata.UID, binding.Metadata.Generation)

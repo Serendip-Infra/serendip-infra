@@ -88,6 +88,11 @@ const (
 // UpdateClient adds any of them missing on an existing install.
 var tokenAttributes = []string{"username", "email", "name", "groups"}
 
+// SignInStampClaim is the access token's claim with the stamp of its sign-in
+// (spec 040 plan decision 4). The keeper has clients send it (setup.go), since
+// ThunderID has to know the attribute first.
+const SignInStampClaim = signInStamp
+
 // ConsoleRedirects are the web console's login callback and post-logout
 // page (specs/016-ui-mvp plan.md decision 7). Empty fields are left out.
 type ConsoleRedirects struct {
@@ -206,6 +211,8 @@ func values(issuer string, console ConsoleRedirects, adminUsername string) ([]by
 		"ingress": map[string]any{"enabled": false},
 		"configuration": map[string]any{
 			"server": map[string]any{"httpOnly": true, "publicUrl": issuer},
+			// The sign-in page's tab.
+			"brand": map[string]any{"productName": "Serendip", "favicon": map[string]string{"light": LogoURL, "dark": LogoURL}},
 			"database": map[string]any{
 				"config": sqlite, "entity": sqlite, "runtime_persistent": sqlite, "runtime_transient": sqlite,
 			},

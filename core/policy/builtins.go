@@ -2,6 +2,7 @@ package policy
 
 import (
 	"maps"
+	"slices"
 
 	"github.com/serendip-infra/serendip-infra/core/resource"
 )
@@ -23,6 +24,8 @@ const (
 	NodeOnboardingRoleID          = "0190d1c0-0000-7000-8000-00000000000b"
 	BackupContributorRoleID       = "0190d1c0-0000-7000-8000-00000000000c"
 	TerminalUserRoleID            = "0190d1c0-0000-7000-8000-00000000000d"
+	UserAdministratorRoleID       = "0190d1c0-0000-7000-8000-00000000000e"
+	GroupsAdministratorRoleID     = "0190d1c0-0000-7000-8000-00000000000f"
 )
 
 // WorkloadAssignableRoles are the roles a workload principal may hold
@@ -332,6 +335,49 @@ const (
 	ActionEnvironmentAllowTerminals = "serendip/environments/allowTerminals/action"
 )
 
+// People and group actions (specs/040 plan decision 6), decided at "/". Owner
+// has them, and User Administrator and Groups Administrator theirs. The roles
+// for working on resources don't, reading included: the lists hold everyone's
+// email, and what an AI run may read follows Reader. The two roles that assign
+// roles read them, as they do the directory. All but reading are a person's
+// alone (agents.go), and people.go has what a role by itself doesn't settle.
+// (Azure: Entra ID's User Administrator and Groups Administrator.)
+const (
+	ActionPeopleRead         = "serendip/people/read"
+	ActionPeopleWrite        = "serendip/people/write"
+	ActionPeopleDelete       = "serendip/people/delete"
+	ActionPeoplePasswordLink = "serendip/people/passwordLink/action"
+	ActionPeopleBlock        = "serendip/people/block/action"
+	ActionPeopleUnblock      = "serendip/people/unblock/action"
+	ActionPeopleSignOut      = "serendip/people/signOut/action"
+	ActionGroupsRead         = "serendip/groups/read"
+	ActionGroupsWrite        = "serendip/groups/write"
+	ActionGroupsDelete       = "serendip/groups/delete"
+	// ActionGroupMembersWrite puts someone in a group;
+	// ActionGroupMembersDelete takes them out.
+	ActionGroupMembersWrite  = "serendip/groups/members/write"
+	ActionGroupMembersDelete = "serendip/groups/members/delete"
+
+	// ActionSignInSettingsRead reads what the sign-in page links to (plan
+	// decision 10); ActionSignInSettingsWrite changes it, an Owner's alone.
+	ActionSignInSettingsRead  = "serendip/signinsettings/read"
+	ActionSignInSettingsWrite = "serendip/signinsettings/write"
+
+	actionPeople = "serendip/people/*"
+	actionGroups = "serendip/groups/*"
+)
+
+// rootOnlyRoles act on the whole install, so anywhere but "/" they'd grant
+// nothing.
+var rootOnlyRoles = []string{UserAdministratorRoleID, GroupsAdministratorRoleID}
+
+// RootOnly reports whether a role can be given only at "/".
+func RootOnly(id string) bool { return slices.Contains(rootOnlyRoles, id) }
+
+// PersonMayHold reports whether a role can be given to a person or a group:
+// every one but Node Agent, which is a machine's own.
+func PersonMayHold(id string) bool { return id != NodeAgentRoleID }
+
 // builtInRoles mirror Azure's built-in roles of the same names and meaning
 // (spec.md "Built-in roles").
 var builtInRoles = map[string]resource.RoleDefinitionSpec{
@@ -342,7 +388,7 @@ var builtInRoles = map[string]resource.RoleDefinitionSpec{
 	},
 	ContributorRoleID: {
 		RoleName:    "Contributor",
-		Description: "Create, change and delete resources at the scope. Can't assign roles, read Secret values, let a notification channel reach a private address, change the AI connection or AI settings, change the insights settings, the secrets settings or expenses, change nodes, topology plans, backup vaults or the platform's own backups, change the domain and certificates, change the cluster's protection, open a terminal in an app or allow terminals in an environment, or finish the first setup.",
+		Description: "Create, change and delete resources at the scope. Can't assign roles, read Secret values, let a notification channel reach a private address, change the AI connection or AI settings, change the insights settings, the secrets settings or expenses, change nodes, topology plans, backup vaults or the platform's own backups, change the domain and certificates, change the cluster's protection, open a terminal in an app or allow terminals in an environment, see or manage people and groups, change the sign-in settings, or finish the first setup.",
 		Permissions: []resource.Permission{{
 			Actions: []string{"*"},
 			NotActions: []string{"serendip/authorization/*/write", "serendip/authorization/*/delete", ActionAllowPrivateDestination, ActionAIConnectionWrite, ActionAISettingsWrite,
@@ -351,13 +397,13 @@ var builtInRoles = map[string]resource.RoleDefinitionSpec{
 				ActionBackupVaultsWrite, ActionBackupVaultsDelete, ActionBackupVaultActions,
 				actionPlatformBackupsWrite, actionPlatformBackupsDelete, actionPlatformBackupsActions, ActionSetupFinish,
 				ActionHTTPSWrite, ActionCertificatesWrite, ActionCertificatesDelete, ActionProtectionWrite,
-				ActionDeploymentTerminal, ActionEnvironmentAllowTerminals},
+				ActionDeploymentTerminal, ActionEnvironmentAllowTerminals, actionPeople, actionGroups, ActionSignInSettingsWrite},
 		}},
 	},
 	ReaderRoleID: {
 		RoleName:    "Reader",
 		Description: "Read resources at the scope, including Secret metadata. No changes, no Secret values, no logs or traces (Log Reader adds those).",
-		Permissions: []resource.Permission{{Actions: []string{"*/read"}, NotActions: []string{ActionComponentLogsRead, ActionComponentTracesRead}}},
+		Permissions: []resource.Permission{{Actions: []string{"*/read"}, NotActions: []string{ActionComponentLogsRead, ActionComponentTracesRead, ActionPeopleRead, ActionGroupsRead}}},
 	},
 	UserAccessAdministratorRoleID: {
 		RoleName:    "User Access Administrator",
@@ -372,7 +418,7 @@ var builtInRoles = map[string]resource.RoleDefinitionSpec{
 	LogReaderRoleID: {
 		RoleName:    "Log Reader",
 		Description: "Read resources at the scope, and Components' logs and traces. No changes, no Secret values.",
-		Permissions: []resource.Permission{{Actions: []string{"*/read"}}},
+		Permissions: []resource.Permission{{Actions: []string{"*/read"}, NotActions: []string{ActionPeopleRead, ActionGroupsRead}}},
 	},
 	SecretsOfficerRoleID: {
 		RoleName:    "Secrets Officer",
@@ -391,7 +437,7 @@ var builtInRoles = map[string]resource.RoleDefinitionSpec{
 			// delete. Starting and running an investigation is part of
 			// working an Incident (specs/029-ai-diagnosis decision 12).
 			Actions:    []string{"*/read", ActionIncidentsWrite, ActionIncidentCommentsWrite, ActionInvestigationsWrite, ActionInvestigationsRun, ActionInvestigationsAccess},
-			NotActions: []string{ActionComponentLogsRead, ActionComponentTracesRead},
+			NotActions: []string{ActionComponentLogsRead, ActionComponentTracesRead, ActionPeopleRead, ActionGroupsRead},
 		}},
 	},
 	NodeAgentRoleID: {
@@ -413,7 +459,7 @@ var builtInRoles = map[string]resource.RoleDefinitionSpec{
 		// Azure: Backup Contributor, which also can't delete a vault.
 		Permissions: []resource.Permission{{
 			Actions:    []string{"*/read", ActionBackupPolicies, ActionRecoveryPointsWrite, ActionRecoveryPointsRestore},
-			NotActions: []string{ActionComponentLogsRead, ActionComponentTracesRead},
+			NotActions: []string{ActionComponentLogsRead, ActionComponentTracesRead, ActionPeopleRead, ActionGroupsRead},
 		}},
 	},
 	TerminalUserRoleID: {
@@ -421,8 +467,18 @@ var builtInRoles = map[string]resource.RoleDefinitionSpec{
 		Description: "Read resources at the scope, and open a terminal in a running app where its environment allows terminals. A terminal can read every Secret given to the app. No changes to resources, no logs or traces.",
 		Permissions: []resource.Permission{{
 			Actions:    []string{"*/read", ActionDeploymentTerminal},
-			NotActions: []string{ActionComponentLogsRead, ActionComponentTracesRead},
+			NotActions: []string{ActionComponentLogsRead, ActionComponentTracesRead, ActionPeopleRead, ActionGroupsRead},
 		}},
+	},
+	UserAdministratorRoleID: {
+		RoleName:    "User Administrator",
+		Description: "Add, block, sign out and remove people, and make links to set a password. Can't do so to someone who manages access, people or groups: that takes an Owner. Can't give roles or change groups. Assignable only at \"/\".",
+		Permissions: []resource.Permission{{Actions: []string{actionPeople, ActionGroupsRead}}},
+	},
+	GroupsAdministratorRoleID: {
+		RoleName:    "Groups Administrator",
+		Description: "Make, describe and delete groups, and add and remove their members. Adding someone to a group with roles also needs the right to give those roles, and taking them out or deleting it the right to remove them. Assignable only at \"/\".",
+		Permissions: []resource.Permission{{Actions: []string{actionGroups, ActionPeopleRead}}},
 	},
 	SecretsUserRoleID: {
 		RoleName:    "Secrets User",

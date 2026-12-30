@@ -63,6 +63,7 @@ export const allowTerminals = "serendip/environments/allowTerminals/action";
 
 export const assignRoles = "serendip/authorization/roleAssignments/write";
 export const removeRoles = "serendip/authorization/roleAssignments/delete";
+export const readRoles = "serendip/authorization/roleAssignments/read";
 export const writeRoleDefinitions = "serendip/authorization/roleDefinitions/write";
 export const deleteRoleDefinitions = "serendip/authorization/roleDefinitions/delete";
 
@@ -114,6 +115,20 @@ export const platformBackupActions = {
   deleteBackup: "serendip/platformbackups/recoverypoints/delete",
   cancelApproval: "serendip/platformbackups/restore/cancelApproval/action",
   resume: "serendip/platformbackups/restore/resume/action",
+};
+
+/** Spec 040's actions, all decided at "/". Whom, and which group, the server says with each. */
+export const peopleActions = {
+  write: "serendip/people/write",
+  remove: "serendip/people/delete",
+  passwordLink: "serendip/people/passwordLink/action",
+  block: "serendip/people/block/action",
+  unblock: "serendip/people/unblock/action",
+  signOut: "serendip/people/signOut/action",
+  groupWrite: "serendip/groups/write",
+  groupDelete: "serendip/groups/delete",
+  memberAdd: "serendip/groups/members/write",
+  memberRemove: "serendip/groups/members/delete",
 };
 
 /** Spec 029's actions. Raising a run's access is a person's alone (core/policy personOnly). */

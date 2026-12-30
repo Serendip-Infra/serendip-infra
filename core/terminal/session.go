@@ -33,6 +33,7 @@ type Session struct {
 	cancel    context.CancelFunc
 	reading   bool
 
+	recheck  chan struct{} // asks for a check now
 	attached chan struct{} // closed when a reader came
 	ending   chan struct{} // closed when the session ends
 	done     chan struct{} // closed when its end is recorded
@@ -150,6 +151,24 @@ func (s *Session) watch() {
 	defer check.Stop()
 	attached := s.attached
 	failed := false
+	look := func() {
+		ctx, cancel := context.WithTimeout(s.ctx, checkTimeout)
+		reason, err := s.stillAllowed(ctx)
+		cancel()
+		switch {
+		case reason != "":
+			s.end(reason)
+		case err == nil:
+			failed = false
+		case s.Reason() != "": // it ended meanwhile
+		default:
+			log.Printf("terminal: session %s couldn't be checked: %v", s.id, err)
+			if failed {
+				s.end(CheckFailed)
+			}
+			failed = true
+		}
+	}
 	for {
 		select {
 		case <-s.ending:
@@ -173,22 +192,9 @@ func (s *Session) watch() {
 				s.end(r)
 				continue
 			}
-			ctx, cancel := context.WithTimeout(s.ctx, checkTimeout)
-			reason, err := s.stillAllowed(ctx)
-			cancel()
-			switch {
-			case reason != "":
-				s.end(reason)
-			case err == nil:
-				failed = false
-			case s.Reason() != "": // it ended meanwhile
-			default:
-				log.Printf("terminal: session %s couldn't be checked: %v", s.id, err)
-				if failed {
-					s.end(CheckFailed)
-				}
-				failed = true
-			}
+			look()
+		case <-s.recheck:
+			look()
 		}
 	}
 }

@@ -56,6 +56,7 @@ const paths = {
   overview: <path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" />,
   activity: <path d="M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18" />,
   person: <path d="M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8M4 21c0-7 16-7 16 0" />,
+  people: <path d="M9 5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7M2.5 20c0-6.5 13-6.5 13 0M16 5.5a3.2 3.2 0 0 1 0 6M18 14.5c2.5.8 3.5 2.8 3.5 5.5" />,
   app: <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9" />,
   secret: <path d="M14 10a4 4 0 1 0-3.5 4L13 17h3v3h4v-3z" />,
   disk: <path d="M4 6c0-4 16-4 16 0v12c0 4-16 4-16 0zM4 6c0 4 16 4 16 0M4 12c0 4 16 4 16 0" />,

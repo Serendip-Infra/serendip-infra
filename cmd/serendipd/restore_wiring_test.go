@@ -3,15 +3,19 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"io"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"path"
 	"strings"
 	"testing"
 
 	"github.com/serendip-infra/serendip-infra/providers/certificates/certmanager"
+	"github.com/serendip-infra/serendip-infra/providers/identity/thunderid"
 	"github.com/serendip-infra/serendip-infra/providers/kubernetes"
 )
 
@@ -61,5 +65,67 @@ func TestRestoreCertificates(t *testing.T) {
 				t.Fatalf("err = %v, out = %q", err, out.String())
 			}
 		})
+	}
+}
+
+// The restore writes what the backup holds: serendipd's own credential with
+// a password that's nobody's, or from an older backup the administrator's
+// password alone. Neither is printed.
+func TestRestoreIdentityCredential(t *testing.T) {
+	for name, tc := range map[string]struct {
+		files map[string]string
+		want  map[string]string // by Secret, what it holds; "?" is anything else
+	}{
+		"its credential": {map[string]string{identityCredentialFile: "backup-credential"},
+			map[string]string{thunderid.CredentialSecretName: "backup-credential", thunderid.AdminSecretName: "?"}},
+		"an older backup": {map[string]string{adminPasswordFile: "backup-password"},
+			map[string]string{thunderid.AdminSecretName: "backup-password"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := map[string]string{}
+			srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				body, _ := io.ReadAll(r.Body)
+				var o struct{ Data map[string][]byte }
+				if err := json.Unmarshal(body, &o); err != nil {
+					t.Errorf("%s %s: %v", r.Method, r.URL.Path, err)
+				}
+				for _, v := range o.Data {
+					got[path.Base(r.URL.Path)] = string(v)
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write(body)
+			}))
+			defer srv.Close()
+			client, err := kubernetes.NewClient(kubernetes.Config{Host: srv.URL,
+				CAData: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw})})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var out bytes.Buffer
+			host := func(name string) ([]byte, error) {
+				if v, ok := tc.files[name]; ok {
+					return []byte(v), nil
+				}
+				return nil, fs.ErrNotExist
+			}
+			if err := restoreIdentityCredential(context.Background(), client, host, &out); err != nil {
+				t.Fatal(err)
+			}
+			if len(got) != len(tc.want) {
+				t.Errorf("wrote %d Secrets, want %d", len(got), len(tc.want))
+			}
+			for secret, want := range tc.want {
+				if v := got[secret]; v == "" || want != "?" && v != want || want == "?" && strings.HasPrefix(v, "backup-") {
+					t.Errorf("%s isn't as wanted", secret)
+				}
+			}
+			if strings.Contains(out.String(), "backup-credential") || strings.Contains(out.String(), "backup-password") {
+				t.Error("the output holds a secret")
+			}
+		})
+	}
+	disk := errors.New("disk")
+	if err := restoreIdentityCredential(context.Background(), nil, func(string) ([]byte, error) { return nil, disk }, io.Discard); !errors.Is(err, disk) {
+		t.Errorf("err = %v", err)
 	}
 }

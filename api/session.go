@@ -50,6 +50,7 @@ type Sessions struct {
 // another's refresh can give up when its own context ends.
 type session struct {
 	hash    [32]byte
+	person  string // its subject
 	created time.Time
 
 	lock      chan struct{}
@@ -102,7 +103,7 @@ func (s *Sessions) create(p identity.Principal, t identity.Tokens) (string, erro
 		return "", err
 	}
 	now := s.cfg.Now()
-	sess := &session{hash: hashID(id), created: now, lastSeen: now, lock: make(chan struct{}, 1), principal: p, tokens: t}
+	sess := &session{hash: hashID(id), person: p.Subject, created: now, lastSeen: now, lock: make(chan struct{}, 1), principal: p, tokens: t}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -180,6 +181,17 @@ func (s *Sessions) removeSession(sess *session) {
 	defer s.mu.Unlock()
 	if s.byHash[sess.hash] == sess {
 		delete(s.byHash, sess.hash)
+	}
+}
+
+// removePerson ends every session of the person.
+func (s *Sessions) removePerson(person string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for h, sess := range s.byHash {
+		if sess.person == person {
+			delete(s.byHash, h)
+		}
 	}
 }
 

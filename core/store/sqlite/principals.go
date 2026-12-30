@@ -21,8 +21,12 @@ type KnownPrincipal struct {
 	Type        resource.PrincipalType `json:"type"`
 	ID          string                 `json:"id"`
 	DisplayName string                 `json:"displayName,omitempty"`
-	// Groups are the groups a person belonged to when last seen.
-	Groups    []string  `json:"groups,omitempty"`
+	// Groups are the IDs of the groups a person belonged to when last seen.
+	Groups []string `json:"groups,omitempty"`
+	// GroupNames are their names by ID, for Seen; one without a name there
+	// is named by its ID.
+	GroupNames map[string]string `json:"-"`
+
 	FirstSeen time.Time `json:"firstSeen"`
 	LastSeen  time.Time `json:"lastSeen"`
 }
@@ -88,8 +92,12 @@ func (r *PrincipalRegistry) Seen(ctx context.Context, p KnownPrincipal) error {
 	if err := upsertPrincipal(ctx, tx, p.Type, p.ID, p.DisplayName, string(g), ts); err != nil {
 		return err
 	}
-	for _, name := range groups {
-		if err := upsertPrincipal(ctx, tx, resource.PrincipalGroup, name, name, "[]", ts); err != nil {
+	for _, id := range groups {
+		name := p.GroupNames[id]
+		if name == "" {
+			name = id
+		}
+		if err := upsertPrincipal(ctx, tx, resource.PrincipalGroup, id, name, "[]", ts); err != nil {
 			return err
 		}
 	}

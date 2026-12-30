@@ -62,7 +62,7 @@ type HTTPSOptions struct {
 // A switch runs in the background, in this order, since ThunderID's
 // CONSOLE client keeps the redirect URI it was installed with (T004) and
 // serendipd signs in to the management API through it:
-//  1. sign in under the issuer now served (then the previous one), and
+//  1. sign in, and
 //     add <new issuer>/console to CONSOLE and the console's https URIs
 //     to the serendip client;
 //  2. give the chart the new publicUrl, which restarts ThunderID;
@@ -465,8 +465,8 @@ func (h *HTTPS) edit(ctx context.Context, issuers []string, add, remove Redirect
 	})
 }
 
-// managing signs in to the management API under the first of issuers that
-// works and runs do, one at a time: every change of a client reads it and
+// managing signs in to the management API (under the first of issuers that
+// works, if the credential has to be made) and runs do, one at a time: every change of a client reads it and
 // replaces it whole.
 func (h *HTTPS) managing(ctx context.Context, issuers []string, do func(hc *http.Client, token string) error) error {
 	select {
@@ -475,12 +475,8 @@ func (h *HTTPS) managing(ctx context.Context, issuers []string, do func(hc *http
 		return fmt.Errorf("thunderid: wait for another edit of the clients: %w", ctx.Err())
 	}
 	defer func() { <-h.editing }()
-	password, err := AdminPassword(ctx, h.client)
-	if err != nil {
-		return err
-	}
 	hc := noRedirects(h.mgmt)
-	token, err := managementTokenFirst(ctx, h.base, hc, issuers, h.deployer.AdminUsername(), string(password))
+	token, _, err := h.deployer.Credential().token(ctx, h.base, hc, issuers)
 	if err != nil {
 		return err
 	}

@@ -44,7 +44,7 @@ func bootstrapAdmin(ctx context.Context, db *sql.DB, bus event.Bus, subject stri
 				Principal:        resource.PrincipalRef{Type: resource.PrincipalPerson, ID: subject},
 				RoleDefinitionID: role,
 				Scope:            resource.RootScope,
-				Description:      "bootstrap administrator (spec 017)",
+				Description:      "the first administrator, from the setup",
 			},
 		})
 		if err != nil {

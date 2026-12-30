@@ -93,6 +93,20 @@
     put in an error what's typed or shown. `signIn.still` must not count as
     activity. Write deadlines are per write and cleared after: over HTTP/2
     one that passes ends an idle stream.
+  - Blocked and signed-out people (spec 040, `core/identity.Access`): the
+    guard is around the `Authenticator`, so never authenticate a person past
+    it. An answer that goes on for long runs under `whileSignedIn`, and a run
+    session made for a person checks `signedOutSince` once it's added.
+  - People, groups and the account (spec 040, ADR 0037, `directory_admin.go`):
+    the one place that writes to the identity provider from a request. Every
+    change starts with `begin` (the lock on role assignments, 503 while groups
+    go by name), asks `core/policy/people.go`, and goes through `write`, which
+    records it first: no record, no write. A removal goes through
+    `records.RemoveIn` and its Approval. Whatever gives someone more access
+    calls `cancelLinks` first. A password link is answered only by `makeLink`'s
+    callers; never log, record or put in an error a link, password or token.
+    `targetDirectory` decides at `/`. The console's token leaves its session
+    only through `Console.accessToken`, for one's own password.
   - Nodes, invitations and plans (spec 031, `node_handler.go`): a
     Node's spec and its non-hardware status are the server's
     (`nodeServerFields`). Joins, drains, removes and plan applies are
@@ -271,6 +285,9 @@
     entering their password again (`confirm.go`, spec 035 T054): a new route
     that answers with a value calls `refuseUnconfirmed` first. The proof
     comes from `identity.Confirmer`, never from a sign-in.
+  - A terminal and one's own new password need it of a bearer token too (spec
+    040): call `refuseUnproved`, which takes `SignInProofHeader`. Never log,
+    keep or answer with a proof.
   - Login routes (`/auth/*`) live on the outer mux beside the console's
     static files, outside `AuthMiddleware`.
 - Hardening applies to every client (`hardening.go`): server timeouts,

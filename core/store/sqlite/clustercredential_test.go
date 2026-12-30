@@ -47,3 +47,43 @@ func TestRecordSignInPage(t *testing.T) {
 		t.Errorf("rows = %+v, %v", rows, err)
 	}
 }
+
+// Before and after each have a row, which holds no secret. Trying again and
+// again doesn't fill Activity.
+func TestRecordIdentityCredential(t *testing.T) {
+	db := openMigrated(t)
+	ctx := audit.WithActor(t.Context(), "serendipd")
+	for _, done := range []bool{false, false, false, true} {
+		if err := sqlite.RecordIdentityCredential(ctx, db, "its-secret", done); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, err := sqlite.AuditRowsFor(ctx, db, string(audit.KindIdentityCredential), "platform", time.Time{}, time.Time{}, 0)
+	if err != nil || len(rows) != 2 || string(rows[0].After) != `{"secret":"its-secret","state":"being made"}` || string(rows[1].After) != `{"secret":"its-secret","state":"made"}` {
+		t.Errorf("rows = %+v, %v", rows, err)
+	}
+}
+
+// Before and after each have a row, trying again and again doesn't fill
+// Activity, and no row says that the one before it was undone.
+func TestRecordIdentitySetup(t *testing.T) {
+	db := openMigrated(t)
+	ctx := audit.WithActor(t.Context(), "serendipd")
+	for _, r := range []struct {
+		what string
+		done bool
+	}{{"a", false}, {"a", false}, {"a", true}, {"a", false}, {"a", true}, {"b", false}, {"b", true}} {
+		if err := sqlite.RecordIdentitySetup(ctx, db, r.what, r.done); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, err := sqlite.AuditRowsFor(ctx, db, string(audit.KindIdentitySetup), "platform", time.Time{}, time.Time{}, 0)
+	if err != nil || len(rows) != 6 || string(rows[5].After) != `{"state":"changed","what":"b"}` {
+		t.Fatalf("rows = %+v, %v", rows, err)
+	}
+	for _, r := range rows {
+		if r.Before != nil {
+			t.Errorf("before = %s, want none", r.Before)
+		}
+	}
+}

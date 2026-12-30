@@ -76,6 +76,7 @@ func NewServer(db *sql.DB, bus event.Bus, apiKeys map[string]string, authn ident
 	for _, opt := range opts {
 		opt(&o)
 	}
+	authn = o.access.Guard(authn)
 	engine, stopPolicy := o.policy, func() {}
 	if engine == nil {
 		engine, stopPolicy = NewPolicyEngine(db, bus)
@@ -92,6 +93,16 @@ func NewServer(db *sql.DB, bus event.Bus, apiKeys map[string]string, authn ident
 	apiMux := &authzMux{mux: http.NewServeMux(), a: newAuthorizer(engine, graph.NewSQLiteGraph(db), recordDeniedIn(db), approvals, resourceExistsIn(db), singletonIn(db), versionIDIn(templateVersionStore(db, nil)))}
 	o.investigations = investigationWriter(db, bus, o.investigations)
 	o.runs = newRunSessions(o.investigations, investigationStore(db, bus))
+	o.runs.access = o.access
+	stopAccess := o.access.Watch(func(person string) {
+		if console != nil {
+			console.Sessions.removePerson(person)
+		}
+		o.runs.endPerson(person)
+		if o.terminals != nil {
+			o.terminals.Recheck(person)
+		}
+	})
 	apiMux.pause = o.pause
 	apiMux.setup = o.setupGate
 	o.inner = apiMux.mux
@@ -132,7 +143,7 @@ func NewServer(db *sql.DB, bus event.Bus, apiKeys map[string]string, authn ident
 	// go through AuthMiddleware at all -- it's mounted directly on
 	// topMux, not apiMux, so there's no bypass logic to get wrong inside
 	// a shared handler.
-	v1 := apiHardening(authMiddleware(apiKeys, authn, console, sqlite.NewPrincipalRegistry(db), sponsorLookup(engine), o.runs, nodeCredentialsIn(db), o.setup, recordDeniedIn(db))(apiMux.mux))
+	v1 := apiHardening(authMiddleware(apiKeys, authn, console, sqlite.NewPrincipalRegistry(db), sponsorLookup(engine), o.runs, nodeCredentialsIn(db), o.setup, recordDeniedIn(db), o.members, o.access)(apiMux.mux))
 	topMux.Handle("/v1/", v1)
 	// Whether setup is awaited, without sign-in (spec 033): the console
 	// asks before it knows how to sign in. With a credential, it's v1's,
@@ -142,7 +153,7 @@ func NewServer(db *sql.DB, bus event.Bus, apiKeys map[string]string, authn ident
 	// trust it before they can sign in (spec 034 plan decision 12).
 	topMux.Handle("GET /v1/platform/https/ca", apiHardening(http.HandlerFunc(o.httpsH.ca)))
 	if o.local != nil {
-		o.local.v1, o.local.inner = v1, apiMux.mux
+		o.local.v1, o.local.inner, o.local.members = v1, apiMux.mux, o.members
 	}
 	if o.agentChannel != nil {
 		o.agentChannel.handler, o.agentChannel.ch = o.agent.handler(v1), o.agent
@@ -156,7 +167,7 @@ func NewServer(db *sql.DB, bus event.Bus, apiKeys map[string]string, authn ident
 		// after the cross-site return from login the browser withholds the
 		// Strict session cookie from the document request, so the shell
 		// must load without it (spec 016 T001 spike finding 6).
-		console.init(authn)
+		console.init(authn, o.access)
 		console.register(topMux)
 	} else {
 		// Same reasoning as apiMux's catch-all, for paths outside /v1/ and
@@ -173,6 +184,7 @@ func NewServer(db *sql.DB, bus event.Bus, apiKeys map[string]string, authn ident
 		MaxHeaderBytes:    MaxHeaderBytes,
 	}
 	srv.RegisterOnShutdown(stopPolicy)
+	srv.RegisterOnShutdown(stopAccess)
 	return srv
 }
 
@@ -196,7 +208,7 @@ func NewPolicyEngine(db *sql.DB, bus event.Bus) (*policy.Engine, func()) {
 }
 
 // apiKeyMigration describes the Owner assignment an unscoped API key gets.
-const apiKeyMigration = "migrated from unscoped API key (spec 017)"
+const apiKeyMigration = "an API key from before keys had roles"
 
 // migrateAPIKeys makes each API key that has never had a role assignment
 // Owner at "/", so keys from before authorization keep working (plan.md
@@ -326,7 +338,13 @@ type serverOptions struct {
 	// the store's own connection.
 	activity  store.ActivityReader
 	directory identity.Directory
-	runtime   reconcile.RuntimeProvider
+	// members says which groups a person is in; nil: their token does.
+	members *identity.Memberships
+	// access says who is blocked or was signed out everywhere; nil: nobody.
+	access *identity.Access
+	// managers manage people and groups (WithDirectoryManagers).
+	managers reconcile.DirectoryManagers
+	runtime  reconcile.RuntimeProvider
 	// imagePorts reads an image's ports from its registry (WithImagePorts).
 	imagePorts ImagePortsFunc
 	schemas    reconcile.ConfigSchemaProvider
@@ -456,6 +474,26 @@ func WithActivity(log store.ActivityReader) ServerOption {
 // it they answer from the principals seen at sign-in.
 func WithDirectory(d identity.Directory) ServerOption {
 	return func(o *serverOptions) { o.directory = d }
+}
+
+// WithMemberships has m say which groups a person is in (spec 040). Without
+// it, the names in their token do.
+func WithMemberships(m *identity.Memberships) ServerOption {
+	return func(o *serverOptions) { o.members = m }
+}
+
+// WithPersonAccess has a refuse people who are blocked and sign-ins that were
+// ended (spec 040): their requests, console sessions, runs, streams and
+// terminals. Without it, a sign-in lasts as long as its token.
+func WithPersonAccess(a *identity.Access) ServerOption {
+	return func(o *serverOptions) { o.access = a }
+}
+
+// WithDirectoryManagers lets the API manage people and groups at the identity
+// provider (spec 040, ADR 0037). Without it, those routes say they're managed
+// elsewhere.
+func WithDirectoryManagers(m reconcile.DirectoryManagers) ServerOption {
+	return func(o *serverOptions) { o.managers = m }
 }
 
 // WithConfigSchemas lets Deployments' configuration be checked against
@@ -606,7 +644,7 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	templates.Register(apiMux)
 	runtime := NewRuntimeHandler(deployStore, envStore, opts.runtime)
 	runtime.Register(apiMux)
-	newTerminalHandler(opts.terminals, recordDeniedIn(db)).Register(apiMux)
+	newTerminalHandler(opts.terminals, opts.members, recordDeniedIn(db), console).Register(apiMux)
 	// Builds (spec 022): triggered and cancelled through the store; logs
 	// share the Deployment logs' caps.
 	(&BuildHandler{
@@ -892,12 +930,18 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		readiness.agentChannel = opts.agentChannel.Readiness
 	}
 	readiness.Register(apiMux)
-	(&AuthorizationHandler{
+	signInSettings := &signInSettingsHandler{
+		settings: sqlite.NewStore[resource.SignInSettingsSpec, resource.SignInSettingsStatus](db, resource.KindSignInSettings).SetBus(bus),
+		mu:       &sync.Mutex{},
+	}
+	signInSettings.Register(apiMux)
+	az := &AuthorizationHandler{
 		engine:       engine,
 		assignments:  sqlite.NewStore[resource.RoleAssignmentSpec, resource.RoleAssignmentStatus](db, resource.KindRoleAssignment).SetBus(bus),
 		definitions:  sqlite.NewStore[resource.RoleDefinitionSpec, resource.RoleDefinitionStatus](db, resource.KindRoleDefinition).SetBus(bus),
 		principals:   sqlite.NewPrincipalRegistry(db),
 		directory:    opts.directory,
+		members:      opts.members,
 		recordDenied: recordDeniedIn(db),
 		exists:       resourceExistsIn(db),
 		workload: func(ctx context.Context, principalID string) (sqlite.WorkloadPrincipal, error) {
@@ -907,14 +951,39 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 			return sqlite.ListWorkloadPrincipals(ctx, db)
 		},
 		ancestors: graph.NewSQLiteGraph(db).Ancestors,
-	}).Register(apiMux)
-	apiMux.HandleFunc("GET /v1/session", console.sessionHandler)
+	}
+	people := newDirectoryAdmin(db, bus, az, opts)
+	az.Register(apiMux)
+	peopleHandler{people}.Register(apiMux)
+	groupsHandler{people}.Register(apiMux)
+	accountHandler{people, console}.Register(apiMux)
+	apiMux.HandleFunc("GET /v1/session", console.sessionHandler(signInSettings.links))
 	// Catch-all for anything under /v1/ that doesn't match a registered
 	// kind/graph/registry route -- without this, an unmatched /v1/ path
 	// falls through to Go's default plain-text 404, violating acceptance
 	// criterion 4's literal "every error response is valid ... problem+json"
 	// (T019 final-review gap fix, contract-guardian non-blocking finding).
 	apiMux.HandleFunc("/", notFoundHandler)
+}
+
+// newDirectoryAdmin makes what manages people and groups, and has az ask it
+// before roles change.
+func newDirectoryAdmin(db *sql.DB, bus event.Bus, az *AuthorizationHandler, opts serverOptions) *directoryAdmin {
+	access := opts.access
+	if access == nil {
+		access = identity.NewAccess(false) // nobody asks it: blocking needs WithPersonAccess
+	}
+	accesses := sqlite.NewStore[resource.PersonAccessSpec, resource.PersonAccessStatus](db, resource.KindPersonAccess).SetBus(bus)
+	h := &directoryAdmin{az: az, managers: opts.managers, access: access, accesses: accesses, writer: reconcile.NewPersonAccessWriter(accesses, access),
+		atomic: sqlite.NewDB(db), records: sqlite.NewDirectoryRecords(db, bus), now: time.Now}
+	if opts.metadata != nil {
+		h.issuer = opts.metadata.Issuer
+	}
+	az.blocked = access.Blocked
+	if opts.managers != nil {
+		az.cancelLinks, az.ownersRemain, az.removing = h.cancelLinks, h.ownersRemain, h.removing
+	}
+	return h
 }
 
 func notFoundHandler(w http.ResponseWriter, r *http.Request) {

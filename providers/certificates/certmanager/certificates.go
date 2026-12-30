@@ -13,6 +13,7 @@ import (
 	"slices"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
@@ -83,7 +84,9 @@ func certificateObject(spec reconcile.CertificateSpec, issuer string) (kubernete
 }
 
 // EnsureCertificate applies spec's Certificate. cert-manager issues it,
-// and issues it again when its names or issuer change.
+// and issues it again when its names or issuer change. An ACME issue that
+// failed because the CA hadn't caught up with itself is tried again at
+// once (retryUnsettled).
 func (p *Provider) EnsureCertificate(ctx context.Context, spec reconcile.CertificateSpec) error {
 	if !served(spec.Name) {
 		return fmt.Errorf("cert-manager: %q isn't one of the platform's certificates", spec.Name)
@@ -99,9 +102,64 @@ func (p *Provider) EnsureCertificate(ctx context.Context, spec reconcile.Certifi
 	if err != nil {
 		return err
 	}
-	if _, err := p.client.Apply(ctx, certificatePath(spec.Name), obj, kubernetes.FieldManager); err != nil {
+	applied, err := p.client.Apply(ctx, certificatePath(spec.Name), obj, kubernetes.FieldManager)
+	if err != nil {
 		return fmt.Errorf("cert-manager: apply Certificate %s: %w", spec.Name, err)
 	}
+	if isACMEIssuer(issuer) {
+		// Failing here only means waiting for cert-manager's own next try.
+		if err := p.retryUnsettled(ctx, applied); err != nil {
+			log.Printf("cert-manager: certificate %s: can't ask for another try yet: %v", spec.Name, err)
+		}
+	}
+	return nil
+}
+
+// maxUnsettledRetries bounds retryUnsettled, by cert-manager's own count of
+// failed attempts (it clears the count when it issues). Each one also
+// doubles the wait before cert-manager's next own try, so it stays low
+// (RP-382).
+const maxUnsettledRetries = 2
+
+// unsettled says whether an ACME failure is one that the same request a
+// moment later doesn't meet: Let's Encrypt answered from a server that
+// hadn't yet seen the account just registered, or the challenge just
+// validated. Both were met on the first issue on spec 040 T018's cluster.
+// Nothing about the domain, its records or the credentials reads like this.
+func unsettled(message string) bool {
+	return strings.Contains(message, "No Key ID in JWS header") ||
+		strings.Contains(message, "urn:ietf:params:acme:error:orderNotReady")
+}
+
+// retryUnsettled asks cert-manager to issue obj again now when its last
+// issue failed as unsettled, as `cmctl renew` does. cert-manager alone
+// waits an hour after a first failure, which left a new install without
+// HTTPS for that long.
+func (p *Provider) retryUnsettled(ctx context.Context, obj kubernetes.Object) error {
+	if len(obj.Status) == 0 {
+		return nil
+	}
+	var status certificateStatus
+	if err := json.Unmarshal(obj.Status, &status); err != nil {
+		return fmt.Errorf("decode its status: %w", err)
+	}
+	issuing := findCondition(status.Conditions, "Issuing")
+	if issuing == nil || issuing.Status != "False" || issuing.Reason != "Failed" || issuing.ObservedGeneration < obj.Metadata.Generation ||
+		status.FailedIssuanceAttempts > maxUnsettledRetries || !unsettled(issuing.Message) {
+		return nil
+	}
+	now := time.Now().UTC().Truncate(time.Second)
+	issuing.Status, issuing.Reason, issuing.LastTransitionTime = "True", "ManuallyTriggered", &now
+	issuing.Message = "Serendip asked for another try: the CA hadn't caught up with the last one"
+	// The version read makes a change by cert-manager in between a
+	// conflict, never undone.
+	if _, err := p.client.Patch(ctx, certificatePath(obj.Metadata.Name)+"/status", map[string]any{
+		"metadata": map[string]string{"resourceVersion": obj.Metadata.ResourceVersion},
+		"status":   map[string]any{"conditions": status.Conditions},
+	}); err != nil {
+		return err
+	}
+	log.Printf("cert-manager: certificate %s: the CA hadn't caught up (failed attempt %d); asked for another try", obj.Metadata.Name, status.FailedIssuanceAttempts)
 	return nil
 }
 

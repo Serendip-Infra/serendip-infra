@@ -53,11 +53,20 @@ func TestShownFields_EveryKindHasAList(t *testing.T) {
 	if len(kinds) < 40 {
 		t.Fatalf("found only %d kinds in core/resource", len(kinds))
 	}
-	for _, k := range append(kinds, KindNodeCredential, KindAgentChannel, KindNetworkVisibility, KindClusterCredential, KindSignInPage) {
+	for _, k := range append(kinds, KindNodeCredential, KindAgentChannel, KindNetworkVisibility, KindClusterCredential, KindSignInPage, KindIdentityCredential, KindIdentitySetup) {
 		if _, ok := shownFields[k]; !ok {
 			t.Errorf("%s has no line in shownFields: list the fields its entries may show, or {} for none", k)
 		}
 	}
+}
+
+// directoryDoc is sqlite.DirectoryRecords' note.
+type directoryDoc[S any] struct {
+	Spec   S `json:"spec"`
+	Change struct {
+		What  string `json:"what"`
+		State string `json:"state"`
+	} `json:"change"`
 }
 
 // docs are what each kind's rows hold. The kinds with notes of their own
@@ -93,6 +102,9 @@ var docs = map[resource.Kind][]any{
 	resource.KindPlatformRecoveryPoint: {resource.PlatformRecoveryPoint{}, struct {
 		PlatformRestore resource.PlatformRestore `json:"platformRestore"`
 	}{}},
+	resource.KindPersonAccess: {resource.PersonAccess{}}, resource.KindSignInSettings: {resource.SignInSettings{}},
+	resource.KindPerson: {directoryDoc[resource.PersonEntry]{}}, resource.KindGroup: {directoryDoc[resource.GroupEntry]{}},
+	resource.KindGroupMembership: {directoryDoc[resource.MembershipEntry]{}},
 	resource.KindHTTPS: {resource.HTTPSSetting{}, struct {
 		Credentials map[string]string `json:"credentials"`
 	}{}},
@@ -119,6 +131,14 @@ var docs = map[resource.Kind][]any{
 	KindSignInPage: {struct {
 		Design        string `json:"design"`
 		PasswordAgain string `json:"passwordAgain"`
+	}{}},
+	KindIdentityCredential: {struct {
+		Secret string `json:"secret"`
+		State  string `json:"state"`
+	}{}},
+	KindIdentitySetup: {struct {
+		What  string `json:"what"`
+		State string `json:"state"`
 	}{}},
 }
 

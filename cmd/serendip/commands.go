@@ -303,7 +303,7 @@ func runOperation(ctx context.Context, c *apiClient, op catalog.Operation, args 
 		}
 		return exitOK
 	}
-	resp, err := c.do(ctx, req)
+	resp, err := c.doProved(ctx, req, nil)
 	if err != nil {
 		fmt.Fprintln(stderr, "serendip:", err)
 		if errors.Is(err, errSignedOut) {
@@ -316,6 +316,9 @@ func runOperation(ctx context.Context, c *apiClient, op catalog.Operation, args 
 			resp = decided
 		}
 		printSuccess(op, resp, g, stdout, stderr)
+		if op.Name == "people_add" {
+			return addedCode(resp.Body)
+		}
 		return exitOK
 	}
 	return printFailure(ctx, c, op, args, resp, g, stdout, stderr)
@@ -464,8 +467,22 @@ func printSuccess(op catalog.Operation, resp response, g globals, stdout, stderr
 		printRecoveryKit(body, stdout, stderr)
 	case op.Name == "setup_confirm":
 		printSetupConfirmed(body, stdout, stderr)
+	case op.Name == "people_list":
+		printPeople(body, stdout, stderr)
+	case op.Name == "groups_list":
+		printGroups(body, stdout, stderr)
+	case op.Name == "people_add":
+		printAdded(body, stdout, stderr)
+	case op.Name == "people_password_link":
+		printPasswordLink(body, stdout, stderr)
 	default:
 		printHuman(body, stdout)
+	}
+	switch op.Name {
+	case "account_sign_out":
+		fmt.Fprintln(stderr, "You're signed out everywhere, here too. Sign in again with serendip login.")
+	case "account_password":
+		printPasswordChanged(body, stderr)
 	}
 	if id := resp.Header.Get("Serendip-Approval-Id"); id != "" {
 		fmt.Fprintf(stderr, "Recorded as approval %s.\n", id)
@@ -1275,6 +1292,9 @@ func commandHelp(op catalog.Operation, out io.Writer) {
 			desc += ": " + strings.Join(p.Enum, ", ")
 		}
 		fmt.Fprintf(tw, "  %s\t%s%s\n", flag, desc, req)
+	}
+	if op.PasswordAgain {
+		fmt.Fprintf(tw, "  --no-browser\tPrint the link for entering your password, and paste back the address it ends at\n")
 	}
 	tw.Flush()
 	fmt.Fprintf(out, "\nAPI: %s %s\n", op.Method, op.Path)

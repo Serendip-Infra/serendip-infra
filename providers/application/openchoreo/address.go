@@ -23,7 +23,7 @@ import (
 // platformLabel is the form of OpenChoreo's own host names, one per
 // Environment (environmentObjectName), which every install from before
 // Serendip's own addresses has in use.
-var platformLabel = regexp.MustCompile(`^env-[0-9a-f]{10}-`)
+var platformLabel = regexp.MustCompile(`^env-[0-9a-f]{10}-|-` + ControlPlaneNamespace + `$`)
 
 // PlatformLabel reports whether a host's first label has that form, so no
 // app is given one.
@@ -58,6 +58,10 @@ func (p *Provider) ownAddress(ctx context.Context, ns, component string, platfor
 		return "", nil, fmt.Errorf("HTTPRoute %s names no gateway or no backend", platform.Metadata.Name)
 	}
 	host := at.Label + "." + domain
+	hosts := []string{host}
+	for _, former := range at.Former {
+		hosts = append(hosts, former+"."+domain)
+	}
 	name := addressRouteName(component, at.Port)
 	route, err := p.client.Apply(ctx, "/apis/gateway.networking.k8s.io/v1/namespaces/"+url.PathEscape(ns)+"/httproutes/"+name, kubernetes.Object{
 		APIVersion: "gateway.networking.k8s.io/v1", Kind: "HTTPRoute",
@@ -69,7 +73,7 @@ func (p *Provider) ownAddress(ctx context.Context, ns, component string, platfor
 				Name: platform.Metadata.Name, UID: platform.Metadata.UID}}},
 		Spec: mustJSON(map[string]any{
 			"parentRefs": spec.ParentRefs,
-			"hostnames":  []string{host},
+			"hostnames":  hosts,
 			"rules":      []any{map[string]any{"backendRefs": spec.Rules[0].BackendRefs}},
 		}),
 	}, kubernetes.FieldManager)

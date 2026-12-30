@@ -19,15 +19,18 @@ import (
 type AppAddress struct {
 	Port  string // the ComponentPort's name
 	Label string // "development-web-shop"
+	// Former are the labels it had before, which still work.
+	Former []string
 }
 
 // AddressBook keeps which Deployment has which name. A name is one
-// Deployment's alone, and a port keeps the one it was given.
+// Deployment's alone, the ones it had before too.
 type AddressBook interface {
 	// Of are the names the Deployment has, by port.
-	Of(ctx context.Context, deploymentID string) (map[string]string, error)
-	Take(ctx context.Context, deploymentID, port, label string) (taken bool, err error)
-	// Move gives the name port from has to port to, which has none.
+	Of(ctx context.Context, deploymentID string) (map[string]store.GivenAddress, error)
+	// Take gives port the name label, unless another has it.
+	Take(ctx context.Context, deploymentID, port, label string, withPort bool) (taken bool, err error)
+	// Move gives the names port from has to port to, which has none.
 	Move(ctx context.Context, deploymentID, from, to string) error
 	// Free gives up every name the Deployment has.
 	Free(ctx context.Context, deploymentID string) error
@@ -54,9 +57,10 @@ func (r *DeploymentReconciler) UseAddresses(book AddressBook, projects store.Sto
 }
 
 // appAddresses are the names of comp's open ports in env, given now if
-// they have none. The first open port gets the app's plain name, the
-// others their own in it. A renamed port keeps its name: one that has none
-// is given that of a port the app no longer has.
+// they have none, or if the environment, app or project was renamed since.
+// The first open port gets the app's plain name, the others their own in
+// it. A renamed port keeps its name: one that has none is given that of a
+// port the app no longer has.
 func (r *DeploymentReconciler) appAddresses(ctx context.Context, comp resource.Component, env resource.Environment, d resource.Deployment) ([]AppAddress, error) {
 	if r.addresses == nil {
 		return nil, nil
@@ -78,56 +82,68 @@ func (r *DeploymentReconciler) appAddresses(ctx context.Context, comp resource.C
 		if !p.Expose {
 			continue
 		}
-		label := has[p.Name]
-		if label == "" && len(gone) > 0 {
+		at := has[p.Name]
+		if at.Label == "" && len(gone) > 0 {
 			if err := r.addresses.Move(ctx, d.Metadata.ID, gone[0], p.Name); err != nil {
 				return nil, err
 			}
-			label, gone = has[gone[0]], gone[1:]
+			at, gone = has[gone[0]], gone[1:]
 		}
-		if label == "" {
-			if label, err = r.takeAddress(ctx, comp.Metadata.Name, !plain, env, d.Metadata.ID, p.Name); err != nil {
-				return nil, err
-			}
+		if at.Label == "" {
+			at.WithPort = !plain
+		}
+		if at, err = r.nameAddress(ctx, comp.Metadata.Name, env, d.Metadata.ID, p.Name, at); err != nil {
+			return nil, err
 		}
 		plain = false
-		out = append(out, AppAddress{Port: p.Name, Label: label})
+		out = append(out, AppAddress{Port: p.Name, Label: at.Label, Former: at.Former})
 	}
 	return out, nil
 }
 
-// takeAddress takes <environment>-<app>-<project>, or, when another app has
-// it, the same with letters of its own. An app named like its Project
-// doesn't say it twice.
-func (r *DeploymentReconciler) takeAddress(ctx context.Context, app string, withPort bool, env resource.Environment, deploymentID, port string) (string, error) {
-	try := func(parts ...string) (string, error) {
-		label := addressLabel(r.reserved, parts...)
-		ok, err := r.addresses.Take(ctx, deploymentID, port, label)
-		if err != nil || !ok {
-			return "", err
-		}
-		return label, nil
+// nameAddress is the port's address under <environment>-<app>-<project>, or,
+// when another app has that, the same with letters of its own. A production
+// environment isn't named in it, and an app named like its Project doesn't
+// say it twice. at is what the port has now, which stays if it's already
+// that, and else becomes a former one.
+func (r *DeploymentReconciler) nameAddress(ctx context.Context, app string, env resource.Environment, deploymentID, port string, at store.GivenAddress) (store.GivenAddress, error) {
+	var parts []string
+	if !env.Spec.Production {
+		parts = append(parts, env.Metadata.Name)
 	}
-	parts := []string{env.Metadata.Name, app}
-	if withPort {
+	parts = append(parts, app)
+	if at.WithPort {
 		parts = append(parts, port)
 	}
 	project, err := r.projects.Get(ctx, ownerOf(env.Metadata, resource.KindProject))
+	if errors.Is(err, store.ErrNotFound) && at.Label != "" {
+		return at, nil // it's going too
+	}
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
-		return "", err
+		return at, err
 	}
 	if err == nil && project.Metadata.Name != app {
 		parts = append(parts, project.Metadata.Name)
 	}
-	if label, err := try(parts...); err != nil || label != "" {
-		return label, err
-	}
 	sum := sha256.Sum256([]byte(deploymentID + "/" + port))
-	label, err := try(append(parts, hex.EncodeToString(sum[:4]))...)
-	if err == nil && label == "" {
-		err = fmt.Errorf("no free address for port %q of Deployment %s", port, deploymentID)
+	labels := []string{addressLabel(r.reserved, parts...), addressLabel(r.reserved, append(parts, hex.EncodeToString(sum[:4]))...)}
+	if slices.Contains(labels, at.Label) {
+		return at, nil
 	}
-	return label, err
+	for _, label := range labels {
+		ok, err := r.addresses.Take(ctx, deploymentID, port, label, at.WithPort)
+		if err != nil {
+			return at, err
+		}
+		if ok {
+			has, err := r.addresses.Of(ctx, deploymentID)
+			return has[port], err
+		}
+	}
+	if at.Label != "" {
+		return at, nil
+	}
+	return at, fmt.Errorf("no free address for port %q of Deployment %s", port, deploymentID)
 }
 
 const maxLabel = 63

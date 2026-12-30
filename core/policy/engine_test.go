@@ -436,8 +436,8 @@ func TestBuiltInRolesAreValid(t *testing.T) {
 			t.Errorf("built-in %s (%s): %v", r.RoleName, id, err)
 		}
 	}
-	if len(policy.BuiltInRoles()) != 13 {
-		t.Errorf("%d built-in roles, want 13", len(policy.BuiltInRoles()))
+	if len(policy.BuiltInRoles()) != 15 {
+		t.Errorf("%d built-in roles, want 15", len(policy.BuiltInRoles()))
 	}
 }
 
@@ -709,7 +709,8 @@ func TestWorkloadRoles(t *testing.T) {
 	}
 	for _, role := range []string{policy.OwnerRoleID, policy.ContributorRoleID, policy.ReaderRoleID,
 		policy.UserAccessAdministratorRoleID, policy.RBACAdministratorRoleID, policy.LogReaderRoleID,
-		policy.IncidentResponderRoleID, policy.NodeAgentRoleID, policy.NodeOnboardingRoleID, policy.BackupContributorRoleID, policy.TerminalUserRoleID} {
+		policy.IncidentResponderRoleID, policy.NodeAgentRoleID, policy.NodeOnboardingRoleID, policy.BackupContributorRoleID, policy.TerminalUserRoleID,
+		policy.UserAdministratorRoleID, policy.GroupsAdministratorRoleID} {
 		if err := w.engine.CheckAssign(w.ctx, alice, resource.RoleAssignmentSpec{Principal: asWorkload, RoleDefinitionID: role, Scope: projA}); !errors.Is(err, policy.ErrNotAssignable) {
 			t.Errorf("workload %s: err = %v, want ErrNotAssignable", role, err)
 		}
@@ -834,5 +835,49 @@ func TestAssignedScopes(t *testing.T) {
 		if err != nil || !slices.Equal(got, tt.want) {
 			t.Errorf("%s: %v, %v; want %v", tt.name, got, err, tt.want)
 		}
+	}
+}
+
+// While a caller's groups aren't known, any group may be theirs.
+func TestDelegateWithUnknownGroupsCantGrantToAGroup(t *testing.T) {
+	w := newWorld(t)
+	delegate := policy.Principal{Type: resource.PrincipalPerson, ID: "sub-erin"}
+	w.grant(delegate, policy.RBACAdministratorRoleID, projA, &resource.Delegation{
+		RoleDefinitionIDs: []string{policy.ContributorRoleID},
+		PrincipalTypes:    []resource.PrincipalType{resource.PrincipalGroup, resource.PrincipalPerson},
+	})
+	delegate.GroupsUnknown = true
+	give := func(typ resource.PrincipalType, id string) error {
+		return w.engine.CheckAssign(w.ctx, delegate, resource.RoleAssignmentSpec{Principal: resource.PrincipalRef{Type: typ, ID: id}, RoleDefinitionID: policy.ContributorRoleID, Scope: app})
+	}
+	if err := give(resource.PrincipalGroup, "g-1"); !errors.Is(err, policy.ErrForbidden) {
+		t.Errorf("to a group: err = %v, want ErrForbidden", err)
+	}
+	if err := give(resource.PrincipalPerson, "sub-dave"); err != nil {
+		t.Errorf("to a person: %v", err)
+	}
+}
+
+// An Owner assignment whose group doesn't exist is no Owner.
+func TestLastOwnerDoesntCountAMissingGroup(t *testing.T) {
+	w := newWorld(t)
+	real := w.grant(alice, policy.OwnerRoleID, resource.RootScope, nil)
+	dead := w.grant(policy.Principal{Type: resource.PrincipalGroup, ID: "gone"}, policy.OwnerRoleID, resource.RootScope, nil)
+	if last, err := w.engine.IsLastRootOwner(w.ctx, real); err != nil || last {
+		t.Fatalf("with a second Owner: %v, %v", last, err)
+	}
+	a, err := w.assign.Get(w.ctx, dead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Status.Conditions = []resource.Condition{{Type: resource.ConditionPrincipalFound, Status: resource.ConditionFalse}}
+	if _, err := w.assign.Update(w.ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	if last, err := w.engine.IsLastRootOwner(w.ctx, real); err != nil || !last {
+		t.Errorf("the only real Owner: %v, %v; want last", last, err)
+	}
+	if last, err := w.engine.IsLastRootOwner(w.ctx, dead); err != nil || last {
+		t.Errorf("the missing group's: %v, %v; want it removable", last, err)
 	}
 }

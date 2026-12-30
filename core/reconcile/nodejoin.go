@@ -557,7 +557,7 @@ func (r *NodeReconciler) askJoin(ctx context.Context, n resource.Node, all []res
 			RequestedBy:     resource.ApprovalActor{Actor: ActorName},
 			RequestedAt:     now,
 			ExpiresAt:       now.Add(resource.ApprovalTTL),
-			RequestDecision: fmt.Sprintf("needsApproval: filed by the reconciler for node:%s after it redeemed its invitation; every join waits for a person (spec 031 decision 2)", name),
+			RequestDecision: fmt.Sprintf("needsApproval: filed by the reconciler for node:%s after it redeemed its invitation; every join waits for a person", name),
 			// No TargetVersion: a Node's version moves with every
 			// heartbeat, so a join is checked by its phase instead
 			// (nodeWrite).

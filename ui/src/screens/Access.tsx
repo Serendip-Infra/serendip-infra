@@ -254,6 +254,7 @@ export function AccessControl({ scope, name, envs, envsUnread = false, crumbs, i
                       <td>
                         {roleName(a.spec.roleDefinitionId)}
                         {a.spec.description && <span className="cell-detail">{a.spec.description}</span>}
+                        {p.type === "group" && a.status?.conditions?.some((c) => c.type === "PrincipalFound" && c.status === "False") && <span className="cell-detail">No such group, so this reaches nobody. Remove it, or use the right group.</span>}
                       </td>
                       <td>
                         {a.inherited ? <GivenAt scope={a.spec.scope} /> : onlyIn(a) ? `Only ${onlyIn(a)}` : capital(place)}
@@ -293,7 +294,7 @@ export function AccessControl({ scope, name, envs, envsUnread = false, crumbs, i
  * RemoveAssignment asks before taking a role away, and shows the request.
  * The server refuses to remove the last Owner of the whole platform (409).
  */
-function RemoveAssignment({ assignment, role, who, place, onDone, onClose }: { assignment: RoleAssignment; role: string; who: string; place: string; onDone: () => void; onClose: () => void }) {
+export function RemoveAssignment({ assignment, role, who, place, onDone, onClose }: { assignment: RoleAssignment; role: string; who: string; place: string; onDone: () => void; onClose: () => void }) {
   const me = useMyName();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<ApiError | NetworkError>();
@@ -554,11 +555,13 @@ function CheckAccess({ place, assignments, onlyIn, inside, roles, principals, on
 
   const now = useNow();
   const known = checked?.type === "person" ? principals.find((p) => p.type === "person" && p.id === checked.id) : undefined;
-  const groups = live.view ? live.view.groups : (known?.groups ?? []);
+  const groupName = (id: string) => principals.find((p) => p.type === "group" && p.id === id)?.displayName ?? id;
+  const groups = live.view ? live.view.groups : (known?.groups ?? []).map((g) => ({ id: g, name: groupName(g) }));
+  const groupNames = groups.length ? groups.map((g) => g.name).join(", ") : "none";
   const applying = checked
     ? assignments.filter((a) => {
         const p = a.spec.principal;
-        return (p.type === checked.type && p.id === checked.id) || (p.type === "group" && groups.includes(p.id));
+        return (p.type === checked.type && p.id === checked.id) || (p.type === "group" && groups.some((g) => g.id === p.id));
       })
     : [];
 
@@ -614,7 +617,7 @@ function CheckAccess({ place, assignments, onlyIn, inside, roles, principals, on
                 <ul className="plain-list">
                   {applying.map((a) => (
                     <li key={a.metadata.id}>
-                      <strong>{roles.find((r) => r.metadata.id === a.spec.roleDefinitionId)?.spec.roleName ?? a.spec.roleDefinitionId}</strong>, {a.spec.principal.type === "group" && checked.type !== "group" ? `through the group ${a.spec.principal.id}` : "given directly"}, {a.inherited ? <>at <GivenAt scope={a.spec.scope} /></> : onlyIn(a) ? `only in ${onlyIn(a)}` : `in ${place}`}
+                      <strong>{roles.find((r) => r.metadata.id === a.spec.roleDefinitionId)?.spec.roleName ?? a.spec.roleDefinitionId}</strong>, {a.spec.principal.type === "group" && checked.type !== "group" ? `through the group ${groups.find((g) => g.id === a.spec.principal.id)?.name ?? a.spec.principal.id}` : "given directly"}, {a.inherited ? <>at <GivenAt scope={a.spec.scope} /></> : onlyIn(a) ? `only in ${onlyIn(a)}` : `in ${place}`}
                     </li>
                   ))}
                 </ul>
@@ -624,12 +627,12 @@ function CheckAccess({ place, assignments, onlyIn, inside, roles, principals, on
             {checked.type === "person" && (
               <p className="field-hint">
                 {live.view?.source === "live" ? (
-                  <>Groups, read just now: {groups.length ? groups.join(", ") : "none"}.</>
+                  <>Groups, read just now: {groupNames}.</>
                 ) : live.notFound ? (
                   <>The identity provider has no such person, so only roles given to them directly are shown.</>
                 ) : known || live.view ? (
                   <>
-                    The identity provider can't be asked, so their groups come{from ?? " from their sign-ins"}: {groups.length ? groups.join(", ") : "none"}.
+                    The identity provider can't be asked, so their groups come{from ?? " from their sign-ins"}: {groupNames}.
                   </>
                 ) : (
                   <>{who} hasn't signed in and their groups can't be read, so only roles given to them directly are shown.</>

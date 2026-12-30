@@ -12,6 +12,7 @@ import { usePoll } from "../../hooks/usePoll";
 import { projectPath } from "../../lib/addresses";
 import { reloadAfterUpgrade } from "../../lib/lazy";
 import { openTerminal } from "../../lib/permissions";
+import { askPassword, backFor, needsPassword } from "../../lib/passwordAgain";
 import { Link, navigate } from "../../lib/router";
 import { closeShell, joinShell, openShell, terminalsPath, type OpenedShell, type ShellEnd, type ShellInstance } from "../../lib/shell";
 import type { ShellScreen } from "../../lib/shellScreen";
@@ -90,6 +91,7 @@ function Choose({ at, project, deployments, onOpen }: { at: Place; project: stri
         Before you open it
       </h2>
       <ul className="notes">
+        <li>You enter your password again, unless you did in the last 5 minutes.</li>
         <li>That you open it is recorded. What you type and see isn't.</li>
         <li>It can read every secret given to this app.</li>
         <li>Changes to the app's own files are lost when it restarts.</li>
@@ -118,7 +120,11 @@ function Choose({ at, project, deployments, onOpen }: { at: Place; project: stri
   );
 }
 
-/** One terminal, from opening it until its end. What it showed stays until the person goes on. */
+/**
+ * One terminal, from opening it until its end. What it showed stays until the person goes on.
+ * Opening it takes the password again (spec 040 T011). That leaves the page, and the person presses
+ * Open once more on the way back: that it's opened is recorded.
+ */
 function Shell({ deployment, at, onAgain, onBack }: { deployment: string; at: Chosen; onAgain: () => void; onBack: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -151,7 +157,16 @@ function Shell({ deployment, at, onAgain, onBack }: { deployment: string; at: Ch
       if (gone) return mine.dispose();
       screen.current = mine;
       const asked = mine.size();
-      const opened = await openShell(deployment, { ...at, ...asked });
+      const pressed = `terminal ${deployment}`;
+      const back = backFor(pressed);
+      let opened: OpenedShell;
+      try {
+        opened = await openShell(deployment, { ...at, ...asked });
+      } catch (err) {
+        // Just back from there: the answer says why it wasn't enough.
+        if (gone || back || !needsPassword(err)) throw err;
+        return askPassword(pressed);
+      }
       // The page was left meanwhile: nobody will read it.
       if (gone) return closeShell(deployment, opened.id);
       setOpen(opened);

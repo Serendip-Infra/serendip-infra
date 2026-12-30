@@ -115,3 +115,7 @@ The channel is a transport plus a credential:
   permissions, or when the API server stops passing the kubelet's
   WebSocket protocol through. It's supported since 1.31, and GA locked
   in 1.38.
+
+## Amended by ADR 0037 (2026-12-29, spec 040)
+
+`serendipd` signs in to ThunderID with a credential of its own, not the administrator's login (decision 2), and also writes (decision 3).

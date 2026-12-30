@@ -42,12 +42,13 @@ v1 GA. Details: [`docs/architecture/operations.md`](docs/architecture/operations
 
 ## Status
 
-Pre-v1. Specs 001–033 and 036–038 are done: the proof of concept
+Pre-v1. Specs 001–038 and 040 are done: the proof of concept
 (001–022), then the optional observability package, alerts, networking,
 secrets reaching workloads, templates, Incidents, AI diagnosis, cost and
 delivery insights, clusters of several nodes, workload identity, volumes
-with backups for apps, Serendip's own backup, and the one-command install
-with its setup wizard. What's left for v1 is on the
+with backups for apps, Serendip's own backup, the one-command install
+with its setup wizard, HTTPS, a rebuilt console, and people, groups and
+sign-in. What's left for v1 is on the
 [roadmap board](https://github.com/orgs/Serendip-Infra/projects/2) under
 the **v1 GA** milestone. Footprint numbers come from a simulated T470
 and, since 2026-11-28, from real hardware: a ThinkPad L480
@@ -71,6 +72,7 @@ and, since 2026-11-28, from real hardware: a ThinkPad L480
 | [`docs/architecture/`](docs/architecture/) | The design, one area per file. |
 | [`docs/decisions/`](docs/decisions/) | Architecture decision records. |
 | [`specs/`](specs/) | Each feature's spec, plan and tasks. |
+| [`docs/guides/`](docs/guides/) | How to do things: people and groups, alerts, AI diagnosis, the staging cluster. |
 | [`docs/risk-register.md`](docs/risk-register.md) | Known risks and accepted trade-offs. |
 | [`docs/build-vs-adopt.md`](docs/build-vs-adopt.md) | What Serendip builds, adopts or rejected. |
 

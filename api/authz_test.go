@@ -360,7 +360,7 @@ func TestAuthz_APIKeysAreMigratedToOwner(t *testing.T) {
 	w.expect("key-ci", "DELETE", "/v1/components/"+w.id["devweb"], nil, http.StatusNoContent)
 	var n int
 	if err := w.db.QueryRow(`SELECT COUNT(*) FROM resources WHERE kind = 'RoleAssignment' AND json_extract(spec, '$.principal.id') = 'ci'
-		AND json_extract(spec, '$.roleDefinitionId') = ? AND json_extract(spec, '$.description') LIKE 'migrated%'`, policy.OwnerRoleID).Scan(&n); err != nil {
+		AND json_extract(spec, '$.roleDefinitionId') = ? AND json_extract(spec, '$.description') LIKE '%before keys had roles'`, policy.OwnerRoleID).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	if n != 1 {

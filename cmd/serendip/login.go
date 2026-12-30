@@ -34,6 +34,7 @@ type metadata struct {
 	Issuers         []string `json:"authorization_servers"`
 	CLIClient       string   `json:"serendip_cli_client_id"`
 	AssistantClient string   `json:"serendip_assistant_client_id"`
+	ConfirmClient   string   `json:"serendip_confirm_client_id"`
 }
 
 // endpoints is the part of the issuer's OpenID discovery the CLI uses.
@@ -134,6 +135,8 @@ type loginOptions struct {
 	insecure    bool
 	// yes trusts the server's identity provider without asking.
 	yes bool
+	// again asks for the password of someone signed in already (askPassword).
+	again bool
 	// dir holds the record of trusted servers.
 	dir     string
 	in      io.Reader
@@ -167,35 +170,7 @@ func login(ctx context.Context, server string, o loginOptions) (*credentials, er
 	if err := confirmIssuer(o, server, issuer); err != nil {
 		return nil, err
 	}
-	redirect := "http://" + loopbackAddr + "/callback"
-	verifier, challenge := pkce()
-	state := randomState()
-	q := url.Values{
-		"response_type": {"code"}, "client_id": {m.CLIClient}, "redirect_uri": {redirect},
-		"scope": {"openid"}, "state": {state}, "code_challenge": {challenge}, "code_challenge_method": {"S256"},
-	}
-	authURL := e.Authorize + "?" + q.Encode()
-
-	var code string
-	var ln net.Listener
-	if !o.noBrowser {
-		ln, err = net.Listen("tcp", o.listen)
-		if err != nil {
-			fmt.Fprintf(o.out, "Can't listen on %s (%v); signing in without it.\n", o.listen, err)
-		}
-	}
-	if ln != nil {
-		code, err = loopbackCode(ctx, ln, state, authURL, o)
-	} else {
-		code, err = pastedCode(state, authURL, o)
-	}
-	if err != nil {
-		return nil, err
-	}
-	tok, err := tokenRequest(ctx, hc, e.Token, url.Values{
-		"grant_type": {"authorization_code"}, "client_id": {m.CLIClient}, "code": {code},
-		"redirect_uri": {redirect}, "code_verifier": {verifier},
-	})
+	tok, err := authorize(ctx, hc, e, m.CLIClient, nil, o)
 	if err != nil {
 		return nil, err
 	}
@@ -205,6 +180,44 @@ func login(ctx context.Context, server string, o loginOptions) (*credentials, er
 	}
 	tok.apply(c)
 	return c, nil
+}
+
+// authorize gets clientID's tokens for whoever signs in, with more in the
+// request.
+func authorize(ctx context.Context, hc *http.Client, e endpoints, clientID string, more url.Values, o loginOptions) (tokens, error) {
+	redirect := "http://" + loopbackAddr + "/callback"
+	verifier, challenge := pkce()
+	state := randomState()
+	q := url.Values{
+		"response_type": {"code"}, "client_id": {clientID}, "redirect_uri": {redirect},
+		"scope": {"openid"}, "state": {state}, "code_challenge": {challenge}, "code_challenge_method": {"S256"},
+	}
+	for k, v := range more {
+		q[k] = v
+	}
+	authURL := e.Authorize + "?" + q.Encode()
+
+	var code string
+	var err error
+	var ln net.Listener
+	if !o.noBrowser {
+		ln, err = net.Listen("tcp", o.listen)
+		if err != nil {
+			fmt.Fprintf(o.out, "Can't listen on %s (%v); going on without it.\n", o.listen, err)
+		}
+	}
+	if ln != nil {
+		code, err = loopbackCode(ctx, ln, state, authURL, o)
+	} else {
+		code, err = pastedCode(state, authURL, o)
+	}
+	if err != nil {
+		return tokens{}, err
+	}
+	return tokenRequest(ctx, hc, e.Token, url.Values{
+		"grant_type": {"authorization_code"}, "client_id": {clientID}, "code": {code},
+		"redirect_uri": {redirect}, "code_verifier": {verifier},
+	})
 }
 
 // loopbackCode waits for the browser to bring the code to the loopback
@@ -231,7 +244,11 @@ func loopbackCode(ctx context.Context, ln net.Listener, state, authURL string, o
 		if err != nil {
 			fmt.Fprintf(w, "<p>Sign-in failed: %s</p>", html.EscapeString(err.Error()))
 		} else {
-			fmt.Fprint(w, "<p>Signed in to Serendip. You can close this tab and return to the terminal.</p>")
+			done := "Signed in to Serendip."
+			if o.again {
+				done = "Password confirmed."
+			}
+			fmt.Fprintf(w, "<p>%s You can close this tab and return to the terminal.</p>", done)
 		}
 		select {
 		case done <- result{code, err}:
@@ -246,7 +263,11 @@ func loopbackCode(ctx context.Context, ln net.Listener, state, authURL string, o
 		srv.Shutdown(sctx)
 	}()
 
-	fmt.Fprintf(o.out, "Opening your browser to sign in. If it doesn't open, visit:\n\n  %s\n\n", authURL)
+	what, instead := "to sign in", "run serendip login --no-browser"
+	if o.again {
+		what, instead = "to enter your password again", "add --no-browser"
+	}
+	fmt.Fprintf(o.out, "Opening your browser %s. If it doesn't open, visit:\n\n  %s\n\n", what, authURL)
 	if o.openBrowser != nil {
 		if err := o.openBrowser(authURL); err != nil {
 			fmt.Fprintf(o.out, "(The browser didn't open: %v)\n", err)
@@ -258,17 +279,24 @@ func loopbackCode(ctx context.Context, ln net.Listener, state, authURL string, o
 	case r := <-done:
 		return r.code, r.err
 	case <-timer.C:
-		return "", errors.New("timed out waiting for the browser; run serendip login --no-browser to paste the address instead")
+		return "", fmt.Errorf("timed out waiting for the browser; %s to paste the address instead", instead)
 	case <-ctx.Done():
 		return "", ctx.Err()
 	}
 }
 
 func pastedCode(state, authURL string, o loginOptions) (string, error) {
-	fmt.Fprintf(o.out, "Open this link in a browser, on any device, and sign in:\n\n  %s\n\n", authURL)
+	what := "sign in"
+	if o.again {
+		what = "enter your password again"
+	}
+	fmt.Fprintf(o.out, "Open this link in a browser, on any device, and %s:\n\n  %s\n\n", what, authURL)
 	fmt.Fprintf(o.out, "The browser then goes to an address starting with http://%s/callback that won't load.\nPaste that whole address here: ", loopbackAddr)
 	line, err := readLine(o.in)
 	if err != nil && strings.TrimSpace(line) == "" {
+		if o.again {
+			return "", errors.New("no address pasted: standard input ended; run it in a terminal window, or give the address as the next line of standard input")
+		}
 		return "", errors.New("no address pasted")
 	}
 	u, err := url.Parse(strings.TrimSpace(line))
@@ -298,14 +326,12 @@ func trustedPath(dir string) string { return filepath.Join(dir, "trusted-servers
 // otherwise receive a real sign-in (spec 021 T012 security review).
 // Without anyone to answer, it refuses unless --yes was given.
 func confirmIssuer(o loginOptions, server, issuer string) error {
+	if trustsIssuer(o.dir, server, issuer) {
+		return nil
+	}
 	trusted := map[string]string{}
 	if b, err := os.ReadFile(trustedPath(o.dir)); err == nil {
 		json.Unmarshal(b, &trusted)
-	}
-	for s, i := range trusted {
-		if sameServer(s, server) && i == issuer {
-			return nil
-		}
 	}
 	if !o.yes {
 		fmt.Fprintf(o.out, "%s signs people in with the identity provider %s.\n"+
@@ -350,6 +376,7 @@ func codeFrom(q url.Values, state string) (string, error) {
 type tokens struct {
 	AccessToken  string `json:"access_token"`
 	RefreshToken string `json:"refresh_token"`
+	IDToken      string `json:"id_token"`
 	ExpiresIn    int64  `json:"expires_in"`
 }
 

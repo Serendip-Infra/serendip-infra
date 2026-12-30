@@ -89,6 +89,7 @@ type Manager struct {
 	mu       sync.Mutex
 	open     map[string]*Session // by ID
 	stopping bool
+	rechecks int // how many Recheck asked for
 }
 
 // NewManager returns a Manager without sessions.
@@ -205,6 +206,9 @@ func (m *Manager) Open(ctx context.Context, r Request) (*Session, error) {
 	if !r.Size.Valid() {
 		return nil, ErrSize
 	}
+	m.mu.Lock()
+	rechecks := m.rechecks
+	m.mu.Unlock()
 	p, t, err := m.check(ctx, r.Deployment, r.Caller)
 	if err != nil {
 		return nil, err
@@ -214,8 +218,8 @@ func (m *Manager) Open(ctx context.Context, r Request) (*Session, error) {
 		return nil, err
 	}
 	s := &Session{m: m, id: id.New(), person: p.ID, deployment: r.Deployment, at: at, caller: r.Caller,
-		out: newOutput(), ending: make(chan struct{}), done: make(chan struct{}), attached: make(chan struct{}), gone: make(chan struct{})}
-	if err := m.reserve(s); err != nil {
+		out: newOutput(), ending: make(chan struct{}), done: make(chan struct{}), recheck: make(chan struct{}, 1), attached: make(chan struct{}), gone: make(chan struct{})}
+	if err := m.reserve(s, rechecks); err != nil {
 		return nil, err
 	}
 	if _, err := m.cfg.Store.StartTerminal(audit.WithPolicyDecision(ctx, t.decision), store.TerminalSession{ID: s.id, Deployment: r.Deployment,
@@ -240,7 +244,8 @@ func (m *Manager) Open(ctx context.Context, r Request) (*Session, error) {
 }
 
 // reserve counts s against the limits before anything is opened for it.
-func (m *Manager) reserve(s *Session) error {
+// A Recheck since there were rechecks of them didn't find s, so it's queued.
+func (m *Manager) reserve(s *Session, rechecks int) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.stopping {
@@ -266,6 +271,9 @@ func (m *Manager) reserve(s *Session) error {
 		return ErrTooMany
 	}
 	m.open[s.id] = s
+	if m.rechecks != rechecks {
+		s.recheck <- struct{}{} // empty: nobody else had s until now
+	}
 	return nil
 }
 
@@ -303,6 +311,22 @@ func (m *Manager) Session(sessionID, person string) (*Session, error) {
 		return nil, ErrNotFound
 	}
 	return s, nil
+}
+
+// Recheck has the person's sessions checked now rather than at their next
+// turn, because their sign-ins may have ended. It doesn't wait.
+func (m *Manager) Recheck(person string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.rechecks++
+	for _, s := range m.open {
+		if s.person == person {
+			select {
+			case s.recheck <- struct{}{}:
+			default: // one is due already
+			}
+		}
+	}
 }
 
 // Stop ends every session because the server stops, and waits until their

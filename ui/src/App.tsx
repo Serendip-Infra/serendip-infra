@@ -7,6 +7,7 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 import { RequestError } from "./components/RequestError";
 import { Shell } from "./components/Shell";
 import { Banner, EmptyState, LoadingState } from "./components/States";
+import { usePermissions } from "./hooks/usePermissions";
 import { usePoll } from "./hooks/usePoll";
 import { Link, useLocation, useNames } from "./lib/router";
 import { platformRestorePath, resumedEvent } from "./lib/platformbackup";
@@ -94,7 +95,7 @@ export function App() {
 
   return (
     // Until its names are known an address opens nothing, so the frame is the platform's.
-    <SignedIn path={names === "ready" ? path : "/projects"} query={names === "ready" ? query : new URLSearchParams()} actor={session.info.actor} onSignOut={handleSignOut} unfinished={setup?.state === "installed"}>
+    <SignedIn path={names === "ready" ? path : "/projects"} query={names === "ready" ? query : new URLSearchParams()} info={session.info} onSignOut={handleSignOut} unfinished={setup?.state === "installed"}>
       <ErrorBoundary at={path}>
         <Suspense fallback={<LoadingState what="the page" />}>
           {names === "ready" ? (
@@ -116,11 +117,14 @@ export function App() {
   );
 }
 
-function SignedIn({ path, query, actor, onSignOut, unfinished, children }: { path: string; query: URLSearchParams; actor: string; onSignOut: () => void; unfinished: boolean; children: React.ReactNode }) {
+function SignedIn({ path, query, info, onSignOut, unfinished, children }: { path: string; query: URLSearchParams; info: SessionInfo; onSignOut: () => void; unfinished: boolean; children: React.ReactNode }) {
   // Paused after a restore (spec 038): said on every page until someone
   // resumes. Anyone who can't read the review gets nothing here, and the
   // server's 409 says why on their first change.
-  const restore = usePoll((s) => apiFetch<RestoreReview>("GET", "/v1/platform/restore", undefined, s).catch(() => null), 60_000, "paused");
+  // Whoever may not isn't asked for: each refusal is recorded.
+  const { can } = usePermissions({});
+  const mayRestore = can("serendip/platformbackups/restore/read") === true;
+  const restore = usePoll((s) => (mayRestore ? apiFetch<RestoreReview>("GET", "/v1/platform/restore", undefined, s).catch(() => null) : Promise.resolve(null)), 60_000, `paused-${mayRestore}`);
   const paused = restore.data?.paused === true ? restore.data : undefined;
   const refreshRestore = restore.refresh;
   useEffect(() => {
@@ -129,7 +133,8 @@ function SignedIn({ path, query, actor, onSignOut, unfinished, children }: { pat
   }, [refreshRestore]);
   // A served certificate in trouble (spec 034): said on every page while
   // it lasts. Anyone who can't read the certificates gets nothing here.
-  const certs = usePoll((s) => apiFetch<CertificatesView>("GET", "/v1/platform/certificates", undefined, s).catch(() => null), 60_000, "certificates");
+  const mayCerts = can("serendip/platform/certificates/read") === true;
+  const certs = usePoll((s) => (mayCerts ? apiFetch<CertificatesView>("GET", "/v1/platform/certificates", undefined, s).catch(() => null) : Promise.resolve(null)), 60_000, `certificates-${mayCerts}`);
   const trouble = certificateTrouble(certs.data);
   const lost = useSyncExternalStore(onConnection, connectionLost);
   const banner = (
@@ -160,7 +165,7 @@ function SignedIn({ path, query, actor, onSignOut, unfinished, children }: { pat
   // The bell's firing counts, by severity (spec 024).
   const alerts = usePoll((s) => apiFetch<AlertSummary>("GET", "/v1/alerts/summary", undefined, s), 30_000, "bell");
   return (
-    <Shell path={path} query={query} opens={opens} actor={actor} onSignOut={onSignOut} banner={banner} waiting={waiting === "0" ? undefined : waiting} alerts={alerts.data}>
+    <Shell path={path} query={query} opens={opens} actor={info.actor} links={{ privacy: info.privacyUrl, terms: info.termsUrl }} onSignOut={onSignOut} banner={banner} waiting={waiting === "0" ? undefined : waiting} alerts={alerts.data}>
       {children}
     </Shell>
   );

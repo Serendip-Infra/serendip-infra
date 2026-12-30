@@ -29,6 +29,7 @@ type fakeDirectory struct {
 	users   []map[string]any
 	groups  []map[string]any
 	member  map[string][]string // user ID -> group names
+	inside  map[string][]string // groups in a group, by ID
 	logins  int
 	reject  int // answer this many management calls 401 first
 	pages   []string
@@ -94,6 +95,12 @@ func (f *fakeDirectory) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(list("users", f.users))
 	case r.URL.Path == "/groups":
 		json.NewEncoder(w).Encode(list("groups", f.groups))
+	case strings.HasPrefix(r.URL.Path, "/groups/") && strings.HasSuffix(r.URL.Path, "/members"):
+		var ms []map[string]any
+		for _, id := range f.inside[strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/groups/"), "/members")] {
+			ms = append(ms, map[string]any{"id": id, "type": "group"})
+		}
+		json.NewEncoder(w).Encode(map[string]any{"totalResults": len(ms), "members": page(ms)})
 	case strings.HasPrefix(r.URL.Path, "/users/") && strings.HasSuffix(r.URL.Path, "/groups"):
 		id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/users/"), "/groups")
 		names, ok := f.member[id]
@@ -106,6 +113,14 @@ func (f *fakeDirectory) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			gs = append(gs, map[string]any{"id": "g-" + n, "name": n, "ouId": defaultOUID})
 		}
 		json.NewEncoder(w).Encode(map[string]any{"totalResults": len(gs), "groups": page(gs)})
+	case strings.HasPrefix(r.URL.Path, "/groups/"):
+		for _, g := range f.groups {
+			if g["id"] == strings.TrimPrefix(r.URL.Path, "/groups/") {
+				json.NewEncoder(w).Encode(g)
+				return
+			}
+		}
+		http.NotFound(w, r)
 	default:
 		http.NotFound(w, r)
 	}
@@ -118,8 +133,8 @@ func user(id, username, name, email string) map[string]any {
 }
 
 // newTestDirectory returns a Directory whose tunnel is a plain connection
-// to a fake ThunderID, and whose admin password comes from a fake
-// Kubernetes Secret.
+// to a fake ThunderID, and whose credential comes from a fake Kubernetes
+// Secret.
 func newTestDirectory(t *testing.T, f *fakeDirectory, withSecret bool) *Directory {
 	t.Helper()
 	login, _ := newFakeThunder(t, nil, nil)
@@ -128,10 +143,11 @@ func newTestDirectory(t *testing.T, f *fakeDirectory, withSecret bool) *Director
 	t.Cleanup(srv.Close)
 	kube, client := newFake(t)
 	if withSecret {
-		data, _ := json.Marshal(map[string][]byte{AdminSecretKey: []byte(login.password)})
-		kube.objects[adminSecretPath] = kubernetes.Object{APIVersion: "v1", Kind: "Secret", Data: data}
+		login.secret, login.role = "cl-secret", true
+		data, _ := json.Marshal(map[string][]byte{CredentialSecretKey: []byte(login.secret)})
+		kube.objects[credentialSecretPath] = kubernetes.Object{APIVersion: "v1", Kind: "Secret", Data: data}
 	}
-	d := NewDirectory(client, "http://identity.localhost:30080", AdminUsername)
+	d := NewDirectory(client, (&Deployer{client: client}).Credential(), "http://identity.localhost:30080")
 	addr := srv.Listener.Addr().String()
 	d.hc = &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, "tcp", addr)
@@ -209,7 +225,7 @@ func TestDirectory_Truncation(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !reflect.DeepEqual(res.Items, []identity.DirectoryEntry{{ID: "team-99", Name: "team-99"}}) || res.Truncated {
+		if !reflect.DeepEqual(res.Items, []identity.DirectoryEntry{{ID: "g99", Name: "team-99"}}) || res.Truncated {
 			t.Errorf("got %+v", res)
 		}
 		if len(f.pages) != 1 {
@@ -218,16 +234,16 @@ func TestDirectory_Truncation(t *testing.T) {
 	})
 }
 
-func TestDirectory_GroupsUseNamesAsIDs(t *testing.T) {
+func TestDirectory_GroupsHaveIDsAndPlainNames(t *testing.T) {
 	f := &fakeDirectory{groups: []map[string]any{
 		{"id": "01900000-0000-7000-8000-000000000040", "name": "Administrators"},
-		{"id": "01a1-x", "name": "t018-readers"},
+		{"id": "01a1-x", "name": "R &amp; D t018-readers"},
 	}}
-	res, err := newTestDirectory(t, f, true).Groups(t.Context(), "readers")
+	res, err := newTestDirectory(t, f, true).Groups(t.Context(), "r & d")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []identity.DirectoryEntry{{ID: "t018-readers", Name: "t018-readers"}}; !reflect.DeepEqual(res.Items, want) {
+	if want := []identity.DirectoryEntry{{ID: "01a1-x", Name: "R & D t018-readers"}}; !reflect.DeepEqual(res.Items, want) {
 		t.Errorf("Groups = %+v, want %+v", res.Items, want)
 	}
 }
@@ -244,7 +260,7 @@ func TestDirectory_GroupsOf(t *testing.T) {
 	}}
 	d := newTestDirectory(t, f, true)
 	got, err := d.GroupsOf(t.Context(), "01900000-0000-7000-8000-000000000030")
-	if err != nil || !reflect.DeepEqual(got, []string{"Administrators", "t018-readers"}) {
+	if err != nil || !reflect.DeepEqual(got, []identity.DirectoryEntry{{ID: "g-Administrators", Name: "Administrators"}, {ID: "g-t018-readers", Name: "t018-readers"}}) {
 		t.Errorf("GroupsOf(admin) = %v, %v", got, err)
 	}
 	if got, err := d.GroupsOf(t.Context(), "loner"); err != nil || len(got) != 0 {
@@ -265,6 +281,33 @@ func TestDirectory_GroupsOf(t *testing.T) {
 	}
 	if _, err := d.GroupsOf(t.Context(), "no-such-user"); !errors.Is(err, identity.ErrUnknownSubject) {
 		t.Errorf("GroupsOf(no-such-user) = %v, want ErrUnknownSubject", err)
+	}
+}
+
+func TestDirectory_GroupsOfNested(t *testing.T) {
+	f := &fakeDirectory{member: map[string][]string{"ann": {"web"}},
+		groups: []map[string]any{{"id": "g-web", "name": "web"}, {"id": "g-eng", "name": "eng"}, {"id": "g-all", "name": "R &amp; D"}, {"id": "g-other", "name": "other"}},
+		// web in eng in all, and all in web again: ThunderID may allow a circle.
+		inside: map[string][]string{"g-eng": {"g-web"}, "g-all": {"g-eng"}, "g-web": {"g-all"}}}
+	d := newTestDirectory(t, f, true)
+	got, err := d.GroupsOf(t.Context(), "ann")
+	if want := []identity.DirectoryEntry{{ID: "g-web", Name: "web"}, {ID: "g-eng", Name: "eng"}, {ID: "g-all", Name: "R & D"}}; err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("GroupsOf = %v, %v; want %v", got, err, want)
+	}
+	for id, want := range map[string][]string{"g-eng": {"g-eng", "g-all", "g-web"}, "g-other": {"g-other"}} {
+		if got, err := d.GroupReach(t.Context(), id); err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("GroupReach(%s) = %v, %v; want %v", id, got, err, want)
+		}
+	}
+	// Nested in ThunderID's console a moment later: it counts at once.
+	f.mu.Lock()
+	f.inside["g-eng"] = append(f.inside["g-eng"], "g-other")
+	f.mu.Unlock()
+	if got, err := d.GroupReach(t.Context(), "g-other"); err != nil || !reflect.DeepEqual(got, []string{"g-other", "g-eng", "g-all", "g-web"}) {
+		t.Errorf("GroupReach after nesting = %v, %v", got, err)
+	}
+	if got, err := d.GroupReach(t.Context(), "g-gone"); !errors.Is(err, identity.ErrUnknownGroup) {
+		t.Errorf("GroupReach of a missing group = %v, %v; want ErrUnknownGroup", got, err)
 	}
 }
 
@@ -361,7 +404,7 @@ func TestDirectory_NotReady(t *testing.T) {
 			t.Errorf("logins = %d, want 2 (one retry, then give up)", f.logins)
 		}
 	})
-	t.Run("no admin secret", func(t *testing.T) {
+	t.Run("no credential and no admin secret", func(t *testing.T) {
 		_, err := newTestDirectory(t, &fakeDirectory{}, false).People(t.Context(), "")
 		if !errors.Is(err, reconcile.ErrProviderNotReady) {
 			t.Errorf("err = %v, want ErrProviderNotReady", err)
@@ -379,11 +422,11 @@ func TestDirectory_NotReady(t *testing.T) {
 	})
 }
 
-func TestDirectory_ErrorsNeverCarryThePassword(t *testing.T) {
+func TestDirectory_ErrorsNeverCarryTheSecret(t *testing.T) {
 	f := &fakeDirectory{revoked: true}
 	d := newTestDirectory(t, f, true)
 	_, err := d.People(t.Context(), "")
-	if err == nil || strings.Contains(err.Error(), f.login.password) || strings.Contains(err.Error(), "mgmt-token") {
-		t.Errorf("err = %v; it must exist and carry neither password nor token", err)
+	if err == nil || strings.Contains(err.Error(), f.login.secret) || strings.Contains(err.Error(), "mgmt-token") {
+		t.Errorf("err = %v; it must exist and carry neither secret nor token", err)
 	}
 }

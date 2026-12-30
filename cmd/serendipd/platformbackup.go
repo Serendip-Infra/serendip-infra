@@ -24,7 +24,13 @@ import (
 const (
 	// secretsKeysFile is the Secrets service's unseal key and root token.
 	secretsKeysFile = "secrets-keys.json"
-	// adminPasswordFile is the first administrator's password.
+	// identityCredentialFile is the secret serendipd signs in to the
+	// identity provider with (spec 040 plan decision 13), from format 4 on.
+	identityCredentialFile = "identity-credential"
+	// adminPasswordFile is the first administrator's password. It's in
+	// backups up to format 3, and in a later one only when serendipd had no
+	// working credential of its own: a restore makes one with it, if it's still
+	// right.
 	adminPasswordFile = "admin-password"
 	// settingsFile is every SERENDIP_ setting serendipd was started with.
 	settingsFile = "settings.json"
@@ -40,7 +46,10 @@ type platformHost struct {
 	db              *sql.DB
 	dbPath          string
 	credentialsPath string
-	adminPassword   func(ctx context.Context) ([]byte, error)
+	// identityCredential is identityCredentialFile's content, known to
+	// work, or "" when serendipd has none that does.
+	identityCredential func(ctx context.Context) (string, error)
+	adminPassword      func(ctx context.Context) ([]byte, error)
 	// httpsSecrets reads httpsSecretsFile's content.
 	httpsSecrets func(ctx context.Context) ([]byte, error)
 	environ      func() []string
@@ -53,9 +62,17 @@ func (h platformHost) PrivateFiles(ctx context.Context) (map[string][]byte, erro
 	if err != nil {
 		return nil, fmt.Errorf("the Secrets service's keys: %w", err)
 	}
-	password, err := h.adminPassword(ctx)
+	signInFile := identityCredentialFile
+	credential, err := h.identityCredential(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("the administrator's password: %w", err)
+		return nil, fmt.Errorf("Serendip's credential at the identity provider: %w", err)
+	}
+	signIn := []byte(credential)
+	if credential == "" {
+		signInFile = adminPasswordFile
+		if signIn, err = h.adminPassword(ctx); err != nil {
+			return nil, fmt.Errorf("Serendip has no working credential of its own at the identity provider, and the administrator's password can't be read instead: %w", err)
+		}
 	}
 	settings := map[string]string{}
 	for _, kv := range h.environ() {
@@ -71,7 +88,7 @@ func (h platformHost) PrivateFiles(ctx context.Context) (map[string][]byte, erro
 	if err != nil {
 		return nil, fmt.Errorf("the certificates' Secrets: %w", err)
 	}
-	return map[string][]byte{secretsKeysFile: keys, adminPasswordFile: password, settingsFile: b, httpsSecretsFile: certs}, nil
+	return map[string][]byte{secretsKeysFile: keys, signInFile: signIn, settingsFile: b, httpsSecretsFile: certs}, nil
 }
 
 // copyPath is beside the store, which has the space and the same
@@ -143,8 +160,9 @@ func registerPlatformBackups(db *sql.DB, dbPath string, bus event.Bus, engine *r
 		Provider:  provider,
 		Keepers:   stateKeepers(kube),
 		Host: platformHost{db: db, dbPath: dbPath, credentialsPath: envOr("SERENDIP_OPENBAO_CREDENTIALS_PATH", defaultOpenBaoCredentialsPath),
-			adminPassword: func(ctx context.Context) ([]byte, error) { return thunderid.AdminPassword(ctx, kube.client) },
-			httpsSecrets:  kube.certificates.SaveSecrets, environ: os.Environ},
+			identityCredential: kube.identityCredential,
+			adminPassword:      func(ctx context.Context) ([]byte, error) { return thunderid.AdminPassword(ctx, kube.client) },
+			httpsSecrets:       kube.certificates.SaveSecrets, environ: os.Environ},
 		Unsettled: func(ctx context.Context) ([]resource.Approval, error) {
 			return sqlite.ListApprovals(ctx, db, sqlite.ApprovalQuery{Unsettled: true})
 		},

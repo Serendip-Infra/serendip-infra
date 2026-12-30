@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -13,6 +15,7 @@ import (
 	"time"
 
 	"github.com/serendip-infra/serendip-infra/api"
+	"github.com/serendip-infra/serendip-infra/core/audit"
 	"github.com/serendip-infra/serendip-infra/core/event"
 	"github.com/serendip-infra/serendip-infra/core/identity"
 	"github.com/serendip-infra/serendip-infra/core/policy"
@@ -20,6 +23,7 @@ import (
 	"github.com/serendip-infra/serendip-infra/core/store"
 	"github.com/serendip-infra/serendip-infra/core/store/sqlite"
 	"github.com/serendip-infra/serendip-infra/core/store/storetest"
+	"github.com/serendip-infra/serendip-infra/providers/identity/thunderid"
 )
 
 func openStore(t *testing.T) (*sql.DB, string) {
@@ -208,5 +212,147 @@ func TestBootstrapAdmin_FinishesAPartialStart(t *testing.T) {
 	got := assignmentsOf(t, db, admin)
 	if len(got) != 2 {
 		t.Fatalf("%d assignments, want Owner plus the missing Secrets Officer", len(got))
+	}
+}
+
+func TestIdentityCredential(t *testing.T) {
+	db, path := openStore(t)
+	args := []string{"--kubeconfig", "kube.yaml", "--db", path}
+	var asked []string
+	make := func(made bool, err error) func(context.Context, string, string, string, thunderid.CredentialRecorder) (bool, error) {
+		return func(ctx context.Context, kubeconfig, username, password string, record thunderid.CredentialRecorder) (bool, error) {
+			asked = append(asked, kubeconfig+" "+username+" "+password)
+			if made {
+				return true, errors.Join(record(ctx, false), record(ctx, true))
+			}
+			return made, err
+		}
+	}
+	rows := func() []audit.Record {
+		got, err := sqlite.AuditRowsFor(t.Context(), db, string(audit.KindIdentityCredential), "platform", time.Time{}, time.Time{}, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	run := func(made bool, err error) (string, error) {
+		var out bytes.Buffer
+		err = runIdentityCredential(t.Context(), args, &out, io.Discard, make(made, err))
+		return out.String(), err
+	}
+	t.Setenv(identityPasswordEnv, "")
+	if _, err := run(true, nil); err == nil || !strings.Contains(err.Error(), identityPasswordEnv) || len(asked) != 0 {
+		t.Errorf("without a password: %v, asked %v", err, asked)
+	}
+	t.Setenv(identityPasswordEnv, "now-this")
+	if _, err := run(false, thunderid.ErrAdminPassword); err == nil || !strings.Contains(err.Error(), "refused "+thunderid.AdminUsername) || strings.Contains(err.Error(), "now-this") || len(rows()) != 0 {
+		t.Errorf("refused: %v, %d rows", err, len(rows()))
+	}
+	if out, err := run(false, nil); err != nil || !strings.Contains(out, "nothing changed") || len(rows()) != 0 {
+		t.Errorf("already working: %q, %v, %d rows", out, err, len(rows()))
+	}
+	out, err := run(true, nil)
+	got := rows()
+	if err != nil || len(got) != 2 || got[0].Interface != breakGlassInterface || strings.Contains(out+string(got[1].After), "now-this") {
+		t.Errorf("made: %q, %v, rows %+v", out, err, got)
+	}
+	if asked[0] != "kube.yaml "+thunderid.AdminUsername+" now-this" {
+		t.Errorf("asked with %q", asked[0])
+	}
+}
+
+// linkPeople is an identity provider with these people.
+type linkPeople struct {
+	identity.PeopleManager
+	people []identity.Person
+	err    error // PasswordLink's
+	before func()
+}
+
+func (f *linkPeople) ListPeople(_ context.Context, query string, page identity.Page) (identity.Listed[identity.Person], error) {
+	var found []identity.Person
+	for _, p := range f.people {
+		if strings.Contains(p.Username, query) {
+			found = append(found, p)
+		}
+	}
+	from := min(page.Offset, len(found))
+	return identity.Listed[identity.Person]{Items: found[from:min(from+1, len(found))], Total: len(found)}, nil // pages of one
+}
+
+func (f *linkPeople) GetPerson(_ context.Context, id string) (identity.Person, error) {
+	for _, p := range f.people {
+		if p.ID == id {
+			return p, nil
+		}
+	}
+	return identity.Person{}, identity.ErrUnknownSubject
+}
+
+func (f *linkPeople) PasswordLink(_ context.Context, id string) (identity.PasswordLink, error) {
+	f.before()
+	return identity.PasswordLink{URL: "https://id.test/gate/invite?inviteToken=for-" + id, Expires: time.Now().Add(24 * time.Hour)}, f.err
+}
+
+func TestResetPassword(t *testing.T) {
+	db, path := openStore(t)
+	records := sqlite.NewDirectoryRecords(db, nil)
+	rows := func(id string) []audit.Record {
+		t.Helper()
+		got, err := sqlite.AuditRowsFor(t.Context(), db, string(resource.KindPerson), id, time.Time{}, time.Time{}, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	f := &linkPeople{people: []identity.Person{{ID: "p-0", Username: "administrator"}, {ID: "p-1", Username: "admin", Name: "Ada"}, {ID: "p-2", Username: "blocked"}}}
+	f.before = func() {
+		// Both are written before the link exists.
+		if links, err := records.PasswordLinks(t.Context(), time.Now()); err != nil || len(links) == 0 {
+			t.Errorf("the link isn't noted yet: %v, %v", links, err)
+		}
+	}
+	run := func(args ...string) (string, string, error) {
+		var out, errOut bytes.Buffer
+		err := runResetPassword(t.Context(), append(args, "--kubeconfig", "k", "--db", path), &out, &errOut, func(context.Context, identityAccess) (identity.PeopleManager, error) { return f, nil })
+		return out.String(), errOut.String(), err
+	}
+
+	out, said, err := run("--username", "admin")
+	if err != nil || out != "https://id.test/gate/invite?inviteToken=for-p-1\n" || !strings.Contains(said, "WARNING") || strings.Contains(said, "inviteToken") {
+		t.Errorf("%q, %q, %v", out, said, err)
+	}
+	got := rows("p-1")
+	if len(got) != 2 {
+		t.Fatalf("Activity has %+v", got)
+	}
+	for _, r := range got {
+		if r.Interface != breakGlassInterface || !strings.HasPrefix(r.Actor, "break-glass") || !strings.Contains(string(r.After), "passwordLink") || strings.Contains(string(r.After), "inviteToken") {
+			t.Errorf("Activity has %+v", r)
+		}
+	}
+	if links, err := records.PasswordLinks(t.Context(), time.Now()); err != nil || len(links) != 1 || links["p-1"].IsZero() {
+		t.Errorf("links that a new role cancels: %v, %v", links, err)
+	}
+
+	if _, err := sqlite.NewStore[resource.PersonAccessSpec, resource.PersonAccessStatus](db, resource.KindPersonAccess).Create(t.Context(),
+		resource.PersonAccess{Metadata: resource.Metadata{ID: "p-2", Name: "p-2"}, Spec: resource.PersonAccessSpec{Blocked: true}}); err != nil {
+		t.Fatal(err)
+	}
+	if out, said, err := run("--subject", "p-2"); err != nil || out == "" || !strings.Contains(said, "is blocked") {
+		t.Errorf("someone blocked: %q, %q, %v", out, said, err)
+	}
+
+	f.err = errors.New("no answer")
+	if out, _, err := run("--subject", "p-0"); err == nil || out != "" {
+		t.Errorf("a link that failed: %q, %v", out, err)
+	}
+	if got := rows("p-0"); len(got) != 2 || !strings.Contains(string(got[0].After)+string(got[1].After), `"failed"`) {
+		t.Errorf("Activity has %+v", got)
+	}
+	for name, args := range map[string][]string{"nobody": {"--username", "adm"}, "no such ID": {"--subject", "p-9"}, "neither": {}, "both": {"--username", "admin", "--subject", "p-1"}} {
+		if out, _, err := run(args...); err == nil || out != "" {
+			t.Errorf("%s: %q, %v", name, out, err)
+		}
 	}
 }

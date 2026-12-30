@@ -61,6 +61,7 @@ var chosen = map[string][]string{
 	"POST /v1/approvals/{}/{}":                {"approve", "reject"},
 	"POST /v1/deployments/{}/terminals/{}/{}": {"input", "size"},
 	"POST /v1/nodes/{}/{}":                    {"cordon", "uncordon"},
+	"POST /v1/people/{}/{}":                   {"block", "unblock", "signOut"},
 	"POST /v1/templates/{}/{}":                {"create", "preview"},
 }
 

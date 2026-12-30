@@ -88,6 +88,10 @@ func (f *fakeIssuer) handler() http.Handler {
 				r.PostForm.Get("code_verifier") != "" && r.PostForm.Get("client_id") == "serendip" &&
 				r.PostForm.Get("redirect_uri") == "http://127.0.0.1:8250/callback":
 				json.NewEncoder(w).Encode(map[string]any{"access_token": "at-1", "refresh_token": "rt-1", "expires_in": 3600})
+			case r.PostForm.Get("grant_type") == "authorization_code" && r.PostForm.Get("code") == "again" &&
+				r.PostForm.Get("code_verifier") != "" && r.PostForm.Get("client_id") == "serendip-confirm" &&
+				r.PostForm.Get("redirect_uri") == "http://127.0.0.1:8250/callback":
+				json.NewEncoder(w).Encode(map[string]any{"access_token": "at-confirm", "id_token": "proof-1", "expires_in": 60})
 			case r.PostForm.Get("grant_type") == tokenExchangeGrant && r.PostForm.Get("client_id") == "serendip-mcp" &&
 				(r.PostForm.Get("subject_token") == "at-1" || r.PostForm.Get("subject_token") == "at-2") && !slices.Contains(f.revoked, "rt-1"):
 				// The person's token, exchanged for the assistant client.
@@ -150,6 +154,13 @@ func newWorld(t *testing.T) *world {
 // capabilities' readiness) and opts, for the routes a capability serves.
 func newWorldWith(t *testing.T, providers *provider.Registry, opts ...api.ServerOption) *world {
 	t.Helper()
+	return newWorldConfirming(t, providers, nil, opts...)
+}
+
+// newWorldConfirming is newWorldWith with a console, whose confirm checks that
+// a person entered their password again; nil for neither.
+func newWorldConfirming(t *testing.T, providers *provider.Registry, confirm identity.Confirmer, opts ...api.ServerOption) *world {
+	t.Helper()
 	ctx := context.Background()
 	db, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "cli.db"))
 	if err != nil {
@@ -185,11 +196,8 @@ func newWorldWith(t *testing.T, providers *provider.Registry, opts ...api.Server
 	assistant := owner
 	assistant.Via = "serendip-mcp"
 	authn := tokenAuthn{"at-1": owner, "at-2": owner, "tok-ai": assistant}
-	srv := api.NewServer(db, event.NewInProcessBus(), map[string]string{"key-ops": "ops"}, authn, &reconcile.SecretReconciler{}, providers, nil,
-		append([]api.ServerOption{api.WithResourceMetadata(api.ResourceMetadata{
-			Issuer: func() string { return w.issuer.url() }, CLIClient: "serendip", AssistantClient: "serendip-mcp",
-		})}, opts...)...)
-	w.api = httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+	var srv *http.Server
+	w.api = httptest.NewUnstartedServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		r.Body = io.NopCloser(bytes.NewReader(body))
 		w.mu.Lock()
@@ -201,6 +209,20 @@ func newWorldWith(t *testing.T, providers *provider.Registry, opts ...api.Server
 		w.mu.Unlock()
 		srv.Handler.ServeHTTP(rw, r)
 	}))
+	var console *api.Console
+	if confirm != nil {
+		origin, err := api.ParseOrigin("http://"+w.api.Listener.Addr().String(), false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		console = &api.Console{Handler: http.NotFoundHandler(), Origin: origin, Sessions: api.NewSessions(api.SessionConfig{}),
+			Confirm: func() identity.Confirmer { return confirm }}
+	}
+	srv = api.NewServer(db, event.NewInProcessBus(), map[string]string{"key-ops": "ops"}, authn, &reconcile.SecretReconciler{}, providers, console,
+		append([]api.ServerOption{api.WithResourceMetadata(api.ResourceMetadata{
+			Issuer: func() string { return w.issuer.url() }, CLIClient: "serendip", AssistantClient: "serendip-mcp", ConfirmClient: "serendip-confirm",
+		})}, opts...)...)
+	w.api.Start()
 	t.Cleanup(w.api.Close)
 	return w
 }

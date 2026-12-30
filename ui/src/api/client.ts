@@ -185,7 +185,7 @@ async function send(
  * it in Serendip-Approval-Id. Returns that ID, or undefined if absent.
  */
 export async function apiDelete(path: string): Promise<string | undefined> {
-  return (await request("DELETE", path)).headers.get("Serendip-Approval-Id") ?? undefined;
+  return (await request("DELETE", path, undefined, undefined, false, 45_000)).headers.get("Serendip-Approval-Id") ?? undefined;
 }
 
 /** One page of a paged list (GET /v1/approvals) and the cursor for the next. */

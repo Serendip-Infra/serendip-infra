@@ -50,6 +50,16 @@ export function Initials({ name, kind }: { name: string; kind: ActorKind }) {
   );
 }
 
+/** Copies text, and says so. */
+export function copyText(text: string, done: string) {
+  // Without HTTPS a browser has no clipboard at all.
+  const copied = navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject(new Error("no clipboard"));
+  void copied.then(
+    () => say(done),
+    () => say("The browser didn't allow copying"),
+  );
+}
+
 const listeners = new Set<(text: string) => void>();
 
 /** Says something once, briefly, at the bottom of the page: "Saved". Never for a problem, which stays on the page. */

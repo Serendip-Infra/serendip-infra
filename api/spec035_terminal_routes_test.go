@@ -10,6 +10,7 @@ import (
 	"log"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -19,6 +20,7 @@ import (
 	"github.com/serendip-infra/serendip-infra/core/audit"
 	"github.com/serendip-infra/serendip-infra/core/identity"
 	"github.com/serendip-infra/serendip-infra/core/policy"
+	"github.com/serendip-infra/serendip-infra/core/reconcile"
 	"github.com/serendip-infra/serendip-infra/core/resource"
 	"github.com/serendip-infra/serendip-infra/core/store/sqlite"
 	"github.com/serendip-infra/serendip-infra/core/terminal"
@@ -107,6 +109,8 @@ type terminalWorld struct {
 	m             *terminal.Manager
 	authn         *signedInAs
 	clk           *clock
+	cf            *fakeConfirmer
+	noProof       bool // requests carry no proof that their person is there
 	url           string
 	path          string // the Deployment's terminals
 	noTerm        string // of one whose Environment doesn't allow them
@@ -115,7 +119,7 @@ type terminalWorld struct {
 	consoleServer http.Handler
 }
 
-func newTerminalWorld(t *testing.T, overTLS bool) *terminalWorld {
+func newTerminalWorld(t *testing.T, overTLS bool, opts ...api.ServerOption) *terminalWorld {
 	t.Helper()
 	w := &terminalWorld{shells: &shells{}, clk: &clock{t: time.Unix(1_800_000_000, 0)}}
 	w.authzWorld = newAuthzWorld(t, func(w *authzWorld) {
@@ -157,9 +161,17 @@ func newTerminalWorld(t *testing.T, overTLS bool) *terminalWorld {
 		t.Fatal(err)
 	}
 	fl := &fakeLogin{clk: w.clk}
+	w.cf = &fakeConfirmer{subject: "sub-1", at: w.clk.Now()}
+	confirm := func() identity.Confirmer {
+		if w.cf == nil {
+			return nil
+		}
+		return w.cf
+	}
 	console := &api.Console{Handler: http.NotFoundHandler(), Origin: origin, Login: func() identity.LoginClient { return fl },
+		Confirm: confirm, TLSConfirm: confirm,
 		Sessions: api.NewSessions(api.SessionConfig{Now: w.clk.Now}), Now: w.clk.Now}
-	srv := api.NewServer(w.db, w.bus, map[string]string{"key-ci": "ci"}, w.authn, nil, nil, console, api.WithPolicyEngine(engine), api.WithTerminals(w.m))
+	srv := api.NewServer(w.db, w.bus, map[string]string{"key-ci": "ci"}, w.authn, nil, nil, console, append(opts, api.WithPolicyEngine(engine), api.WithTerminals(w.m))...)
 	w.consoleServer = srv.Handler
 	// Short enough that a stream outliving them is seen.
 	srv.ReadTimeout, srv.WriteTimeout = 300*time.Millisecond, 300*time.Millisecond
@@ -205,6 +217,9 @@ func (w *terminalWorld) raw(token, method, path string, body any) *http.Response
 		w.t.Fatal(err)
 	}
 	r.Header.Set("Authorization", "Bearer "+token)
+	if !w.noProof {
+		r.Header.Set(api.SignInProofHeader, "proof:"+people[strings.TrimSuffix(token, "-renewed")].Subject)
+	}
 	resp, err := w.client.Do(r)
 	if err != nil {
 		w.t.Fatal(err)
@@ -372,6 +387,115 @@ func (w *terminalWorld) refusals() (n int) {
 	return n
 }
 
+// confirmPassword has the browser with cookie enter its person's password again.
+func confirmPassword(t *testing.T, h http.Handler, cookie *http.Cookie) {
+	t.Helper()
+	r := req("GET", "/auth/confirm?return=/", nil)
+	r.AddCookie(cookie)
+	started := serve(h, r)
+	to, err := url.Parse(started.Header().Get("Location"))
+	if err != nil || to.Path != "/confirm" {
+		t.Fatalf("confirm: %d to %s", started.Code, to)
+	}
+	callback(h, to.Query().Get("state"), "c", cookieFrom(started, "serendip_login"))
+}
+
+// Spec 040 criterion 12: a terminal takes the password again, in the console
+// and with a token.
+func TestTerminal_NeedsThePasswordAgain(t *testing.T) {
+	var logged bytes.Buffer
+	log.SetOutput(&logged)
+	t.Cleanup(func() { log.SetOutput(io.Discard) })
+	w := newTerminalWorld(t, false)
+	w.noProof = true
+	now := w.clk.Now()
+	open := func(proof string) (int, string) {
+		t.Helper()
+		r, err := http.NewRequest("POST", w.url+w.path, strings.NewReader(`{}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Header.Set("Authorization", "Bearer tok-owner")
+		if proof != "" {
+			r.Header.Set(api.SignInProofHeader, proof)
+		}
+		resp, err := w.client.Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(b)
+	}
+	const mine = "proof:sub-owner"
+	for _, tt := range []struct {
+		name, proof string
+		at          time.Time
+		err         error
+		code        int
+		why         string
+	}{
+		{"nothing", "", now, nil, 403, "entering your password again"},
+		{"their own sign-in", "tok-owner", now, nil, 403, "wasn't confirmed"},
+		{"someone else's", "proof:sub-mixed", now, nil, 403, "Someone else"},
+		{"an old one", mine, now.Add(-5 * time.Minute), nil, 403, "more than 5 minutes"},
+		{"one from the future", mine, now.Add(2 * time.Minute), nil, 403, "clock differs"},
+		{"while the provider doesn't answer", mine, now, reconcile.ErrProviderNotReady, 503, "isn't ready"},
+		{"theirs", mine, now.Add(-5*time.Minute + time.Second), nil, 201, "web-1"},
+	} {
+		w.cf.at, w.cf.err = tt.at, tt.err
+		before := w.refusals()
+		code, body := open(tt.proof)
+		if n, want := w.refusals()-before, map[bool]int{true: 1}[tt.code == 403 && tt.proof != ""]; n != want {
+			t.Errorf("%s: %d refusals recorded, want %d", tt.name, n, want)
+		}
+		if code != tt.code || !strings.Contains(body, tt.why) || (code == 403) != strings.Contains(body, api.ProblemConfirmSignIn) {
+			t.Errorf("%s: %d %s", tt.name, code, body)
+		}
+		if shell := w.shells.shell(); (shell != nil) != (tt.code == 201) {
+			t.Errorf("%s: a shell was started: %v", tt.name, shell != nil)
+		}
+	}
+	if strings.Contains(logged.String(), "proof:") {
+		t.Errorf("a proof is in the log: %s", logged.String())
+	}
+	// Only opening it asks: an open one goes on after the 5 minutes.
+	if code, _ := w.call("tok-owner", "GET", w.path, nil); code != http.StatusOK {
+		t.Errorf("the instances = %d", code)
+	}
+
+	w.cf.at, w.cf.err = now, nil
+	h := w.consoleServer
+	cookie := signIn(t, h)
+	console := func(want int) {
+		t.Helper()
+		got := apiCall(h, "POST", w.path, cookie, []byte(`{}`))
+		if got.Code != want || (want == 403) != strings.Contains(got.Body.String(), api.ProblemConfirmSignIn) {
+			t.Errorf("the console: %d %s, want %d", got.Code, got.Body, want)
+		}
+	}
+	console(403)
+	// A header is no way round the console's own proof.
+	r := req("POST", w.path, []byte(`{}`))
+	r.AddCookie(cookie)
+	r.Header.Set(api.CSRFHeader, "1")
+	r.Header.Set("Origin", testOrigin)
+	r.Header.Set(api.SignInProofHeader, "proof:sub-1")
+	if got := serve(h, r); got.Code != http.StatusForbidden {
+		t.Errorf("the console with a header: %d", got.Code)
+	}
+	confirmPassword(t, h, cookie)
+	w.clk.Advance(5*time.Minute - time.Second)
+	console(201)
+	w.clk.Advance(time.Second)
+	console(403)
+
+	w.cf = nil // the provider's side isn't ready
+	if code, body := open(mine); code != 503 {
+		t.Errorf("not ready: %d %s", code, body)
+	}
+}
+
 // Another person's session isn't found, whatever they may do, nor is one's
 // own under another Deployment.
 func TestTerminal_OnlyYours(t *testing.T) {
@@ -403,6 +527,7 @@ func TestTerminal_FromTheConsole(t *testing.T) {
 	w := newTerminalWorld(t, false)
 	h := w.consoleServer
 	cookie := signIn(t, h)
+	confirmPassword(t, h, cookie)
 	opened := apiCall(h, "POST", w.path, cookie, []byte(`{}`))
 	var s struct{ ID string }
 	if opened.Code != http.StatusCreated || json.Unmarshal(opened.Body.Bytes(), &s) != nil {
@@ -462,6 +587,7 @@ func TestTerminal_SignedOut(t *testing.T) {
 
 	h := w.consoleServer
 	cookie := signIn(t, h)
+	confirmPassword(t, h, cookie)
 	opened := apiCall(h, "POST", w.path, cookie, []byte(`{}`))
 	var s struct{ ID string }
 	if opened.Code != http.StatusCreated || json.Unmarshal(opened.Body.Bytes(), &s) != nil {

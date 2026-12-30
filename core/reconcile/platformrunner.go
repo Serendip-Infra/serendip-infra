@@ -13,7 +13,9 @@ import (
 // releases (ReleasesFile; spec 038 plan decision 13), and format 3 the
 // Secrets the certificates come from, the internal CA's among them (spec 034
 // plan decision 15), which a restore by an older Serendip would leave out.
-const PlatformFormat = 3
+// Format 4 has Serendip's own credential at the identity provider in place
+// of the administrator's password (spec 040 plan decision 13).
+const PlatformFormat = 4
 
 // PlatformRun is one platform backup's work on the platform. ID is the
 // PlatformRecoveryPoint's, and Install the install it's a backup of.

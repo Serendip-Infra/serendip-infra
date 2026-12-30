@@ -41,7 +41,18 @@ func (c *Confirmer) Confirmed(ctx context.Context, code, codeVerifier, nonce str
 	if err != nil {
 		return "", time.Time{}, err
 	}
-	claims, err := c.rp.cfg.Verifier.idClaims(ctx, t.IDToken, nonce)
+	return c.proved(ctx, t.IDToken, nonce)
+}
+
+// Proved implements identity.Confirmer: proof is an ID token of the
+// confirming client. It has no nonce of ours to check; its client made the
+// request, and PKCE ties the answer to it.
+func (c *Confirmer) Proved(ctx context.Context, proof string) (string, time.Time, error) {
+	return c.proved(ctx, proof, "")
+}
+
+func (c *Confirmer) proved(ctx context.Context, idToken, nonce string) (string, time.Time, error) {
+	claims, err := c.rp.cfg.Verifier.idClaims(ctx, idToken, nonce)
 	if err != nil {
 		return "", time.Time{}, err
 	}

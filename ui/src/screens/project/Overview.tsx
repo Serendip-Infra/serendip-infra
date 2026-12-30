@@ -1,6 +1,8 @@
+import { useState } from "react";
 import { apiFetch, apiList } from "../../api/client";
 import type { CostAnswer, Environment, OverviewDeployment, Project, ProjectOverview, Volume } from "../../api/types";
 import { Icon } from "../../components/Icon";
+import { Actions, More } from "../../components/Menu";
 import { Needs } from "../../components/Needs";
 import { RequestError } from "../../components/RequestError";
 import { PageHeader } from "../../components/Shell";
@@ -12,11 +14,13 @@ import { useNow, usePoll } from "../../hooks/usePoll";
 import { componentPath, projectPath } from "../../lib/addresses";
 import { cellState, projectNeeds } from "../../lib/attention";
 import { money } from "../../lib/money";
-import { action } from "../../lib/permissions";
-import { Link } from "../../lib/router";
+import { accessPath, action } from "../../lib/permissions";
+import { Link, navigate } from "../../lib/router";
 import { formatAge } from "../../lib/time";
 import { UpdatedLine } from "../common";
 import { useAddEnvironment } from "./AddEnvironment";
+import { DeleteEnvironment, useWhyNotDelete } from "./DeleteEnvironment";
+import { EditEnvironment, useWhyNotEdit } from "./EditEnvironment";
 import { scrollable } from "../../lib/scrollable";
 
 const enc = encodeURIComponent;
@@ -58,7 +62,7 @@ export function ProjectOverviewPage({ id, env }: { id: string; env: string | und
       <PageHeader
         title={chosen ? `${name}, ${chosen.name}` : name}
         status={unwell && <ReadyStatus conditions={project?.status.conditions} />}
-        actions={envs.length > 0 && o.components.length > 0 && newApp}
+        actions={<Actions main={envs.length > 0 && o.components.length > 0 && newApp} others={chosen && <EnvironmentMenu key={chosen.id} project={id} env={chosen.id} onSaved={data.refresh} />} />}
         meta={
           <>
             {unwell && ready?.message} {data.error && <UpdatedLine at={data.updatedAt} now={now} />}
@@ -78,6 +82,34 @@ export function ProjectOverviewPage({ id, env }: { id: string; env: string | und
       ) : (
         <Board o={o} now={now} onAdd={add.allowed ? () => add.ask() : undefined} />
       )}
+    </>
+  );
+}
+
+/** What can be done with the environment that's shown. The project's settings list them all. */
+function EnvironmentMenu({ project: id, env, onSaved }: { project: string; env: string; onSaved: () => void }) {
+  const project = usePoll((s) => apiFetch<Project>("GET", `/v1/projects/${enc(id)}`, undefined, s).catch(() => undefined), 60_000, `settings-project-${id}`);
+  const envs = usePoll((s) => apiList<Environment>(`/v1/environments?ownerId=${enc(id)}`, s), 60_000, `settings-envs-${id}`);
+  const [doing, setDoing] = useState<"edit" | "delete">();
+  const it = envs.data?.find((e) => e.metadata.id === env);
+  const notEdit = useWhyNotEdit(it);
+  const notDelete = useWhyNotDelete(it, project.data);
+  if (!it || !envs.data) return null;
+  const saved = () => {
+    envs.refresh();
+    onSaved();
+  };
+  return (
+    <>
+      <More
+        items={[
+          { label: "Environment settings", onSelect: () => setDoing("edit"), reason: notEdit },
+          { label: "Who has access", onSelect: () => navigate(accessPath({ kind: "Environment", id: env })) },
+          { label: "Delete environment", danger: true, onSelect: () => setDoing("delete"), reason: notDelete },
+        ]}
+      />
+      {doing === "edit" && <EditEnvironment env={it} envs={envs.data} onSaved={saved} onClose={() => setDoing(undefined)} />}
+      {doing === "delete" && <DeleteEnvironment env={it} project={project.data} envs={envs.data} onCancel={() => setDoing(undefined)} />}
     </>
   );
 }

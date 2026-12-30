@@ -17,6 +17,22 @@ Status values: **Open** (live, accepted for now), **Watch** (fine today,
 with a named trigger to revisit), **Decided** (a trade-off chosen on
 purpose), **Closed** (fixed).
 
+## Fixes to watch for
+
+Risks an update of something we use could remove. **Look through this on the 1st of each month,** and whenever one of these projects is
+upgraded or a spec touches the area. For each: is the fix out? If so, plan it and close the risk; if not, change the date. Everything
+about ThunderID and OpenRiti that we reported or asked for is in `docs/upstream/`.
+
+| Risks | What would remove or shrink them | Where to look | Last looked | Look again |
+|---|---|---|---|---|
+| RP-369, RP-375 | ThunderID 2.0 stable: suspending, lockout, authenticator codes | ThunderID releases | 2026-12-29: 2.0.0-m3, a pre-release, no date | 2027-02-01 |
+| RP-374, RP-375 | Passkeys people manage themselves | ThunderID pull request 6324 | 2026-12-29: open | 2027-02-01 |
+| RP-368, RP-371, RP-372 | Narrower permissions; a recovery link without email; change events | ThunderID release notes | 2026-12-29: not in 1.0.4 | 2027-02-01 |
+| RP-363 | Sign-in page words per application | ThunderID release notes | 2026-12-29: not checked in 2.0 | 2027-02-01 |
+| RP-364 | Several sign-ins in one second | A reproduction of ours, on the newest version | 2026-12-29: not reported | 2027-02-01 |
+| RP-269 | An app reads as failed after a reboot | OpenRiti: no report found; ours to make | 2026-12-29 | 2027-02-01 |
+| RP-345 | A way over from OpenChoreo 1.3 to OpenRiti 1.4 | OpenRiti releases | 2026-12-29: 1.4 is a pre-release | 2027-02-01 |
+
 ## Index
 
 | ID | Title | Kind | Status | Found in |
@@ -289,7 +305,7 @@ purpose), **Closed** (fixed).
 | RP-266 | A drain restarts two of the storage package's pods past their budgets | Behaviour | Accepted | Spec 032 T017, 2026-12-20 |
 | RP-267 | An unattached volume stays at one copy after a node is lost | Limit | Accepted | Spec 032 T017, 2026-12-20 |
 | RP-268 | A backup keeps a core busy while it runs | Performance | Accepted | Spec 032 T018, 2026-12-20 |
-| RP-269 | After a reboot, a running app can read as DeployFailed for 17 minutes | Correctness (upstream, OpenChoreo 1.3.1) | Open, bug #573 | Spec 032 T018, 2026-12-20 |
+| RP-269 | After a reboot, a running app can read as DeployFailed for 17 minutes | Correctness (upstream, OpenChoreo 1.3.1) | Mitigated, bug #573 | Spec 032 T018, 2026-12-20; spec 040 T019 |
 | RP-270 | The availability report calls storage local even with replicated volumes | Honesty of status | Accepted | Spec 032 T019, 2026-12-20 |
 | RP-271 | The store's write-ahead log grows while a platform backup copies the store | Performance | Accepted | Spec 038 T003, 2026-12-20 |
 | RP-272 | Two new installs can both take the same vault's owner mark | Correctness | Accepted | Spec 038 T006, 2026-12-20 |
@@ -388,6 +404,25 @@ purpose), **Closed** (fixed).
 | RP-365 | The protection's rules don't go by which application platform is chosen | Limit | Accepted | Spec 035 T039 review |
 | RP-366 | A new version that fails after its first 10 seconds still replaces the working one | Availability | Accepted | Spec 035 T039, 2026-12-28 |
 | RP-367 | Asking for the password again guards a secret's value, not every way to it | Security | Accepted | Spec 035 T054, 2026-12-28 |
+| RP-368 | Serendip's credential controls all of ThunderID | Security | Accepted | Spec 040 plan, 2026-12-29 |
+| RP-369 | Only Serendip refuses a blocked person | Security | Accepted | Spec 040 plan, 2026-12-29 |
+| RP-370 | ThunderID's management API must stay off the public address | Security | Accepted | Spec 040 plan, 2026-12-29 |
+| RP-371 | ThunderID insists on steps Serendip's link flow never uses | Maintenance | Accepted | Spec 040 plan, 2026-12-29 |
+| RP-372 | A group change made in ThunderID counts within 5 minutes, or an hour when it's down | Behaviour | Accepted | Spec 040 plan, 2026-12-29 |
+| RP-373 | One person can remove another without a second person | Behaviour | Accepted | Spec 040 plan, 2026-12-29 |
+| RP-374 | A password link is a key until it's used | Security | Accepted | Spec 040 plan, 2026-12-29 |
+| RP-375 | A password is the only way in until ThunderID 2.0 | Security | Accepted | Spec 040 plan, 2026-12-29 |
+| RP-376 | Serendip depends on ThunderID flows of its own making | Compatibility | Accepted | Spec 040 plan, 2026-12-29 |
+| RP-377 | Groups inside groups cost one call per group | Performance | Accepted | Spec 040 T006, 2026-12-29 |
+| RP-378 | A User Administrator can take over someone who has powerful roles but manages nobody | Security | Accepted | Spec 040 T007, 2026-12-29 |
+| RP-379 | A group removal the identity provider didn't take leaves the access until it does | Security | Accepted | Spec 040 T009, 2026-12-29 |
+| RP-380 | Changing people holds up changes of roles | Performance | Accepted | Spec 040 T009, 2026-12-29 |
+| RP-381 | A command on the server and `serendipd` can overwrite each other's change at ThunderID | Reliability | Accepted | Spec 040 T012, 2026-12-29 |
+| RP-382 | Serendip asks cert-manager for another try when Let's Encrypt hasn't caught up with itself | Reliability | Accepted | Spec 040 T018, 2026-12-30 |
+| RP-383 | A new password may be the old one | Security | Accepted | Spec 040 T019, 2026-12-30 |
+| RP-384 | Two apps' names can join up to the same address | Correctness, security (low) | Accepted | Spec 040 T019 review, 2026-12-30 |
+| RP-385 | The sign-in service still tells an unknown person from a wrong password, to a program | Security (low) | Accepted | Spec 040 T019, 2026-12-30 |
+| RP-386 | A custom role with a wildcard gains the rights over people and groups when Serendip is updated | Security (low) | Accepted | Spec 040 security review, 2026-12-30 |
 
 ---
 
@@ -6835,8 +6870,8 @@ The text below is the T013 record.
 
 ## RP-269 — After a reboot, a running app can read as DeployFailed for 17 minutes
 
-- **Kind:** correctness (upstream, OpenChoreo 1.3.1). **Status:** Open,
-  bug #573, 2026-12-20 (spec 032 T018).
+- **Kind:** correctness (upstream, OpenChoreo 1.3.1). **Status:** Mitigated
+  (spec 040 T019, 2026-12-30), bug #573, 2026-12-20 (spec 032 T018).
 - **What:** on the L480, OpenChoreo's controller started 7 s before its
   data-plane agent had connected. Three of six releases failed about 95 times
   each in those seconds ("no agents found for plane"), and each failure
@@ -6846,12 +6881,17 @@ The text below is the T013 record.
   - Until then both apps said `DeployFailed` while they ran and served. A
     rule on an app's readiness could fire, and a deploy to them would wait.
   - It isn't about volumes: any app can be hit, by chance.
-- **Mitigation:** none yet; it ends by itself. Restarting OpenChoreo's
-  `controller-manager` should end it at once, as the waits are in its
-  memory (not tried).
-- **Revisit:** on an OpenChoreo upgrade, and before v1 GA: report it
-  upstream, or have Serendip make such a release be tried again once the
-  agent is connected.
+- **Seen again** on the staging cluster (spec 040 T018, 2026-12-30), before the
+  cluster gateway itself listened: "connection refused", 17 minutes.
+- **Mitigation:** a failure that only says the cluster couldn't be reached now
+  reads as `Progressing`, not `DeployFailed`. Serendip also asks OpenChoreo to
+  apply the release now, by a time in the annotation `serendip.dev/apply-again`
+  on its RenderedRelease, at most once a minute. A release was applied 2 s after
+  such an annotation. The errors are known by their text: a new wording brings the
+  old wait back. An outage that lasts over 20 minutes reads as `DeployFailed` again,
+  counted from when serendipd first saw it, so also after serendipd restarts.
+- **Revisit:** on an OpenChoreo upgrade (the texts, and whether an annotation
+  still wakes it), and report it upstream.
 
 ## RP-270 — The availability report calls storage local even with replicated volumes
 
@@ -7141,7 +7181,9 @@ The text below is the T013 record.
   Secret's value rotated after it is back as it was, until someone removes or
   rotates it again. Since spec 034 (T017) that includes the DNS token and an
   uploaded key pair: a token replaced after the backup comes back, so
-  replacing one means revoking the old one at the DNS provider too.
+  replacing one means revoking the old one at the DNS provider too. Since
+  spec 040 (T014) it also includes a block and a sign-out everywhere: someone
+  blocked since can sign in again, with the password they had then.
 - **What holds it:** the restore starts paused, and the review gives the
   backup's time and says to check these before resuming (criterion 8, live
   in T013). A daily schedule keeps the window to a day.
@@ -8708,13 +8750,16 @@ The text below is the T013 record.
 - **What:** `serendip deployments terminal` works for a person who signed in themselves. An AI tool that
   runs commands on that person's machine, with their sign-in, can start it too. The server can't tell the
   two apart, so Activity names the person. In the terminal the tool can read every Secret given to the app.
+- **Narrowed, 2026-12-29 (spec 040 T011):** each terminal takes the person's password in their browser, so a tool can't open one
+  unseen. It still can when the person enters it without asking why, or when the tool drives a console where they did within 5 minutes.
+  With an Owner's sign-in it can also add another person, give them the role and sign in as them; each step is in Activity.
 - **Kept small by:** the ways an assistant is known by are refused: MCP has no terminal tool, and agents,
   delegated assistants, investigation runs and API keys are turned away. The CLI wants a real screen, which stops a
   tool that only pipes commands, not one that makes a pseudo-terminal. Terminals are off in an Environment until an
   Owner allows them, and opening one is always recorded.
 - **What to do:** leave terminals off where the Secrets matter (production), and give Terminal User only to
   those who need it.
-- **Revisit when:** sign-in can ask for a fresh proof that a person is there, such as a passkey, before a terminal.
+- **Revisit when:** passkeys come (spec 040 part 2), whose prompt can't be answered by something that knows the password.
 
 ## RP-363 — Serendip's words on the sign-in page show for every application of ThunderID's
 
@@ -8758,9 +8803,149 @@ The text below is the T013 record.
 
 - **Kind:** security. **Status:** Accepted, 2026-12-28 (spec 035 T054).
 - **What:** the console's session gets a secret's value only within 5 minutes of its person's password. Someone with a stolen session,
-  or at a console left open, can still do the rest that person may: give the secret to an app they control, open a
-  terminal where the app has it, or name it as the key of an AI connection or alert channel at an address of theirs. For those 5 minutes the session alone is enough. A sign-in of the CLI, and an API key,
+  or at a console left open, can still do the rest that person may: give the secret to an app they control, or name it as the key of an AI connection or alert channel at an address of theirs. For those 5 minutes the session alone is enough. A sign-in of the CLI, and an API key,
   read values with no password again. It rests on `serendip-confirm`'s own flow, which an administrator of ThunderID could change: `serendipd` puts it back within the hour.
-- **Why accepted:** it closes the easy way, a click that leaves nothing changed. The others leave a changed app or setting in Activity, or a recorded
-  terminal, and terminals are off until an Owner allows them. Azure Key Vault doesn't ask again at all.
-- **Revisit when:** "People and sign-in" brings passkeys: ask before a terminal too (RP-362).
+- **Terminals ask too since spec 040 T011** (2026-12-29), of the CLI's sign-in as well.
+- **Why accepted:** it closes the easy way, a click that leaves nothing changed. The others leave a changed app or setting in Activity.
+  Azure Key Vault doesn't ask again at all.
+- **Revisit when:** passkeys come (spec 040 part 2).
+
+## RP-368 — Serendip's credential controls all of ThunderID
+
+- **Kind:** security. **Status:** Accepted, 2026-12-29 (spec 040 plan).
+- **What:** `serendipd` signs in to ThunderID with a credential of its own that holds the full `system` permission. Whoever reads the Secret `serendip-identity-client` controls everyone's sign-in. A platform backup holds it too, encrypted (T014).
+- **Why accepted:** no more than the administrator's password allows today, with the same custody. ThunderID 1.0.4 has narrower permissions for people and groups, but none for the apps, flows and pages Serendip sets up.
+- **Revisit when:** ThunderID has a permission for applications, flows and design.
+
+## RP-369 — Only Serendip refuses a blocked person
+
+- **Kind:** security. **Status:** Accepted, 2026-12-29 (spec 040 plan).
+- **What:** blocking is Serendip's own check. ThunderID 1.0.4 has no switch for it, so a blocked person can still sign in at ThunderID itself, and in any other application that uses it.
+- **Why accepted:** nothing else uses this ThunderID today, and every request to Serendip is refused.
+- **Revisit when:** ThunderID 2.0 is stable (it can suspend a person), or an app of a user's signs people in with this ThunderID.
+
+## RP-370 — ThunderID's management API must stay off the public address
+
+- **Kind:** security. **Status:** Accepted, 2026-12-29 (spec 040 plan).
+- **What:** Serendip's rules about who may manage whom are its own. They hold only while people can't reach ThunderID's management API directly. The route lists exactly which paths are public; a pod inside the cluster can still reach the API, and needs a token.
+- **Why accepted:** the list exists since spec 015. `TestIdentityPublic_Live` (T012) asks a real gateway for the rest with Serendip's own token, plainly and by detours, and gets nothing. Run it again for a new ThunderID or kgateway.
+- **The private console** (`serendipd identity console`) serves that API on `127.0.0.1` while it runs: other users of the machine can reach it, and need a sign-in as anyone does.
+- **Revisit when:** a ThunderID upgrade adds or moves a path, or network rules between namespaces are built.
+
+## RP-371 — ThunderID insists on steps Serendip's link flow never uses
+
+- **Kind:** maintenance. **Status:** Accepted, 2026-12-29 (spec 040 plan).
+- **What:** a flow of that kind must hold the steps that create a person, though ours sets a password for someone who exists. They sit on a branch only a caller with ThunderID's management permission can take.
+- **Why accepted:** tried on 1.0.4: a stranger can't start the flow, and the branch isn't offered to the person with the link.
+- **Revisit when:** ThunderID lets a recovery link be returned to an administrator without email.
+
+## RP-372 — A group change made in ThunderID counts within 5 minutes, or an hour when it's down
+
+- **Kind:** security, behaviour. **Status:** Accepted, 2026-12-29 (spec 040 plan).
+- **What:** Serendip keeps each person's groups for 5 minutes. A change made in Serendip counts at once; one made in ThunderID's own console waits. If ThunderID doesn't answer, the last reading counts for up to an hour. Built in T006 (`core/identity/memberships.go`); the readings are in memory, which is enough: after a restart nobody can sign in before ThunderID answers.
+- **Why accepted:** better than before, when a change waits for the next sign-in or refresh. Refusing everyone's group roles as soon as ThunderID stops would lock people out during a restart.
+- **Revisit when:** ThunderID can tell other systems about a change (events or webhooks).
+
+## RP-373 — One person can remove another without a second person
+
+- **Kind:** safety. **Status:** Accepted, 2026-12-29 (spec 040 plan).
+- **What:** removing a person or a group records an Approval and carries it out at once, after the name is typed.
+- **Why accepted:** an install with one administrator could otherwise never remove anyone. The last Owner, and anyone who manages access, are protected separately.
+- **Revisit when:** installs have several administrators and ask for a second person's approval (the SaaS spec at the latest).
+
+## RP-374 — A password link is a key until it's used
+
+- **Kind:** security. **Status:** Accepted, 2026-12-29 (spec 040 plan).
+- **What:** whoever opens a new person's or a reset link first chooses the password. It's copied by hand, so it passes through a chat or an email Serendip doesn't see.
+- **Why accepted:** it works once, for 24 hours; a newer link cancels it; the person notices, since their own try is refused; making one is in Activity. Serendip isn't told when it's used.
+- **Revisit when:** Serendip can send email, or passkeys arrive with part 2.
+
+## RP-375 — A password is the only way in until ThunderID 2.0
+
+- **Kind:** security. **Status:** Accepted, 2026-12-29 (spec 040 plan).
+- **What:** no second factor, passkey, or lockout after wrong passwords. 1.0.4 has none of these for Serendip to turn on.
+- **Why accepted:** Serendip isn't opened to the internet before spec 039, which has limits on failed sign-ins (S1).
+- **Revisit when:** ThunderID 2.0 is stable (authenticator codes, lockout), or spec 039 starts.
+
+## RP-376 — Serendip depends on ThunderID flows of its own making
+
+- **Kind:** compatibility. **Status:** Accepted, 2026-12-29 (spec 040 plan).
+- **What:** links, sign-out and the sign-in page are flows Serendip writes in ThunderID's own format, and 2.0 splits ThunderID into two parts. ThunderID 1.0.4 has one onboarding flow at a time, so its own console can't invite people any more.
+- **Why accepted:** they sit in one package and the trials are kept as scripts, to run again on a new version. ThunderID is pinned, and is never updated with OpenRiti.
+- **Revisit when:** a new ThunderID version is considered: run the trials first.
+
+## RP-377 — Groups inside groups cost one call per group
+
+- **Kind:** performance. **Status:** Accepted, 2026-12-29 (spec 040 T006).
+- **What:** a role reaches people through a group inside a group, and ThunderID 1.0.4 can't list the groups around one. Serendip reads every group's members instead, at most once a minute and only while people are active: about 2 ms a group. Past 1,000 groups, or 20,000 members in one, it can't say, and then only the last reading and roles given directly count.
+- **Measured, 2026-12-29 (T017):** ten people active in 50 groups took `serendipd` from 0.14% to 0.17% of a core, and ThunderID from 0.02% to 0.03%, on the desktop's kind. Not measured on the L480.
+- **Why accepted:** leaving nested groups out would take access away from existing installs, since tokens include them.
+- **Revisit when:** ThunderID can answer a person's groups with those around them, or an install has hundreds of groups.
+
+## RP-378 — A User Administrator can take over someone who has powerful roles but manages nobody
+
+- **Kind:** security. **Status:** Accepted, 2026-12-29 (spec 040 T007).
+- **What:** only an Owner may make a password link for someone who can manage access, people or groups. For anyone else a User Administrator may, and whoever opens that link signs in as them: a Contributor at `/`, or a Secrets Officer, who reads every Secret's value.
+- **Why accepted:** it's what the spec says, and what Entra ID does. Making a link is in Activity, and the person notices, since their password stops working. A stricter rule would leave a User Administrator unable to help most people.
+- **What to do:** give User Administrator only to someone you'd trust with the roles of the people they manage.
+- **Revisit when:** installs have User Administrators who aren't Owners and people who hold Secrets roles.
+
+## RP-379 — A group removal the identity provider didn't take leaves the access until it does
+
+- **Kind:** security. **Status:** Accepted, 2026-12-29 (spec 040 T009).
+- **What:** taking someone out of a group is recorded, then made at ThunderID. If ThunderID answers reads but not that write, the person keeps the group's roles until a retry works. Removing a person or deleting a group takes the access away at once.
+- **Why accepted:** the request answers 503 and says it isn't done, and Serendip goes on trying. Leaving the group out meanwhile would also have to leave out the groups around it, which another of the person's groups may still bring.
+- **What to do:** if it can't wait, block the person: that counts at once.
+- **Revisit when:** someone meets it, or ThunderID can say through which group a person is in another.
+
+## RP-380 — Changing people holds up changes of roles
+
+- **Kind:** performance. **Status:** Accepted, 2026-12-29 (spec 040 T009).
+- **What:** adding, removing or changing people and groups holds the lock on role assignments while it calls the identity provider: 20 to 125 ms on `serendip-t040`, and up to 40 seconds when it doesn't answer. Other changes of roles, people and groups wait. Reading and signing in don't.
+- **Why accepted:** without the lock, two Owners could remove each other at the same time. These changes are rare.
+- **Revisit when:** an install has hundreds of groups, or people are imported in bulk.
+
+## RP-381 — A command on the server and `serendipd` can overwrite each other's change at ThunderID
+
+- **Kind:** reliability. **Status:** Accepted, 2026-12-29 (spec 040 T012).
+- **What:** ThunderID replaces a person, or a client, as a whole. `serendipd` makes its own changes one at a time, but `break-glass reset-password` and `identity console` are processes of their own. If one writes between the other's read and write, a few milliseconds, the first change is lost: a new sign-in stamp, a password link's, or a redirect address.
+- **Why accepted:** it fails closed. Earlier sign-ins stay refused, and the person can't sign in until `serendipd` writes the stamp again, within the hour. A lost link is made again with the same command.
+- **Revisit when:** ThunderID can change one attribute, or refuses a write based on an old version.
+
+## RP-382 — Serendip asks cert-manager for another try when Let's Encrypt hasn't caught up with itself
+
+- **Kind:** reliability. **Status:** Accepted, 2026-12-30 (spec 040 T018).
+- **What:** Let's Encrypt may answer from a server that hasn't seen the account just registered, or the challenge just validated. cert-manager takes that as a failure and waits an hour. The first issue on the staging cluster met both, one after the other. Serendip now asks for another try at its next pass, at most twice, by setting the Certificate's `Issuing` condition as `cmctl renew` does.
+- **Why accepted:** without it, a new install could have no HTTPS for an hour or more. The costs: Serendip writes a status that is cert-manager's, guarded by the version it read. It knows the two failures by their text, so a new wording turns the retry off and the hour's wait comes back. If both retries fail too, cert-manager's own wait has grown from one hour to about four. A retry is only in serendipd's log, not in Activity.
+- **What to do:** for a certificate that waits, `cmctl renew -n serendip-system <certificate>` tries at once.
+- **Revisit when:** cert-manager is upgraded (check the two messages), or it retries these by itself.
+
+## RP-383 — A new password may be the old one
+
+- **Kind:** security. **Status:** Accepted, 2026-12-30 (spec 040 T019, seen by the user on staging).
+- **What:** changing or resetting a password accepts the one it had before. ThunderID 1.0.4 keeps no history and doesn't compare. The page behind a password link is its own, so Serendip never sees what's typed there.
+- **Why accepted:** a check in Serendip would cover only *Change password*, and needs ThunderID's direct sign-in, a second way in that's off now. After a leak, a person who resets to the same password is no safer; *Block* works meanwhile.
+- **Revisit when:** ThunderID ships password history (#5749, planned for February 2027).
+
+## RP-384 — Two apps' names can join up to the same address
+
+- **Kind:** correctness, security (low). **Status:** Accepted, 2026-12-30 (spec 040 T019 review).
+- **What:** an address joins names with hyphens. A production app `dev` in a project `web-shop` and an app `web` in `shop`'s `dev` both come to `dev-web-shop`. A project may also have two production environments. The first to ask gets the plain name, the other one with letters of its own, so a person who can rename things can take a name another app would have got next.
+- **Why accepted:** a name an app has, or had, is never taken from it, so no link given out leads elsewhere. Another separator would make every address longer to prevent a rare case.
+- **Revisit when:** apps can have domains of their own, or projects belong to people who don't trust each other (Serendip Cloud).
+
+## RP-385 — The sign-in service still tells an unknown person from a wrong password, to a program
+
+- **Kind:** security (low). **Status:** Accepted, 2026-12-30 (spec 040 T019, signing in by email).
+- **What:** the sign-in page says the same for both. Behind it ThunderID 1.0.4 answers with a different code for each (`FET-1001`, `FET-1005`), so a program can find out which emails and usernames have an account. This was so for usernames before; emails are easier to guess.
+  An operator's own copy of the page's design keeps ThunderID's words, which differ too. The words are for the whole ThunderID, so another app signed in through it gets them (RP-363).
+- **Why accepted:** ThunderID has no setting for it, and Serendip isn't open to the internet yet.
+- **Revisit when:** spec 039 limits failed sign-ins (S1), before anything is public, or ThunderID answers alike.
+
+## RP-386 — A custom role with a wildcard gains the rights over people and groups when Serendip is updated
+
+- **Kind:** security (low). **Status:** Accepted, 2026-12-30 (the security review of spec 040).
+- **What:** a custom role with `*` or `*/read`, made before spec 040, covers the new `serendip/people/*` and `serendip/groups/*` too, everyone's email included. The built-in roles leave them out; a hand-made copy of Contributor doesn't, and at `/` its holders can manage people and groups.
+- **Why accepted:** an Owner wrote the wildcard, and Azure's custom roles work the same way. Owners, and whoever manages access or people, stay out of reach of such a role, and nobody gives more than they may (RP-378 has what remains).
+- **How to see it:** the guide `docs/guides/people-and-groups.md` says what to add to such a role.
+- **Revisit when:** new actions of this weight come: an update could list the custom roles that gain them.

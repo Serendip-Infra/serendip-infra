@@ -45,6 +45,9 @@ type Provider struct {
 	// answers is, per Deployment, whether its ports were found answering
 	// (silentPorts).
 	answers map[string]answerSeen
+	// unreachable is, per Deployment, since when its cluster couldn't be
+	// reached to apply it (settling).
+	unreachable map[string]time.Time
 	// now is the failure cache's clock (time.Now; tests set it).
 	now func() time.Time
 }

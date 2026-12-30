@@ -46,6 +46,7 @@ func TestConfirmer(t *testing.T) {
 		"an ordinary sign-in": {map[string]any{"aud": "serendip"}, "no", false},
 		"another confirm's":   {map[string]any{"nonce": "other"}, "no", false},
 		"no nonce to check":   {map[string]any{}, "", false},
+		"expired":             {map[string]any{"exp": now.Add(-10 * time.Minute).Unix()}, "no", false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			claims := is.claims(now, map[string]any{"client_id": nil, "aud": "confirming", "nonce": "no", "auth_time": now.Add(-3 * time.Second).Unix()})
@@ -56,6 +57,12 @@ func TestConfirmer(t *testing.T) {
 				}
 			}
 			s.set(func(s *rpServer) { s.tokenBody["id_token"] = is.sign("RS256", "rsa1", claims) })
+			// The same for a proof its person's own client got, but for the nonce.
+			byToken := tc.ok || name == "another confirm's" || name == "no nonce to check"
+			if sub, at, err := c.Proved(t.Context(), is.sign("RS256", "rsa1", claims)); byToken != (err == nil && sub == "0190-0030" && at.Unix() == now.Add(-3*time.Second).Unix()) ||
+				!byToken && !errors.Is(err, identity.ErrInvalidCredential) {
+				t.Errorf("Proved = %q, %v, %v", sub, at, err)
+			}
 			sub, at, err := c.Confirmed(t.Context(), "code", "verifier", tc.nonce)
 			if tc.ok {
 				if err != nil || sub != "0190-0030" || at.Unix() != now.Add(-3*time.Second).Unix() {

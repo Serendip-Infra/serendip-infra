@@ -54,15 +54,23 @@ var (
 // ValidateAdminUsername checks a chosen username: 3 to 32 characters, each a
 // lowercase letter, a digit, '.', '_' or '-'.
 func ValidateAdminUsername(name string) error {
+	if why := usernameProblem(name); why != "" {
+		return fmt.Errorf("%w: %s", ErrInvalidFirstAdmin, why)
+	}
+	return nil
+}
+
+// usernameProblem says what's wrong with a username, "" for nothing.
+func usernameProblem(name string) string {
 	if n := len(name); n < AdminUsernameMin || n > AdminUsernameMax {
-		return fmt.Errorf("%w: the username must be %d to %d characters", ErrInvalidFirstAdmin, AdminUsernameMin, AdminUsernameMax)
+		return fmt.Sprintf("the username must be %d to %d characters", AdminUsernameMin, AdminUsernameMax)
 	}
 	for _, c := range name {
 		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '.' || c == '_' || c == '-') {
-			return fmt.Errorf("%w: the username may hold only lowercase letters, digits, '.', '_' and '-'", ErrInvalidFirstAdmin)
+			return "the username may hold only lowercase letters, digits, '.', '_' and '-'"
 		}
 	}
-	return nil
+	return ""
 }
 
 // ValidateAdminPassword checks a chosen password: valid UTF-8, at least 12

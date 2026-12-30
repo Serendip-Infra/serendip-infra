@@ -140,7 +140,7 @@ func (m *moving) try(ctx context.Context) error {
 	var se *client.StatusError
 	switch {
 	case errors.As(err, &se) && se.Code == 404:
-		return errors.New("this control plane doesn't hand out the channel's CA (it's older than spec 034)")
+		return errors.New("this control plane doesn't hand out the channel's CA (its version is from before HTTPS)")
 	case errors.As(err, &se) && se.Code == 403:
 		return errors.New("the agent channel no longer serves plain HTTP (every other agent moved to TLS): " +
 			"run the command a new invitation prints on this machine, which moves this agent to TLS")

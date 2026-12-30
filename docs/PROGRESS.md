@@ -14,15 +14,27 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-29 (spec 035 finished, PR #700 to merge)
+Last updated: 2026-12-30 (spec 040 verified, its PR open)
 
 ## Current phase
 
-**Spec 035, Hardening and console gaps (#76), is finished on branch `spec-035` (PR #700):** 39 of 39 criteria PASS, all 55 tasks done
-(#647 to #695, #697 to #699, #701 to #703), the ten journeys accepted by the user on 2026-12-29. Detail: `specs/035-hardening-and-console-gaps/tasks.md`
-and `verification.md`. ADR 0035, ADR 0036; RP-340 to RP-367; migrations 0021 to 0027.
-- **NEXT:** CI passes on the PR, ask the user, merge as `serendipinfra` with a merge commit (it closes epic #76). Then look at and delete
-  `~/.serendip-t018/before-035/`, `before-activity/`, `before-address-form.db` and `before-names.db`. The project `my-journey` is the user's.
+**Spec 035, Hardening and console gaps, merged** (PR #700, `5d7e6d0c`, 2026-12-29, by `serendipinfra` with a merge commit; epic #76 and all 55 task
+issues closed). 39 of 39 criteria PASS, the ten journeys accepted by the user. Detail: `specs/035-hardening-and-console-gaps/tasks.md`
+and `verification.md`. ADR 0035, ADR 0036; RP-340 to RP-367; migrations 0021 to 0027. Cleaned up: its copies in `~/.serendip-t018` are deleted.
+- **Spec 040, People and sign-in, is done:** 22 of 22 criteria PASS, the pages accepted, the security review with nothing to fix (`verification.md`). PR #741, epic #704. ADR 0037; RP-368 to RP-386;
+  migrations 0028 to 0031.
+- **NEXT:** spec 041's T001, the trials, on a new branch `spec-041`; beside it spec 042's `plan.md` and `tasks.md`, for the user's approval. Then platform updates (no spec yet, before GA), the code clean-up,
+  and spec 039. The order of the last ones is a suggestion the user has seen.
+- **Staging** (2026-12-30): `https://stage.serendipinfra.com`, guide in `docs/guides/staging.md`; local files (SSH config, `admin`'s password) in `D:\t040\stage`. **Delete it by 2027-03-05**
+  (`scripts/staging.sh delete --yes`), and revoke the Cloudflare token `serendip-stage-dns`.
+- **T019 done** (#723). Two wishes from the walk stay open: narrower roles (`docs/PRD.md`, proposed specs), and a new password that may equal the old one (RP-383).
+- **Spec 041, node pools and cluster access:** `spec.md`, `plan.md` and `tasks.md` (16 tasks, epic #724, #725 to #740) approved by the user 2026-12-30. First is T001, the trials,
+  on branch `spec-041`. Its mockup (T012) needs the user's yes before the pages.
+- **Staging has seven machines** and scales by use: `scripts/staging.sh scale 7`, and `docs/guides/staging.md`. The stop of the workers after an hour and the
+  19:00 stop were seen working; stage-1's stop after four hours wasn't. $293.09 of the trial's $300 was left on 2026-12-30; it ends about 2027-03-07.
+- **Staging starts by a button** in the private repository `Yasindu007/serendip-stage-button`; the 09:00 start is gone.
+- **Spec 042, what cloud machines cost:** `spec.md` approved by the user 2026-12-30, to be built beside 041. Next: its `plan.md` and `tasks.md`, for approval.
+- **Accepted by the user, 2026-12-30:** People, Groups and Your account.
 - **After 035, before 039** (the user, 2026-12-28): a new spec "People and sign-in": Google and GitHub for people already added, People and
   Groups pages, passkeys (RP-362, RP-367), private access to ThunderID's console, privacy and terms links, S12; tried on a private staging cluster in
   Google Cloud with a real domain. Then 039 (pre-GA tightening, epic #643, `docs/hardening-backlog.md`).
@@ -31,7 +43,7 @@ and `verification.md`. ADR 0035, ADR 0036; RP-340 to RP-367; migrations 0021 to 
 - **Asked, not to build now:** separate clusters for dev and prod. OpenChoreo's Environment names its DataPlane (`dataPlaneRef`), but Serendip
   points every one at `default`.
 - **Not tried live:** *Ask AI* and *Roll back* from a Logs answer (T045).
-- **The dev server** (`scripts/dev-up.ps1 -Restart -BuildUI`, `:8088`) runs this branch. Projects there: the user's.
+- **The dev server** (`scripts/dev-up.ps1 -Restart -BuildUI`, `:8088`) runs `6800fd55`, all of 035 but a text on the Secrets page. Projects there: the user's (`my-journey` was for the walk).
 - **Seeing a build without a new server:** `testdata/pages.mjs --dist=` opens every page of the dev server with the built console;
   `testdata/t034-secrets.mjs` and `t011-first-app.mjs` go through the forms and delete what they made.
 
@@ -64,7 +76,7 @@ PASS and "T022's reviews".
   from before is in `~\.serendip-t018\before-spec034` (older ones beside
   it). `dev-up.ps1` under Windows PowerShell 5.1 can stop at its first
   API-server probe while the node starts: run it again.
-- **The L480's admin password** (it reached a chat in spec 034's T019) waits for spec 039's supported change, hardening S12.
+- **The L480's admin password** (it reached a chat in spec 034's T019) can change once the L480 runs spec 040 (hardening S12, closed): on *Your account*. Measure idle there then too (criterion 20 was measured on kind).
 - **Epic bodies** go through a checked file, never a pipe (spec 034's in
   `D:\t034\gh\`, with `close_task.sh`).
 

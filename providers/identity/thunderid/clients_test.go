@@ -41,6 +41,13 @@ type fakeThunder struct {
 	consolePutStatus int
 	// consolePutHold, when set, holds a write to CONSOLE until it's closed.
 	consolePutHold chan struct{}
+
+	// secret and role are what serendipd's credential was given: the
+	// application's client secret, and whether its role is assigned.
+	secret string
+	role   bool
+	// adminLogins counts sign-ins with the administrator's password.
+	adminLogins int
 }
 
 // consoleAppID is the CONSOLE application's ID in the shipped bootstrap.
@@ -156,11 +163,25 @@ func (f *fakeThunder) serve(w http.ResponseWriter, r *http.Request) {
 			json.NewEncoder(w).Encode(map[string]any{"flowStatus": "ERROR"})
 			return
 		}
+		f.adminLogins++
 		json.NewEncoder(w).Encode(map[string]any{"flowStatus": "COMPLETE", "assertion": "as1"})
 	case r.URL.Path == "/oauth2/auth/callback":
 		json.NewEncoder(w).Encode(map[string]string{"redirect_uri": "http://identity.localhost:30080/console?code=code1&state=serendip"})
 	case r.URL.Path == "/oauth2/token":
 		r.ParseForm()
+		if r.PostForm.Get("grant_type") == "client_credentials" {
+			id, secret, _ := r.BasicAuth()
+			if id != credentialClientID || f.secret == "" || secret != f.secret || r.PostForm.Get("resource") != systemResource {
+				http.Error(w, `{"error":"invalid_client"}`, http.StatusUnauthorized)
+				return
+			}
+			scope := ""
+			if f.role {
+				scope = systemPermission
+			}
+			json.NewEncoder(w).Encode(map[string]any{"access_token": "mgmt-token", "token_type": "Bearer", "scope": scope})
+			return
+		}
 		if r.PostForm.Get("code") != "code1" || r.PostForm.Get("code_verifier") == "" {
 			http.Error(w, `{"error":"invalid_grant"}`, http.StatusBadRequest)
 			return
@@ -182,6 +203,11 @@ func (f *fakeThunder) serve(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost {
 			var doc map[string]any
 			json.NewDecoder(r.Body).Decode(&doc)
+			if cfg, err := oauthConfig(doc); err == nil && cfg["clientId"] == credentialClientID {
+				f.secret, _ = cfg["clientSecret"].(string)
+				json.NewEncoder(w).Encode(map[string]any{"id": "cred-id"})
+				return
+			}
 			f.created = append(f.created, doc)
 			f.noDelegate = false
 			w.WriteHeader(http.StatusCreated)
@@ -191,6 +217,9 @@ func (f *fakeThunder) serve(w http.ResponseWriter, r *http.Request) {
 		apps := []any{map[string]any{"id": clientAppID, "clientId": ClientID}}
 		if f.console != nil {
 			apps = append(apps, map[string]any{"id": consoleAppID, "clientId": consoleClientID})
+		}
+		if f.secret != "" {
+			apps = append(apps, map[string]any{"id": "cred-id", "clientId": credentialClientID})
 		}
 		if !f.noDelegate {
 			apps = append(apps, map[string]any{"id": "other-id", "clientId": DelegateClientID})
@@ -225,6 +254,26 @@ func (f *fakeThunder) serve(w http.ResponseWriter, r *http.Request) {
 			f.events = append(f.events, "PUT "+consoleClientID)
 		}
 		json.NewEncoder(w).Encode(f.console)
+	case r.URL.Path == "/applications/cred-id" && r.Header.Get("Authorization") == "Bearer mgmt-token":
+		doc := map[string]any{"id": "cred-id"}
+		if r.Method == http.MethodPut {
+			json.NewDecoder(r.Body).Decode(&doc)
+			cfg, _ := oauthConfig(doc)
+			f.secret, _ = cfg["clientSecret"].(string)
+		} else {
+			// As ThunderID does, the secret isn't in the answer.
+			doc["inboundAuthConfig"] = []any{map[string]any{"type": "oauth2", "config": map[string]any{"clientId": credentialClientID}}}
+		}
+		json.NewEncoder(w).Encode(doc)
+	case strings.HasPrefix(r.URL.Path, "/roles") && r.Header.Get("Authorization") == "Bearer mgmt-token":
+		if r.Method == http.MethodPost {
+			f.role = true
+		}
+		roles := []any{}
+		if f.role {
+			roles = append(roles, map[string]any{"id": "role-id", "name": credentialClientID, "ouId": defaultOUID})
+		}
+		json.NewEncoder(w).Encode(map[string]any{"roles": roles})
 	default:
 		if strings.HasPrefix(r.URL.Path, "/applications/") {
 			f.touched = append(f.touched, r.Method+" "+r.URL.Path)

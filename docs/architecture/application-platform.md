@@ -162,7 +162,11 @@ is `Deployed`. A reason in `failureReasons`
 `NamespaceDegraded`, `EnvironmentNotFound`, `DataPlaneNotFound`,
 `DataPlaneNotConfigured`, `ProjectNotFound`, `ComponentNotFound`,
 `InvalidReleaseConfiguration`, `ReleaseOwnershipConflict`,
-`ReleaseUpdateFailed`, `JobFailed`) is `DeployFailed`. Anything else not-ready,
+`ReleaseUpdateFailed`, `JobFailed`) is `DeployFailed`. One exception: a
+`ResourceApplyFailed` that says only that the cluster couldn't be reached is
+`Progressing` for its first 20 minutes, and Serendip sets the annotation
+`serendip.dev/apply-again` on the RenderedRelease, OpenChoreo's own object, so
+that it's applied now (RP-269). Anything else not-ready,
 including `ResourcesProgressing`/`ResourcesNotReady`, is `Progressing`
 (`WaitingForComponent` when its connections are what's pending). A `Ready`
 condition whose `observedGeneration` is older than the object's

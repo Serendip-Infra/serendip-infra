@@ -769,6 +769,11 @@ func TestHTTPS_AddRedirects(t *testing.T) {
 	if !slices.Contains(b.th.uris("redirectUris"), cb) || !slices.Contains(b.th.uris("postLogoutRedirectUris"), pl) {
 		t.Errorf("serendip client: %v, %v", b.th.uris("redirectUris"), b.th.uris("postLogoutRedirectUris"))
 	}
+	// The issuer is only for making the credential: with one, it isn't used.
+	if err := b.h.AddRedirects(t.Context(), "https://elsewhere", Redirects{Callback: []string{"http://x/cb"}}); err != nil || b.th.adminLogins != 1 {
+		t.Errorf("with a credential: %v, %d administrator sign-ins", err, b.th.adminLogins)
+	}
+	b = newSwitchBed(t, "")
 	if err := b.h.AddRedirects(t.Context(), "https://elsewhere", Redirects{Callback: []string{"x"}}); err == nil || strings.Contains(err.Error(), b.th.password) {
 		t.Errorf("signing in under an unregistered issuer: %v", err)
 	}

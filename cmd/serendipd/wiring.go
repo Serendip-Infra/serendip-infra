@@ -22,6 +22,7 @@ import (
 	"github.com/serendip-infra/serendip-infra/core/audit"
 	"github.com/serendip-infra/serendip-infra/core/event"
 	"github.com/serendip-infra/serendip-infra/core/graph"
+	coreidentity "github.com/serendip-infra/serendip-infra/core/identity"
 	"github.com/serendip-infra/serendip-infra/core/policy"
 	"github.com/serendip-infra/serendip-infra/core/provider"
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
@@ -96,6 +97,9 @@ type kubeWiring struct {
 	// package is Ready (spec 023).
 	observability *lazyObservability
 	authn         *lazyAuthenticator
+	// identityCredential is serendipd's own at the identity provider, for
+	// platform backups (spec 040).
+	identityCredential func(ctx context.Context) (string, error)
 	// compute is the Compute capability (spec 031): the node reconcilers
 	// and the node routes read and drain machines through it (T018-T021).
 	compute reconcile.NodeCluster
@@ -108,6 +112,10 @@ type kubeWiring struct {
 	// confirm has a person enter their password again (spec 035 T054).
 	confirm   *confirms
 	directory *lazyDirectory
+	// members says which groups a person is in, by ID (spec 040).
+	members *coreidentity.Memberships
+	// access says who is blocked or was signed out everywhere (spec 040).
+	access *coreidentity.Access
 	// identityHTTPS is the identity provider's part of HTTPS (spec 034
 	// T012).
 	identityHTTPS *thunderid.HTTPS
@@ -254,6 +262,10 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 	network.record = func(ctx context.Context, kind, id string, after json.RawMessage) error {
 		return sqlite.RecordExternalChange(ctx, db, kind, id, after)
 	}
+	identityDeployer.RecordCredential(func(ctx context.Context, done bool) error {
+		ctx = audit.WithInterface(audit.WithActor(ctx, reconcile.ActorName), reconcile.InterfaceName)
+		return sqlite.RecordIdentityCredential(ctx, db, thunderid.CredentialSecretName, done)
+	})
 	identityDeployer.SetConsoleRedirects(thunderid.ConsoleRedirects{Callback: console.callback, PostLogout: console.postLogout})
 	// The issuer depends on the gateway's endpoint, known only once the
 	// gateway is up, but a malformed override is a config error: fail now.
@@ -295,6 +307,12 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 	deployments, runtime, schemas, platformView := &lazyDeployments{}, &lazyRuntime{}, &lazySchemas{}, &lazyPlatformView{}
 	terminals := &lazyTerminals{}
 	directory := &lazyDirectory{}
+	members := coreidentity.NewMemberships(directory.GroupsOf)
+	groups := &groupIDs{db: db, bus: bus, members: members, directory: directory.get}
+	access, err := newPersonAccess(context.Background(), db, bus, engine, directory)
+	if err != nil {
+		return nil, err
+	}
 	gatewayHTTPS := &lazyGatewayHTTPS{}
 	login, tlsLogin := &lazyLogin{}, &lazyLogin{}
 	builds := &lazyBuilds{}
@@ -410,6 +428,9 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 		}
 		designed = true
 	}
+	setup := newIdentitySetup(db, func(ctx context.Context, issuer string, want thunderid.SetupWanted, record thunderid.SetupRecorder) error {
+		return identityHTTPS.EnsureSetup(ctx, issuer, want, record)
+	})
 	// useIssuer makes serendipd take issuer, once the provider serves it:
 	// the token verifier (tokens under another issuer are refused from
 	// here on, RP-306), the console's logins (over TLS under domain, ""
@@ -425,9 +446,10 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 			Issuer:   issuer,
 			Audience: thunderid.ClientID,
 			// A person's AI assistant, through token exchange (spec 021).
-			DelegateClients: []string{thunderid.DelegateClientID},
-			JWKSURL:         thunderid.JWKSProxyURL(client),
-			HTTPClient:      client.HTTPClient(),
+			DelegateClients:  []string{thunderid.DelegateClientID},
+			SignInStampClaim: thunderid.SignInStampClaim,
+			JWKSURL:          thunderid.JWKSProxyURL(client),
+			HTTPClient:       client.HTTPClient(),
 		})
 		if err != nil {
 			return err
@@ -447,6 +469,9 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 				return fmt.Errorf("console login over TLS: %w", err)
 			}
 		}
+		// Before anyone is let in: who they are to the policy depends on it.
+		directory.set(thunderid.NewDirectory(client, identityDeployer.Credential(), issuer))
+		groups.ensure(ctx)
 		registry.Register(capIdentity, v)
 		authn.set(v)
 		verifier.Store(v)
@@ -460,13 +485,15 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 			confirm.serveTLS(tls.Callback)
 			log.Printf("serendipd: console login over TLS enabled (callback %s, issuer %s)", tls.Callback, issuer)
 		}
-		directory.set(thunderid.NewDirectory(client, issuer, identityDeployer.AdminUsername()))
 		confirm.follow(ctx, issuer)
 		return nil
 	}
 	identityHTTPS = thunderid.NewHTTPS(identityDeployer, thunderid.HTTPSOptions{
 		Override: issuerOverride, Console: consoleTLS, Use: useIssuer, Check: checkIssuer,
 	})
+	signInSettings := sqlite.NewStore[resource.SignInSettingsSpec, resource.SignInSettingsStatus](db, resource.KindSignInSettings).SetBus(bus)
+	engine.Register(resource.KindSignInSettings, reconcile.NewSignInSettingsReconciler(signInSettings,
+		newSignInPage(db, setup, identityHTTPS.Current, identityHTTPS.EnsureSignInLinks)), lister(signInSettings, resource.KindSignInSettings))
 	// Spec 036: a workload identity that's turned off or deleted loses its
 	// access and its role assignments (plan decision 8).
 	revoke := reconcile.IdentityRevoker(secrets, func(ctx context.Context, principalID, reason string) (int, error) {
@@ -598,6 +625,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 			}
 			identityHTTPS.SetUp(ctx, ep, issuer, domain)
 			ensureSignInDesign(ctx, issuer)
+			setup.keep(ctx, issuer)
 			// The directory is optional: if a read fails, lookups fall back to
 			// principals seen at sign-in, and later calls retry. One read in
 			// the background reports whether it works, without holding up
@@ -611,7 +639,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 					log.Printf("serendipd: identity directory reachable through the API server's port-forward (%d groups)", len(groups.Items))
 				}
 			}()
-			log.Printf("serendipd: kubernetes: identity provider (thunderid) active, issuer %s, client %q; admin user %q, password in Secret %s/%s",
+			log.Printf("serendipd: kubernetes: identity provider (thunderid) active, issuer %s, client %q; admin user %q, the password it was installed with in Secret %s/%s (nobody's after a restore)",
 				issuer, thunderid.ClientID, identityDeployer.AdminUsername(), thunderid.Namespace, thunderid.AdminSecretName)
 			return nil
 		},
@@ -620,6 +648,8 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 			return identityHTTPS.Foundations(ctx, func(ctx context.Context, issuer string) {
 				ensureConsoleLogin(ctx, issuer)
 				ensureSignInDesign(ctx, issuer)
+				setup.keep(ctx, issuer)
+				groups.ensure(ctx)
 				confirm.follow(ctx, issuer)
 			})
 		},
@@ -661,6 +691,15 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 	// the cluster only, so it needs no way to the vault.
 	cleaners[resource.KindRecoveryPoint] = reconcile.BackupCleanup(restic.NewRunner(client))
 	cleaners[resource.KindPlatformRecoveryPoint] = reconcile.PlatformBackupCleanup(restic.NewRunner(client))
+	// People, groups and memberships are removed at the identity provider (spec
+	// 040, ADR 0037).
+	maps.Copy(cleaners, reconcile.DirectoryCleanups(func() (coreidentity.PeopleManager, coreidentity.GroupManager, error) {
+		pm, gm, err := directory.managers()
+		if err != nil {
+			return nil, nil, err
+		}
+		return pm, members.Managing(gm), nil
+	}))
 	// The observability package's removal takes the trace collector with
 	// it, and holds tracing's installs off meanwhile.
 	obsRemoving := new(atomic.Bool)
@@ -683,7 +722,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 		capTracing:           tracingHandle(registry, tracing, obsplane.NewTracing(client).UseNames(names.Of)),
 		capReplicatedStorage: packageHandle[claimMaker](registry, capReplicatedStorage, "longhorn", &storage.replicated, replicatedClaims),
 	})
-	return &kubeWiring{client: client, clusterIdentity: kubernetes.NewClusterIdentity(client, cfg, kubeconfigPath), deployments: deployments, platform: platform, volumes: volumeReconciler, secretReconciler: secretReconciler, secrets: secrets, secretEnvChanged: enqueueComponentDeployments(workloads, engine.Enqueue), cleaners: cleaners, packages: packages, builds: builds, observability: observability, runtime: runtime, terminals: terminals, schemas: schemas, platformView: platformView, authn: authn, login: login, tlsLogin: tlsLogin, confirm: confirm, directory: directory, identityHTTPS: identityHTTPS, plan: plan, adminSubject: thunderid.AdminSubject, firstAdmin: identityDeployer, certificates: certificates, gatewayHTTPS: gatewayHTTPS, consoleBackend: findConsole, gatewayAddresses: gwAddresses, keyPairs: kubeKeyPairs(client), apps: dataPlane, issuer: issuer,
+	return &kubeWiring{client: client, clusterIdentity: kubernetes.NewClusterIdentity(client, cfg, kubeconfigPath), deployments: deployments, platform: platform, volumes: volumeReconciler, secretReconciler: secretReconciler, secrets: secrets, secretEnvChanged: enqueueComponentDeployments(workloads, engine.Enqueue), cleaners: cleaners, packages: packages, builds: builds, observability: observability, runtime: runtime, terminals: terminals, schemas: schemas, platformView: platformView, authn: authn, login: login, tlsLogin: tlsLogin, confirm: confirm, directory: directory, members: members, access: access, identityHTTPS: identityHTTPS, plan: plan, adminSubject: thunderid.AdminSubject, firstAdmin: identityDeployer, identityCredential: identityDeployer.WorkingCredential, certificates: certificates, gatewayHTTPS: gatewayHTTPS, consoleBackend: findConsole, gatewayAddresses: gwAddresses, keyPairs: kubeKeyPairs(client), apps: dataPlane, issuer: issuer,
 		clusterRanges: network.clusterRanges(client.ClusterRanges), network: network, tracing: tracing,
 		hardware: hardware, models: chatModels(client), costs: wireCostCollector(db, client, names, observability, rollupAfter), compute: compute, copies: replicatedClaims}, nil
 }

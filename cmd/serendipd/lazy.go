@@ -99,12 +99,73 @@ func (l *lazyDirectory) Groups(ctx context.Context, query string) (identity.Dire
 	return d.Groups(ctx, query)
 }
 
-func (l *lazyDirectory) GroupsOf(ctx context.Context, subject string) ([]string, error) {
+func (l *lazyDirectory) GroupsOf(ctx context.Context, subject string) ([]identity.DirectoryEntry, error) {
 	d, err := l.get()
 	if err != nil {
 		return nil, err
 	}
 	return d.GroupsOf(ctx, subject)
+}
+
+// GetGroup reads one group by ID, or answers identity.ErrUnsupported when the
+// provider's groups are managed elsewhere (spec 040).
+func (l *lazyDirectory) GetGroup(ctx context.Context, id string) (identity.Group, error) {
+	d, err := l.get()
+	if err != nil {
+		return identity.Group{}, err
+	}
+	gm, ok := d.(identity.GroupManager)
+	if !ok {
+		return identity.Group{}, identity.ErrUnsupported
+	}
+	return gm.GetGroup(ctx, id)
+}
+
+// people is the provider's PeopleManager, or identity.ErrUnsupported when its
+// people are managed elsewhere (spec 040).
+func (l *lazyDirectory) people() (identity.PeopleManager, error) {
+	d, err := l.get()
+	if err != nil {
+		return nil, err
+	}
+	pm, ok := d.(identity.PeopleManager)
+	if !ok {
+		return nil, identity.ErrUnsupported
+	}
+	return pm, nil
+}
+
+// managers are the provider's managers of people and groups (spec 040), or
+// identity.ErrUnsupported unless it has both.
+func (l *lazyDirectory) managers() (identity.PeopleManager, identity.GroupManager, error) {
+	d, err := l.get()
+	if err != nil {
+		return nil, nil, err
+	}
+	pm, ok := d.(identity.PeopleManager)
+	gm, both := d.(identity.GroupManager)
+	if !ok || !both {
+		return nil, nil, identity.ErrUnsupported
+	}
+	return pm, gm, nil
+}
+
+var _ reconcile.SignInEnder = (*lazyDirectory)(nil)
+
+func (l *lazyDirectory) EndSignIns(ctx context.Context, person string) error {
+	pm, err := l.people()
+	if err != nil {
+		return err
+	}
+	return pm.EndSignIns(ctx, person)
+}
+
+func (l *lazyDirectory) StampSignIns(ctx context.Context, person, stamp string) (bool, error) {
+	pm, err := l.people()
+	if err != nil {
+		return false, err
+	}
+	return pm.StampSignIns(ctx, person, stamp)
 }
 
 type lazyStorage struct {

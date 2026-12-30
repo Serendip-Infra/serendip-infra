@@ -153,7 +153,7 @@ func newRestoreBed(t *testing.T) *restoreBed {
 	settings, _ := json.Marshal(map[string]string{"SERENDIP_DB_PATH": "/old/serendip.db", "SERENDIP_API_KEYS": "k=secret-api-key", "SERENDIP_REENSURE_INTERVAL": "5m"})
 	host := map[string][]byte{
 		reconcile.StoreFile: store, secretsKeysFile: []byte(`{"root_token":"r","unseal_key":"u"}`),
-		adminPasswordFile: []byte("old-admin-password"), settingsFile: settings,
+		identityCredentialFile: []byte("old-credential"), settingsFile: settings,
 		reconcile.ReleasesFile: []byte(`[{"component":"c1","name":"cmp-a-1","created":"2026-12-01T00:00:00Z","content":{"owner":"a"}}]`),
 		httpsSecretsFile:       []byte(`{"format":1,"secrets":[]}`),
 	}
@@ -338,7 +338,7 @@ func TestRestore_Whole(t *testing.T) {
 			t.Errorf("output lacks %q:\n%s", want, out)
 		}
 	}
-	for _, secret := range []string{"secret-api-key", "old-admin-password", "root_token", "unseal_key"} {
+	for _, secret := range []string{"secret-api-key", "old-credential", "root_token", "unseal_key"} {
 		if strings.Contains(out, secret) {
 			t.Errorf("output holds a secret %q", secret)
 		}
@@ -510,6 +510,8 @@ func TestRestore_OlderVersions(t *testing.T) {
 func TestRestore_FormatWithoutReleases(t *testing.T) {
 	e := newRestoreBed(t)
 	e.setVersions(func(v *resource.PlatformVersions) { v.Format = 1 })
+	e.setHostFile(identityCredentialFile, nil)
+	e.setHostFile(adminPasswordFile, []byte("old-admin-password"))
 	delete(e.vault.host, reconcile.ReleasesFile)
 	var m reconcile.PlatformManifest
 	if err := json.Unmarshal(e.vault.host[reconcile.ManifestFile], &m); err != nil {
@@ -551,6 +553,8 @@ func TestRestore_HTTPSSecretsFileNeeded(t *testing.T) {
 		t.Run(fmt.Sprint("format ", format), func(t *testing.T) {
 			e := newRestoreBed(t)
 			e.setVersions(func(v *resource.PlatformVersions) { v.Format = format })
+			e.setHostFile(identityCredentialFile, nil)
+			e.setHostFile(adminPasswordFile, []byte("old-admin-password"))
 			delete(e.vault.host, httpsSecretsFile)
 			var m reconcile.PlatformManifest
 			if err := json.Unmarshal(e.vault.host[reconcile.ManifestFile], &m); err != nil {
@@ -564,6 +568,60 @@ func TestRestore_HTTPSSecretsFileNeeded(t *testing.T) {
 			}
 			if format == 2 && err != nil {
 				t.Fatalf("restore: %v\n%s", err, e.out)
+			}
+		})
+	}
+}
+
+// setHostFile puts a private file in the backup, or with nil takes it out.
+func (e *restoreBed) setHostFile(name string, data []byte) {
+	var m reconcile.PlatformManifest
+	if err := json.Unmarshal(e.vault.host[reconcile.ManifestFile], &m); err != nil {
+		panic(err)
+	}
+	if data == nil {
+		delete(e.vault.host, name)
+		delete(m.Host, name)
+	} else {
+		e.vault.host[name] = data
+		m.Host[name] = sum(data)
+	}
+	raw, err := json.Marshal(m)
+	if err != nil {
+		panic(err)
+	}
+	e.vault.host[reconcile.ManifestFile] = raw
+}
+
+// Without what serendipd signs in to the identity provider with, a backup
+// isn't restored: its own credential from format 4 on, or the
+// administrator's password when it had none yet, and only that before.
+func TestRestore_IdentityCredentialNeeded(t *testing.T) {
+	for name, tc := range map[string]struct {
+		format  int
+		file    string
+		wantErr string
+	}{
+		"format 4, its credential":     {4, identityCredentialFile, ""},
+		"format 4, none yet":           {4, adminPasswordFile, ""},
+		"format 4, neither":            {4, "", "the backup has no identity-credential"},
+		"format 3, the password":       {3, adminPasswordFile, ""},
+		"format 3 without a password":  {3, "", "the backup has no admin-password"},
+		"format 3 with the credential": {3, identityCredentialFile, "the backup has no admin-password"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newRestoreBed(t)
+			e.setVersions(func(v *resource.PlatformVersions) { v.Format = tc.format })
+			e.setHostFile(identityCredentialFile, nil)
+			if tc.file != "" {
+				e.setHostFile(tc.file, []byte("secret-sign-in"))
+			}
+			err := e.restorer("restore\n").run(context.Background())
+			if tc.wantErr == "" && err != nil || tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)) {
+				t.Fatalf("err = %v, want %q", err, tc.wantErr)
+			}
+			if strings.Contains(e.out.String(), "secret-sign-in") {
+				t.Error("the output holds the secret")
 			}
 		})
 	}
@@ -602,8 +660,8 @@ func TestRestore_FilesMustMatch(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 	e = newRestoreBed(t)
-	e.vault.host[adminPasswordFile] = []byte("changed")
-	if err := e.restorer("restore\n").run(context.Background()); err == nil || !strings.Contains(err.Error(), "admin-password doesn't match its checksum") {
+	e.vault.host[identityCredentialFile] = []byte("changed")
+	if err := e.restorer("restore\n").run(context.Background()); err == nil || !strings.Contains(err.Error(), "identity-credential doesn't match its checksum") {
 		t.Fatalf("err = %v", err)
 	}
 }

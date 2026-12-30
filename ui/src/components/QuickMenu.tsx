@@ -5,7 +5,7 @@ import { usePermissions } from "../hooks/usePermissions";
 import { usePoll } from "../hooks/usePoll";
 import { applicationPath, componentPath, projectPath, type Place } from "../lib/addresses";
 import { entryPath, kindOf, menus, settingsTabs, type MenuKind } from "../lib/menus";
-import { action } from "../lib/permissions";
+import { action, peopleActions } from "../lib/permissions";
 import { ownerOf } from "../lib/pipeline";
 import { navigate } from "../lib/router";
 import { useModal } from "./Dialog";
@@ -24,6 +24,7 @@ const more: Item[] = [
   { label: "All volumes", hint: "Platform", to: "/volumes" },
   { label: "Backup vaults", hint: "Platform", to: "/volumes?tab=vaults" },
   { label: "Access control", hint: "The whole platform", to: "/access?scope=/" },
+  { label: "Your account", hint: "You", to: "/account" },
   { label: "Notifications", hint: "Settings", to: "/settings/notifications" },
   { label: "AI", hint: "Settings", to: "/settings/ai" },
   { label: "Secrets settings", hint: "Settings", to: "/settings/secrets" },
@@ -67,6 +68,7 @@ export function QuickMenu({ place, opens, onClose }: { place: Place | undefined;
   if (place) items.push(...pages(kindOf(place), place, "Here"));
   if (place && here.can(action("Application", "write"))) items.push({ label: "New app", hint: "Create", to: projectPath(place.project, "applications/new") });
   if (root.can(action("Project", "write"))) items.push({ label: "New project", hint: "Create", to: "/projects/new" });
+  if (root.can(peopleActions.write)) items.push({ label: "Add a person", hint: "Create", to: "/people/new" });
   for (const p of projects.data ?? []) items.push({ label: p.metadata.name, hint: "Project", to: projectPath(p.metadata.id) });
   const typing = text.trim().includes(" ");
   for (const c of comps.data ?? []) {

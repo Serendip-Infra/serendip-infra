@@ -19,7 +19,8 @@ import (
 	"github.com/serendip-infra/serendip-infra/providers/kubernetes"
 )
 
-// The management API is reached as ThunderID's own built-in console client
+// The administrator signs in as ThunderID's own built-in console client, to
+// make serendipd's credential (credential.go) and in the operator's tool,
 // with the "system" scope (specs/016-ui-mvp plan.md decision 7, T001 spike
 // finding 1). The resource indicator is required: without it authorize
 // fails with invalid_target (spec 015 spike finding 10).
@@ -191,7 +192,7 @@ func updateClient(ctx context.Context, base string, hc *http.Client, token, redi
 	}
 	changed := addURI(cfg, "redirectUris", redirectURI)
 	changed = addURI(cfg, "postLogoutRedirectUris", postLogoutURI) || changed
-	added, err := addTokenAttributes(cfg)
+	added, err := addTokenAttributes(cfg, tokenAttributes)
 	if err != nil {
 		return err
 	}
@@ -212,18 +213,18 @@ func updateClient(ctx context.Context, base string, hc *http.Client, token, redi
 
 // addTokenAttributes appends to the access token's attribute allow-list
 // (token.accessToken.userConfig.attributes, spec 017 T001 spike finding 4)
-// each of tokenAttributes it lacks, and reports whether it added any. A
+// each of attributes it lacks, and reports whether it added any. A
 // client without that structure is an error, not something to invent.
-func addTokenAttributes(cfg map[string]any) (bool, error) {
+func addTokenAttributes(cfg map[string]any, attributes []string) (bool, error) {
 	tok, _ := cfg["token"].(map[string]any)
 	at, _ := tok["accessToken"].(map[string]any)
 	user, ok := at["userConfig"].(map[string]any)
 	if !ok {
-		return false, fmt.Errorf("thunderid: the %s client has no token.accessToken.userConfig", ClientID)
+		return false, fmt.Errorf("thunderid: the %v client has no token.accessToken.userConfig", cfg["clientId"])
 	}
 	list, _ := user["attributes"].([]any)
 	added := false
-	for _, a := range tokenAttributes {
+	for _, a := range attributes {
 		if !slices.Contains(list, any(a)) {
 			list = append(list, a)
 			added = true
@@ -283,6 +284,9 @@ func addURI(cfg map[string]any, key, uri string) bool {
 // <issuer>/console: the CONSOLE client doesn't have it (T004: after the
 // issuer changes, until it's added).
 var errRedirectRefused = errors.New("the CONSOLE client doesn't accept this redirect URI")
+
+// errNotAccepted is ThunderID refusing the username or the password.
+var errNotAccepted = errors.New("credentials not accepted")
 
 // managementTokenFirst signs in as managementToken does, with the redirect
 // under each of issuers in turn until one isn't refused (spec 034 plan
@@ -366,7 +370,7 @@ func managementToken(ctx context.Context, base string, hc *http.Client, issuer, 
 		return "", 0, fmt.Errorf("thunderid: management login: credentials: %w", err)
 	}
 	if done.Assertion == "" {
-		return "", 0, fmt.Errorf("thunderid: management login: credentials not accepted (flow status %q)", done.FlowStatus)
+		return "", 0, fmt.Errorf("thunderid: management login: %w (flow status %q)", errNotAccepted, done.FlowStatus)
 	}
 	var cb struct {
 		RedirectURI string `json:"redirect_uri"`

@@ -27,6 +27,7 @@ address, an SSH tunnel command for another machine, and a setup code:
    any machine on your network; the tunnel above still works.
 3. Confirm. When the platform is up, sign in as that administrator, then
    choose the cost currency and Serendip's own backup, and **Finish**.
+4. Add others under **People**: `docs/guides/people-and-groups.md`.
 
 The code is also in `/var/lib/serendip/serendip.db.setup-code` (readable
 by root and the `serendip` user).

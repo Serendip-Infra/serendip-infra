@@ -27,6 +27,7 @@ type Deployer struct {
 
 	mu       sync.Mutex
 	username string // the first administrator; AdminUsername when empty
+	cred     *Credential
 
 	// firstMu makes SetFirstAdmin's check and write one step for its callers.
 	firstMu sync.Mutex
@@ -59,6 +60,21 @@ func (d *Deployer) AdminUsername() string {
 	}
 	return d.username
 }
+
+// Credential is serendipd's own sign-in to this ThunderID: one, however
+// often it's asked for.
+func (d *Deployer) Credential() *Credential {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.cred == nil {
+		d.cred = newCredential(d.client, d.AdminUsername)
+	}
+	return d.cred
+}
+
+// RecordCredential has record note each time the credential is made. It's
+// called once, before anything signs in.
+func (d *Deployer) RecordCredential(record CredentialRecorder) { d.Credential().record = record }
 
 // SetFirstAdmin implements identity.FirstAdmin: it checks username and
 // password against the rules, writes the password to the admin Secret the
@@ -295,6 +311,8 @@ func AdminSecretExists(ctx context.Context, client *kubernetes.Client) (bool, er
 	return false, fmt.Errorf("thunderid: read the admin secret: %w", err)
 }
 
+var errNoPassword = errors.New("thunderid: the admin secret has no password")
+
 // AdminPassword reads the first administrator's password.
 func AdminPassword(ctx context.Context, client *kubernetes.Client) ([]byte, error) {
 	obj, err := client.Get(ctx, adminSecretPath)
@@ -308,7 +326,7 @@ func AdminPassword(ctx context.Context, client *kubernetes.Client) ([]byte, erro
 		}
 	}
 	if len(data[AdminSecretKey]) == 0 {
-		return nil, errors.New("thunderid: the admin secret has no password")
+		return nil, errNoPassword
 	}
 	return data[AdminSecretKey], nil
 }
@@ -422,9 +440,10 @@ func (d *Deployer) InstallStopped(ctx context.Context, issuer string) error {
 }
 
 // WriteAdminPassword makes the first administrator's password Secret hold
-// password, creating or replacing it. A restore does this, since it brings
-// back the files the password was stored in (spec 038), and so does
-// SetFirstAdmin, before the first install (spec 033).
+// password, creating or replacing it. A restore does this (of a backup from
+// before spec 040 with the backup's, which makes Serendip's credential once
+// more; otherwise see RestoreCredential), and so does SetFirstAdmin, before
+// the first install (spec 033).
 func WriteAdminPassword(ctx context.Context, client *kubernetes.Client, password []byte) error {
 	if len(password) == 0 {
 		return errors.New("thunderid: no admin password to write")

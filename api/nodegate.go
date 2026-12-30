@@ -139,7 +139,7 @@ func nodeAgentAssignment(nodeID, nodeName string) resource.RoleAssignment {
 			Principal:        resource.PrincipalRef{Type: resource.PrincipalNode, ID: nodeID},
 			RoleDefinitionID: policy.NodeAgentRoleID,
 			Scope:            resource.Scope{Kind: resource.KindNode, ID: nodeID},
-			Description:      "the node's own agent (spec 031); written with its credential",
+			Description:      "the node's own agent; written with its credential",
 		},
 	}
 }

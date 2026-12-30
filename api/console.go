@@ -21,6 +21,7 @@ import (
 	"github.com/serendip-infra/serendip-infra/core/audit"
 	"github.com/serendip-infra/serendip-infra/core/identity"
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
+	"github.com/serendip-infra/serendip-infra/core/resource"
 )
 
 // Cookie and header names (specs/016-ui-mvp plan.md decisions 3 and 6).
@@ -85,6 +86,9 @@ type Console struct {
 	// authn verifies access tokens after an exchange or refresh; set by
 	// NewServer from its authn argument.
 	authn identity.Authenticator
+	// access refuses who is blocked or signed out everywhere; set by
+	// NewServer, nil for nobody.
+	access *identity.Access
 
 	pendingMu sync.Mutex
 	pending   map[string]pendingLogin
@@ -207,8 +211,8 @@ func loginCookieFor(r *http.Request) (name, path string) {
 	return loginCookie, "/auth"
 }
 
-func (c *Console) init(authn identity.Authenticator) {
-	c.authn = authn
+func (c *Console) init(authn identity.Authenticator, access *identity.Access) {
+	c.authn, c.access = authn, access
 	c.pending = map[string]pendingLogin{}
 	c.limiter = newRateLimiter(10, 20, c.now)
 	if c.Login == nil {
@@ -407,8 +411,14 @@ func (c *Console) callback(w http.ResponseWriter, r *http.Request) {
 }
 
 func reasonFor(err error) string {
-	if errors.Is(err, reconcile.ErrProviderNotReady) {
+	switch {
+	case errors.Is(err, reconcile.ErrProviderNotReady):
 		return "provider_unavailable"
+	case errors.Is(err, identity.ErrBlocked):
+		return "blocked"
+	case errors.Is(err, identity.ErrSignedOut):
+		// They just signed in: the provider doesn't have the new stamp yet.
+		return "signed_out"
 	}
 	return "invalid_request"
 }
@@ -526,7 +536,7 @@ func (c *Console) authenticateCookie(w http.ResponseWriter, r *http.Request, id 
 	case err == nil:
 	case errors.Is(err, errSessionEnded):
 		c.Sessions.removeSession(sess)
-		log.Printf("api: console session ended by the identity provider (request %s)", reqID)
+		log.Printf("api: console session ended: it couldn't be renewed, or its person is blocked or signed out (request %s)", reqID)
 		WriteProblem(w, http.StatusUnauthorized, "unauthorized", "the session has ended; sign in again", reqID)
 		return identity.Principal{}, nil, false
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
@@ -540,6 +550,23 @@ func (c *Console) authenticateCookie(w http.ResponseWriter, r *http.Request, id 
 	return p, c.withConfirmed(context.WithValue(r.Context(), sessionContextKey{}, sess), sess), true
 }
 
+// accessToken is the token of the console session behind ctx, for the one call
+// made to the identity provider as its person. Never log or keep it.
+func (c *Console) accessToken(ctx context.Context) (string, error) {
+	sess, _ := ctx.Value(sessionContextKey{}).(*session)
+	if sess == nil {
+		return "", errors.New("api: no console session")
+	}
+	if _, err := c.ensureFresh(ctx, sess); err != nil {
+		return "", err
+	}
+	if err := sess.acquire(ctx); err != nil {
+		return "", err
+	}
+	defer sess.release()
+	return sess.tokens.AccessToken, nil
+}
+
 // ensureFresh returns sess's principal, first renewing its access token if
 // that is about to lapse. The session's lock makes this run once at a time:
 // the identity provider rotates refresh tokens and revokes the whole family
@@ -550,6 +577,9 @@ func (c *Console) ensureFresh(ctx context.Context, sess *session) (identity.Prin
 		return identity.Principal{}, err
 	}
 	defer sess.release()
+	if c.access.Check(sess.principal) != nil {
+		return identity.Principal{}, errSessionEnded
+	}
 	if c.now().Add(refreshMargin).Before(sess.tokens.Expiry) {
 		return sess.principal, nil
 	}
@@ -665,12 +695,22 @@ type sessionInfo struct {
 	Subject       string     `json:"subject,omitempty"`
 	ExpiresAt     *time.Time `json:"expiresAt,omitempty"`
 	IdleExpiresAt *time.Time `json:"idleExpiresAt,omitempty"`
+	// What the sign-in page links to (spec 040), for everyone signed in:
+	// GET /v1/signin/settings takes a role.
+	PrivacyURL string `json:"privacyUrl,omitempty"`
+	TermsURL   string `json:"termsUrl,omitempty"`
 }
 
-// sessionHandler serves GET /v1/session: who the caller is and, for a
-// console session, when it ends.
-func (c *Console) sessionHandler(w http.ResponseWriter, r *http.Request) {
-	info := sessionInfo{Actor: audit.ActorFrom(r.Context()), Method: "bearer"}
+// sessionHandler serves GET /v1/session: who the caller is, the privacy and
+// terms links and, for a console session, when it ends.
+func (c *Console) sessionHandler(links func(context.Context) resource.SignInSettingsSpec) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		c.session(w, r, links(r.Context()))
+	}
+}
+
+func (c *Console) session(w http.ResponseWriter, r *http.Request, links resource.SignInSettingsSpec) {
+	info := sessionInfo{Actor: audit.ActorFrom(r.Context()), Method: "bearer", PrivacyURL: links.PrivacyURL, TermsURL: links.TermsURL}
 	if c != nil {
 		if sess, ok := r.Context().Value(sessionContextKey{}).(*session); ok {
 			abs, idle := c.Sessions.expiries(sess)

@@ -70,6 +70,17 @@ func main() {
 		}
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "identity" {
+		// Also when the terminal closes: the address it registered goes then.
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+		err := runIdentity(ctx, os.Args[2:], os.Stderr, openIdentityConsole)
+		stop()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "serendipd identity:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "cluster-identity" {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		err := runClusterIdentity(ctx, os.Args[2:], os.Stdout, os.Stderr)
@@ -93,7 +104,7 @@ func main() {
 	// Not the server for a command this build doesn't know: its unit runs one
 	// as root before the start.
 	if len(os.Args) > 1 {
-		fmt.Fprintf(os.Stderr, "serendipd: unknown command %q: version, cluster-identity, restore or break-glass; none runs the server\n", os.Args[1])
+		fmt.Fprintf(os.Stderr, "serendipd: unknown command %q: version, cluster-identity, identity, restore or break-glass; none runs the server\n", os.Args[1])
 		os.Exit(2)
 	}
 	if err := run(); err != nil {
@@ -364,8 +375,8 @@ func run() error {
 			api.WithImagePorts(imageinfo.New(alerts.client.Check).Ports))
 	}
 	if kube != nil {
-		serverOpts = append(serverOpts, api.WithDirectory(kube.directory), api.WithRuntime(kube.runtime), api.WithConfigSchemas(kube.schemas), api.WithPlatformView(kube.platformView), api.WithPackages(kube.packages), api.WithBuilds(kube.builds), api.WithObservability(kube.observability), api.WithTracing(kube.tracing), api.WithNetworking(kube.network.Facts), api.WithSecretsStatus(kube.secrets), api.WithSecretEnvChanged(kube.secretEnvChanged), api.WithResourceMetadata(api.ResourceMetadata{
-			Issuer: kube.issuer, CLIClient: thunderid.ClientID, AssistantClient: thunderid.DelegateClientID,
+		serverOpts = append(serverOpts, api.WithDirectory(kube.directory), api.WithMemberships(kube.members), api.WithPersonAccess(kube.access), api.WithDirectoryManagers(kube.directory.managers), api.WithRuntime(kube.runtime), api.WithConfigSchemas(kube.schemas), api.WithPlatformView(kube.platformView), api.WithPackages(kube.packages), api.WithBuilds(kube.builds), api.WithObservability(kube.observability), api.WithTracing(kube.tracing), api.WithNetworking(kube.network.Facts), api.WithSecretsStatus(kube.secrets), api.WithSecretEnvChanged(kube.secretEnvChanged), api.WithResourceMetadata(api.ResourceMetadata{
+			Issuer: kube.issuer, CLIClient: thunderid.ClientID, AssistantClient: thunderid.DelegateClientID, ConfirmClient: thunderid.ConfirmClientID,
 		}), api.WithMCP())
 	}
 	// The inference capability (spec 029): the connection test reaches the
@@ -905,7 +916,7 @@ func agentChannelConfig(addr, binaries, consoleAddr string) (*agentListenConfig,
 	}
 	if ip, err := netip.ParseAddr(host); host == "" || (err == nil && (ip.IsUnspecified() || ip.Zone() != "")) {
 		return nil, fmt.Errorf("SERENDIP_AGENT_ADDR %q: name the address new machines reach, such as 192.168.1.22:8089: "+
-			"the agent channel's TLS certificate names it (spec 034), so it can't listen on every address", addr)
+			"the agent channel's TLS certificate names it, so it can't listen on every address", addr)
 	}
 	if addr == consoleAddr {
 		return nil, fmt.Errorf("SERENDIP_AGENT_ADDR %q is the console's own address (SERENDIP_ADDR); the agent channel needs its own", addr)

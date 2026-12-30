@@ -74,6 +74,12 @@ var shownFields = map[resource.Kind][]string{
 		"spec.permissions[].dataActions", "spec.permissions[].notDataActions", "spec.assignableScopes[] scope"},
 	resource.KindRoleAssignment: {"spec.principal.type", "spec.principal.id", "spec.roleDefinitionId", "spec.scope scope",
 		"spec.delegation.roleDefinitionIds", "spec.delegation.principalTypes"},
+	resource.KindPersonAccess: {"spec.blocked", "spec.removed"},
+	// What's at the identity provider (sqlite.DirectoryRecords).
+	resource.KindPerson:          {"spec.username", "spec.name", "change.what", "change.state"},
+	resource.KindGroup:           {"spec.description", "change.what", "change.state"},
+	resource.KindGroupMembership: {"spec.group ref:Group", "spec.person ref:Person", "change.what", "change.state"},
+	resource.KindSignInSettings:  {"spec.privacyUrl url", "spec.termsUrl url"},
 	resource.KindApproval: {"spec.action.verb", "spec.action.target scope", "spec.action.cascade", "spec.action.role",
 		"spec.action.address", "spec.action.recoveryPoint ref:RecoveryPoint", "spec.reason", "status.phase", "status.decision.byPolicy"},
 
@@ -144,11 +150,13 @@ var shownFields = map[resource.Kind][]string{
 		"firstAdministrator.username", "firstAdministrator.passwordSource"},
 
 	// What Serendip notes that isn't a resource.
-	KindNodeCredential:    {"issuedAt", "revokedAt"},
-	KindAgentChannel:      {},
-	KindNetworkVisibility: {},
-	KindClusterCredential: {"certificate", "validFrom", "validUntil"},
-	KindSignInPage:        {"design", "passwordAgain"},
+	KindNodeCredential:     {"issuedAt", "revokedAt"},
+	KindAgentChannel:       {},
+	KindNetworkVisibility:  {},
+	KindClusterCredential:  {"certificate", "validFrom", "validUntil"},
+	KindSignInPage:         {"design", "passwordAgain"},
+	KindIdentityCredential: {"secret", "state"},
+	KindIdentitySetup:      {"what", "state"},
 }
 
 // Kinds only audit rows have: what they're about isn't a resource.
@@ -163,6 +171,12 @@ const (
 	KindClusterCredential resource.Kind = "ClusterCredential"
 	// KindSignInPage is the look Serendip gives the identity provider's page.
 	KindSignInPage resource.Kind = "SignInPage"
+	// KindIdentityCredential is Serendip's own sign-in at the identity
+	// provider; its row names where the secret is, never the secret.
+	KindIdentityCredential resource.Kind = "IdentityCredential"
+	// KindIdentitySetup is what Serendip sets up in the identity provider
+	// for people and sign-in.
+	KindIdentitySetup resource.Kind = "IdentitySetup"
 )
 
 // createdFrom is where a template's resource came from. Its parameters are

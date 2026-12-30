@@ -26,6 +26,8 @@ type fakeAPI struct {
 	objects  map[string]kubernetes.Object
 	calls    []string // "METHOD path"
 	failPath string
+	// failMethod narrows failPath to one HTTP method, "" for all.
+	failMethod string
 	// missingPath makes any request to a path with that prefix answer 404
 	// (a namespace that isn't there).
 	missingPath string
@@ -163,7 +165,7 @@ func (f *fakeAPI) count(method string) int {
 	defer f.mu.Unlock()
 	n := 0
 	for _, c := range f.calls {
-		if strings.HasPrefix(c, method+" ") {
+		if strings.HasPrefix(c+" ", method+" ") {
 			n++
 		}
 	}
@@ -179,7 +181,7 @@ func (f *fakeAPI) handler(t *testing.T) http.HandlerFunc {
 			method = methodApply
 		}
 		f.calls = append(f.calls, method+" "+r.URL.Path)
-		if f.failPath != "" && strings.HasPrefix(r.URL.Path, f.failPath) {
+		if f.failPath != "" && strings.HasPrefix(r.URL.Path, f.failPath) && (f.failMethod == "" || f.failMethod == r.Method) {
 			w.WriteHeader(http.StatusInternalServerError)
 			w.Write([]byte("simulated failure"))
 			return
@@ -236,9 +238,16 @@ func (f *fakeAPI) handler(t *testing.T) http.HandlerFunc {
 			json.Unmarshal(f.lastPatch, &patch)
 			if meta, ok := patch["metadata"]; ok {
 				var m struct {
-					Labels map[string]string `json:"labels"`
+					Labels      map[string]string `json:"labels"`
+					Annotations map[string]string `json:"annotations"`
 				}
 				json.Unmarshal(meta, &m)
+				for k, v := range m.Annotations {
+					if obj.Metadata.Annotations == nil {
+						obj.Metadata.Annotations = map[string]string{}
+					}
+					obj.Metadata.Annotations[k] = v
+				}
 				if obj.Metadata.Labels == nil {
 					obj.Metadata.Labels = map[string]string{}
 				}
