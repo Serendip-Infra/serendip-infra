@@ -100,13 +100,13 @@ that, Kubernetes' server takes 1.7 GB. Each other machine uses 1.2 GB, nearly al
 | Machine | Pool | Size | Why |
 |---|---|---|---|
 | 1 | Control plane | 2 processors, 8 GB | Also runs Serendip itself and the domain's entry |
-| 2, 3 | Control plane | 1 processor, 4 GB, to be tried; else 2 and 8 GB as now | Kubernetes' server and what every machine runs, about 3 GB. 4 GB is Serendip's minimum for a member |
+| 2, 3 | Control plane | 2 shared processors, 4 GB, to be tried; else 8 GB as now | Kubernetes' server and what every machine runs, about 3 GB. K3s asks for 2 processors, and Serendip for 4 GB |
 | 4 | Platform | 2 processors, 8 GB | About 1 GB of services today, room for builds and logs |
 | 5 | Apps | 2 processors, 8 GB | The apps |
 
-**Seven machines** (two platform, two apps) need the smaller size for 2 and 3: the trial allows 12 processors in all, 8 machines and 250 GB
-of disk, and this uses 12, 7 and at most 250. A second apps machine keeps apps up when one stops. A second platform machine doesn't do the same
-for sign-in and secrets, whose data is on one machine's disk. So staging starts with five; a sixth, for apps, can be added for a test.
+**Seven machines don't fit:** at 2 processors each they need 14, and the trial allows 12. Six do. The sixth would be a second apps machine,
+which keeps apps up when one stops; a second platform machine doesn't do the same for sign-in and secrets, whose data is on one
+machine's disk. Staging starts with five, and a sixth can be added for a test.
 
 **Which machines can be off:**
 
