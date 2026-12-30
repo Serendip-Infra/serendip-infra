@@ -1,11 +1,11 @@
 # The staging cluster
 
-Serendip's own private test installation: **https://stage.serendipinfra.com**, on five Google Cloud
+Serendip's own private test installation: **https://stage.serendipinfra.com**, on seven Google Cloud
 machines, with a real domain and Let's Encrypt certificates. It's for trying a build before real
 machines get it. Use test people only.
 
 - **stage-1** is the main machine: the control plane, `serendipd` and the gateway (10.77.0.10).
-- **stage-2 to stage-5** are workers. They can be off.
+- **stage-2 to stage-7** are workers. They can be off. The last two are small: 1 processor and 4 GB.
 - **No machine has a public address.** The names resolve to 10.77.0.10, which only answers inside the
   network, so a browser needs Tailscale or a tunnel (below). The ways in are Tailscale, for its owner's own
   devices, and SSH through Google's IAP.
@@ -21,13 +21,13 @@ It's deleted by **2027-03-05**, before the Google trial ends.
    ```
    cd /d/serendip-infra
    source /d/t032/env.sh; unset ZONE     # this PC's gcloud setup
-   scripts/staging.sh up                 # stage-1 only; "up 5" for all five
+   scripts/staging.sh scale 7            # or 5, 3, 1: see below
    ```
 
    Give it a minute or two.
 4. **Open https://stage.serendipinfra.com** and sign in as `admin`. The password is in
    `D:\t040\stage\admin-password.txt`.
-5. **When you're done** outside those hours: `scripts/staging.sh down`. It all stops at 19:00 anyway.
+5. **When you're done:** nothing, or `scripts/staging.sh scale 0`. It turns itself off when nobody uses it, and at 19:00.
 
 No SSH tunnel is needed. If a staging machine restarts, there's nothing to do: Serendip and Tailscale
 start with it.
@@ -43,32 +43,47 @@ start with it.
 
 ## Turning it on and off
 
-`gcloud` must be signed in to the project. Then, from the repository:
+In Git Bash, once per window:
 
-| Command | What it does |
+```
+cd /d/serendip-infra
+source /d/t032/env.sh; unset ZONE
+```
+
+Then, whatever runs now:
+
+| Command | What's on afterwards | About, an hour |
+|---|---|---|
+| `scripts/staging.sh scale 7` | All seven, the normal size | $0.57 |
+| `scripts/staging.sh scale 5` | stage-1 to stage-5 | $0.46 |
+| `scripts/staging.sh scale 3` | stage-1 to stage-3 | $0.29 |
+| `scripts/staging.sh scale 1` | stage-1 only: the smallest that works | $0.12 |
+| `scripts/staging.sh scale 0` | Nothing. Only the disks cost, about $27 a month | $0.04 |
+| `scripts/staging.sh status` | Shows what runs, and an estimate of the cost so far | |
+| `scripts/staging.sh delete --yes` | **Deletes** the machines, their data, the network and the schedule | |
+
+`scale 7` brings everything back after any of the others, `scale 0` included. The prices are estimates from Google's list prices.
+
+**By itself:**
+
+| When | What happens |
 |---|---|
-| `scripts/staging.sh status` | What runs, and an estimate of the cost so far |
-| `scripts/staging.sh up` | Starts the main machine |
-| `scripts/staging.sh up 3` | The main machine and two workers |
-| `scripts/staging.sh down 1` | Stops the workers |
-| `scripts/staging.sh down` | Stops everything |
-| `scripts/staging.sh delete --yes` | Deletes the machines, their data, the network and the schedule |
+| Weekdays at 09:00, Sri Lanka time | stage-1 starts |
+| Somebody uses the site | The workers start, up to the size you last chose with `scale` |
+| Nobody has used it for an hour | Apps move to stage-1, and the workers stop |
+| Nobody has used it for four hours | stage-1 stops too |
+| Every day at 19:00 | Everything stops |
 
-By itself, Google starts the main machine on weekdays at 09:00 and stops all five every day at 19:00,
-Sri Lanka time. Workers only start by hand. All five on cost about $0.46 an hour. Stopped machines
-still cost their disks.
+**When everything is off, opening the site doesn't start it:** nothing is on to notice. Use `scale 7`, or wait for 09:00 on a weekday.
+A console tab in front counts as use; one in the background doesn't.
 
-A stopped worker shows as not Ready, and Home says it's unhealthy: that's expected. It comes back by
-itself when it starts.
+A stopped worker shows as not Ready, and Home says it's unhealthy: that's expected. Its apps start on a machine that's on within a few
+minutes, and it takes apps again when it's back. An app with a volume on it waits for it.
 
-**An app on a stopped worker stays down when most of the machines are off.** Kubernetes then takes it
-for a network fault and moves nothing. Start the workers (`up 5`), or make the app move to a machine
-that runs, on stage-1:
-
-```
-sudo k3s kubectl get pods -A -o wide          # finds the pod and its namespace
-sudo k3s kubectl delete pod -n <namespace> <pod> --force
-```
+**The program that does this** is `scripts/staging-idle.py`, on stage-1. What it did: `sudo journalctl -u staging-idle`. To put a new
+version there, with Tailscale on: `scripts/staging.sh idle`. The times are in `/etc/default/staging-idle` (`WORKERS_AFTER` and
+`ALL_AFTER`, in minutes); to turn it off, `sudo systemctl disable --now staging-idle`. For this stage-1 has a Google account that can
+start, stop and look at the six workers, and nothing else.
 
 ## Opening it
 
@@ -84,7 +99,7 @@ unless a Tailscale access rule says otherwise. When staging is deleted, remove `
 **Without it, through a tunnel** (only needed on a device without Tailscale):
 
 1. `scripts/staging.sh tunnel` keeps SSH to the machines open: stage-1 is `localhost:2241`, up to
-   stage-5 on `localhost:2245`.
+   stage-7 on `localhost:2247`.
 2. Forward the gateway through stage-1, and start a browser that finds the names there:
 
    ```

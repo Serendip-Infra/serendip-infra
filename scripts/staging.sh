@@ -1,18 +1,21 @@
 #!/usr/bin/env bash
 # staging.sh: Serendip's private staging cluster on Google Cloud, stage.serendipinfra.com
-# (docs/guides/staging.md). One main machine and four workers, none with a public address.
+# (docs/guides/staging.md). One main machine and six workers, none with a public address.
 #
-#   scripts/staging.sh create        the network, the schedule and the five machines (resumable)
-#   scripts/staging.sh up [1-5]      starts the main machine and that many in all (default 1)
-#   scripts/staging.sh down [1]      stops everything, or everything but the main machine
+#   scripts/staging.sh create        the network, the schedule and the seven machines (resumable)
+#   scripts/staging.sh scale 0-7     that many machines on, the others off
+#   scripts/staging.sh up [1-7]      starts machines until that many run (default 7)
+#   scripts/staging.sh down [0-6]    stops machines until that many run (default 0: everything)
+#   scripts/staging.sh idle          sets up the scaling by use on stage-1 (restarts it the first time)
 #   scripts/staging.sh status        what runs, and an estimate of what it has cost
-#   scripts/staging.sh tunnel        SSH to each machine on localhost:2241 to 2245, until Ctrl+C
+#   scripts/staging.sh tunnel        SSH to each machine on localhost:2241 to 2247, until Ctrl+C
 #   scripts/staging.sh delete --yes  deletes the machines, their disks and the network
 #
 # By itself, Google starts the main machine on weekdays at 09:00 and stops all
-# five every day at 19:00 (Asia/Colombo). The workers start by hand only.
+# of them every day at 19:00 (Asia/Colombo). staging-idle.py, on stage-1, starts
+# and stops the workers by use.
 # Stopped machines still cost their disks. The main machine is the only control
-# plane, so scaling to one works; three wouldn't survive it.
+# plane, so scaling to one works. stage-1 always stays on longest, stage-7 shortest.
 set -euo pipefail
 
 PROJECT=${STAGING_PROJECT:-serendip-test-517008}
@@ -23,8 +26,9 @@ KEY=${STAGING_SSH_KEY:-$HOME/.ssh/id_ed25519.pub}
 GCLOUD=${GCLOUD:-gcloud}
 NET=serendip-stage
 ROLE=serendipStageSchedule
-DISK_GB=40
-VMS=(stage-1 stage-2 stage-3 stage-4 stage-5)
+SCALER=serendip-stage-scaler
+SCALER_ROLE=serendipStageScaler
+VMS=(stage-1 stage-2 stage-3 stage-4 stage-5 stage-6 stage-7)
 
 g() { "$GCLOUD" --project="$PROJECT" --quiet "$@"; }
 say() { printf 'staging: %s\n' "$*"; }
@@ -36,8 +40,10 @@ have() {
 	out=$(g compute $1 list --filter="name=$2" --format='value(name)') || die "can't list $1"
 	[ -n "$out" ]
 }
-# A trial may run 8 E2 vCPUs in a region, so the fifth is an N1.
-type_of() { [ "$1" = stage-5 ] && echo n1-standard-2 || echo e2-standard-2; }
+# A trial may run 12 vCPUs, 8 of them E2 in a region, with 250 GB of SSD: so the
+# fifth is an N1, and the last two have one processor, 4 GB and a smaller disk.
+type_of() { case $1 in stage-5) echo n1-standard-2 ;; stage-[67]) echo t2d-standard-1 ;; *) echo e2-standard-2 ;; esac; }
+disk_of() { case $1 in stage-[67]) echo 25 ;; *) echo 40 ;; esac; }
 
 create() {
 	[ -f "$KEY" ] || die "no SSH key at $KEY"
@@ -63,7 +69,7 @@ create() {
 		[ "$vm" = stage-1 ] && policy=$NET-main
 		if ! have instances "$vm"; then
 			g compute instances create "$vm" --zone="$ZONE" --machine-type="$(type_of "$vm")" --subnet=$NET --private-network-ip="10.77.0.$((10 + i))" --no-address \
-				--image-family=ubuntu-2404-lts-amd64 --image-project=ubuntu-os-cloud --boot-disk-size=${DISK_GB}GB --boot-disk-type=pd-balanced \
+				--image-family=ubuntu-2404-lts-amd64 --image-project=ubuntu-os-cloud --boot-disk-size="$(disk_of "$vm")GB" --boot-disk-type=pd-balanced \
 				--no-service-account --no-scopes --resource-policies="$policy" --metadata=block-project-ssh-keys=TRUE,ssh-keys="ubuntu:$(cut -d' ' -f1,2 "$KEY")" --format='value(name,status)'
 		fi
 		i=$((i + 1))
@@ -72,40 +78,89 @@ create() {
 }
 
 up() {
-	local n=${1:-1}
-	[[ "$n" =~ ^[1-5]$ ]] || die "up takes 1 to 5"
-	# The main machine first: the workers look for it.
+	local n=${1:-${#VMS[@]}}
+	[[ "$n" =~ ^[1-7]$ ]] || die "up takes 1 to 7"
+	# The main machine first: the workers look for it. One that runs stays as it is.
 	g compute instances start stage-1 --zone="$ZONE"
 	[ "$n" = 1 ] || g compute instances start "${VMS[@]:1:$((n - 1))}" --zone="$ZONE"
-	say "up to $n; everything stops at 19:00 ($TZ_NAME)"
+	size "$n"
+	say "stage-1 to stage-$n are on; everything stops at 19:00 ($TZ_NAME)"
 }
 
 down() {
-	case "${1:-0}" in
-	0) g compute instances stop "${VMS[@]:1}" --zone="$ZONE" && g compute instances stop stage-1 --zone="$ZONE" ;;
-	1) g compute instances stop "${VMS[@]:1}" --zone="$ZONE" ;;
-	*) die "down takes 0 or 1" ;;
-	esac
+	local n=${1:-0}
+	[[ "$n" =~ ^[0-6]$ ]] || die "down takes 0 to 6"
+	# The workers first, so the main machine sees them go.
+	g compute instances stop "${VMS[@]:$((n > 0 ? n : 1))}" --zone="$ZONE"
+	[ "$n" != 0 ] || g compute instances stop stage-1 --zone="$ZONE"
+	[ "$n" = 0 ] || size "$n"
+	say "the machines after the first $n are off"
+}
+
+scale() {
+	[[ "${1:-}" =~ ^[0-7]$ ]] || die "scale takes 0 to 7"
+	[ "$1" = 0 ] || up "$1"
+	[ "$1" = 7 ] || down "$1"
+}
+
+# size tells the scaling by use how many machines to go back to. Asking counts as use.
+size() { g compute instances add-metadata stage-1 --zone="$ZONE" --metadata="size=$1,asked=$(date +%s)" >/dev/null; }
+
+# idle lets stage-1 start, stop and look at the six workers, and nothing else,
+# and puts staging-idle.py on it. Any pod on stage-1 can ask Google for the same
+# right: the worst it can do with it is turn staging's workers on or off.
+idle() {
+	local vm account=$SCALER@$PROJECT.iam.gserviceaccount.com
+	[ -n "$(g iam roles list --project="$PROJECT" --filter="name~/$SCALER_ROLE$" --format='value(name)')" ] ||
+		g iam roles create $SCALER_ROLE --project="$PROJECT" --title='Serendip staging scaling' --permissions=compute.instances.start,compute.instances.stop,compute.instances.get --stage=GA --format='value(name)'
+	[ -n "$(g iam service-accounts list --filter="email=$account" --format='value(email)')" ] ||
+		{ g iam service-accounts create $SCALER --display-name='Staging: scaling by use'; sleep 15; }
+	for vm in "${VMS[@]:1}"; do
+		g compute instances add-iam-policy-binding "$vm" --zone="$ZONE" --member="serviceAccount:$account" --role="projects/$PROJECT/roles/$SCALER_ROLE" --format=none
+	done
+	if [ -z "$(g compute instances describe stage-1 --zone="$ZONE" --format='value(serviceAccounts[].email)' | tr -d '\r')" ]; then
+		g compute instances stop stage-1 --zone="$ZONE"
+		g compute instances set-service-account stage-1 --zone="$ZONE" --service-account="$account" --scopes=https://www.googleapis.com/auth/compute
+		g compute instances start stage-1 --zone="$ZONE"
+	fi
+	# IDLE_SSH reaches stage-1, e.g. "ssh ubuntu@10.77.0.10" with Tailscale on.
+	${IDLE_SSH:-ssh ubuntu@10.77.0.10} 'sudo tee /usr/local/lib/staging-idle.py >/dev/null' <"$(dirname "$0")/staging-idle.py"
+	${IDLE_SSH:-ssh ubuntu@10.77.0.10} 'sudo tee /etc/systemd/system/staging-idle.service >/dev/null && sudo systemctl daemon-reload && sudo systemctl enable --quiet staging-idle && sudo systemctl restart staging-idle' <<-'UNIT'
+		[Unit]
+		Description=Scales the staging cluster by its use
+		After=k3s.service network-online.target
+		[Service]
+		ExecStart=/usr/bin/python3 /usr/local/lib/staging-idle.py
+		EnvironmentFile=-/etc/default/staging-idle
+		Restart=always
+		RestartSec=30
+		[Install]
+		WantedBy=multi-user.target
+	UNIT
+	say "stage-1 scales the workers by use"
 }
 
 status() {
 	g compute instances list --filter='name~^stage-' --sort-by=name --format='table(name,status,machineType.basename(),networkInterfaces[0].networkIP:label=ADDRESS)'
 	# The audit log keeps every start and stop for 400 days, the schedule's too.
-	g logging read 'resource.type="gce_instance" AND protoPayload.methodName=~"compute.instances.(insert|start|stop|delete)$" AND protoPayload.resourceName=~"/stage-[1-5]$"' \
+	g logging read 'resource.type="gce_instance" AND protoPayload.methodName=~"compute.instances.(insert|start|stop|delete)$" AND protoPayload.resourceName=~"/stage-[1-7]$"' \
 		--freshness=100d --order=asc --limit=5000 --format='csv[no-heading](timestamp,protoPayload.methodName,protoPayload.resourceName,severity)' | spend
 }
 
 # spend adds up the hours from the log. Prices are list prices for Singapore,
 # looked up on 2026-12-30; Google's billing page has the real figures.
 spend() {
-	awk -F, -v now="$(date -u +%s)" -v gb=$DISK_GB '
+	awk -F, -v now="$(date -u +%s)" '
 		function t(s,  a) { split(substr(s, 1, 19), a, /[-T:]/); return mktime(a[1]" "a[2]" "a[3]" "a[4]" "a[5]" "a[6], 1) }
+		function small(vm) { return vm ~ /[67]$/ }
+		function rate(vm) { return small(vm) ? 0.052 : 0.085 }
+		function disk(vm) { return (small(vm) ? 25 : 40) * 0.11 / 730 }
 		$4 == "ERROR" { next }
 		{ n = split($3, p, "/"); vm = p[n]; at = t($1) }
 		$2 ~ /insert$|start$/ { if (!(vm in on)) on[vm] = at; if ($2 ~ /insert$/ && !(vm in born)) born[vm] = at }
-		$2 ~ /stop$|delete$/ { if (vm in on) { h += (at - on[vm]) / 3600; delete on[vm] } if ($2 ~ /delete$/ && vm in born) { d += at - born[vm]; delete born[vm] } }
-		END { for (vm in on) { h += (now - on[vm]) / 3600; r++ } for (vm in born) d += now - born[vm]
-			printf "staging: %.1f machine-hours so far, about $%.2f with the disks; now about $%.2f an hour\n", h, h * 0.085 + d / 3600 * gb * 0.11 / 730, r * 0.085 + 5 * gb * 0.11 / 730 }'
+		$2 ~ /stop$|delete$/ { if (vm in on) { x = (at - on[vm]) / 3600; h += x; c += x * rate(vm); delete on[vm] } if ($2 ~ /delete$/ && vm in born) { c += (at - born[vm]) / 3600 * disk(vm); delete born[vm] } }
+		END { for (vm in on) { x = (now - on[vm]) / 3600; h += x; c += x * rate(vm); r += rate(vm) } for (vm in born) { c += (now - born[vm]) / 3600 * disk(vm); r += disk(vm) }
+			printf "staging: %.1f machine-hours so far, about $%.2f with the disks; now about $%.2f an hour\n", h, c, r }'
 }
 
 tunnel() {
@@ -119,7 +174,7 @@ tunnel() {
 			sleep 10
 		done) &
 	done
-	say "SSH on localhost:2241 to 2245 (stage-1 to stage-5), until Ctrl+C"
+	say "SSH on localhost:2241 to 2247 (stage-1 to stage-7), until Ctrl+C"
 	wait
 }
 
@@ -139,11 +194,13 @@ delete() {
 		g projects remove-iam-policy-binding "$PROJECT" --member="serviceAccount:service-$number@compute-system.iam.gserviceaccount.com" --role="projects/$PROJECT/roles/$ROLE" --condition=None --format=none || true
 		g iam roles delete $ROLE --project="$PROJECT" --format=none
 	fi
+	if [ -n "$(g iam service-accounts list --filter="email~^$SCALER@" --format='value(email)')" ]; then g iam service-accounts delete "$SCALER@$PROJECT.iam.gserviceaccount.com"; fi
+	if [ -n "$(g iam roles list --project="$PROJECT" --filter="name~/$SCALER_ROLE$" --format='value(name)')" ]; then g iam roles delete $SCALER_ROLE --project="$PROJECT" --format=none; fi
 	say "left in the project:"
 	for vm in instances disks addresses; do g compute $vm list --format='value(name)'; done
 }
 
 case "${1:-}" in
-create | up | down | status | tunnel | delete) "$@" ;;
+create | scale | up | down | idle | status | tunnel | delete) "$@" ;;
 *) sed -n '2,/^set -euo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

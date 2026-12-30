@@ -104,9 +104,9 @@ that, Kubernetes' server takes 1.7 GB. Each other machine uses 1.2 GB, nearly al
 | 4 | Platform | 2 processors, 8 GB | About 1 GB of services today, room for builds and logs |
 | 5 | Apps | 2 processors, 8 GB | The apps |
 
-**Seven machines don't fit:** at 2 processors each they need 14, and the trial allows 12. Six do. The sixth would be a second apps machine,
-which keeps apps up when one stops; a second platform machine doesn't do the same for sign-in and secrets, whose data is on one
-machine's disk. Staging starts with five, and a sixth can be added for a test.
+**Seven machines** (the user, 2026-12-30): 3 control plane, 2 platform and 2 apps. The trial allows 12 processors, so machines 6 and 7 have
+1 processor and 4 GB each, which a worker runs on (seen the same day). The second apps machine keeps production apps with two copies up when
+one stops. A second platform machine doesn't do that for sign-in and secrets, whose data is on one machine's disk.
 
 **Which machines can be off:**
 
