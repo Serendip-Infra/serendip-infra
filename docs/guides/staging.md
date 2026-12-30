@@ -12,6 +12,35 @@ machines get it. Use test people only.
 
 It's deleted by **2027-03-05**, before the Google trial ends.
 
+## After restarting your PC
+
+1. **Tailscale:** its icon near the clock must say Connected. If it doesn't, open Tailscale and connect.
+2. **Is it on?** On weekdays from 09:00 to 19:00 (Sri Lanka time) stage-1 is on by itself: go to step 4.
+3. **Otherwise start it,** in Git Bash:
+
+   ```
+   cd /d/serendip-infra
+   source /d/t032/env.sh; unset ZONE     # this PC's gcloud setup
+   scripts/staging.sh up                 # stage-1 only; "up 5" for all five
+   ```
+
+   Give it a minute or two.
+4. **Open https://stage.serendipinfra.com** and sign in as `admin`. The password is in
+   `D:\t040\stage\admin-password.txt`.
+5. **When you're done** outside those hours: `scripts/staging.sh down`. It all stops at 19:00 anyway.
+
+No SSH tunnel is needed. If a staging machine restarts, there's nothing to do: Serendip and Tailscale
+start with it.
+
+**If the page doesn't open:**
+
+| What you see | What to do |
+|---|---|
+| It loads forever, or times out | Check that stage-1 is RUNNING (`scripts/staging.sh status`), then that Tailscale is connected |
+| 502, 503 or a refused connection | It's still starting: wait a minute and reload |
+| `gcloud` isn't found | Run the `source` line of step 3 in the same window |
+| Google asks you to sign in | Run `gcloud auth login`, then step 3 again |
+
 ## Turning it on and off
 
 `gcloud` must be signed in to the project. Then, from the repository:
