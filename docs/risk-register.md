@@ -305,7 +305,7 @@ about ThunderID and OpenRiti that we reported or asked for is in `docs/upstream/
 | RP-266 | A drain restarts two of the storage package's pods past their budgets | Behaviour | Accepted | Spec 032 T017, 2026-12-20 |
 | RP-267 | An unattached volume stays at one copy after a node is lost | Limit | Accepted | Spec 032 T017, 2026-12-20 |
 | RP-268 | A backup keeps a core busy while it runs | Performance | Accepted | Spec 032 T018, 2026-12-20 |
-| RP-269 | After a reboot, a running app can read as DeployFailed for 17 minutes | Correctness (upstream, OpenChoreo 1.3.1) | Open, bug #573 | Spec 032 T018, 2026-12-20 |
+| RP-269 | After a reboot, a running app can read as DeployFailed for 17 minutes | Correctness (upstream, OpenChoreo 1.3.1) | Mitigated, bug #573 | Spec 032 T018, 2026-12-20; spec 040 T019 |
 | RP-270 | The availability report calls storage local even with replicated volumes | Honesty of status | Accepted | Spec 032 T019, 2026-12-20 |
 | RP-271 | The store's write-ahead log grows while a platform backup copies the store | Performance | Accepted | Spec 038 T003, 2026-12-20 |
 | RP-272 | Two new installs can both take the same vault's owner mark | Correctness | Accepted | Spec 038 T006, 2026-12-20 |
@@ -6865,8 +6865,8 @@ The text below is the T013 record.
 
 ## RP-269 — After a reboot, a running app can read as DeployFailed for 17 minutes
 
-- **Kind:** correctness (upstream, OpenChoreo 1.3.1). **Status:** Open,
-  bug #573, 2026-12-20 (spec 032 T018).
+- **Kind:** correctness (upstream, OpenChoreo 1.3.1). **Status:** Mitigated
+  (spec 040 T019, 2026-12-30), bug #573, 2026-12-20 (spec 032 T018).
 - **What:** on the L480, OpenChoreo's controller started 7 s before its
   data-plane agent had connected. Three of six releases failed about 95 times
   each in those seconds ("no agents found for plane"), and each failure
@@ -6876,12 +6876,17 @@ The text below is the T013 record.
   - Until then both apps said `DeployFailed` while they ran and served. A
     rule on an app's readiness could fire, and a deploy to them would wait.
   - It isn't about volumes: any app can be hit, by chance.
-- **Mitigation:** none yet; it ends by itself. Restarting OpenChoreo's
-  `controller-manager` should end it at once, as the waits are in its
-  memory (not tried).
-- **Revisit:** on an OpenChoreo upgrade, and before v1 GA: report it
-  upstream, or have Serendip make such a release be tried again once the
-  agent is connected.
+- **Seen again** on the staging cluster (spec 040 T018, 2026-12-30), before the
+  cluster gateway itself listened: "connection refused", 17 minutes.
+- **Mitigation:** a failure that only says the cluster couldn't be reached now
+  reads as `Progressing`, not `DeployFailed`. Serendip also asks OpenChoreo to
+  apply the release now, by a time in the annotation `serendip.dev/apply-again`
+  on its RenderedRelease, at most once a minute. A release was applied 2 s after
+  such an annotation. The errors are known by their text: a new wording brings the
+  old wait back. An outage that lasts over 20 minutes reads as `DeployFailed` again,
+  counted from when serendipd first saw it, so also after serendipd restarts.
+- **Revisit:** on an OpenChoreo upgrade (the texts, and whether an annotation
+  still wakes it), and report it upstream.
 
 ## RP-270 — The availability report calls storage local even with replicated volumes
 
