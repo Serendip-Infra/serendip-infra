@@ -160,6 +160,13 @@ section above):
   Machines on another network (a cloud) are out of its scope: they need
   a cluster network that reaches every node (Tailscale or a VPN), its own
   decision. Whether it lands before or after v1 GA is undecided.
+- **People and sign-in, part 2** (`specs/040-people-and-sign-in/spec.md`):
+  Google and GitHub, several accounts per person, company domains and
+  passkeys. It waits for a stable ThunderID 2.0, whose date isn't known.
+- **Roles for one environment or one app** (the user, 2026-12-30, on the
+  staging walk): a role for one environment name across every project, or
+  for one app in one environment. It changes the role model, so it's its own
+  spec, with a clickable mockup first.
 - **The zero-touch installer** (the user, 2026-11-28; proposed in spec 033,
   2026-12-22). A wiped laptop or mini PC sets itself up when it's started
   from a Serendip install USB: an Ubuntu Server `autoinstall` that formats

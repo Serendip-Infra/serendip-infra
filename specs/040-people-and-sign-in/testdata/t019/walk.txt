@@ -1,0 +1,29 @@
+PASS a project
+PASS the administrator is in
+PASS the page's address and storage have no link
+PASS 1: she's told that the password is set
+PASS 1: she signs in
+PASS 1: with the role's access
+PASS 2: the used link is refused
+PASS 2: an earlier link is refused, the newer one opens
+PASS 4: the page says blocked
+PASS 4: her next request is refused
+PASS 4: she can't sign in
+PASS 4: unblocked, the same access
+PASS 5: signed out everywhere
+PASS 5: signing in again works
+PASS 3: with no role she sees nothing
+PASS 3: and changes nothing
+PASS 3: her account still opens
+PASS 7: the group's role reaches her at once
+PASS 7: her account says through which group
+PASS 7: taken out, it's gone from her next request
+PASS account: the request shown hides the password
+PASS account: it's changed
+PASS account: the new one works
+PASS 6: she's gone, and so is her role
+PASS 6: her requests are refused
+PASS 6: an Approval has it
+PASS 6: Activity names her
+PASS 17: no password or link in Activity, approvals or the log
+all passed

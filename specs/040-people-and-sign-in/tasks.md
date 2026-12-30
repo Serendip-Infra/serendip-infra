@@ -304,6 +304,9 @@ browsers on `serendip-t040`, one the administrator's and one the added person's:
 - **Do:** all criteria in `verification.md`; your walk through the pages; one PR.
 - **Verify:** 22 of 22 pass, and you accept the pages.
 
+**Done as** (2026-12-30): `verification.md`, 22 of 22; the pages accepted by the user the same day. The walk ran again on staging with the final build (`testdata/t019/walk.txt`), and so did every test and
+the live identity tests. The two boxes left open below are later work: narrower roles in `docs/PRD.md`, the old password in RP-383.
+
 **From the user's walk on staging** (2026-12-30):
 - [x] A running app read as failing for 17 minutes after the machine started (bug #573): RP-269. Recreated on staging with the fix: the gateway away and the controller restarted, 14 failed tries; the app read as in progress, never failed, and was Ready 34 s after the gateway came back.
 - [x] Logs: *Copy logs* and *Copy line*; *Copy link to this view* is gone, as the address bar has it.
