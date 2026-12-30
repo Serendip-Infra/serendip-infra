@@ -46,7 +46,7 @@ export function ProjectSettings({ id }: { id: string }) {
         of={project.data}
         path={`/v1/projects/${enc(id)}`}
         problem={(name) => dnsLabelError(name, "name") ?? (all.data?.some((p) => p.metadata.id !== id && p.metadata.name === name) ? `There's already a project named ${name}.` : undefined)}
-        hint="Nothing restarts. Apps already running keep their web address."
+        hint="Nothing restarts. Its apps' addresses get the new name; the old ones keep working."
         allowed={canOrder}
         onSaved={refresh}
       />

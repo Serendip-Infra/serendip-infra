@@ -173,10 +173,14 @@ describe("Adding a person", () => {
     await screen.findByRole("option", { name: "Contributor" });
     expect(screen.queryByRole("option", { name: "Node Agent" })).toBeNull();
     choose("Role", "r-contrib");
-    await screen.findByRole("option", { name: "shop, development" });
+    await screen.findByRole("option", { name: "shop" });
     await press("Add and make the link");
     expect(screen.getByText("Choose where.", { selector: ".field-error" })).toBeTruthy();
+    expect(screen.queryByLabelText("Environment")).toBeNull();
     choose("Where", "Project/p1");
+    choose("Environment", "Environment/e1");
+    expect(screen.getByText("robin gets Contributor in shop, development.")).toBeTruthy();
+    choose("Environment", "Project/p1");
     choose("Group", "g-devs");
     expect(screen.queryByRole("option", { name: "Administrators" })).toBeNull();
     expect(screen.getByText("robin gets Contributor in shop, and what Developers has.")).toBeTruthy();
@@ -337,6 +341,7 @@ describe("A person", () => {
     await screen.findByText("Your roles don't show who has which role.");
     expect(screen.queryByText(/sees nothing/)).toBeNull();
     expect(sent("GET /v1/authorization/roleAssignments")).toHaveLength(0);
+    expect(sent("GET /v1/platform/restore")).toHaveLength(0);
   });
 });
 
@@ -412,6 +417,10 @@ describe("Your account", () => {
     render(<App />);
     const d = await inDialog();
     fireEvent.change(d.getByLabelText("New password"), { target: { value: "too short" } });
+    expect((d.getByLabelText("New password") as HTMLInputElement).type).toBe("password");
+    fireEvent.click(d.getByRole("button", { name: "Show new password" }));
+    expect((d.getByLabelText("New password") as HTMLInputElement).type).toBe("text");
+    fireEvent.click(d.getByRole("button", { name: "Hide new password" }));
     fireEvent.click(d.getByRole("button", { name: "Change password" }));
     expect(d.getByText("Use at least 12 characters.")).toBeTruthy();
     fireEvent.change(d.getByLabelText("New password"), { target: { value: "correct horse battery" } });

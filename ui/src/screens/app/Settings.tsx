@@ -47,7 +47,7 @@ export function AppSettings({ project, app, comp, onSaved }: { project: string; 
         of={comp}
         path={`/v1/components/${enc(id)}`}
         problem={(name) => dnsLabelError(name, "name") ?? (others.some((c) => c.name === name) ? `There's already an app named ${name} here.` : undefined)}
-        hint="Nothing restarts. Its web address stays the same."
+        hint="Nothing restarts. Its address gets the new name; the old one keeps working."
         allowed={canWrite}
         onSaved={() => {
           onSaved();

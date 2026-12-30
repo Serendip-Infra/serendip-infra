@@ -88,7 +88,7 @@ export function EditEnvironment({ env: opened, envs, onSaved, onClose }: { env: 
             {!had && mayAllow === false ? "Only an Owner can allow them." : had && !terminals ? "Open ones close within a minute." : "A terminal can read every secret given to an app. Only Owners and Terminal Users can open one."}
           </span>
         </div>
-        <p className="field-hint">Nothing restarts. Apps already in it keep their web address.</p>
+        <p className="field-hint">Nothing restarts. Its apps' addresses change with it; the old ones keep working.</p>
         {failure && <FormFailure error={failure} />}
         <div className="form-actions">
           <button type="button" className="button" onClick={onClose} disabled={busy}>

@@ -94,8 +94,8 @@ export function ProviderLink({ at }: { at: string | undefined }) {
 }
 
 export interface Places {
-  /** Every project and environment the caller can read, as somewhere to give a role. */
-  all: Array<{ scope: Scope; label: string }>;
+  /** Every project the caller can read, with its environments, as somewhere to give a role. */
+  projects: Array<{ id: string; name: string; environments: Array<{ id: string; name: string }> }>;
   /** A place in a sentence: "the whole platform", "shop, development". Undefined for one that must be read by itself. */
   words: (s: Scope) => string | undefined;
 }
@@ -106,10 +106,11 @@ export function usePlaces(): Places {
   const projectName = (id: string | undefined) => projects.find((p) => p.metadata.id === id)?.metadata.name;
   const envWords = (e: Environment) => [projectName(ownerOf(e.metadata, "Project")), e.metadata.name].filter(Boolean).join(", ");
   return {
-    all: projects.flatMap((p) => [
-      { scope: { kind: "Project", id: p.metadata.id }, label: p.metadata.name },
-      ...envs.filter((e) => ownerOf(e.metadata, "Project") === p.metadata.id).map((e) => ({ scope: { kind: "Environment", id: e.metadata.id }, label: envWords(e) })),
-    ]),
+    projects: projects.map((p) => ({
+      id: p.metadata.id,
+      name: p.metadata.name,
+      environments: envs.filter((e) => ownerOf(e.metadata, "Project") === p.metadata.id).map((e) => ({ id: e.metadata.id, name: e.metadata.name })),
+    })),
     words: (s) => {
       if (!s.kind) return "the whole platform";
       if (s.kind === "Project") return projectName(s.id);
@@ -217,11 +218,14 @@ export interface Given {
   at: string;
 }
 
-/** The two fields that choose a role and where it applies. With none, the role may be left out. */
+/** The fields that choose a role and where it applies. With none, the role may be left out. */
 export function RoleFields({ given, onChange, definitions, places, none, errors = {}, disabled }: { given: Given; onChange: (g: Given) => void; definitions: RoleDefinition[]; places: Places; none: string; errors?: { role?: string | undefined; at?: string | undefined }; disabled?: string | undefined }) {
   const offered = definitions.filter((r) => r.assignableToPeople !== false);
   const role = offered.find((r) => r.metadata.id === given.roleId);
   const everywhere = role?.wholePlatformOnly === true;
+  const at = given.at ? parseScopeParam(given.at) : undefined;
+  const project = places.projects.find((p) => (at?.kind === "Project" && p.id === at.id) || (at?.kind === "Environment" && p.environments.some((e) => e.id === at.id)));
+  const wholeProject = project ? scopeParam({ kind: "Project", id: project.id }) : "";
   return (
     <>
       <SelectField
@@ -241,11 +245,20 @@ export function RoleFields({ given, onChange, definitions, places, none, errors 
         <SelectField
           id="give-where"
           label="Where"
-          value={given.at}
+          value={project ? wholeProject : given.at}
           disabled={everywhere}
           onChange={(e) => onChange({ ...given, at: e.target.value })}
-          options={[{ value: "", label: "Choose where" }, ...places.all.map((p) => ({ value: scopeParam(p.scope), label: p.label })), { value: "/", label: "The whole platform" }]}
+          options={[{ value: "", label: "Choose where" }, { value: "/", label: "The whole platform" }, ...places.projects.map((p) => ({ value: scopeParam({ kind: "Project", id: p.id }), label: p.name }))]}
           {...(errors.at ? { error: errors.at } : {})}
+        />
+      )}
+      {role && project && project.environments.length > 0 && (
+        <SelectField
+          id="give-env"
+          label="Environment"
+          value={given.at}
+          onChange={(e) => onChange({ ...given, at: e.target.value })}
+          options={[{ value: wholeProject, label: "All of them" }, ...project.environments.map((e) => ({ value: scopeParam({ kind: "Environment", id: e.id }), label: e.name }))]}
         />
       )}
     </>

@@ -373,7 +373,7 @@ describe("a Project's settings", () => {
     expect(within(dialog).getByText("This project already has production.")).toBeTruthy();
     expect(puts).toBe(0);
     fireEvent.change(field, { target: { value: "acceptance" } });
-    fireEvent.click(within(dialog).getByRole("checkbox", { name: "This is production, so it stands out" }));
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: /^This is production/ }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(puts).toBe(2));
     expect(calls.filter((c) => c.method === "PUT").at(-1)!.body).toMatchObject({ metadata: { name: "acceptance", resourceVersion: 99 }, spec: { production: true } });
