@@ -54,15 +54,15 @@ Then, whatever runs now:
 
 | Command | What's on afterwards | About, an hour |
 |---|---|---|
-| `scripts/staging.sh scale 7` | All seven, the normal size | $0.57 |
-| `scripts/staging.sh scale 5` | stage-1 to stage-5 | $0.46 |
-| `scripts/staging.sh scale 3` | stage-1 to stage-3 | $0.29 |
-| `scripts/staging.sh scale 1` | stage-1 only: the smallest that works | $0.12 |
+| `scripts/staging.sh scale 7` | All seven, the normal size | $0.61 |
+| `scripts/staging.sh scale 5` | stage-1 to stage-5 | $0.50 |
+| `scripts/staging.sh scale 3` | stage-1 to stage-3 | $0.30 |
+| `scripts/staging.sh scale 1` | stage-1 only: the smallest that works | $0.13 |
 | `scripts/staging.sh scale 0` | Nothing. Only the disks cost, about $27 a month | $0.04 |
 | `scripts/staging.sh status` | Shows what runs, and an estimate of the cost so far | |
 | `scripts/staging.sh delete --yes` | **Deletes** the machines, their data, the network and the schedule | |
 
-`scale 7` brings everything back after any of the others, `scale 0` included. The prices are estimates from Google's list prices.
+`scale 7` brings everything back after any of the others, `scale 0` included. The prices are worked out from Google's price list (2026-12-30), and came within a dollar of its billing page.
 
 **By itself:**
 

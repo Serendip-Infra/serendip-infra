@@ -1,0 +1,83 @@
+# Spec 042: What cloud machines cost
+
+Status: Draft, 2026-12-30. Waiting for the user's review.
+
+Order: to be chosen by the user. Suggested: after spec 041's trials, beside its console work. It adds to spec 030, which left "cloud billing
+imports" out.
+
+Azure analogue: **Cost Management**: cost analysis from the meters' prices, and the invoice it's checked against.
+
+## Problem
+
+1. **Costs are made for machines you bought.** An expense is a purchase spread over years, an amount a month, or a bill. A rented machine
+   costs by the hour, only while it's on, and its disk costs all the time. Staging can't be entered correctly today: an amount a month
+   would charge for the nights it's off.
+2. **Somebody has to look up every price.** Serendip knows how big each machine is, but not where it runs or what that costs.
+3. **Nothing says whether the figures are right.** A cloud shows what it really charged. There's nowhere to compare it.
+
+## What the cross-check showed (staging's Google project, 2026-12-30)
+
+| | |
+|---|---|
+| Google's billing page | $7 |
+| Worked out from Google's price list and the hours each machine ran | $7.85 |
+| Of that, machines / disks / network gateway | $7.00 / $0.74 / $0.12 |
+| The staging script before today, for staging's part | $3.07, where the price list gives $3.48 |
+
+So hours times list price is close enough to be useful. What had been missed: one machine is of a dearer type (40% more), and the network
+gateway charges for each machine. A machine that Google had refused to create was first counted for 11 days: only what really ran may count.
+
+## Scope
+
+### In
+
+1. **A price by the hour for a machine,** which counts only while the machine is on, and a price by the month for its disk, which counts always.
+   One price can cover several machines of the same type.
+2. **When a machine was on** comes from what Serendip already records every 5 minutes. Hours when Serendip itself was off are shown as not
+   known, never as free and never guessed.
+3. **Charges that belong to the cluster,** such as a network gateway or an address, by the hour or month, as shared cost.
+4. **Google's prices, fetched on request.** Serendip recognises a Google machine, its type and its region, and fills in the price from Google's
+   public price list. The person sees the prices and saves them. Other clouds, and anything not recognised, are typed in.
+5. **Checking against the real bill.** Enter what the cloud says it charged for a period: Serendip shows its own figure beside it and the
+   difference, by machine, disk and shared.
+6. **Tuning.** If the person agrees, that period uses the real amount, spread the way Serendip worked it out. Prices aren't changed
+   silently, and every figure says whether it's worked out or from the bill (constitution 6).
+7. **Credits.** A free trial's credit: the amount and its end date, how much is left by Serendip's figure, and when it runs out at the present
+   pace. An alert before that, through the budgets that exist.
+8. **What a size costs:** the cost an hour now, and what a stopped machine still costs, on the Costs page.
+9. The console, the CLI, the API and assistants alike (constitution 7). Only an Owner at `/` sees or changes any of it, as today.
+
+### Out
+
+- **Reading the bill from Google by itself.** That needs its billing export to BigQuery and a key kept in Serendip. A later step, if entering one
+  number a month proves too much.
+- AWS and Azure price lists. Their machines can be entered by hand.
+- Discounts for long use, network traffic by app, currency conversion, invoices.
+- Turning machines on or off to save money.
+
+## Affected resources and capabilities
+
+- **Expense:** hourly prices, and which machines they cover. **InsightsSettings:** the credit.
+- **Node:** its cloud, type and region, as reported by the cluster.
+- **Cost collector and analysis:** hours on, the bill comparison.
+- **A price source** as a provider, so `core/` knows nothing about Google (constitution 1).
+- **Costs page, budgets, alerts, CLI and MCP.** Docs: the cost guide, `docs/build-vs-adopt.md`.
+
+## Acceptance criteria
+
+1. With staging's prices entered, a day when the workers ran 3 hours charges them 3 hours, within one 5-minute sample at each end, and their disks for 24.
+2. Hours when Serendip was off are shown as not known, with the most they could have cost.
+3. For all seven of staging's machines, the fetched price is the one in Google's list, and nothing is saved before a person says so.
+4. With no internet, or for a machine that isn't Google's, prices can be typed in and everything else works.
+5. For one full week of staging, Serendip's figure and Google's differ by less than 10%, and the difference is explained line by line.
+6. After tuning to a bill, the parts add up to the bill to the cent, and each says it comes from one.
+7. The credit's end is forecast from the last 7 days, and an alert comes before it runs out.
+8. A one-machine install that enters nothing sees no change, and idle memory doesn't grow measurably (constitution 4).
+9. Someone who isn't an Owner at `/` sees none of it.
+10. The user has compared the Costs page with Google's billing page, and accepts it.
+
+## Questions for the user
+
+1. **The order:** beside spec 041 (suggested), or before it?
+2. **The bill:** is typing Google's total in once a month fine to begin with?
+3. **Currency:** US dollars for staging? It can't be changed once the first cost is entered.
