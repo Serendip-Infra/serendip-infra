@@ -1,8 +1,8 @@
 # Spec 041: Node pools, and cluster access from your own PC
 
-Status: Draft, 2026-12-30. Waiting for the user's review.
+Status: Draft, 2026-12-30. The user answered its three questions the same day (at the end); the machine sizes and which machines can be off are waiting for their yes.
 
-Epic: opened when this spec is approved. Order: after spec 040. Before or after spec 039 (pre-GA tightening) is asked below.
+Epic: opened when this spec is approved. Order: after spec 040, before spec 039 (pre-GA tightening), so 039 also covers the new access.
 
 Azure analogue: **AKS**: system and user node pools, `az aks get-credentials`, and Entra ID sign-in for `kubectl`
 with Azure RBAC for Kubernetes.
@@ -49,7 +49,8 @@ with Azure RBAC for Kubernetes.
    running work says what moves and what is interrupted, and waits for an Approval.
 4. **Work goes to its pool:** platform services to platform, apps and builds to apps. Agents that every machine needs run on all.
 5. **When a pool has no machine that's on,** its work either waits or borrows another machine. Set per pool: by default apps
-   may borrow platform machines, and platform services may borrow control-plane ones. The control plane borrows nothing.
+   may borrow platform machines. Work with a volume on its machine's own disk can't: it waits, and the console says so. That's most
+   platform services today, sign-in and secrets included (measured on staging: 8 volumes), so the platform pool doesn't borrow.
 6. **Small installs don't change.** One machine is all three pools, with nothing to set up and no added idle cost.
 7. **From workers to three control-plane members:** a plan that promotes machines which already joined, approved
    once, one at a time, each step checked before the next (closes RP-198).
@@ -93,12 +94,30 @@ with Azure RBAC for Kubernetes.
 
 ## Staging
 
-- **The layout uses the five machines there are.** No larger ones are needed; the trial allows 12 processors and 10 are used.
-- **It can't shrink to one machine afterwards.** With three control-plane members, two must be on for anything to work, so the
-  schedule must start at least machines 1 to 5 together, or the apps and the platform have nowhere to run.
-- **Cost:** all five are about $0.46 an hour, so about $4.60 for a 10-hour day. Every weekday until 2027-03-05 would use about
-  all of the $215 allowed. So they start on the days they're needed, by the script, not every morning.
-- Going back to one machine must work too, by the plan that exists for it.
+**What was measured** (2026-12-30, idle, one control-plane member): the first machine uses 3.4 GB of memory and a quarter of its 2 processors. Of
+that, Kubernetes' server takes 1.7 GB. Each other machine uses 1.2 GB, nearly all of it what every machine runs.
+
+| Machine | Pool | Size | Why |
+|---|---|---|---|
+| 1 | Control plane | 2 processors, 8 GB | Also runs Serendip itself and the domain's entry |
+| 2, 3 | Control plane | 1 processor, 4 GB, to be tried; else 2 and 8 GB as now | Kubernetes' server and what every machine runs, about 3 GB. 4 GB is Serendip's minimum for a member |
+| 4 | Platform | 2 processors, 8 GB | About 1 GB of services today, room for builds and logs |
+| 5 | Apps | 2 processors, 8 GB | The apps |
+
+**Seven machines** (two platform, two apps) need the smaller size for 2 and 3: the trial allows 12 processors in all, 8 machines and 250 GB
+of disk, and this uses 12, 7 and at most 250. A second apps machine keeps apps up when one stops. A second platform machine doesn't do the same
+for sign-in and secrets, whose data is on one machine's disk. So staging starts with five; a sixth, for apps, can be added for a test.
+
+**Which machines can be off:**
+
+| On | Machines | What works |
+|---|---|---|
+| 5 | All | Everything; one of 2 and 3 can fail |
+| 3 | 1, 2 and 4 | Everything, apps borrowing machine 4. No control-plane machine can fail |
+| 0 | None | Nothing; only the disks cost |
+
+One or two can't work: three members need two on, and sign-in and secrets need machine 4. An app with a volume on machine 5 waits until it's on.
+The script and the schedule learn these three states. Going back to one member, by the plan that exists, makes one machine enough again.
 
 ## Acceptance criteria
 
@@ -106,7 +125,7 @@ with Azure RBAC for Kubernetes.
 2. After that, platform services run on machine 4 and apps on machine 5. Machines 1 to 3 run only the control plane, Serendip itself, the
    gateway and what every machine needs.
 3. With one control-plane machine other than the first off, `kubectl`, the console and the apps keep working.
-4. With machine 5 off, its apps start on machine 4 if borrowing is on, and are shown as waiting, with the reason, if it's off.
+4. With machine 5 off, its apps start on machine 4 if borrowing is on. If it's off, or an app has a volume on machine 5, it's shown as waiting, with the reason.
 5. With machine 4 off, running apps still answer, and the console says what doesn't work.
 6. An app sent to a named pool runs only there.
 7. Moving a machine to another pool shows what moves, waits for an Approval, and loses no volume.
@@ -123,8 +142,8 @@ with Azure RBAC for Kubernetes.
 18. The console never calls this layout highly available, and names what a lost machine stops.
 19. The user has walked through the Nodes page and `kubectl` on their own PC, and accepts them.
 
-## Asked with this draft
+## Answered by the user, 2026-12-30
 
-1. **Borrowing (item 5):** on by default, as written? It keeps apps up when their only machine is off, at the price of sharing the platform's.
-2. **Owners and `kubectl` (item 12):** may an Owner change things with it, as written, or should everyone only read?
-3. **Order:** before spec 039, or after it?
+1. **Borrowing (item 5):** on by default for apps.
+2. **Owners and `kubectl` (item 12):** they can change things, not only read; the platform's own objects stay protected.
+3. **Order:** before spec 039.
