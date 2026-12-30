@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-29 (spec 035 merged, PR #700)
+Last updated: 2026-12-30 (spec 040, T018 and T019 on staging)
 
 ## Current phase
 
@@ -25,6 +25,11 @@ and `verification.md`. ADR 0035, ADR 0036; RP-340 to RP-367; migrations 0021 to 
 - **T018, the staging cluster** (2026-12-30): everything passes but the schedule, which is still to be seen working (start on weekdays at 09:00, stop daily at 19:00, Sri Lanka time). Then close #722. It's
   `https://stage.serendipinfra.com`, guide in `docs/guides/staging.md`; local files (SSH config, `admin`'s password) in `D:\t040\stage`. **Delete it by 2027-03-05** (`scripts/staging.sh delete --yes`), and revoke the
   Cloudflare token `serendip-stage-dns`. After it, T019 (acceptance).
+- **T019, open** (#723): the user walks through staging and we fix what they find; the list is under T019 in `tasks.md`. Done so far: signing in by email
+  or username, daily backups to Cloudflare R2 with a restore tried, wording. Left: `verification.md` (22 criteria), the user's yes on People, Groups and
+  Your account, the PR (ask before merging).
+- **Spec 041, node pools and cluster access:** `spec.md` approved by the user 2026-12-30. The plan is a draft waiting for one answer: whether borrowed apps
+  stay put until *Move back* is pressed. Owners can't delete volumes, namespaces or machines with `kubectl` (agreed). Then `plan.md`, `tasks.md`, the epic.
 - **After 035, before 039** (the user, 2026-12-28): a new spec "People and sign-in": Google and GitHub for people already added, People and
   Groups pages, passkeys (RP-362, RP-367), private access to ThunderID's console, privacy and terms links, S12; tried on a private staging cluster in
   Google Cloud with a real domain. Then 039 (pre-GA tightening, epic #643, `docs/hardening-backlog.md`).
